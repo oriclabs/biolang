@@ -231,6 +231,15 @@
         {"eval": "superpose([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 2.0, 0.0]], [[5.0, 5.0, 5.0], [5.0, 6.0, 5.0], [3.0, 5.0, 5.0]]).translation |> map(|x| round(x, 6))", "expect": {"ok": true, "value": [5.0, 5.0, 5.0]}},
         {"eval": "mmcif_parse(\"data_x\\n_entry.id x\\n\")", "expect": {"ok": false, "error_contains": "no _atom_site table"}}
       ]
+    },
+    {
+      "name": "aligned FASTA, and a matrix as a table and as JSON",
+      "steps": [
+        {"eval": "let fasta = \">a first\\nACGT\\nACGT\\n>b\\nACGA\\nAC-T\\n>c\\nTCGA\\nACGT\\n\"\nlet a = parse_alignment(fasta)\n{names: a.names, sequences: a.sequences, format: a.format}", "expect": {"ok": true, "value": {"format": "fasta", "names": ["a", "b", "c"], "sequences": ["ACGTACGT", "ACGAAC-T", "TCGAACGT"]}}},
+        {"eval": "colnames(to_table(distance_matrix(parse_alignment(\">a\\nACGT\\n>b\\nACGA\\n>c\\nTCGA\\n\"))))", "expect": {"ok": true, "value": ["name", "a", "b", "c"]}},
+        {"eval": "json_parse(json_stringify(matrix([[0.123456789, 1.5], [2.5, 3.5]])))", "expect": {"ok": true, "value": [[0.123456789, 1.5], [2.5, 3.5]]}},
+        {"eval": "parse_alignment(\">a\\nACGT\\n>b\\nACG\\n\")", "expect": {"ok": false, "error_contains": "are not aligned"}}
+      ]
     }
   ]
 }

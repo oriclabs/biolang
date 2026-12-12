@@ -491,8 +491,8 @@ for each target or each domain.
 
 ## Reading and Writing Alignments
 
-`read_alignment()` reads Clustal, Stockholm and PHYLIP files and finds out
-which it has been given. The result is the record `msa()` gives, so it goes
+`read_alignment()` reads Clustal, Stockholm, PHYLIP and aligned FASTA files and
+finds out which it has been given. The result is the record `msa()` gives, so it goes
 straight on to the builtins for alignments.
 
 ```biolang
@@ -507,7 +507,9 @@ write_alignment(aln, "globins.phy")
 
 A Stockholm file also has `annotations`, `sequence_annotations`,
 `residue_annotations` and `column_annotations`; a Clustal file has
-`conservation`. For a file of many alignments, such as Pfam, `alignments(path)`
+`conservation`. The sequences of a FASTA file must all have the same length;
+the error names one that has not. `distance_matrix()` and `neighbor_joining()`
+also take the table `read_fasta()` gives. For a file of many alignments, such as Pfam, `alignments(path)`
 goes through them one at a time.
 
 PHYLIP files do not say whether names are ten columns wide or end at a space,
@@ -1474,7 +1476,7 @@ Returns `804` in BioLang, `804` in Python, `804` in Bioconductor.
 | `read_genbank(path)` | GenBank, EMBL | `[{id, seq, organism, ..., features}]` |
 | `read_blast(path)` | BLAST tables and XML | `[{qseqid, sseqid, pident, ..., evalue, bitscore}]` |
 | `read_hmmer(path)` | HMMER3 tables | `[{target, query, evalue, bitscore, ...}]` |
-| `read_alignment(path)` | Clustal, Stockholm, PHYLIP | `{names, sequences, n_seqs, length, ...}` |
+| `read_alignment(path)` | Clustal, Stockholm, PHYLIP, FASTA | `{names, sequences, n_seqs, length, ...}` |
 | `read_bam(path, region)` | BAM | reads overlapping the region (needs an index) |
 | `read_bigwig(path, region?)` | bigWig | `[{chrom, start, end, value}]` |
 | `index_file(path)` | BAM, FASTA, bgzipped VCF/BED/GFF | writes `.bai`, `.fai`, `.tbi` or `.csi` |
@@ -1485,7 +1487,7 @@ Returns `804` in BioLang, `804` in Python, `804` in Bioconductor.
 | `write_vcf(records, path)` | VCF | writes file |
 | `write_bed(records, path)` | BED | writes file |
 | `write_genbank(records, path)` | GenBank, EMBL | writes file |
-| `write_alignment(alignment, path)` | Clustal, Stockholm, PHYLIP | writes file |
+| `write_alignment(alignment, path)` | Clustal, Stockholm, PHYLIP, FASTA | writes file |
 | `write_tsv(records, path)` | CSV | writes file |
 
 All readers accept `.gz` paths and decompress automatically. All writers

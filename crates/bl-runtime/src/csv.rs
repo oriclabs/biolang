@@ -565,12 +565,20 @@ fn format_csv_field(val: &Value, sep: &str) -> String {
     }
 }
 
+fn needs_table(func: &str, other: &Value) -> String {
+    let hint = match other {
+        Value::Matrix(_) => "; to_table() makes one of a Matrix",
+        _ => "",
+    };
+    format!("{func}() requires Table, got {}{hint}", other.type_of())
+}
+
 fn builtin_write_csv(args: Vec<Value>) -> Result<Value> {
     let table = match &args[0] {
         Value::Table(t) => t,
         other => {
             return Err(BioLangError::type_error(
-                format!("write_csv() requires Table, got {}", other.type_of()),
+                needs_table("write_csv", other),
                 None,
             ))
         }
@@ -589,7 +597,7 @@ fn builtin_write_tsv(args: Vec<Value>) -> Result<Value> {
         Value::Table(t) => t,
         other => {
             return Err(BioLangError::type_error(
-                format!("write_tsv() requires Table, got {}", other.type_of()),
+                needs_table("write_tsv", other),
                 None,
             ))
         }

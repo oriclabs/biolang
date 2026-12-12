@@ -581,6 +581,17 @@ fn value_to_json(val: &Value, row_limit: usize) -> JsonValue {
             JsonValue::Object(obj)
         }
         Value::Table(t) => table_to_json(t, row_limit),
+        Value::Matrix(m) => {
+            let rows: Vec<_> = (0..m.nrow.min(row_limit)).map(|row| m.row(row)).collect();
+            json!({
+                "nrow": m.nrow,
+                "ncol": m.ncol,
+                "row_names": m.row_names,
+                "col_names": m.col_names,
+                "rows": rows,
+                "truncated": m.nrow > row_limit,
+            })
+        }
         other => JsonValue::String(format!("{other}")),
     }
 }

@@ -117,7 +117,7 @@ fn builtin_neighbor_joining(args: Vec<Value>) -> Result<Value> {
     let options = crate::text_files::options_arg(&args, 1, func, &["model"])?;
     // An alignment: aligned sequences, or a record that has them.
     let is_alignment = match &args[0] {
-        Value::Record(_) => true,
+        Value::Record(_) | Value::Table(_) => true,
         Value::List(items) => matches!(
             items.first(),
             Some(Value::Str(_) | Value::DNA(_) | Value::RNA(_) | Value::Protein(_))

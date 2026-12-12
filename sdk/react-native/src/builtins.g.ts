@@ -98,7 +98,7 @@ export interface BioLangBuiltins {
    */
   alignedRead(fields: unknown): BioJsValue;
   /**
-   * Returns an alignment (a Record with names and sequences, from read_alignment or msa, or a List of them) as the text of a file. The format is {format: ...}, or else the one it was read from, or else Clustal. PHYLIP is written in blocks with names ended by a space, unless layout or names says otherwise. Stockholm's . is written as - in the other two, which have no other gap. Annotations are written where the format has a place for them: conservation in Clustal, and the annotation tables in Stockholm. Sequences of unequal length, names given twice and names the format cannot hold are errors; nothing is cut short to fit.
+   * Returns an alignment (a Record with names and sequences, from read_alignment or msa, or a List of them) as the text of a file. The format is {format: ...}, or else the one it was read from, or else Clustal. PHYLIP is written in blocks with names ended by a space, unless layout or names says otherwise. Stockholm's . is written as - in Clustal and PHYLIP, which have no other gap. Annotations are written where the format has a place for them: conservation in Clustal, and the annotation tables in Stockholm. Sequences of unequal length, names given twice and names the format cannot hold are errors; nothing is cut short to fit.
    *
    * BioLang: `alignment_text(alignment, {format, names, layout}?) → Str`
    *
@@ -117,7 +117,7 @@ export interface BioLangBuiltins {
    */
   alignmentView(sequences: unknown, options?: unknown): BioJsValue;
   /**
-   * Streams the alignments of a Clustal, Stockholm or PHYLIP file, plain or gzipped, each as read_alignment gives it. A Stockholm file is read one alignment at a time, so the whole of Pfam or Rfam can be gone through.
+   * Streams the alignments of a Clustal, Stockholm, PHYLIP or aligned FASTA file, plain or gzipped, each as read_alignment gives it. A Stockholm file is read one alignment at a time, so the whole of Pfam or Rfam can be gone through.
    *
    * BioLang: `alignments(path, {format, names, layout}?) → Stream[Record{names, sequences, n_seqs, length, format}]`
    *
@@ -1200,7 +1200,7 @@ export interface BioLangBuiltins {
    */
   consensusPeaks(peakTables: unknown, minSamples?: unknown): BioJsValue;
   /**
-   * Returns one conservation score per column of an alignment (msa or read_alignment result, or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps (- and .) ignored, 1.0 for a single residue and 0.0 for an all-gap column.
+   * Returns one conservation score per column of an alignment (msa or read_alignment result, read_fasta table, or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps (- and .) ignored, 1.0 for a single residue and 0.0 for an all-gap column.
    *
    * BioLang: `conservation_scores(alignment) → List[Float]`
    */
@@ -1796,7 +1796,7 @@ export interface BioLangBuiltins {
    */
   distanceDecay(contacts: unknown): BioJsValue;
   /**
-   * Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence. model: "p_distance" (default), "hamming", "jc" (Jukes-Cantor), "k80" (Kimura two-parameter) or "tn93" (Tamura-Nei, with the base frequencies of all the sequences) for DNA; "poisson" or "kimura_protein" for protein. Sequences too different for the model are at distance infinity.
+   * Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, read_fasta table, or list) over the columns where neither has a gap (- or .), named by sequence. model: "p_distance" (default), "hamming", "jc" (Jukes-Cantor), "k80" (Kimura two-parameter) or "tn93" (Tamura-Nei, with the base frequencies of all the sequences) for DNA; "poisson" or "kimura_protein" for protein. Sequences too different for the model are at distance infinity.
    *
    * BioLang: `distance_matrix(alignment, {model}?) → Matrix`
    * @param options Optional: a record of options, {model}.
@@ -3756,7 +3756,7 @@ export interface BioLangBuiltins {
    */
   jsonPretty(value: unknown): BioJsValue;
   /**
-   * Serializes a value to JSON text, indented over several lines; tables become arrays of row objects and sequences strings.
+   * Serializes a value to JSON text, indented over several lines; tables become arrays of row objects, matrices arrays of rows without their names, and sequences strings.
    *
    * BioLang: `json_stringify(value) → Str`
    */
@@ -4364,7 +4364,7 @@ export interface BioLangBuiltins {
    */
   matrixFromTable(table: unknown, columns: unknown): BioJsValue;
   /**
-   * Converts a Matrix to a table of floats with its column names, or V1, V2, ... when it has none.
+   * Converts a Matrix to a table of floats with its column names, or V1, V2, ... when it has none. to_table() keeps the row names too.
    *
    * BioLang: `matrix_to_table(matrix) → Table`
    */
@@ -4737,7 +4737,7 @@ export interface BioLangBuiltins {
    */
   ncols(table: unknown): BioJsValue;
   /**
-   * Builds a neighbor-joining tree from an alignment (msa or read_alignment result, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0.
+   * Builds a neighbor-joining tree from an alignment (msa or read_alignment result, a read_fasta table, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0.
    *
    * BioLang: `neighbor_joining(alignment_or_distances, {model}?) → List[Record{name, distance, children}]`
    * @param options Optional: a record of options, {model}.
@@ -5117,7 +5117,7 @@ export interface BioLangBuiltins {
    */
   parMap(list: unknown, fn: unknown): BioJsValue;
   /**
-   * Reads the one alignment in a Clustal, Stockholm or PHYLIP string, as read_alignment does for a file.
+   * Reads the one alignment in a Clustal, Stockholm, PHYLIP or aligned FASTA string, as read_alignment does for a file.
    *
    * BioLang: `parse_alignment(text, {format, names, layout}?) → Record{names, sequences, n_seqs, length, format}`
    *
@@ -5129,7 +5129,7 @@ export interface BioLangBuiltins {
    */
   parseAlignment(text: unknown, options?: unknown): BioJsValue;
   /**
-   * Reads every alignment in a Clustal, Stockholm or PHYLIP string and returns the list of them, each as read_alignment gives it; empty text gives an empty list.
+   * Reads every alignment in a Clustal, Stockholm, PHYLIP or aligned FASTA string and returns the list of them, each as read_alignment gives it; empty text gives an empty list.
    *
    * BioLang: `parse_alignments(text, {format, names, layout}?) → List[Record]`
    *
@@ -6078,7 +6078,7 @@ export interface BioLangBuiltins {
    */
   read10xSparse(path: unknown, geneColumn?: unknown): BioJsValue;
   /**
-   * Reads the one alignment of a Clustal, Stockholm or PHYLIP file, plain or gzipped, as the Record msa() gives: names, sequences (text of equal length, as in the file), n_seqs and length, and the format found. The format is told from the first line; {format: "clustal", "stockholm" or "phylip"} insists on one. Clustal adds conservation, its line of * : and . (nil without one). Stockholm adds annotations (a Table of the #=GF lines: tag, text), sequence_annotations (#=GS: name, tag, text), residue_annotations (#=GR: name, tag, text) and column_annotations (#=GC, a Record by tag). Stockholm's gaps may be - or . and are kept, where Biopython makes them all -. A PHYLIP file does not say how it is laid out: it is tried with names of ten columns and names ended by a space, in blocks and one sequence at a time, and if two of these give different alignments that is an error, which {names: "strict" or "relaxed", layout: "interleaved" or "sequential"} settles. Sequences of unequal length, a wrong letter count and a file cut short are errors, as is more than one alignment; use alignments() for those.
+   * Reads the one alignment of a Clustal, Stockholm, PHYLIP or aligned FASTA file, plain or gzipped, as the Record msa() gives: names, sequences (text of equal length, as in the file), n_seqs and length, and the format found. The format is told from the first line; {format: "clustal", "stockholm", "phylip" or "fasta"} insists on one. FASTA sequences must be of one length, and their name is the first word. Clustal adds conservation, its line of * : and . (nil without one). Stockholm adds annotations (a Table of the #=GF lines: tag, text), sequence_annotations (#=GS: name, tag, text), residue_annotations (#=GR: name, tag, text) and column_annotations (#=GC, a Record by tag). Stockholm's gaps may be - or . and are kept, where Biopython makes them all -. A PHYLIP file does not say how it is laid out: it is tried with names of ten columns and names ended by a space, in blocks and one sequence at a time, and if two of these give different alignments that is an error, which {names: "strict" or "relaxed", layout: "interleaved" or "sequential"} settles. Sequences of unequal length, a wrong letter count and a file cut short are errors, as is more than one alignment; use alignments() for those.
    *
    * BioLang: `read_alignment(path, {format, names, layout}?) → Record{names, sequences, n_seqs, length, format}`
    *
@@ -6616,7 +6616,7 @@ export interface BioLangBuiltins {
    */
   rnorm(n: unknown, mean?: unknown, sd?: unknown): BioJsValue;
   /**
-   * Distance between two trees with the same tips: the number of groups (splits) in one and not the other. Returns distance, normalized (0 to 1), shared, weighted (sum of the differences in branch length), branch_score (Kuhner-Felsenstein), and only_first and only_second, the groups each has alone. The root is ignored unless {rooted: true}; {shared_tips: true} compares the tips both trees have.
+   * Distance between two trees with the same tips: the number of groups (splits) in one and not the other. Returns distance, normalized (0 to 1), shared, weighted (sum of the differences in branch length), branch_score (Kuhner-Felsenstein, over all branches; ape's "score" leaves out those to the tips), and only_first and only_second, the groups each has alone. The root is ignored unless {rooted: true}; {shared_tips: true} compares the tips both trees have.
    *
    * BioLang: `robinson_foulds(tree_a, tree_b, {rooted, shared_tips}?) → Record`
    *
@@ -8054,7 +8054,7 @@ export interface BioLangBuiltins {
    */
   symmetricDifference(set1: unknown, set2: unknown): BioJsValue;
   /**
-   * Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.
+   * Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
    *
    * BioLang: `table(records) → Table`
    *
@@ -8308,7 +8308,7 @@ export interface BioLangBuiltins {
    */
   toStringBuiltin(value: unknown): BioJsValue;
   /**
-   * Alias of `table`. Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.
+   * Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
    *
    * BioLang: `to_table(records) → Table`
    */
@@ -9045,7 +9045,7 @@ export interface BioLangBuiltins {
    */
   wnnGraph(matrixA: unknown, matrixB: unknown, k: unknown): BioJsValue;
   /**
-   * Writes an alignment, or a List of them, to a file as alignment_text gives it, and returns how many. The format is {format: ...}, or else told from the extension: .aln, .clustal and .clw are Clustal, .sto, .stk and .stockholm Stockholm, .phy and .phylip PHYLIP; .gz after it compresses the file.
+   * Writes an alignment, or a List of them, to a file as alignment_text gives it, and returns how many. The format is {format: ...}, or else told from the extension: .aln, .clustal and .clw are Clustal, .sto, .stk and .stockholm Stockholm, .phy and .phylip PHYLIP, .fa, .fasta and .afa FASTA; .gz after it compresses the file.
    *
    * BioLang: `write_alignment(alignment, path, {format, names, layout}?) → Int`
    *

@@ -113,6 +113,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `kimura_protein`. Quotes doubled inside a quoted Newick name are read as one,
   and `phylo_tree` draws quoted names without the quotes. Distances over a
   tree with a negative branch were wrong. Checked against ape and phangorn.
+- **Aligned FASTA is an alignment.** `read_alignment` and `write_alignment` take
+  it, and `distance_matrix`, `neighbor_joining` and `conservation_scores` take the
+  table of `read_fasta`, with its names.
+- **`to_table` takes a Matrix,** with the row names as a first column `name`, so a
+  distance matrix can be saved with `write_csv`.
 - **Figures in the terminal.** `bl` shows a figure as an image in terminals known
   to take them (Kitty, Ghostty, iTerm2, WezTerm, foot, mlterm).
   `--plot kitty|iterm|sixel|blocks` or `BIOLANG_PLOT` asks for one elsewhere,
@@ -452,6 +457,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`json_stringify` writes a Matrix as its rows, in full.** It wrote the text
+  shown on screen, rounded to four digits. Sparse matrices, sets and quality
+  scores are written as `write_json` writes them.
 - **`backbone_angles` had every phi and psi with the wrong sign.** An alpha
   helix came out at +60, +45 instead of -60, -45, as if the protein were its
   mirror image, and so did the Ramachandran angles of the `structure` package.

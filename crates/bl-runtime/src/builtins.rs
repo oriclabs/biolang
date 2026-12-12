@@ -1505,6 +1505,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         },
         "table" | "to_table" => {
             match &args[0] {
+                Value::Matrix(matrix) => Ok(crate::matrix::named_table(matrix)),
                 // table([{a: 1, b: 2}, ...]) — List of Records (row-oriented)
                 Value::List(items) => {
                     let mut recs: Vec<RecordMap> = Vec::new();

@@ -173,36 +173,161 @@ fn a_stockholm_alignment_is_written_with_all_it_says() {
 #[test]
 fn what_is_wrong_is_an_error_naming_the_line() {
     let cases: &[(&str, &[(&str, &str)], &str)] = &[
-        (">a\nACGT\n", &[], "line 1: this starts neither a Clustal, a Stockholm nor a PHYLIP file; this looks like FASTA"),
-        ("hello\n", &[("format", "clustal")], "line 1: a Clustal file starts"),
+        (
+            "ACGT\n",
+            &[],
+            "line 1: this starts neither a Clustal, a Stockholm, a PHYLIP nor a FASTA file",
+        ),
+        (
+            ">a\nACGT\n>b c\nAC\nG\n",
+            &[],
+            "line 3: \"b\" has 3 letters and \"a\" has 4, so these sequences are not aligned",
+        ),
+        (
+            ">a\nACGT\n>a\nACGT\n",
+            &[],
+            "line 3: the sequence \"a\" is there twice",
+        ),
+        (">\nACGT\n", &[], "line 1: this sequence has no name"),
+        (
+            ">a\nACGT\n",
+            &[("names", "strict")],
+            "are for the format \"phylip\"",
+        ),
+        (
+            "ACGT\n",
+            &[("format", "fasta")],
+            "line 1: a FASTA file starts",
+        ),
+        (
+            "hello\n",
+            &[("format", "clustal")],
+            "line 1: a Clustal file starts",
+        ),
         ("CLUSTAL W\n\n\n", &[], "ends before any sequence"),
-        ("CLUSTAL W\n\na ACGT\nb ACG\n", &[], "line 4: \"b\" has 3 columns in this block and the first sequence 4"),
-        ("CLUSTAL W\n\na ACGT\nb ACGT\n\na ACGT\n", &[], "\"b\" is missing from this block"),
-        ("CLUSTAL W\n\na ACGT\nb ACGT\n\nb ACGT\na ACGT\n", &[], "line 6: \"b\" is where \"a\" should be"),
-        ("CLUSTAL W\n\na ACGT\nb ACGT\n\na AC\nb AC\nc AC\n", &[], "line 8: \"c\" is not in the first block"),
-        ("CLUSTAL W\n\na ACGT\na ACGT\n", &[], "line 4: the sequence \"a\" is there twice"),
-        ("CLUSTAL W\n\na AC-T 4\n", &[], "line 3: the count after \"a\" is 4, and it has 3 letters"),
-        ("CLUSTAL W\n\na ACGT\n  **x*\n", &[], "line 4: this is neither"),
-        ("CLUSTAL W\n\na ACGT\n  *****\n", &[], "line 4: this is neither"),
-        ("CLUSTAL W\n\na AC\u{e9}T\n", &[], "line 3: 'é' cannot be part"),
+        (
+            "CLUSTAL W\n\na ACGT\nb ACG\n",
+            &[],
+            "line 4: \"b\" has 3 columns in this block and the first sequence 4",
+        ),
+        (
+            "CLUSTAL W\n\na ACGT\nb ACGT\n\na ACGT\n",
+            &[],
+            "\"b\" is missing from this block",
+        ),
+        (
+            "CLUSTAL W\n\na ACGT\nb ACGT\n\nb ACGT\na ACGT\n",
+            &[],
+            "line 6: \"b\" is where \"a\" should be",
+        ),
+        (
+            "CLUSTAL W\n\na ACGT\nb ACGT\n\na AC\nb AC\nc AC\n",
+            &[],
+            "line 8: \"c\" is not in the first block",
+        ),
+        (
+            "CLUSTAL W\n\na ACGT\na ACGT\n",
+            &[],
+            "line 4: the sequence \"a\" is there twice",
+        ),
+        (
+            "CLUSTAL W\n\na AC-T 4\n",
+            &[],
+            "line 3: the count after \"a\" is 4, and it has 3 letters",
+        ),
+        (
+            "CLUSTAL W\n\na ACGT\n  **x*\n",
+            &[],
+            "line 4: this is neither",
+        ),
+        (
+            "CLUSTAL W\n\na ACGT\n  *****\n",
+            &[],
+            "line 4: this is neither",
+        ),
+        (
+            "CLUSTAL W\n\na AC\u{e9}T\n",
+            &[],
+            "line 3: 'é' cannot be part",
+        ),
         ("CLUSTAL W\n\na\n", &[], "line 3: there is no sequence"),
-        ("# STOCKHOLM 1.0\na ACGT\nb ACG\n//\n", &[], "line 4: \"b\" has 3 columns and \"a\" has 4"),
-        ("# STOCKHOLM 1.0\na ACGT\n", &[], "line 2: the file ends inside an alignment"),
-        ("# STOCKHOLM 1.0\n//\n", &[], "line 2: the alignment has no sequences"),
-        ("# STOCKHOLM 1.0\na AC GT\n//\n", &[], "line 2: ' ' cannot be part"),
-        ("# STOCKHOLM 1.0\na ACGT\n#=GC SS HH\n//\n", &[], "#=GC SS has 2 columns"),
-        ("# STOCKHOLM 1.0\na ACGT\n#=GR b SS HHHH\n//\n", &[], "a #=GR line for \"b\", which has no sequence"),
-        ("# STOCKHOLM 1.0\na ACGT\n#=GX b SS HHHH\n//\n", &[], "line 3: a line starting #="),
-        ("# STOCKHOLM 1.0\na ACGT\n//\nb ACGT\n", &[], "line 4: a Stockholm alignment starts"),
-        (" 2 4\na ACGT\n", &[], "line 2: the file ends after 1 of 2 sequences"),
+        (
+            "# STOCKHOLM 1.0\na ACGT\nb ACG\n//\n",
+            &[],
+            "line 4: \"b\" has 3 columns and \"a\" has 4",
+        ),
+        (
+            "# STOCKHOLM 1.0\na ACGT\n",
+            &[],
+            "line 2: the file ends inside an alignment",
+        ),
+        (
+            "# STOCKHOLM 1.0\n//\n",
+            &[],
+            "line 2: the alignment has no sequences",
+        ),
+        (
+            "# STOCKHOLM 1.0\na AC GT\n//\n",
+            &[],
+            "line 2: ' ' cannot be part",
+        ),
+        (
+            "# STOCKHOLM 1.0\na ACGT\n#=GC SS HH\n//\n",
+            &[],
+            "#=GC SS has 2 columns",
+        ),
+        (
+            "# STOCKHOLM 1.0\na ACGT\n#=GR b SS HHHH\n//\n",
+            &[],
+            "a #=GR line for \"b\", which has no sequence",
+        ),
+        (
+            "# STOCKHOLM 1.0\na ACGT\n#=GX b SS HHHH\n//\n",
+            &[],
+            "line 3: a line starting #=",
+        ),
+        (
+            "# STOCKHOLM 1.0\na ACGT\n//\nb ACGT\n",
+            &[],
+            "line 4: a Stockholm alignment starts",
+        ),
+        (
+            " 2 4\na ACGT\n",
+            &[],
+            "line 2: the file ends after 1 of 2 sequences",
+        ),
         (" 2 4\na ACGT\nb ACG\n", &[], "line 3"),
-        (" 2 4\na ACGT\nb ACGTA\n", &[], "line 3: \"b\" has 5 columns or more"),
-        (" 2 4\na ACGT\nb AC.T\n", &[], "line 3: PHYLIP does not use ."),
-        (" 2 4\na ACGT\nb ACGT\nc ACGT\n", &[], "line 4: there is more here than the first line says"),
-        (" 2 4\na ACGT\na ACGT\n", &[], "line 3: the sequence \"a\" is there twice"),
+        (
+            " 2 4\na ACGT\nb ACGTA\n",
+            &[],
+            "line 3: \"b\" has 5 columns or more",
+        ),
+        (
+            " 2 4\na ACGT\nb AC.T\n",
+            &[],
+            "line 3: PHYLIP does not use .",
+        ),
+        (
+            " 2 4\na ACGT\nb ACGT\nc ACGT\n",
+            &[],
+            "line 4: there is more here than the first line says",
+        ),
+        (
+            " 2 4\na ACGT\na ACGT\n",
+            &[],
+            "line 3: the sequence \"a\" is there twice",
+        ),
         (" 0 4\n", &[], "line 1: an alignment of nothing"),
-        (" 99999999999 4\na ACGT\n", &[], "the file ends after 1 of 99999999999"),
-        (" 1 4\na ACGT\n", &[("format", "clustal")], "line 1: a Clustal file starts"),
+        (
+            " 99999999999 4\na ACGT\n",
+            &[],
+            "the file ends after 1 of 99999999999",
+        ),
+        (
+            " 1 4\na ACGT\n",
+            &[("format", "clustal")],
+            "line 1: a Clustal file starts",
+        ),
     ];
     for (text, opts, message) in cases {
         let error = parse(text, opts).unwrap_err();

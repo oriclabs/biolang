@@ -260,9 +260,48 @@ fn extract_aligned_sequences(val: &Value, func: &str) -> Result<Vec<(String, Str
             }
             Ok(result)
         }
+        // What read_fasta gives.
+        Value::Table(table) => {
+            let at = |names: [&str; 2]| names.iter().find_map(|n| table.col_index(n));
+            let Some(column) = at(["seq", "sequence"]) else {
+                return Err(BioLangError::type_error(
+                    format!("{func}() requires a Table with a column seq, as read_fasta() gives"),
+                    None,
+                ));
+            };
+            let names = at(["id", "name"]);
+            let mut result: Vec<(String, String)> = Vec::with_capacity(table.num_rows());
+            for (i, row) in table.rows.iter().enumerate() {
+                let name = match names.map(|n| &row[n]) {
+                    Some(Value::Str(name)) => name.clone(),
+                    _ => format!("seq{}", i + 1),
+                };
+                let sequence = get_seq_str(&row[column], func)?;
+                if let Some((first, other)) = result.first() {
+                    if other.len() != sequence.len() {
+                        return Err(BioLangError::type_error(
+                            format!(
+                                "{func}(): {name:?} has {} letters and {first:?} has {}, so these sequences are not aligned; msa() aligns them",
+                                sequence.len(),
+                                other.len()
+                            ),
+                            None,
+                        ));
+                    }
+                }
+                result.push((name, sequence));
+            }
+            if result.len() < 2 {
+                return Err(BioLangError::type_error(
+                    format!("{func}() requires at least 2 sequences"),
+                    None,
+                ));
+            }
+            Ok(result)
+        }
         _ => Err(BioLangError::type_error(
             format!(
-                "{func}() requires a List or MSA Record, got {}",
+                "{func}() requires a List, an alignment Record or a read_fasta() Table, got {}",
                 val.type_of()
             ),
             None,

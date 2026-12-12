@@ -1,4 +1,4 @@
-//! Alignment files: Clustal, Stockholm and PHYLIP.
+//! Alignment files: Clustal, Stockholm, PHYLIP and aligned FASTA.
 //!
 //! Written from the formats' own descriptions: the CLUSTAL W/X help for
 //! Clustal, the Pfam and Rfam documentation and the HMMER User's Guide for
@@ -40,6 +40,7 @@ pub enum Format {
     Clustal,
     Stockholm,
     Phylip,
+    Fasta,
 }
 
 impl Format {
@@ -48,6 +49,7 @@ impl Format {
             Format::Clustal => "clustal",
             Format::Stockholm => "stockholm",
             Format::Phylip => "phylip",
+            Format::Fasta => "fasta",
         }
     }
 
@@ -55,6 +57,8 @@ impl Format {
     pub fn of_first_line(line: &str) -> Option<Format> {
         if line.starts_with("# STOCKHOLM") {
             Some(Format::Stockholm)
+        } else if line.starts_with('>') {
+            Some(Format::Fasta)
         } else if is_clustal_header(line) {
             Some(Format::Clustal)
         } else if phylip_header(line).is_some() {
@@ -93,6 +97,78 @@ fn check_piece(piece: &str, line: usize) -> Found<()> {
         Some(c) => Err((line, format!("{c:?} cannot be part of a sequence"))),
         None => Ok(()),
     }
+}
+
+// ── FASTA ────────────────────────────────────────────────────────────
+
+/// The alignment of a FASTA file, whose sequences must be of one length. A
+/// sequence's name is the first word after its `>`.
+pub fn read_aligned_fasta(lines: &[String]) -> Result<Vec<Alignment>, String> {
+    aligned_fasta(lines).map_err(spoken)
+}
+
+fn aligned_fasta(lines: &[String]) -> Found<Vec<Alignment>> {
+    let mut out = Alignment::default();
+    let mut starts = Vec::new();
+    let mut seen = HashSet::new();
+    for (i, line) in lines.iter().enumerate() {
+        let number = i + 1;
+        if let Some(title) = line.strip_prefix('>') {
+            let name = title.split_whitespace().next().unwrap_or("").to_string();
+            if name.is_empty() {
+                return Err((number, "this sequence has no name".to_string()));
+            }
+            if !seen.insert(name.clone()) {
+                return Err((number, format!("the sequence {name:?} is there twice")));
+            }
+            out.names.push(name);
+            out.sequences.push(String::new());
+            starts.push(number);
+            continue;
+        }
+        let Some(sequence) = out.sequences.last_mut() else {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let message = "a FASTA file starts with a line beginning >";
+            return Err((number, message.to_string()));
+        };
+        for piece in line.split_whitespace() {
+            check_piece(piece, number)?;
+            sequence.push_str(piece);
+        }
+    }
+    let length = out.length();
+    if let Some(i) = out.sequences.iter().position(|s| s.len() != length) {
+        return Err((
+            starts[i],
+            format!(
+                "{:?} has {} letters and {:?} has {length}, so these sequences are not aligned; \
+                 msa() aligns them",
+                out.names[i],
+                out.sequences[i].len(),
+                out.names[0]
+            ),
+        ));
+    }
+    if out.names.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(vec![out])
+}
+
+pub fn write_aligned_fasta(a: &Alignment) -> Result<String, String> {
+    check_writable(a)?;
+    check_spaceless(a, "a FASTA file")?;
+    let mut out = String::new();
+    for (name, sequence) in a.names.iter().zip(&a.sequences) {
+        let _ = writeln!(out, ">{name}");
+        for start in (0..sequence.len()).step_by(WRAP) {
+            let end = (start + WRAP).min(sequence.len());
+            let _ = writeln!(out, "{}", &sequence[start..end]);
+        }
+    }
+    Ok(out)
 }
 
 // ── Clustal ──────────────────────────────────────────────────────────

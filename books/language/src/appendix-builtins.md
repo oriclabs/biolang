@@ -348,7 +348,7 @@ sample sheets, variant tables, and expression matrices.
 
 | Builtin | Description |
 |---|---|
-| `table(data) -> Table` | Create a table from a list of records, or from a record of columns. Columns keep the order they were written in |
+| `table(data) -> Table` | Create a table from a list of records, from a record of columns, or from a Matrix, whose row names become a first column `name`. Columns keep the order they were written in |
 | `select(tbl, ...cols) -> Table` | Pick columns by name |
 | `mutate(tbl, name, fn) -> Table` | Add or transform a column |
 | `summarize(grouped, \|key, rows\| {...}) -> Table` | Aggregate grouped data via closure |
@@ -401,8 +401,8 @@ or `.bgz` write BGZF-compressed output.
 | `feature_translate(record, feature, options?) -> Protein` | The protein of a GenBank CDS, by its own `/transl_table` and `/codon_start` |
 | `read_blast(path, {columns, no_hits}?) -> Table` | BLAST results, `-outfmt 6`, `7` or XML, one row per alignment under BLAST's column names; `parse_blast(text)` takes text |
 | `read_hmmer(path) -> Table` | HMMER3 `--tblout` or `--domtblout`; `parse_hmmer(text)` takes text |
-| `read_alignment(path, {format, names, layout}?) -> Record` | A Clustal, Stockholm or PHYLIP alignment: `names`, `sequences`, `n_seqs`, `length`, and Stockholm's annotations; `alignments(path)` streams a file of many, `parse_alignment(text)` and `parse_alignments(text)` take text |
-| `write_alignment(alignment, path, {format, names, layout}?) -> Int` | Write Clustal, Stockholm or PHYLIP, by the extension or `format`; `alignment_text(alignment)` returns the text |
+| `read_alignment(path, {format, names, layout}?) -> Record` | A Clustal, Stockholm, PHYLIP or aligned FASTA alignment: `names`, `sequences`, `n_seqs`, `length`, and Stockholm's annotations; `alignments(path)` streams a file of many, `parse_alignment(text)` and `parse_alignments(text)` take text |
+| `write_alignment(alignment, path, {format, names, layout}?) -> Int` | Write Clustal, Stockholm, PHYLIP or FASTA, by the extension or `format`; `alignment_text(alignment)` returns the text |
 | `read_gff(path, region?) -> Table` | Parse GFF/GTF; columns include `seqid`, `type`, `start`, `end`, and raw `attributes` text |
 | `read_bam(path, region?) -> Table` | Parse BAM; with a region, only the reads overlapping it (needs an index). The columns are the eleven SAM fields (`qname`, `flag`, `rname`, `pos`, `mapq`, `cigar`, `rnext`, `pnext`, `tlen`, `seq`, `qual`) and what `aligned_read()` computes from them: `is_paired`, `is_proper_pair`, `is_mapped`, `is_unmapped`, `is_reverse`, `is_mate_unmapped`, `is_mate_reverse`, `is_read1`, `is_read2`, `is_secondary`, `is_qc_fail`, `is_duplicate`, `is_supplementary`, `is_primary`, `aligned_length`, `query_length`, `end_pos` and `interval`. `read_sam`, `bam()`, `sam()` and `read_cram` give the same fields; `read_sam` on a BAM file says to use `read_bam` |
 | `read_cram(path, region?)`, `read_cram(path, {reference, region}) -> Table` | Parse CRAM 3.0/3.1 into `read_bam`'s columns. `reference` is the FASTA (with `.fai`) the file was compressed against, not needed when it carries its own bases; a region reads only the containers the `.crai` points to |
@@ -966,7 +966,7 @@ serialization.
 | `kb(n) -> Int` | Convert kilobases to base pairs (`n * 1000`) |
 | `mb(n) -> Int` | Convert megabases to base pairs (`n * 1_000_000`) |
 | `gb(n) -> Int` | Convert gigabases to base pairs (`n * 1_000_000_000`) |
-| `json_stringify(val) -> Str` | Serialize any value to a JSON string |
+| `json_stringify(val) -> Str` | Serialize any value to a JSON string; a Matrix becomes a list of its rows |
 | `json_parse(s) -> Any` | Parse a JSON string into a BioLang value |
 | `env(name) -> Str \| Nil` | Read an environment variable |
 | `exit(code?) -> Never` | Terminate the process with an exit code (default: 0) |
