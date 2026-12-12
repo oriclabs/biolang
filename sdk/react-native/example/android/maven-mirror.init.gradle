@@ -1,0 +1,22 @@
+// For CI: takes Maven Central's files from Google's copy of it. Maven Central
+// answers HTTP 429 to a runner whose address has asked too often, and Gradle
+// then fails without asking the next repository, even for a plugin that only
+// the Gradle plugin portal has.
+def mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+def central = ["https://repo.maven.apache.org/maven2", "https://repo1.maven.org/maven2"]
+def useMirror = { repositories ->
+  repositories.configureEach { repository ->
+    if (repository instanceof MavenArtifactRepository && central.any { repository.url.toString().startsWith(it) }) {
+      repository.url = uri(mirror)
+    }
+  }
+}
+beforeSettings { settings ->
+  useMirror(settings.pluginManagement.repositories)
+  useMirror(settings.buildscript.repositories)
+  useMirror(settings.dependencyResolutionManagement.repositories)
+}
+allprojects {
+  useMirror(buildscript.repositories)
+  useMirror(repositories)
+}
