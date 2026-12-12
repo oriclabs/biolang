@@ -456,10 +456,10 @@ fn the_axes_of_an_embedding_are_named_by_its_columns() {
 }
 
 #[test]
-fn umap_columns_are_drawn_before_plain_x_and_y() {
+fn plain_x_and_y_are_drawn_before_umap_columns() {
     let both = "to_table([{x: 10.0, y: 20.0, umap1: 1.0, umap2: 2.0}, {x: 30.0, y: 10.0, umap1: 3.0, umap2: 1.0}])";
     let figure = svg(&format!("umap_plot({both}, {{title: \"Subset\"}})"));
-    assert!(figure.contains("UMAP 1 1, UMAP 2 2"), "{figure}");
+    assert!(figure.contains("x 10, y 20"), "{figure}");
 }
 
 #[test]
