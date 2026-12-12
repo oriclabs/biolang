@@ -510,3 +510,9 @@ fn damaged_files_never_panic() {
         }
     }
 }
+
+#[test]
+fn an_aligned_fasta_of_empty_sequences_is_an_error() {
+    let error = call("parse_alignment", vec![s(">a\n>b\n")]).unwrap_err();
+    assert!(format!("{error:?}").contains("empty"), "{error:?}");
+}

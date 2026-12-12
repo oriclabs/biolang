@@ -1097,17 +1097,26 @@ the steps together in `rnaseq_de` and `moderated_de`.
 
 | Builtin | Arity | Description |
 |---|---|---|
-| `nb_fit(counts, design, options?)` | 2-3 | Fit every gene: `genes` (mean, dispersions, outliers), `coefficients`, `standard_errors`, `size_factors`, `trend`. Options `size_factors`, `trend` (`"parametric"`, `"mean"`), `dispersions`, `replace_outliers` |
+| `nb_fit(counts, design, options?)` | 2-3 | Fit every gene: `genes` (mean, dispersions, outliers), `coefficients`, `standard_errors`, `size_factors`, `trend`. Options `size_factors`, `trend` (`"parametric"`, `"mean"`), `dispersions`, `replace_outliers`, `gene_col` |
 | `nb_test(fit, contrast, options?)` | 2-3 | Wald test: `results` with `log2fc`, `se`, `stat`, `pvalue`, `padj`, `status`. Options `threshold`, `alternative`, `alpha`, `filter`, `cooks` |
 | `nb_shrink(fit, coefficient, options?)` | 2-3 | Shrunken fold changes with `posterior_sd`, `lfsr`, `svalue`. Options `prior` (`"cauchy"`, `"normal"`), `scale` |
 | `vst(counts_or_fit, options?)` | 1-2 | Variance-stabilised log2 counts for PCA and heatmaps |
 | `tmm_factors(counts, options?)` | 1-2 | TMM scaling factors (Robinson & Oshlack 2010) |
-| `gene_lm_fit(log_expr, design)` | 2 | Linear model of every gene with moderated variances |
+| `gene_lm_fit(log_expr, design, options?)` | 2-3 | Linear model of every gene with moderated variances. Option `gene_col` |
 | `gene_lm_test(fit, contrast)` | 2 | Moderated t test; a list of contrasts gives an F test |
 
 A contrast is the name of a coefficient, `{factor: "group", level: "b",
 versus: "a"}` for one category against another (the reference, when `versus` is
-left out), weights `{coefficient: weight}`, or a list of weights.
+left out), weights `{coefficient: weight}`, or a list of weights. `"~ group"`
+and `"~ 0 + group"` give the same comparison. When the factor interacts with
+another variable, the comparison holds where that variable is at its reference,
+or 0, and the result's `contrast` says so. `nb_shrink` needs a design with an
+intercept, where differences from the reference are coefficients.
+
+The genes of a table are named by its one column of text. When they are
+numbers, such as Entrez identifiers, name the column: `{gene_col: "entrez"}`. A
+column of whole numbers with a name like an identifier's is refused otherwise,
+as it would be taken for a sample.
 
 With two or three samples a group, the share of false discoveries runs above
 the one asked for, as it does with DESeq2: there is little to judge a gene's

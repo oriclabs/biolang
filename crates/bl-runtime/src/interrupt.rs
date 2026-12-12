@@ -33,6 +33,16 @@ pub fn interrupt_flag() -> Option<Arc<AtomicBool>> {
     FLAG.with(|cell| cell.borrow().clone())
 }
 
+/// A question other threads can ask too: whether the host asked this one to
+/// stop.
+pub fn stopper() -> impl Fn() -> bool + Sync {
+    let flag = interrupt_flag();
+    move || {
+        flag.as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Relaxed))
+    }
+}
+
 /// Fail with [`ErrorKind::Interrupted`] if the host asked this thread to stop.
 ///
 /// The flag is left set: the host clears it before the next run. Clearing it

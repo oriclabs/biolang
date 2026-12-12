@@ -487,10 +487,25 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   drawn later or in `plot_grid`, is now the one the same call draws as SVG.
 - **The axes of `umap_plot` are named by the columns drawn**, not guessed from
   the title: `{title: "Subset"}` turned "UMAP 1" into "Dim 1". Columns `x` and
-  `y` with a title that names no embedding are called `x` and `y`. A table with
-  both is drawn by its UMAP columns, where it was drawn by `x` and `y`. A list of
+  `y` with a title that names no embedding are called `x` and `y`. A list of
   records may have the same columns as a table (PCA and t-SNE ones were drawn
   at the origin), and a point without a coordinate is left out.
+- **`lm` takes a column declared nominal or ordinal as categories.** Numbers
+  that `set_measure` had declared so were fitted as a slope.
+- **An `anova` of groups that do not vary** has an infinite F and p = 0 when
+  the groups differ, where p was NaN. When all values are the same both are NaN.
+- **Formulas that stand for too many terms are refused at once.** `lm` with
+  `a * b * ... * r` ran on without an end; more than 10,000 terms is an error.
+- **`heatmap` refuses a row longer than the first.** Its last cells were drawn
+  past the edge, over the colour scale. Shorter rows still leave cells empty.
+- **An apostrophe inside a tree's name is a letter**, as in `(O'Brien:1,B:2);`.
+  Only one at the start of a name opens a quoted name, and a quoted name that
+  does not end is an error.
+- **`pdb_parse` starts a new model after `ENDMDL`** when no `MODEL` record
+  does, so copies are no longer stacked, and refuses coordinates that are not
+  finite numbers.
+- **`plot_grid` accepts a panel with a text such as "x onset = 3".** It took
+  the words for an event handler.
 - **The outermost points of `volcano` and `ma_plot` are whole.** The edge of the
   plot cut them in half.
 - **Very small p-values are no longer 0.** The F tests of `lm`, `anova` and

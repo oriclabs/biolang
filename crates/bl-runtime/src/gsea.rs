@@ -282,6 +282,11 @@ fn float(x: f64) -> Value {
     }
 }
 
+/// Every thread holds this many scores at a time.
+const MOST_PERMUTATIONS: usize = 1_000_000;
+/// And this many sets, each with its genes.
+const MOST_SAMPLES: usize = 10_001;
+
 struct Task<'a> {
     name: &'a str,
     hits: Vec<u32>,
@@ -318,8 +323,23 @@ pub(crate) fn gsea_multilevel(args: &[Value]) -> Result<Value> {
         ));
     }
     let permutations = whole_option(&options, "permutations", func, 1000, 100)?;
+    if permutations > MOST_PERMUTATIONS {
+        return Err(type_error(
+            func,
+            format!("permutations is at most {MOST_PERMUTATIONS}, got {permutations}; smaller p-values come from the levels, not from more permutations"),
+        ));
+    }
     // Odd, so that the sample has a middle.
     let sample_size = whole_option(&options, "sample_size", func, 101, 11)? | 1;
+    if sample_size > MOST_SAMPLES {
+        return Err(type_error(
+            func,
+            format!(
+                "sample_size is at most {MOST_SAMPLES}, got {}",
+                options["sample_size"]
+            ),
+        ));
+    }
     let smallest = number_option(&options, "smallest_p", func)?.unwrap_or(1e-50);
     if !(1e-300..1.0).contains(&smallest) {
         return Err(type_error(
@@ -398,7 +418,16 @@ pub(crate) fn gsea_multilevel(args: &[Value]) -> Result<Value> {
         .iter()
         .map(|s| s.map_or(f64::NAN, |s| s.p_value))
         .collect();
-    let adjusted = bl_core::bio_core::rnaseq::nb::benjamini_hochberg(&p);
+    // A set without a p-value was not tested and does not count.
+    let tested: Vec<usize> = (0..p.len()).filter(|&i| p[i].is_finite()).collect();
+    let values: Vec<f64> = tested.iter().map(|&i| p[i]).collect();
+    let mut adjusted = vec![f64::NAN; p.len()];
+    for (&i, q) in tested
+        .iter()
+        .zip(bl_core::bio_core::rnaseq::nb::benjamini_hochberg(&values))
+    {
+        adjusted[i] = q;
+    }
     let mut order: Vec<usize> = (0..tasks.len()).collect();
     order.sort_by(|&a, &b| {
         let key = |i: usize| (p[i], -found[i].map_or(0.0, |s| s.normalized.abs()));

@@ -180,8 +180,17 @@ impl Tree {
             length: 0.0,
         });
         let mut out = Self { nodes };
-        // The old root may be left with nothing to join.
-        out.join_through(way[way.len() - 1]);
+        // The old root may be left with one branch, and then joins nothing,
+        // or with none, when it stood on a stem. It is not a tip, so it goes,
+        // and so does what then ends in nothing above it.
+        let mut left = way[way.len() - 1];
+        while let (true, Some(parent)) =
+            (out.nodes[left].children.is_empty(), out.nodes[left].parent)
+        {
+            out.nodes[parent].children.retain(|&c| c != left);
+            left = parent;
+        }
+        out.join_through(left);
         out.renumbered(new_root)
     }
 
@@ -637,4 +646,68 @@ pub fn compare(a: &Tree, b: &Tree, rooted: bool) -> Result<TreeDistance, String>
         only_first,
         only_second,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tips(tree: &Tree) -> Vec<String> {
+        let mut names: Vec<String> = tree
+            .tips()
+            .into_iter()
+            .map(|i| tree.nodes[i].label.clone())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_new_root_keeps_the_tips_of_trees_with_single_children() {
+        let mut state = 11u64;
+        let mut next = |below: usize| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (state >> 33) as usize % below
+        };
+        for _ in 0..500 {
+            // Most nodes are put on a late node, which gives long stems.
+            let n = 4 + next(14);
+            let mut rows: Vec<(Option<usize>, String, f64)> = vec![(None, String::new(), 0.0)];
+            let mut children = vec![0; n];
+            for i in 1..n {
+                let parent = if next(2) == 0 { i - 1 } else { next(i) };
+                children[parent] += 1;
+                rows.push((Some(parent), String::new(), 1.0 + next(5) as f64));
+            }
+            for i in 0..n {
+                if children[i] == 0 {
+                    rows[i].1 = format!("t{i}");
+                }
+            }
+            let tree = Tree::new(rows).unwrap();
+            let expected = tips(&tree);
+            if expected.len() < 2 {
+                continue;
+            }
+            for tip in &expected {
+                // A tip that all others descend with may have no place for a
+                // root; what comes back must have the same tips.
+                if let Ok(turned) = tree.reroot(std::slice::from_ref(tip), 0.5) {
+                    assert_eq!(tips(&turned), expected, "{} at {tip}", tree.newick());
+                }
+            }
+            let middle = tree.midpoint().unwrap();
+            assert_eq!(tips(&middle), expected, "{}", tree.newick());
+            let depths = middle.depths();
+            let longest = |t: &Tree| {
+                t.tip_distances()
+                    .iter()
+                    .flatten()
+                    .fold(0.0f64, |a, b| a.max(*b))
+            };
+            assert!((longest(&tree) - longest(&middle)).abs() < 1e-9);
+            let deepest = middle.tips().iter().fold(0.0f64, |a, &i| a.max(depths[i]));
+            assert!((deepest * 2.0 - longest(&tree)).abs() < 1e-9);
+        }
+    }
 }

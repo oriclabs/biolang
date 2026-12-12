@@ -331,18 +331,74 @@ pub(crate) struct NexusTree {
     pub newick: String,
 }
 
+/// Whether a quote after `before` opens a name; inside a word, as in O'Brien
+/// or 5' end, it is an apostrophe.
+fn opens_name(before: Option<char>) -> bool {
+    before.is_none_or(|c| c.is_whitespace() || "(),:;=*\u{1}".contains(c))
+}
+
+/// Whether this block has trees to read. The text of others, such as NOTES,
+/// follows rules of its own.
+fn has_trees(command: &str) -> Option<bool> {
+    let mut words = command.split_whitespace();
+    words
+        .next()
+        .filter(|word| word.eq_ignore_ascii_case("begin"))
+        .map(|_| {
+            words
+                .next()
+                .is_some_and(|name| name.trim_matches('\'').eq_ignore_ascii_case("trees"))
+        })
+}
+
+/// What comes after the `end;` of a block, which starts a line or a command.
+fn after_block(text: &str) -> &str {
+    let mut start = true;
+    for (i, c) in text.char_indices() {
+        if start && !c.is_whitespace() {
+            let word = text[i..]
+                .find(|c: char| !c.is_ascii_alphabetic())
+                .unwrap_or(text.len() - i);
+            let rest = text[i + word..].trim_start();
+            let name = &text[i..i + word];
+            if (name.eq_ignore_ascii_case("end") || name.eq_ignore_ascii_case("endblock"))
+                && rest.starts_with(';')
+            {
+                return &rest[1..];
+            }
+        }
+        start = matches!(c, ';' | '\n' | '\r') || (start && c.is_whitespace());
+    }
+    ""
+}
+
 /// The commands of a Nexus file: text up to a `;` that is not in quotes or in
 /// a [comment]. Comments go, except one like [&R] that says how a tree is
-/// rooted, which is kept as `\u{1}R`.
+/// rooted, which is kept as `\u{1}R`. Blocks without trees are passed over.
 fn commands(text: &str) -> std::result::Result<Vec<String>, String> {
-    let mut out = Vec::new();
+    let text = text.trim_start_matches('\u{feff}').trim_start();
+    let text = match text.get(..6) {
+        Some(head) if head.eq_ignore_ascii_case("#nexus") => &text[6..],
+        _ => text,
+    };
+    let mut out: Vec<String> = Vec::new();
     let mut now = String::new();
     let (mut quote, mut depth) = (false, 0usize);
     let mut comment = String::new();
-    for c in text.chars() {
+    let mut before = None;
+    let mut rest = text.chars();
+    while let Some(c) = rest.next() {
         if quote {
             now.push(c);
-            quote = c != '\'';
+            if c == '\'' {
+                // Two quotes inside a quoted name stand for one.
+                if rest.as_str().starts_with('\'') {
+                    now.push('\'');
+                    rest.next();
+                } else {
+                    quote = false;
+                }
+            }
         } else if depth > 0 {
             match c {
                 '[' => depth += 1,
@@ -354,6 +410,8 @@ fn commands(text: &str) -> std::result::Result<Vec<String>, String> {
                             "&U" => now.push_str("\u{1}U"),
                             _ => {}
                         }
+                        before = None;
+                        continue;
                     }
                 }
                 _ => comment.push(c),
@@ -361,7 +419,7 @@ fn commands(text: &str) -> std::result::Result<Vec<String>, String> {
         } else {
             match c {
                 '\'' => {
-                    quote = true;
+                    quote = opens_name(before);
                     now.push(c);
                 }
                 '[' => {
@@ -369,8 +427,13 @@ fn commands(text: &str) -> std::result::Result<Vec<String>, String> {
                     comment.clear();
                 }
                 ';' => {
-                    out.push(now.trim().to_string());
+                    let command = now.trim().to_string();
                     now.clear();
+                    if has_trees(&command) == Some(false) {
+                        rest = after_block(rest.as_str()).chars();
+                    } else {
+                        out.push(command);
+                    }
                 }
                 '\n' | '\r' | '\t' => {
                     if !now.ends_with(' ') {
@@ -380,6 +443,7 @@ fn commands(text: &str) -> std::result::Result<Vec<String>, String> {
                 c => now.push(c),
             }
         }
+        before = Some(c);
     }
     if depth > 0 {
         return Err("unbalanced square-bracket annotation".into());
@@ -387,8 +451,8 @@ fn commands(text: &str) -> std::result::Result<Vec<String>, String> {
     if quote {
         return Err("a quoted name does not end".into());
     }
-    let rest = now.trim().trim_start_matches(|c: char| c == '\u{feff}');
-    if !rest.is_empty() && !rest.to_ascii_lowercase().starts_with("#nexus") {
+    let rest = now.trim();
+    if !rest.is_empty() {
         out.push(rest.to_string());
     }
     Ok(out)
@@ -397,11 +461,17 @@ fn commands(text: &str) -> std::result::Result<Vec<String>, String> {
 /// The next name of `text` from byte `at`, as it stands, and where it ends.
 fn word(text: &str, at: usize) -> (&str, usize) {
     let rest = &text[at..];
-    let mut quote = false;
-    for (i, c) in rest.char_indices() {
-        if c == '\'' {
-            quote = !quote;
-        } else if !quote && (c.is_whitespace() || "(),:;=\u{1}".contains(c)) {
+    let mut quote = rest.starts_with('\'');
+    let mut doubled = false;
+    for (i, c) in rest.char_indices().skip(usize::from(quote)) {
+        if quote {
+            if c == '\'' && !doubled {
+                doubled = rest[i + 1..].starts_with('\'');
+                quote = doubled;
+            } else {
+                doubled = false;
+            }
+        } else if c.is_whitespace() || "(),:;=\u{1}".contains(c) {
             return (&rest[..i], at + i);
         }
     }
@@ -421,11 +491,7 @@ pub(crate) fn read_nexus(text: &str) -> std::result::Result<Vec<NexusTree>, Stri
     let mut names: HashMap<String, String> = HashMap::new();
     let mut out = Vec::new();
     for command in commands(text)? {
-        let command = command
-            .trim_start_matches('\u{feff}')
-            .trim_start_matches("#NEXUS")
-            .trim_start_matches("#nexus")
-            .trim_start();
+        let command = command.as_str();
         let (first, after) = word(command, 0);
         match first.to_ascii_lowercase().as_str() {
             // A new block has a translate table of its own.
@@ -464,11 +530,23 @@ pub(crate) fn read_nexus(text: &str) -> std::result::Result<Vec<NexusTree>, Stri
 }
 
 fn translate(text: &str, names: &mut HashMap<String, String>) -> std::result::Result<(), String> {
-    let mut quote = false;
-    let entries = text.split(|c: char| {
-        quote ^= c == '\'';
-        c == ',' && !quote
-    });
+    // Entries are split at the commas outside quoted names.
+    let mut entries = Vec::new();
+    let (mut start, mut at) = (0, 0);
+    while at < text.len() {
+        let (_, end) = word(text, at);
+        if end == at {
+            let c = text[at..].chars().next().unwrap_or(' ');
+            at += c.len_utf8();
+            if c == ',' {
+                entries.push(&text[start..at - 1]);
+                start = at;
+            }
+        } else {
+            at = end;
+        }
+    }
+    entries.push(&text[start..]);
     for entry in entries {
         let entry = entry.trim();
         if entry.is_empty() {
@@ -508,13 +586,15 @@ fn with_names(newick: &str, names: &HashMap<String, String>) -> String {
             } else {
                 at = end;
             }
-        } else if c == '\'' {
+        } else {
+            // The name of an inner node, or a length, stays as it is.
             let (name, end) = word(newick, at);
             out.push_str(name);
             at = end;
-        } else {
-            out.push(c);
-            at += c.len_utf8();
+            if name.is_empty() {
+                out.push(c);
+                at += c.len_utf8();
+            }
         }
     }
     out

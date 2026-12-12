@@ -3178,7 +3178,7 @@ extension SessionBuiltins on Session {
   BlTable featureGroup(Object? features, [Object? mzTolPpm, Object? rtTol]) =>
       _table(this, 'feature_group', 1, [features, mzTolPpm, rtTol]);
 
-  /// Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous \`feature\` column, or by a cluster column when none is given. Points carry their name, taken from \`name_col\`, \`label_col\` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only those with the highest values do, and \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
+  /// Draws a 2-D embedding (the first of x/y, UMAP1/UMAP2, PC1/PC2 and tSNE1/tSNE2 that a Table or List of records has) coloured by the continuous \`feature\` column, or by a cluster column when none is given. Points carry their name, taken from \`name_col\`, \`label_col\` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only those with the highest values do, and \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
   ///
   /// BioLang: `feature_plot(points, {feature, color, label_col, point_size, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil`
   ///
@@ -3787,17 +3787,23 @@ extension SessionBuiltins on Session {
   BlTable geneIdMap(Object? annotation) =>
       _table(this, 'gene_id_map', 1, [annotation]);
 
-  /// Linear model of log expression, gene by gene, for a design matrix from model_matrix(), with each gene's variance moderated towards a common value by empirical Bayes (Smyth 2004, the method of limma's eBayes). Test the result with gene_lm_test().
+  /// Linear model of log expression, gene by gene, for a design matrix from model_matrix(), with each gene's variance moderated towards a common value by empirical Bayes (Smyth 2004, the method of limma's eBayes). Test the result with gene_lm_test(). Option: gene_col (the column of genes when it holds numbers).
   ///
-  /// BioLang: `gene_lm_fit(log_expr, design) → Record`
+  /// BioLang: `gene_lm_fit(log_expr, design, options?) → Record`
   ///
   /// ```biolang
   /// let fit = gene_lm_fit(log_expr, model_matrix(samples, "~ group"))
   /// ```
   ///
+  /// - `options`: Optional.
+  ///
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  Map<String, Object?> geneLmFit(Object? logExpr, Object? design) =>
-      _record(this, 'gene_lm_fit', 2, [logExpr, design]);
+  Map<String, Object?> geneLmFit(
+    Object? logExpr,
+    Object? design, [
+    Object? options,
+  ]) =>
+      _record(this, 'gene_lm_fit', 2, [logExpr, design, options]);
 
   /// Moderated t tests of a contrast of a gene_lm_fit(), written as for nb_test(), or a moderated F test of several when given a list of them. \`results\` has log2fc, se, stat, pvalue and padj for each gene.
   ///
@@ -6344,7 +6350,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   int n50(Object? lengths) => _int(this, 'n50', 1, [lengths]);
 
-  /// Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates). Test the result with nb_test().
+  /// Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
   ///
   /// BioLang: `nb_fit(counts, design, options?) → Record`
   ///
@@ -11138,7 +11144,7 @@ extension SessionBuiltins on Session {
   double tm(Object? seq, [Object? options]) =>
       _float(this, 'tm', 1, [seq, options]);
 
-  /// Trimmed mean of M values scaling factors (Robinson & Oshlack 2010): \`factors\` multiply the library sizes, and \`size_factors\` are ready for nb_fit(). Options: reference (a sample), trim_m (0.3), trim_a (0.05).
+  /// Trimmed mean of M values scaling factors (Robinson & Oshlack 2010): \`factors\` multiply the library sizes, and \`size_factors\` are ready for nb_fit(). Options: reference (a sample), trim_m (0.3), trim_a (0.05), gene_col (the column of genes when it holds numbers).
   ///
   /// BioLang: `tmm_factors(counts, options?) → Record`
   ///
@@ -11700,7 +11706,7 @@ extension SessionBuiltins on Session {
   Object? umap(Object? data, Object? nComponents, [Object? options]) =>
       _invoke(this, 'umap', 2, [data, nComponents, options]);
 
-  /// Draws a 2-D embedding scatter (UMAP1/UMAP2, x/y, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by \`color\`/\`color_col\` or an auto-detected cluster/group/label/cell_type column. The axes are named by the columns drawn; x and y are named by the title, and stay x and y when that names no embedding. \`xlab\` and \`ylab\` name them yourself. Points carry their name, taken from \`name_col\`, \`label_col\` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only the labelled ones do, and \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
+  /// Draws a 2-D embedding scatter (the first of x/y, UMAP1/UMAP2, PC1/PC2 and tSNE1/tSNE2 that a Table or List of records has), coloured by \`color\`/\`color_col\` or an auto-detected cluster/group/label/cell_type column. The axes are named by the columns drawn; x and y are named by the title, and stay x and y when that names no embedding. \`xlab\` and \`ylab\` name them yourself. Points carry their name, taken from \`name_col\`, \`label_col\` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only the labelled ones do, and \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
   ///
   /// BioLang: `umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, xlab, ylab, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil`
   ///
@@ -12083,7 +12089,7 @@ extension SessionBuiltins on Session {
   Object? volcanoPlot(Object? data, [Object? options]) =>
       _invoke(this, 'volcano_plot', 1, [data, options]);
 
-  /// Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend.
+  /// Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: "entrez"} names the column of genes when it holds numbers.
   ///
   /// BioLang: `vst(counts_or_fit, options?) → Matrix`
   ///

@@ -26,24 +26,36 @@ pub struct Atom {
 pub fn parse_pdb(text: &str) -> Result<Vec<Atom>, String> {
     let mut out = Vec::new();
     let mut model = 1;
-    let mut models_seen = 0;
+    // The highest number a model has had, and whether the last one ended.
+    let mut highest = 0;
+    let mut ended = false;
     for (i, line) in text.lines().enumerate() {
         let cell = |range: std::ops::Range<usize>| line.get(range).map(str::trim).unwrap_or("");
         match cell(0..6.min(line.len())) {
             "MODEL" => {
-                models_seen += 1;
                 model = line
                     .get(6..)
                     .and_then(|t| t.trim().parse().ok())
-                    .unwrap_or(models_seen);
+                    .unwrap_or(highest + 1);
+                highest = highest.max(model);
+                ended = false;
             }
+            "ENDMDL" => ended = true,
             record @ ("ATOM" | "HETATM") => {
+                // Atoms after the end of a model are of another one, also
+                // when no MODEL record says so.
+                if ended {
+                    model = highest + 1;
+                    ended = false;
+                }
+                highest = highest.max(model);
                 // Placing a damaged atom at 0, 0, 0 would quietly change
                 // every distance.
                 let coordinate = |range, axis| {
-                    cell(range)
-                        .parse::<f64>()
-                        .map_err(|_| format!("line {} has no readable {axis} coordinate", i + 1))
+                    let value = cell(range).parse::<f64>().ok();
+                    value
+                        .filter(|v| v.is_finite())
+                        .ok_or_else(|| format!("line {} has no readable {axis} coordinate", i + 1))
                 };
                 out.push(Atom {
                     record: record.to_string(),
@@ -309,7 +321,8 @@ impl Layout {
     fn atom(&self, row: &[String], line: usize) -> Result<Atom, String> {
         let cell = |at: Option<usize>| at.map_or("", |i| row[i].as_str());
         let coordinate = |axis: usize| {
-            row[self.position[axis]].parse::<f64>().map_err(|_| {
+            let value = row[self.position[axis]].parse::<f64>().ok();
+            value.filter(|v| v.is_finite()).ok_or_else(|| {
                 format!(
                     "the atom that ends on line {line} has no readable {} coordinate",
                     ["x", "y", "z"][axis]
@@ -782,4 +795,38 @@ fn top_eigenvector(mut a: [[f64; 4]; 4]) -> [f64; 4] {
     let length = out.iter().map(|x| x * x).sum::<f64>().sqrt();
     out = out.map(|x| x / length);
     out
+}
+
+#[cfg(test)]
+mod model_tests {
+    use super::*;
+
+    fn atom(x: &str) -> String {
+        format!(
+            "ATOM      1  CA  ALA A   1    {x:>8}{:>8}{:>8}\n",
+            "1.000", "2.000"
+        )
+    }
+
+    #[test]
+    fn the_end_of_a_model_starts_another() {
+        let models = |text: String| -> Vec<_> {
+            parse_pdb(&text).unwrap().iter().map(|a| a.model).collect()
+        };
+        let a = atom("0.500");
+        assert_eq!(models(format!("{a}ENDMDL\n{a}{a}ENDMDL\nEND\n")), [1, 2, 2]);
+        assert_eq!(models(format!("{a}{a}")), [1, 1]);
+        assert_eq!(
+            models(format!("MODEL        3\n{a}ENDMDL\n{a}MODEL\n{a}ENDMDL\n")),
+            [3, 4, 5]
+        );
+    }
+
+    #[test]
+    fn coordinates_are_finite() {
+        for bad in ["nan", "inf", "-inf", "1e999"] {
+            let error = parse_pdb(&format!("{}{}", atom("1.000"), atom(bad))).unwrap_err();
+            assert!(error.contains("line 2"), "{error}");
+        }
+    }
 }

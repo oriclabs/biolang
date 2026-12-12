@@ -666,13 +666,24 @@ pub(super) fn parse_newick_node(data: &[u8], mut pos: usize) -> Result<(TreeNode
             if quote && data.get(pos + 1) == Some(&b'\'') {
                 name.push(b'\'');
                 pos += 1;
+            } else if quote {
+                quote = false;
+            } else if name.iter().all(u8::is_ascii_whitespace) {
+                // Only at the start of a name; that of O'Brien is a letter.
+                quote = true;
             } else {
-                quote = !quote;
+                name.push(b'\'');
             }
         } else {
             name.push(data[pos]);
         }
         pos += 1;
+    }
+    if quote {
+        return Err(BioLangError::type_error(
+            "phylo_tree(): a quoted name does not end",
+            None,
+        ));
     }
     let name = String::from_utf8_lossy(&name);
     // Parse branch length

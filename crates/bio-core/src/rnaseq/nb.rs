@@ -5,6 +5,7 @@
 //! size factors s, dispersion alpha (variance = mu + alpha mu^2), design X.
 
 use super::special::*;
+use crate::parallel::Run;
 use crate::stats_ops::{f_distribution_quantile, ln_gamma, normal_cdf, normal_quantile, normal_sf};
 
 /// The smallest dispersion considered; a gene there varies no more than
@@ -57,6 +58,30 @@ impl Design {
                 }
             })
             .collect()
+    }
+
+    /// Whether `weights` on the coefficients make a change: something that
+    /// stays the same when the level of every sample goes up by one.
+    pub fn is_change(&self, weights: &[f64]) -> bool {
+        let p = self.coefficients;
+        // The coefficients that give every sample the level one, if any do.
+        let ones = vec![1.0; self.samples];
+        let Some(l) = cholesky(&cross_product(&self.x, &ones, p), p) else {
+            return true;
+        };
+        let mut level = vec![0.0; p];
+        for j in 0..self.samples {
+            for (sum, x) in level.iter_mut().zip(self.row(j)) {
+                *sum += x;
+            }
+        }
+        cholesky_solve(&l, p, &mut level);
+        let is_level = (0..self.samples).all(|j| {
+            let fitted: f64 = self.row(j).iter().zip(&level).map(|(x, b)| x * b).sum();
+            (fitted - 1.0).abs() < 1e-6
+        });
+        let raised: f64 = weights.iter().zip(&level).map(|(w, b)| w * b).sum();
+        !is_level || raised.abs() < 1e-6
     }
 
     /// Whether the columns are linearly independent.
@@ -453,7 +478,8 @@ fn gene_dispersions(
     s: &[f64],
     design: &Design,
     rows: &[usize],
-) -> (Vec<f64>, Vec<Vec<f64>>) {
+    run: &Run,
+) -> Result<(Vec<f64>, Vec<Vec<f64>>), String> {
     let (m, p) = (counts.samples, design.coefficients);
     let highest = (m as f64).max(10.0);
     let groups = design.groups();
@@ -464,10 +490,8 @@ fn gene_dispersions(
     let l = cholesky(&cross_product(&design.x, &ones, p), p).expect("a design of full rank");
     let inverse = cholesky_inverse(&l, p);
     let ridge = vec![RIDGE / (LN2 * LN2); p];
-    let mut out = Vec::with_capacity(rows.len());
-    let mut means = Vec::with_capacity(rows.len());
-    for &gene in rows {
-        let k = counts.row(gene);
+    let found = run.each(rows.len(), |at| {
+        let k = counts.row(rows[at]);
         let q = normalised(k, s);
         let mut xq = vec![0.0; p];
         for j in 0..m {
@@ -508,15 +532,13 @@ fn gene_dispersions(
         };
         let mu: Vec<f64> = mu.iter().map(|mu| mu.max(MIN_MEAN)).collect();
         let problem = DispersionProblem { k, mu: &mu, design };
-        out.push(
-            problem
-                .climb(start, highest)
-                .exp()
-                .clamp(MIN_DISPERSION, highest),
-        );
-        means.push(mu);
-    }
-    (out, means)
+        let dispersion = problem
+            .climb(start, highest)
+            .exp()
+            .clamp(MIN_DISPERSION, highest);
+        (dispersion, mu)
+    })?;
+    Ok(found.into_iter().unzip())
 }
 
 /// Fit `extra / mean + asymptotic` by gamma regression with an identity
@@ -604,6 +626,7 @@ pub fn trend_only(
     design: &Design,
     given: Option<Vec<f64>>,
     flat: bool,
+    run: &Run,
 ) -> Result<(Trend, Vec<f64>), String> {
     let s = match given {
         Some(s) => s,
@@ -616,7 +639,7 @@ pub fn trend_only(
         .map(|g| mean(&normalised(counts.row(g), &s)))
         .collect();
     let rows: Vec<usize> = (0..counts.genes).filter(|&g| means[g] > 0.0).collect();
-    let (gene_wise, _) = gene_dispersions(counts, &s, design, &rows);
+    let (gene_wise, _) = gene_dispersions(counts, &s, design, &rows, run)?;
     let (x, d): (Vec<f64>, Vec<f64>) = rows
         .iter()
         .zip(&gene_wise)
@@ -719,8 +742,9 @@ fn final_dispersion(
     (best.clamp(MIN_DISPERSION, highest), false)
 }
 
-/// Fit the model to every gene.
-pub fn fit(counts: &Counts, design: &Design, options: &Options) -> Result<Fit, String> {
+/// Fit the model to every gene. The result does not depend on the number of
+/// threads of `run`.
+pub fn fit(counts: &Counts, design: &Design, options: &Options, run: &Run) -> Result<Fit, String> {
     let (n, m, p) = (counts.genes, counts.samples, design.coefficients);
     let s = match &options.size_factors {
         Some(s) => s.clone(),
@@ -758,7 +782,7 @@ pub fn fit(counts: &Counts, design: &Design, options: &Options) -> Result<Fit, S
         if m <= p {
             return Err(format!("{m} samples and {p} coefficients leave nothing to estimate dispersions from; give dispersions or a smaller design"));
         }
-        let (gene_wise, means) = gene_dispersions(counts, &s, design, &rows);
+        let (gene_wise, means) = gene_dispersions(counts, &s, design, &rows, run)?;
         // An estimate at the lower bound says only that the gene varies no
         // more than Poisson counts do, not where its dispersion lies.
         let usable: Vec<usize> = (0..rows.len())
@@ -797,8 +821,9 @@ pub fn fit(counts: &Counts, design: &Design, options: &Options) -> Result<Fit, S
             } else {
                 (sd * sd - trigamma(df / 2.0)).max(0.25)
             };
-            for (i, &g) in rows.iter().enumerate() {
-                (fit.dispersion[g], fit.dispersion_outlier[g]) = final_dispersion(
+            let last = run.each(rows.len(), |i| {
+                let g = rows[i];
+                final_dispersion(
                     counts.row(g),
                     &means[i],
                     design,
@@ -806,43 +831,62 @@ pub fn fit(counts: &Counts, design: &Design, options: &Options) -> Result<Fit, S
                     fit.trend_dispersion[g],
                     sd,
                     fit.prior_variance,
-                );
+                )
+            })?;
+            for (&g, found) in rows.iter().zip(last) {
+                (fit.dispersion[g], fit.dispersion_outlier[g]) = found;
             }
         }
     }
     let ridge = vec![RIDGE / (LN2 * LN2); p];
-    for &g in &rows {
-        fit_gene(counts, design, &ridge, g, &mut fit);
-    }
+    fit_genes(counts, design, &ridge, &rows, &mut fit, run)?;
     let groups = Replicates::new(design);
     if groups.any(3) && m > p {
-        for &g in &rows {
-            cooks(design, &groups, g, &mut fit);
+        let found = run.each(rows.len(), |i| cooks(design, &groups, rows[i], &fit))?;
+        for (&g, found) in rows.iter().zip(found) {
+            if let Some((distances, largest)) = found {
+                fit.cooks[g * m..(g + 1) * m].copy_from_slice(&distances);
+                fit.max_cooks[g] = largest;
+            }
         }
         if let Some(from) = options.replace_from {
-            replace_outliers(design, options, &groups, from, &ridge, &mut fit);
+            replace_outliers(design, options, &groups, from, &ridge, &mut fit, run)?;
         }
     }
     fit.notes = notes;
     Ok(fit)
 }
 
-/// Fit the means of one gene at its dispersion and fill in its row.
-fn fit_gene(counts: &Counts, design: &Design, ridge: &[f64], g: usize, fit: &mut Fit) {
+/// Fit the means of the genes `rows` at their dispersions and fill in their
+/// rows.
+fn fit_genes(
+    counts: &Counts,
+    design: &Design,
+    ridge: &[f64],
+    rows: &[usize],
+    fit: &mut Fit,
+    run: &Run,
+) -> Result<(), String> {
     let p = design.coefficients;
-    let alpha = fit.dispersion[g];
-    let means = fit_means(counts.row(g), &fit.size_factors, design, alpha, ridge, None);
-    let covariance = covariance(design, &means.mu, alpha, ridge);
-    for r in 0..p {
-        fit.beta[g * p + r] = means.beta[r] / LN2;
+    let found = run.each(rows.len(), |i| {
+        let (k, alpha) = (counts.row(rows[i]), fit.dispersion[rows[i]]);
+        let means = fit_means(k, &fit.size_factors, design, alpha, ridge, None);
+        let covariance = covariance(design, &means.mu, alpha, ridge);
+        (means.beta, covariance, means.converged)
+    })?;
+    for (&g, (beta, covariance, converged)) in rows.iter().zip(found) {
+        for (slot, b) in fit.beta[g * p..(g + 1) * p].iter_mut().zip(&beta) {
+            *slot = b / LN2;
+        }
+        for (slot, c) in fit.covariance[g * p * p..(g + 1) * p * p]
+            .iter_mut()
+            .zip(&covariance)
+        {
+            *slot = c / (LN2 * LN2);
+        }
+        fit.converged[g] = converged;
     }
-    for (slot, c) in fit.covariance[g * p * p..(g + 1) * p * p]
-        .iter_mut()
-        .zip(&covariance)
-    {
-        *slot = c / (LN2 * LN2);
-    }
-    fit.converged[g] = means.converged;
+    Ok(())
 }
 
 /// The samples that share a row of the design.
@@ -921,10 +965,9 @@ fn robust_dispersion(q: &[f64], groups: &Replicates) -> f64 {
 
 /// Cook's distance of every sample of a gene, and the largest among samples
 /// with at least two others like them.
-fn cooks(design: &Design, groups: &Replicates, g: usize, fit: &mut Fit) {
+fn cooks(design: &Design, groups: &Replicates, g: usize, fit: &Fit) -> Option<(Vec<f64>, f64)> {
     let (m, p) = (design.samples, design.coefficients);
-    let k = fit.counts.row(g).to_vec();
-    let s = fit.size_factors.clone();
+    let (k, s) = (fit.counts.row(g), &fit.size_factors);
     let mu: Vec<f64> = (0..m)
         .map(|j| {
             let eta: f64 = design
@@ -937,10 +980,9 @@ fn cooks(design: &Design, groups: &Replicates, g: usize, fit: &mut Fit) {
         })
         .collect();
     let w = weights(&mu, fit.dispersion[g]);
-    let Some(l) = cholesky(&cross_product(&design.x, &w, p), p) else {
-        return;
-    };
-    let alpha = robust_dispersion(&normalised(&k, &s), groups);
+    let l = cholesky(&cross_product(&design.x, &w, p), p)?;
+    let alpha = robust_dispersion(&normalised(k, s), groups);
+    let mut distances = vec![f64::NAN; m];
     let mut largest = f64::NAN;
     for j in 0..m {
         let mut solved = design.row(j).to_vec();
@@ -954,12 +996,12 @@ fn cooks(design: &Design, groups: &Replicates, g: usize, fit: &mut Fit) {
                 .sum::<f64>();
         let residual = (k[j] - mu[j]).powi(2) / (mu[j] + alpha * mu[j] * mu[j]);
         let distance = residual / p as f64 * leverage / (1.0 - leverage).powi(2);
-        fit.cooks[g * m + j] = distance;
+        distances[j] = distance;
         if groups.of(j) >= 3 {
             largest = largest.max(distance);
         }
     }
-    fit.max_cooks[g] = largest;
+    Some((distances, largest))
 }
 
 /// The distance above which a count is taken for an outlier.
@@ -980,10 +1022,11 @@ fn replace_outliers(
     from: usize,
     ridge: &[f64],
     fit: &mut Fit,
-) {
+    run: &Run,
+) -> Result<(), String> {
     let m = design.samples;
     if !groups.any(from.max(3)) {
-        return;
+        return Ok(());
     }
     let cutoff = cooks_cutoff(m, design.coefficients);
     let mut changed = Vec::new();
@@ -1017,7 +1060,7 @@ fn replace_outliers(
         }
     }
     if options.dispersions.is_none() {
-        let (gene_wise, means) = gene_dispersions(&counts, &fit.size_factors, design, &alive);
+        let (gene_wise, means) = gene_dispersions(&counts, &fit.size_factors, design, &alive, run)?;
         for (i, &g) in alive.iter().enumerate() {
             fit.gene_dispersion[g] = gene_wise[i];
             (fit.dispersion[g], fit.dispersion_outlier[g]) = match fit.trend {
@@ -1037,9 +1080,7 @@ fn replace_outliers(
             };
         }
     }
-    for &g in &alive {
-        fit_gene(&counts, design, ridge, g, fit);
-    }
+    fit_genes(&counts, design, ridge, &alive, fit, run)?;
     let p = design.coefficients;
     for g in empty {
         fit.beta[g * p..(g + 1) * p].fill(f64::NAN);
@@ -1047,6 +1088,7 @@ fn replace_outliers(
         fit.dispersion[g] = f64::NAN;
     }
     fit.counts = counts;
+    Ok(())
 }
 
 /// What a test of a log2 fold change asks.
@@ -1395,6 +1437,7 @@ fn prior_scale(estimates: &[(f64, f64)]) -> f64 {
 
 /// Shrink one coefficient of every gene; the others keep a prior so wide that
 /// it does nothing (a variance of 1000 in log2 units).
+#[allow(clippy::too_many_arguments)]
 pub fn shrink(
     fit: &Tested,
     size_factors: &[f64],
@@ -1402,6 +1445,7 @@ pub fn shrink(
     coefficient: usize,
     prior: Prior,
     scale: Option<f64>,
+    run: &Run,
 ) -> Result<Shrunk, String> {
     let (n, p) = (fit.counts.genes, fit.design.coefficients);
     let of = |g: usize| {
@@ -1441,10 +1485,10 @@ pub fn shrink(
         false_sign: vec![f64::NAN; n],
         s_value: vec![f64::NAN; n],
     };
-    for g in 0..n {
+    let found = run.each(n, |g| {
         let (estimate, _) = of(g);
         if !estimate.is_finite() || !dispersion[g].is_finite() {
-            continue;
+            return None;
         }
         let start: Vec<f64> = fit.beta[g * p..(g + 1) * p]
             .iter()
@@ -1470,8 +1514,10 @@ pub fn shrink(
         } else {
             b
         };
-        let change = best[coefficient];
-        let sd = posterior.sd(&best);
+        Some((best[coefficient], posterior.sd(&best)))
+    })?;
+    for (g, found) in found.into_iter().enumerate() {
+        let Some((change, sd)) = found else { continue };
         out.change[g] = change / LN2;
         out.sd[g] = sd / LN2;
         out.false_sign[g] = normal_sf(change.abs() / sd);
@@ -1648,4 +1694,84 @@ pub fn variance_stabilised(counts: &Counts, size_factors: &[f64], trend: Trend) 
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Counts that vary more than Poisson counts do, with an outlier here
+    /// and there, from a fixed recipe.
+    fn some_counts(genes: usize, samples: usize) -> Counts {
+        let mut state = 7u64;
+        let values = (0..genes * samples)
+            .map(|i| {
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+                let u = (state >> 40) as f64 / (1u64 << 24) as f64;
+                let level = 5.0 + (i / samples % 97) as f64 * 6.0;
+                let outlier = if (state >> 8) % 400 == 0 { 60.0 } else { 1.0 };
+                (level * (0.4 + 1.2 * u) * outlier).round()
+            })
+            .collect();
+        Counts {
+            genes,
+            samples,
+            values,
+        }
+    }
+
+    #[test]
+    fn the_number_of_threads_changes_nothing() {
+        let counts = some_counts(200, 32);
+        let x = (0..32)
+            .flat_map(|j| [1.0, (j % 2) as f64, (j / 16) as f64])
+            .collect();
+        let design = Design {
+            samples: 32,
+            coefficients: 3,
+            x,
+        };
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        let answer = |threads: usize| {
+            let run = Run {
+                threads,
+                stop: &|| false,
+            };
+            let fit = fit(&counts, &design, &Options::default(), &run).unwrap();
+            assert!(fit.replaced.iter().any(|n| *n > 0));
+            let tested = Tested {
+                counts: &fit.counts,
+                design: &design,
+                base_mean: &fit.base_mean,
+                beta: &fit.beta,
+                covariance: &fit.covariance,
+                max_cooks: &fit.max_cooks,
+            };
+            let s = &fit.size_factors;
+            let shrunk = shrink(&tested, s, &fit.dispersion, 2, Prior::Cauchy, None, &run).unwrap();
+            [
+                bits(&fit.gene_dispersion),
+                bits(&fit.dispersion),
+                bits(&fit.beta),
+                bits(&fit.covariance),
+                bits(&fit.cooks),
+                bits(&fit.max_cooks),
+                bits(&shrunk.change),
+                bits(&shrunk.sd),
+                bits(&shrunk.s_value),
+            ]
+        };
+        let one = answer(1);
+        for threads in [2, 5, 16] {
+            assert!(answer(threads) == one, "{threads} threads");
+        }
+        let stopped = Run {
+            threads: 3,
+            stop: &|| true,
+        };
+        assert_eq!(
+            fit(&counts, &design, &Options::default(), &stopped).unwrap_err(),
+            crate::parallel::STOPPED
+        );
+    }
 }

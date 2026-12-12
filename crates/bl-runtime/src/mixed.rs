@@ -616,6 +616,7 @@ fn prepare(
     let vars = design::variables(table, &predictors, &used, references, func)?;
 
     // Fixed effects.
+    design::check_size(&spec.fixed, &vars, n, None, func)?;
     let (fixed_names, fixed_columns) = design::design_columns(&spec.fixed, &vars, n);
     let p = fixed_names.len();
     let mut x = vec![0.0; n * p];
@@ -639,6 +640,7 @@ fn prepare(
     }
     let mut terms = Vec::new();
     for random in &spec.random {
+        design::check_size(&random.lhs, &vars, n, None, func)?;
         let (effects, columns) = design::design_columns(&random.lhs, &vars, n);
         let k = effects.len();
         let mut combos: Vec<Vec<usize>> = Vec::with_capacity(n);

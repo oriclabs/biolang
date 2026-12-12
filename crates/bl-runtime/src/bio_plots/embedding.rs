@@ -1319,9 +1319,9 @@ pub(crate) fn render_embedding_plot_spec_value(
 /// The columns an embedding may have its coordinates in, the first pair that
 /// is there being the one drawn.
 const EMBEDDING_COLUMNS: [(&str, &str); 7] = [
+    ("x", "y"),
     ("UMAP1", "UMAP2"),
     ("umap1", "umap2"),
-    ("x", "y"),
     ("PC1", "PC2"),
     ("pc1", "pc2"),
     ("tSNE1", "tSNE2"),

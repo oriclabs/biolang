@@ -96,13 +96,21 @@ pub(crate) fn parse_newick(s: &str) -> Result<Vec<Node>> {
             if ch == ']' {
                 in_comment = false;
             }
-        } else if ch == '\'' {
+        } else if ch == '\'' && cleaned.chars().last().is_none_or(|c| "(),".contains(c)) {
+            // Only at the start of a name; that of O'Brien is a letter.
             in_quote = true;
         } else if ch == '[' {
             in_comment = true;
         } else if !ch.is_whitespace() {
             cleaned.push(ch);
         }
+    }
+    if in_quote {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            "nw_parse(): a quoted name does not end",
+            None,
+        ));
     }
     let unbalanced = || {
         BioLangError::runtime(

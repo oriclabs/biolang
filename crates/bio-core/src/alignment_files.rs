@@ -139,6 +139,10 @@ fn aligned_fasta(lines: &[String]) -> Found<Vec<Alignment>> {
         }
     }
     let length = out.length();
+    if length == 0 && out.sequences.iter().all(String::is_empty) && !starts.is_empty() {
+        let message = "the sequences are all empty, so there is nothing aligned";
+        return Err((starts[0], message.to_string()));
+    }
     if let Some(i) = out.sequences.iter().position(|s| s.len() != length) {
         return Err((
             starts[i],

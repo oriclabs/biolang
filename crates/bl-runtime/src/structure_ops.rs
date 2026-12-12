@@ -665,6 +665,18 @@ fn superpose_value(args: &[Value]) -> Result<Value> {
             ),
         ));
     }
+    for (points, which) in [(&mobile, "first"), (&target, "second")] {
+        if let Some(i) = points.iter().position(|p| p.iter().any(|v| !v.is_finite())) {
+            return Err(type_error(
+                func,
+                format!(
+                    "point {} of the {which} set is {:?}; coordinates must be finite numbers",
+                    i + 1,
+                    points[i]
+                ),
+            ));
+        }
+    }
     let (moved, rmsd) = superpose(&mobile, &target);
     let numbers = |row: &[f64; 3]| list(row.iter().map(|&x| Value::Float(x)));
     Ok(record(vec![

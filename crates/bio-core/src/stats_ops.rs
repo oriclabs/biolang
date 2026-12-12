@@ -1491,8 +1491,21 @@ pub fn anova(groups: &[Vec<f64>]) -> Result<AnovaResult, String> {
     let df_within = total_n - groups.len() as f64;
     let msb = ssb / df_between;
     let msw = ssw / df_within;
-    let f_stat = if msw > 0.0 { msb / msw } else { f64::INFINITY };
-    let p_value = f_distribution_sf(f_stat, df_between, df_within);
+    // Groups that do not vary at all differ for certain or not at all; with
+    // the same value everywhere, or one value a group, there is no test.
+    let constant = groups.iter().all(|g| g.iter().all(|x| *x == g[0]));
+    let f_stat = if df_within <= 0.0 || (constant && groups.iter().all(|g| g[0] == groups[0][0])) {
+        f64::NAN
+    } else if constant || msw <= 0.0 {
+        f64::INFINITY
+    } else {
+        msb / msw
+    };
+    let p_value = if f_stat.is_nan() {
+        f64::NAN
+    } else {
+        f_distribution_sf(f_stat, df_between, df_within)
+    };
     let sst = ssb + ssw;
     let eta_squared = if sst > 0.0 { ssb / sst } else { f64::NAN };
     let omega_squared = if sst + msw > 0.0 {

@@ -113,6 +113,7 @@ pub const OPTIONS_AT: &[(usize, &str, &[&str])] = &[
     (1, "strict: true", &["plan_backend"]),
     (1, "by: \"sample\"", &["row_number"]),
     (1, "trim_m: 0.3", &["tmm_factors"]),
+    (2, "gene_col: \"entrez\"", &["gene_lm_fit"]),
     (1, "rooted: true", &["to_nexus"]),
     (1, "largest_first: true", &["tree_ladderize"]),
     (1, "trend: \"mean\"", &["vst"]),

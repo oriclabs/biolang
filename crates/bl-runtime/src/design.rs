@@ -6,7 +6,7 @@ use crate::stats::{category_key, numeric_cell};
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::matrix::Matrix;
 use bl_core::value::{Arity, MeasureLevel, RecordMap, Table, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 fn bad(message: String) -> BioLangError {
     BioLangError::runtime(ErrorKind::TypeError, message, None)
@@ -143,6 +143,49 @@ pub(crate) fn design_columns(
     (names, columns)
 }
 
+/// The largest design that is built, in numbers: 400 MB of them.
+const MOST_CELLS: f64 = 5e7;
+
+/// Refuse a design too large to build, before building it. `limit` is the
+/// number of coefficients there must be fewer of, where there is one.
+pub(crate) fn check_size(
+    set: &TermSet,
+    vars: &[Variable],
+    n: usize,
+    limit: Option<usize>,
+    func: &str,
+) -> Result<()> {
+    let levels: HashMap<&str, usize> = vars
+        .iter()
+        .map(|v| (v.name.as_str(), v.levels.as_ref().map_or(1, Vec::len)))
+        .collect();
+    let count = |each: &dyn Fn(usize) -> usize| -> f64 {
+        set.terms
+            .iter()
+            .map(|term| {
+                term.iter()
+                    .map(|name| each(levels[name.as_str()]) as f64)
+                    .product::<f64>()
+            })
+            .sum::<f64>()
+            + f64::from(u8::from(set.intercept))
+    };
+    // At least this many, as each category but the reference has one.
+    let least = count(&|levels| (levels - 1).max(1));
+    if limit.is_some_and(|limit| least > 1000.0 && least >= limit as f64) {
+        return Err(bad(format!(
+            "{func}(): need more observations than predictors; the formula stands for at least {least} coefficients and there are {n} rows"
+        )));
+    }
+    let most = count(&|levels| levels);
+    if most * n as f64 > MOST_CELLS {
+        return Err(bad(format!(
+            "{func}(): the formula stands for up to {most} coefficients in {n} rows, which is too large a design to build; leave out interactions of many categories, or a column with a category for every row"
+        )));
+    }
+    Ok(())
+}
+
 /// The column a formula's variable reads, and whether it was written as
 /// `factor(column)`.
 pub(crate) fn source(name: &str) -> (&str, bool) {
@@ -176,13 +219,13 @@ pub(crate) fn is_category(table: &Table, name: &str) -> bool {
 
 /// The variables of a term set, each once, in the order they come.
 pub(crate) fn variable_names(set: &TermSet) -> Vec<String> {
-    let mut names: Vec<String> = Vec::new();
-    for name in set.terms.iter().flatten() {
-        if !names.contains(name) {
-            names.push(name.clone());
-        }
-    }
-    names
+    let mut seen = HashSet::new();
+    set.terms
+        .iter()
+        .flatten()
+        .filter(|name| seen.insert(name.as_str()))
+        .cloned()
+        .collect()
 }
 
 /// Read each variable from the rows `used`, which must hold a number or a
@@ -389,6 +432,7 @@ pub(crate) fn read(
     let numeric: Vec<&str> = extra.into_iter().collect();
     let (used, dropped) = complete_rows(table, Some(response), &numeric, &names, func)?;
     let vars = variables(table, &names, &used, references, func)?;
+    check_size(terms, &vars, used.len(), Some(used.len()), func)?;
     let (names, columns) = design_columns(terms, &vars, used.len());
     let first = usize::from(terms.intercept);
     let cells = |name: &str| -> Vec<f64> {
@@ -487,6 +531,7 @@ fn model_matrix(args: &[Value]) -> Result<Value> {
         )));
     }
     let vars = variables(table, &names, &used, references.as_ref(), func)?;
+    check_size(&terms, &vars, used.len(), None, func)?;
     let (names, columns) = design_columns(&terms, &vars, used.len());
     if names.is_empty() {
         return Err(bad(format!(

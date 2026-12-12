@@ -3,8 +3,9 @@
 //! `bio_core::rnaseq`; this file reads the arguments and lays out the results.
 
 use crate::text_files::{bool_option, list, options_arg, record, str_option, type_error};
+use bl_core::bio_core::parallel::Run;
 use bl_core::bio_core::rnaseq::{linear, nb};
-use bl_core::error::Result;
+use bl_core::error::{BioLangError, Result};
 use bl_core::matrix::Matrix;
 use bl_core::value::{Arity, RecordMap, Table, Value};
 
@@ -15,7 +16,7 @@ pub fn expression_builtin_list() -> Vec<(&'static str, Arity)> {
         ("nb_shrink", Arity::Range(2, 3)),
         ("vst", Arity::Range(1, 2)),
         ("tmm_factors", Arity::Range(1, 2)),
-        ("gene_lm_fit", Arity::Exact(2)),
+        ("gene_lm_fit", Arity::Range(2, 3)),
         ("gene_lm_test", Arity::Exact(2)),
     ]
 }
@@ -58,9 +59,31 @@ fn number(value: &Value) -> Option<f64> {
     }
 }
 
+/// Whether a column of whole numbers is named as one of identifiers, such as
+/// entrez, gene_id or GeneID.
+fn names_identifiers(column: &str) -> bool {
+    let lower = column.to_lowercase();
+    let short: String = lower.chars().filter(|c| c.is_alphanumeric()).collect();
+    ["_id", ".id", "-id", " id"]
+        .iter()
+        .any(|end| lower.ends_with(end))
+        || short.contains("entrez")
+        || ["Id", "ID"].iter().any(|end| {
+            column
+                .strip_suffix(end)
+                .is_some_and(|rest| rest.ends_with(|c: char| c.is_lowercase()))
+        })
+        || matches!(
+            short.as_str(),
+            "id" | "gene" | "genes" | "geneid" | "probe" | "probeid" | "hgnc" | "ncbi"
+        )
+}
+
 /// A Matrix, or a table with a column of gene names and one of numbers for
-/// each sample.
-fn expression(value: &Value, counts: bool, func: &str) -> Result<Expression> {
+/// each sample. The genes are in the column `gene_col` of `opts`, or in the
+/// one column of text.
+fn expression(value: &Value, counts: bool, opts: &RecordMap, func: &str) -> Result<Expression> {
+    let gene_col = str_option(opts, "gene_col", func)?;
     let (data, genes, samples, named) = match value {
         Value::Matrix(m) => (
             m.data.clone(),
@@ -74,9 +97,26 @@ fn expression(value: &Value, counts: bool, func: &str) -> Result<Expression> {
         ),
         Value::Table(table) => {
             let text = |c: usize| table.rows.iter().any(|row| matches!(row[c], Value::Str(_)));
-            let mut names = None;
+            let mut names = match gene_col {
+                None => None,
+                Some(name) => Some(table.col_index(name).ok_or_else(|| {
+                    type_error(func, format!("gene_col: there is no column '{name}'"))
+                })?),
+            };
+            let given = names;
             let mut columns = Vec::new();
             for c in 0..table.columns.len() {
+                if given == Some(c) {
+                    continue;
+                }
+                let name = &table.columns[c];
+                let whole = || table.rows.iter().all(|row| matches!(row[c], Value::Int(_)));
+                if names_identifiers(name) && !table.rows.is_empty() && whole() {
+                    return Err(type_error(
+                        func,
+                        format!("column '{name}' looks like identifiers and not a sample's values; name the column of genes, as in {{gene_col: \"{name}\"}}, and leave out other columns that are not samples (if it is a sample, rename it)"),
+                    ));
+                }
                 if !text(c) {
                     columns.push(c);
                 } else if names.is_none() {
@@ -166,6 +206,17 @@ fn design_for(value: &Value, data: &Expression, func: &str) -> Result<(nb::Desig
             ),
         ));
     };
+    if let (Some(rows), true) = (&m.row_names, data.named) {
+        for (names, whose) in [(&data.samples, "the data"), (rows, "the design")] {
+            let mut seen = std::collections::HashSet::new();
+            if let Some(twice) = names.iter().find(|name| !seen.insert(name.as_str())) {
+                return Err(type_error(
+                    func,
+                    format!("the sample name '{twice}' is there more than once in {whose}, so its samples cannot be matched with their rows; give each sample a name of its own"),
+                ));
+            }
+        }
+    }
     if m.nrow != data.samples.len() {
         return Err(type_error(
             func,
@@ -348,6 +399,51 @@ fn design_matrix(x: Vec<f64>, rows: Vec<String>, columns: Vec<String>, given: &V
     }
 }
 
+/// Where a comparison of categories holds when they interact with other
+/// variables: ", where time is early and dose is 0". `pieces` are the names
+/// of the compared factor's categories in the names of coefficients.
+fn held_at(names: &[String], levels: &[(String, Vec<String>)], pieces: &[String]) -> String {
+    let mut held: Vec<String> = Vec::new();
+    for name in names {
+        // What is left of an interaction when the factor's part is taken out.
+        let Some(rest) = pieces.iter().find_map(|piece| {
+            if let Some(rest) = name.strip_prefix(&format!("{piece}:")) {
+                Some(rest.to_string())
+            } else if let Some(rest) = name.strip_suffix(&format!(":{piece}")) {
+                Some(rest.to_string())
+            } else {
+                name.contains(&format!(":{piece}:"))
+                    .then(|| name.replacen(&format!(":{piece}:"), ":", 1))
+            }
+        }) else {
+            continue;
+        };
+        let mut rest = rest.as_str();
+        while !rest.is_empty() {
+            let factor = levels.iter().find_map(|(name, categories)| {
+                categories.iter().find_map(|category| {
+                    let after = rest.strip_prefix(&format!("{name}{category}"))?;
+                    (after.is_empty() || after.starts_with(':'))
+                        .then(|| (format!("{name} is {}", categories[0]), after))
+                })
+            });
+            let (text, after) = factor.unwrap_or_else(|| {
+                let end = rest.find(':').unwrap_or(rest.len());
+                (format!("{} is 0", &rest[..end]), &rest[end..])
+            });
+            if !held.contains(&text) {
+                held.push(text);
+            }
+            rest = after.strip_prefix(':').unwrap_or(after);
+        }
+    }
+    if held.is_empty() {
+        String::new()
+    } else {
+        format!(", where {}", held.join(" and "))
+    }
+}
+
 /// The weights of a contrast on the coefficients, and how to call it: the
 /// name of a coefficient, `{factor, level, versus?}`, `{coefficient: weight}`
 /// or a list of weights.
@@ -355,6 +451,7 @@ fn contrast(
     value: &Value,
     names: &[String],
     levels: &[(String, Vec<String>)],
+    design: &nb::Design,
     func: &str,
 ) -> Result<(Vec<f64>, String)> {
     let at = |name: &str| names.iter().position(|n| n == name);
@@ -396,10 +493,14 @@ fn contrast(
                 .find(|(name, _)| name == factor || *name == coded)
                 .map(|(_, categories)| categories.as_slice());
             let reference = categories.and_then(|c| c.first());
-            // The coefficient of a category; none for the reference, which
-            // the others are compared with.
+            let own_of = |level: &str| {
+                at(&format!("{factor}{level}")).or_else(|| at(&format!("{coded}{level}")))
+            };
+            // The coefficient of a category. The reference, which the others
+            // are compared with, has one only in a design without an
+            // intercept, where the coefficients are means.
             let find = |level: &str| -> Result<Option<usize>> {
-                let own = at(&format!("{factor}{level}")).or_else(|| at(&format!("{coded}{level}")));
+                let own = own_of(level);
                 if own.is_some() || reference.is_some_and(|r| r == level) {
                     return Ok(own);
                 }
@@ -423,7 +524,7 @@ fn contrast(
             if versus.as_ref() == Some(&level) {
                 return Err(type_error(func, "level and versus are the same"));
             }
-            if versus.is_none() && reference == Some(&level) && find(&level)?.is_none() {
+            if versus.is_none() && reference == Some(&level) {
                 return Err(type_error(
                     func,
                     format!(
@@ -435,15 +536,29 @@ fn contrast(
             if let Some(i) = find(&level)? {
                 weights[i] = 1.0;
             }
-            if let Some(versus) = &versus {
-                if let Some(i) = find(versus)? {
-                    weights[i] = -1.0;
-                }
-            }
             let other = versus.as_ref().or(reference);
+            if let Some(i) = match (&versus, other) {
+                (Some(versus), _) => find(versus)?,
+                (None, Some(reference)) => own_of(reference),
+                (None, None) => None,
+            } {
+                weights[i] = -1.0;
+            }
+            if !design.is_change(&weights) {
+                return Err(type_error(func, if versus.is_none() && reference.is_none() {
+                    format!("the design has a mean for each category and does not say which is the reference, so '{level}' alone would be tested against 0; say what to compare it with, as in versus: \"...\"")
+                } else {
+                    format!("the design has no coefficients that compare '{level}' of '{factor}' with another category; give the weights of the coefficients, which are {}", known())
+                }));
+            }
+            let pieces: Vec<String> = match categories {
+                Some(c) => c.iter().flat_map(|c| [format!("{factor}{c}"), format!("{coded}{c}")]).collect(),
+                None => vec![format!("{factor}{level}"), format!("{coded}{level}")],
+            };
             format!(
-                "{factor}: {level} versus {}",
-                other.map_or("the reference", String::as_str)
+                "{factor}: {level} versus {}{}",
+                other.map_or("the reference", String::as_str),
+                held_at(names, levels, &pieces)
             )
         }
         Value::Record(map) | Value::Map(map) => {
@@ -526,14 +641,20 @@ const NB_METHOD: &str = "negative binomial GLM with dispersions shrunk to a tren
 
 fn nb_fit(args: &[Value]) -> Result<Value> {
     let func = "nb_fit";
-    let data = expression(&args[0], true, func)?;
-    let (design, names) = design_for(&args[1], &data, func)?;
     let opts = options_arg(
         args,
         2,
         func,
-        &["size_factors", "trend", "dispersions", "replace_outliers"],
+        &[
+            "size_factors",
+            "trend",
+            "dispersions",
+            "replace_outliers",
+            "gene_col",
+        ],
     )?;
+    let data = expression(&args[0], true, &opts, func)?;
+    let (design, names) = design_for(&args[1], &data, func)?;
     let trend = match str_option(&opts, "trend", func)? {
         None => "parametric",
         Some(name) => {
@@ -557,7 +678,9 @@ fn nb_fit(args: &[Value]) -> Result<Value> {
         replace_from: replace,
     };
     let given = options.size_factors.is_some();
-    let mut fit = nb::fit(&data.values, &design, &options).map_err(|e| type_error(func, e))?;
+    let stop = crate::interrupt::stopper();
+    let mut fit =
+        nb::fit(&data.values, &design, &options, &Run::new(&stop)).map_err(|e| failed(func, e))?;
     if data.values.values.iter().any(|v| v.fract() != 0.0) {
         fit.notes
             .push("some counts are not whole numbers; they are used as they are".into());
@@ -670,6 +793,14 @@ fn trend_record(trend: Option<nb::Trend>) -> Value {
     }
 }
 
+/// The error of a run over the genes, which may have been stopped.
+fn failed(func: &str, message: String) -> BioLangError {
+    match crate::interrupt::check() {
+        Err(stopped) => stopped,
+        Ok(()) => type_error(func, message),
+    }
+}
+
 /// A fit made by [`nb_fit`], read back from its record.
 struct NbFit {
     genes: Vec<String>,
@@ -774,7 +905,7 @@ impl NbFit {
 fn nb_test(args: &[Value]) -> Result<Value> {
     let func = "nb_test";
     let fit = NbFit::read(&args[0], func)?;
-    let (weights, label) = contrast(&args[1], &fit.names, &fit.levels, func)?;
+    let (weights, label) = contrast(&args[1], &fit.names, &fit.levels, &fit.design, func)?;
     let opts = options_arg(
         args,
         2,
@@ -896,14 +1027,14 @@ fn nb_test(args: &[Value]) -> Result<Value> {
 fn nb_shrink(args: &[Value]) -> Result<Value> {
     let func = "nb_shrink";
     let fit = NbFit::read(&args[0], func)?;
-    let (weights, name) = contrast(&args[1], &fit.names, &fit.levels, func)?;
+    let (weights, name) = contrast(&args[1], &fit.names, &fit.levels, &fit.design, func)?;
     let only: Vec<usize> = (0..weights.len()).filter(|&r| weights[r] != 0.0).collect();
     let coefficient = match only.as_slice() {
         [one] if weights[*one] == 1.0 => *one,
         _ => {
             return Err(type_error(
                 func,
-                "one coefficient is shrunk at a time; to shrink another comparison, fit with {reference: ...} in model_matrix() so that it is a coefficient",
+                "one coefficient is shrunk at a time; to shrink another comparison, fit a design with an intercept (\"~ group\" and not \"~ 0 + group\") and with {reference: ...} in model_matrix() so that it is a coefficient",
             ))
         }
     };
@@ -911,6 +1042,12 @@ fn nb_shrink(args: &[Value]) -> Result<Value> {
         return Err(type_error(
             func,
             "the intercept is a level and not a change, so it is not shrunk",
+        ));
+    }
+    if !fit.design.is_change(&weights) {
+        return Err(type_error(
+            func,
+            format!("'{}' is the mean of a group and not a change, so it is not shrunk towards 0; fit a design with an intercept, \"~ group\" and not \"~ 0 + group\", where the differences are coefficients", fit.names[coefficient]),
         ));
     }
     let opts = options_arg(args, 2, func, &["prior", "scale"])?;
@@ -934,8 +1071,9 @@ fn nb_shrink(args: &[Value]) -> Result<Value> {
         coefficient,
         kind,
         scale,
+        &Run::new(&crate::interrupt::stopper()),
     )
-    .map_err(|e| type_error(func, e))?;
+    .map_err(|e| failed(func, e))?;
     let p = fit.names.len();
     let before: Vec<f64> = (0..fit.genes.len())
         .map(|g| fit.beta[g * p + coefficient])
@@ -982,14 +1120,26 @@ fn nb_shrink(args: &[Value]) -> Result<Value> {
 
 fn vst(args: &[Value]) -> Result<Value> {
     let func = "vst";
-    let opts = options_arg(args, 1, func, &["design", "size_factors", "trend"])?;
+    let opts = options_arg(
+        args,
+        1,
+        func,
+        &["design", "size_factors", "trend", "gene_col"],
+    )?;
     if matches!(&args[0], Value::Record(_)) {
         // The trend of a fit, which knows the design.
         let fit = NbFit::read(&args[0], func)?;
         let Some(trend) = fit.trend else {
+            let given = matches!(&args[0], Value::Record(r)
+                if matches!(r.get("options"), Some(Value::Record(o))
+                    if matches!(o.get("trend"), Some(Value::Str(t)) if t.starts_with("none"))));
             return Err(type_error(
                 func,
-                "the fit has no dispersion trend, as its dispersions were given",
+                if given {
+                    "the fit has no dispersion trend, as its dispersions were given"
+                } else {
+                    "the fit has no dispersion trend, as no gene varies more than Poisson counts do; there the logarithm of normalised counts, or their square root, serves as well"
+                },
             ));
         };
         let samples = match &args[0] {
@@ -1002,7 +1152,7 @@ fn vst(args: &[Value]) -> Result<Value> {
         let data = nb::variance_stabilised(&fit.counts, &fit.size_factors, trend);
         return Ok(matrix(data, fit.genes, samples));
     }
-    let data = expression(&args[0], true, func)?;
+    let data = expression(&args[0], true, &opts, func)?;
     let design = match opts.get("design") {
         None | Some(Value::Nil) => nb::Design {
             samples: data.samples.len(),
@@ -1019,17 +1169,27 @@ fn vst(args: &[Value]) -> Result<Value> {
         }
     };
     let size_factors = positive_list(&opts, "size_factors", data.samples.len(), "sample", func)?;
-    let (trend, size_factors) =
-        nb::trend_only(&data.values, &design, size_factors, trend == "mean")
-            .map_err(|e| type_error(func, e))?;
+    let (trend, size_factors) = nb::trend_only(
+        &data.values,
+        &design,
+        size_factors,
+        trend == "mean",
+        &Run::new(&crate::interrupt::stopper()),
+    )
+    .map_err(|e| failed(func, e))?;
     let values = nb::variance_stabilised(&data.values, &size_factors, trend);
     Ok(matrix(values, data.genes, data.samples))
 }
 
 fn tmm_factors(args: &[Value]) -> Result<Value> {
     let func = "tmm_factors";
-    let data = expression(&args[0], true, func)?;
-    let opts = options_arg(args, 1, func, &["reference", "trim_m", "trim_a"])?;
+    let opts = options_arg(
+        args,
+        1,
+        func,
+        &["reference", "trim_m", "trim_a", "gene_col"],
+    )?;
+    let data = expression(&args[0], true, &opts, func)?;
     let reference = match opts.get("reference") {
         None | Some(Value::Nil) => None,
         Some(value) => {
@@ -1094,7 +1254,8 @@ const LM_METHOD: &str =
 
 fn gene_lm_fit(args: &[Value]) -> Result<Value> {
     let func = "gene_lm_fit";
-    let data = expression(&args[0], false, func)?;
+    let opts = options_arg(args, 2, func, &["gene_col"])?;
+    let data = expression(&args[0], false, &opts, func)?;
     let (design, names) = design_for(&args[1], &data, func)?;
     let fit = linear::fit(&data.values, &design).map_err(|e| type_error(func, e))?;
     let finite = |v: f64| {
@@ -1182,6 +1343,22 @@ fn gene_lm_test(args: &[Value]) -> Result<Value> {
         Value::Record(fit) => levels_of(fit.get("design")),
         _ => Levels::new(),
     };
+    let design = match &args[0] {
+        Value::Record(record) => match record.get("design") {
+            Some(Value::Matrix(m)) if m.ncol == names.len() => nb::Design {
+                samples: m.nrow,
+                coefficients: m.ncol,
+                x: m.data.clone(),
+            },
+            _ => {
+                return Err(type_error(
+                    func,
+                    "the first argument must be the record gene_lm_fit() gives",
+                ))
+            }
+        },
+        _ => unreachable!("read_linear() asks for a record"),
+    };
     let several = match &args[1] {
         Value::List(items) if items.iter().any(|item| number(item).is_none()) => Some(items),
         _ => None,
@@ -1190,7 +1367,7 @@ fn gene_lm_test(args: &[Value]) -> Result<Value> {
     if let Some(items) = several {
         let contrasts: Vec<(Vec<f64>, String)> = items
             .iter()
-            .map(|item| contrast(item, &names, &levels, func))
+            .map(|item| contrast(item, &names, &levels, &design, func))
             .collect::<Result<_>>()?;
         let weights: Vec<Vec<f64>> = contrasts.iter().map(|(w, _)| w.clone()).collect();
         let (f, p, df1) = linear::f_test(&fit, &weights).map_err(|e| type_error(func, e))?;
@@ -1220,7 +1397,7 @@ fn gene_lm_test(args: &[Value]) -> Result<Value> {
             ("prior_variance", Value::Float(fit.prior_variance)),
         ]));
     }
-    let (weights, label) = contrast(&args[1], &names, &levels, func)?;
+    let (weights, label) = contrast(&args[1], &names, &levels, &design, func)?;
     let t = linear::t_test(&fit, &weights);
     Ok(record(vec![
         (

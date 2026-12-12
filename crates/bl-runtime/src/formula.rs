@@ -10,6 +10,7 @@ use bl_core::ast::{BinaryOp, Expr, UnaryOp};
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::span::Spanned;
 use bl_core::value::{Table, Value};
+use std::collections::{HashMap, HashSet};
 
 fn bad(message: String) -> BioLangError {
     BioLangError::runtime(ErrorKind::TypeError, message, None)
@@ -201,45 +202,93 @@ impl Parser<'_> {
     }
 }
 
-type Expansion = (Vec<Vec<String>>, Option<bool>);
+type Expansion = (Terms, Option<bool>);
 
 pub(crate) fn same_term(a: &[String], b: &[String]) -> bool {
     a.len() == b.len() && a.iter().all(|name| b.contains(name))
 }
 
-fn union_terms(mut left: Vec<Vec<String>>, right: Vec<Vec<String>>) -> Vec<Vec<String>> {
-    for term in right {
-        if !left.iter().any(|t| same_term(t, &term)) {
-            left.push(term);
-        }
-    }
-    left
+/// More terms than this are a slip, such as `a * b * ... * r`, which doubles
+/// them with every column.
+const MOST_TERMS: usize = 10_000;
+
+/// Terms in the order they come, none of them twice.
+#[derive(Clone, Default)]
+pub(crate) struct Terms {
+    list: Vec<Vec<String>>,
+    seen: HashSet<Vec<String>>,
 }
 
-fn product_terms(left: &[Vec<String>], right: &[Vec<String>]) -> Vec<Vec<String>> {
-    let mut out: Vec<Vec<String>> = Vec::new();
-    for a in left {
-        for b in right {
-            let mut merged = a.clone();
-            for name in b {
-                if !merged.contains(name) {
-                    merged.push(name.clone());
-                }
+impl Terms {
+    fn one(term: Vec<String>) -> Self {
+        let mut out = Self::default();
+        out.push(term);
+        out
+    }
+
+    /// The same for the columns in any order.
+    fn key(term: &[String]) -> Vec<String> {
+        let mut key = term.to_vec();
+        key.sort_unstable();
+        key
+    }
+
+    fn contains(&self, term: &[String]) -> bool {
+        self.seen.contains(&Self::key(term))
+    }
+
+    fn push(&mut self, term: Vec<String>) {
+        if self.seen.insert(Self::key(&term)) {
+            self.list.push(term);
+        }
+    }
+
+    fn union(mut self, right: Self) -> Self {
+        for term in right.list {
+            self.push(term);
+        }
+        self
+    }
+
+    fn without(self, removed: &Self) -> Self {
+        let mut out = Self::default();
+        for term in self.list {
+            if !removed.contains(&term) {
+                out.push(term);
             }
-            if !out.iter().any(|t| same_term(t, &merged)) {
+        }
+        out
+    }
+
+    /// Every term of `left` with every one of `right`.
+    fn product(left: &Self, right: &Self, func: &str) -> Result<Self> {
+        if left.list.len().saturating_mul(right.list.len()) > MOST_TERMS {
+            return Err(bad(format!(
+                "{func}(): the formula stands for more than {MOST_TERMS} terms, as a * b * c gives every combination of its columns; write the interactions you want, such as a + b + c + a:b"
+            )));
+        }
+        let mut out = Self::default();
+        for a in &left.list {
+            for b in &right.list {
+                let mut merged = a.clone();
+                for name in b {
+                    if !merged.contains(name) {
+                        merged.push(name.clone());
+                    }
+                }
                 out.push(merged);
             }
         }
+        Ok(out)
     }
-    out
 }
 
 pub(crate) fn expand(node: &Node, func: &str) -> Result<Expansion> {
     match node {
-        Node::Name(name) => Ok((vec![vec![name.clone()]], None)),
+        Node::Name(name) => Ok((Terms::one(vec![name.clone()]), None)),
         Node::Num(number) => match number.as_str() {
-            "1" => Ok((Vec::new(), Some(true))),
-            "0" => Ok((Vec::new(), Some(false))),
+            "1" => Ok((Terms::default(), Some(true))),
+            "0" => Ok((Terms::default(), Some(false))),
             other => Err(bad(format!(
                 "{func}(): the number {other} in a formula means nothing; 1 adds the intercept and 0 removes it"
             ))),
@@ -248,7 +297,7 @@ pub(crate) fn expand(node: &Node, func: &str) -> Result<Expansion> {
         Node::Bin('+', left, right) => {
             let (a, ia) = expand(left, func)?;
             let (b, ib) = expand(right, func)?;
-            Ok((union_terms(a, b), ib.or(ia)))
+            Ok((a.union(b), ib.or(ia)))
         }
         Node::Bin('-', left, right) => {
             let (a, ia) = expand(left, func)?;
@@ -257,19 +306,14 @@ pub(crate) fn expand(node: &Node, func: &str) -> Result<Expansion> {
                 Node::Num(n) if n == "0" => Ok((a, Some(true))),
                 other => {
                     let (b, _) = expand(other, func)?;
-                    Ok((
-                        a.into_iter()
-                            .filter(|t| !b.iter().any(|r| same_term(t, r)))
-                            .collect(),
-                        ia,
-                    ))
+                    Ok((a.without(&b), ia))
                 }
             }
         }
         Node::Neg(inner) => match inner.as_ref() {
-            Node::Num(n) if n == "1" => Ok((Vec::new(), Some(false))),
-            Node::Num(n) if n == "0" => Ok((Vec::new(), Some(true))),
-            _ => Ok((Vec::new(), None)),
+            Node::Num(n) if n == "1" => Ok((Terms::default(), Some(false))),
+            Node::Num(n) if n == "0" => Ok((Terms::default(), Some(true))),
+            _ => Ok((Terms::default(), None)),
         },
         Node::Bin(op @ (':' | '*' | '/'), left, right) => {
             let (a, ia) = expand(left, func)?;
@@ -281,21 +325,22 @@ pub(crate) fn expand(node: &Node, func: &str) -> Result<Expansion> {
             }
             Ok((
                 match op {
-                    ':' => product_terms(&a, &b),
+                    ':' => Terms::product(&a, &b, func)?,
                     '*' => {
-                        let both = union_terms(a.clone(), b.clone());
-                        union_terms(both, product_terms(&a, &b))
+                        let product = Terms::product(&a, &b, func)?;
+                        a.union(b).union(product)
                     }
                     _ => {
                         let mut all = Vec::new();
-                        for term in &a {
+                        for term in &a.list {
                             for name in term {
                                 if !all.contains(name) {
                                     all.push(name.clone());
                                 }
                             }
                         }
-                        union_terms(a, product_terms(&[all], &b))
+                        let product = Terms::product(&Terms::one(all), &b, func)?;
+                        a.union(product)
                     }
                 },
                 None,
@@ -305,7 +350,7 @@ pub(crate) fn expand(node: &Node, func: &str) -> Result<Expansion> {
             "{func}(): a random term such as (1 | g) must be added to the formula on its own, not inside another term"
         ))),
         Node::Call(name, args) if name == "factor" => match args.as_slice() {
-            [Node::Name(column)] => Ok((vec![vec![format!("factor({column})")]], None)),
+            [Node::Name(column)] => Ok((Terms::one(vec![format!("factor({column})")]), None)),
             _ => Err(bad(format!(
                 "{func}(): factor() in a formula takes one column name, not {}; name a reference category with {{reference: {{column: category}}}}",
                 written(node)
@@ -325,20 +370,18 @@ pub(crate) fn expand(node: &Node, func: &str) -> Result<Expansion> {
     }
 }
 
-fn names_in_order(node: &Node, out: &mut Vec<String>) {
+/// The place of each column in the formula.
+fn names_in_order(node: &Node, out: &mut HashMap<String, usize>) {
+    let mut add = |name: String| {
+        let next = out.len();
+        out.entry(name).or_insert(next);
+    };
     match node {
-        Node::Name(name) => {
-            if !out.contains(name) {
-                out.push(name.clone());
-            }
-        }
+        Node::Name(name) => add(name.clone()),
         Node::Num(_) => {}
         Node::Call(name, args) if name == "factor" => {
             if let [Node::Name(column)] = args.as_slice() {
-                let name = format!("factor({column})");
-                if !out.contains(&name) {
-                    out.push(name);
-                }
+                add(format!("factor({column})"));
             }
         }
         Node::Call(_, args) => args.iter().for_each(|a| names_in_order(a, out)),
@@ -355,13 +398,13 @@ fn names_in_order(node: &Node, out: &mut Vec<String>) {
 /// first names them.
 pub(crate) fn term_set(parts: &[(bool, Node)], func: &str) -> Result<TermSet> {
     let mut intercept = true;
-    let mut terms: Vec<Vec<String>> = Vec::new();
-    let mut order = Vec::new();
+    let mut terms = Terms::default();
+    let mut order = HashMap::new();
     for (positive, node) in parts {
         names_in_order(node, &mut order);
         if *positive {
             let (expanded, flag) = expand(node, func)?;
-            terms = union_terms(terms, expanded);
+            terms = terms.union(expanded);
             if let Some(flag) = flag {
                 intercept = flag;
             }
@@ -371,12 +414,13 @@ pub(crate) fn term_set(parts: &[(bool, Node)], func: &str) -> Result<TermSet> {
                 Node::Num(n) if n == "0" => intercept = true,
                 other => {
                     let (removed, _) = expand(other, func)?;
-                    terms.retain(|t| !removed.iter().any(|r| same_term(t, r)));
+                    terms = terms.without(&removed);
                 }
             }
         }
     }
-    let rank = |name: &String| order.iter().position(|n| n == name).unwrap_or(usize::MAX);
+    let mut terms = terms.list;
+    let rank = |name: &String| order.get(name).copied().unwrap_or(usize::MAX);
     for term in &mut terms {
         term.sort_by_key(rank);
     }
@@ -555,15 +599,30 @@ fn quote_columns(text: &str, table: &Table) -> String {
         .join("+")
 }
 
+/// The sum of columns, halved again and again, so that it is not as deep as
+/// there are columns.
+fn sum_of(names: &[String]) -> Option<Node> {
+    match names {
+        [] => None,
+        [name] => Some(Node::Name(name.clone())),
+        _ => {
+            let (left, right) = names.split_at(names.len() / 2);
+            Some(Node::Bin(
+                '+',
+                Box::new(sum_of(left)?),
+                Box::new(sum_of(right)?),
+            ))
+        }
+    }
+}
+
 /// `.` as every column but the outcome.
 fn fill_dot(node: Node, others: &[String]) -> Node {
     let fill = |node: Box<Node>| Box::new(fill_dot(*node, others));
     match node {
-        Node::Name(name) if name == "." => others
-            .iter()
-            .map(|name| Node::Name(name.clone()))
-            .reduce(|a, b| Node::Bin('+', Box::new(a), Box::new(b)))
-            .map_or(Node::Name(".".into()), |sum| Node::Paren(Box::new(sum))),
+        Node::Name(name) if name == "." => {
+            sum_of(others).map_or(Node::Name(".".into()), |sum| Node::Paren(Box::new(sum)))
+        }
         Node::Bin(op, a, b) => Node::Bin(op, fill(a), fill(b)),
         Node::Neg(a) => Node::Neg(fill(a)),
         Node::Paren(a) => Node::Paren(fill(a)),
@@ -584,11 +643,7 @@ fn check_removals(node: &Node, func: &str) -> Result<()> {
         Node::Bin('-', left, right) if !matches!(right.as_ref(), Node::Num(_)) => {
             let (there, _) = expand(left, func)?;
             let (removed, _) = expand(right, func)?;
-            if removed.is_empty()
-                || removed
-                    .iter()
-                    .any(|term| !there.iter().any(|t| same_term(t, term)))
-            {
+            if removed.list.is_empty() || removed.list.iter().any(|term| !there.contains(term)) {
                 return Err(nothing(right));
             }
             check_removals(left, func)
@@ -639,6 +694,15 @@ pub(crate) fn read(formula: &Value, table: &Table, func: &str) -> Result<(String
             "{func}(): the formula has no predictor column; it needs at least one, as in \"{response} ~ x\""
         )));
     }
+    // Every term has a coefficient or more, so a table far wider than it is
+    // long is refused before its columns are read.
+    if terms.terms.len() > 1000 && terms.terms.len() >= table.rows.len() {
+        return Err(bad(format!(
+            "{func}(): need more observations than predictors; the formula has {} terms and the table {} rows",
+            terms.terms.len(),
+            table.rows.len()
+        )));
+    }
     Ok((response, terms))
 }
 
@@ -651,6 +715,7 @@ fn checked_terms(
 ) -> Result<TermSet> {
     check_removals(&right, func)?;
     let terms = term_set(&[(true, right)], func)?;
+    let columns: HashSet<&str> = table.columns.iter().map(String::as_str).collect();
     for name in terms.terms.iter().flatten() {
         let column = crate::design::source(name).0;
         if response == Some(column) {
@@ -658,7 +723,7 @@ fn checked_terms(
                 "{func}(): column '{column}' is the outcome and cannot be a predictor too"
             )));
         }
-        if table.col_index(column).is_none() {
+        if !columns.contains(column) {
             return Err(missing(column));
         }
     }

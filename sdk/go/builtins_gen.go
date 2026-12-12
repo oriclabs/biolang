@@ -3248,7 +3248,7 @@ func (s *Session) FeatureGroup(features any, optional ...any) (Table, error) {
 	return asTable("feature_group")(s.Call("feature_group", append([]any{features}, optional...)...))
 }
 
-// FeaturePlot calls the BioLang builtin feature_plot. Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous `feature` column, or by a cluster column when none is given. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only those with the highest values do, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
+// FeaturePlot calls the BioLang builtin feature_plot. Draws a 2-D embedding (the first of x/y, UMAP1/UMAP2, PC1/PC2 and tSNE1/tSNE2 that a Table or List of records has) coloured by the continuous `feature` column, or by a cluster column when none is given. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only those with the highest values do, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
 //
 //	feature_plot(points, {feature, color, label_col, point_size, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil
 //
@@ -3878,17 +3878,19 @@ func (s *Session) GeneIdMap(annotation any) (Table, error) {
 	return asTable("gene_id_map")(s.Call("gene_id_map", annotation))
 }
 
-// GeneLmFit calls the BioLang builtin gene_lm_fit. Linear model of log expression, gene by gene, for a design matrix from model_matrix(), with each gene's variance moderated towards a common value by empirical Bayes (Smyth 2004, the method of limma's eBayes). Test the result with gene_lm_test().
+// GeneLmFit calls the BioLang builtin gene_lm_fit. Linear model of log expression, gene by gene, for a design matrix from model_matrix(), with each gene's variance moderated towards a common value by empirical Bayes (Smyth 2004, the method of limma's eBayes). Test the result with gene_lm_test(). Option: gene_col (the column of genes when it holds numbers).
 //
-//	gene_lm_fit(log_expr, design) → Record
+//	gene_lm_fit(log_expr, design, options?) → Record
 //
 // Example, in BioLang:
 //
 //	let fit = gene_lm_fit(log_expr, model_matrix(samples, "~ group"))
 //
+// options is optional: pass one value or none.
+//
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) GeneLmFit(logExpr any, design any) (map[string]any, error) {
-	return asRecord("gene_lm_fit")(s.Call("gene_lm_fit", logExpr, design))
+func (s *Session) GeneLmFit(logExpr any, design any, options ...any) (map[string]any, error) {
+	return asRecord("gene_lm_fit")(s.Call("gene_lm_fit", append([]any{logExpr, design}, options...)...))
 }
 
 // GeneLmTest calls the BioLang builtin gene_lm_test. Moderated t tests of a contrast of a gene_lm_fit(), written as for nb_test(), or a moderated F test of several when given a list of them. `results` has log2fc, se, stat, pvalue and padj for each gene.
@@ -6643,7 +6645,7 @@ func (s *Session) N50(lengths any) (int64, error) {
 	return asInt("n50")(s.Call("n50", lengths))
 }
 
-// NbFit calls the BioLang builtin nb_fit. Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates). Test the result with nb_test().
+// NbFit calls the BioLang builtin nb_fit. Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
 //
 //	nb_fit(counts, design, options?) → Record
 //
@@ -11705,7 +11707,7 @@ func (s *Session) Tm(seq any, options ...any) (float64, error) {
 	return asFloat("tm")(s.Call("tm", append([]any{seq}, options...)...))
 }
 
-// TmmFactors calls the BioLang builtin tmm_factors. Trimmed mean of M values scaling factors (Robinson & Oshlack 2010): `factors` multiply the library sizes, and `size_factors` are ready for nb_fit(). Options: reference (a sample), trim_m (0.3), trim_a (0.05).
+// TmmFactors calls the BioLang builtin tmm_factors. Trimmed mean of M values scaling factors (Robinson & Oshlack 2010): `factors` multiply the library sizes, and `size_factors` are ready for nb_fit(). Options: reference (a sample), trim_m (0.3), trim_a (0.05), gene_col (the column of genes when it holds numbers).
 //
 //	tmm_factors(counts, options?) → Record
 //
@@ -12318,7 +12320,7 @@ func (s *Session) Umap(data any, nComponents any, options ...any) (any, error) {
 	return s.Call("umap", append([]any{data, nComponents}, options...)...)
 }
 
-// UmapPlot calls the BioLang builtin umap_plot. Draws a 2-D embedding scatter (UMAP1/UMAP2, x/y, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. The axes are named by the columns drawn; x and y are named by the title, and stay x and y when that names no embedding. `xlab` and `ylab` name them yourself. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only the labelled ones do, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
+// UmapPlot calls the BioLang builtin umap_plot. Draws a 2-D embedding scatter (the first of x/y, UMAP1/UMAP2, PC1/PC2 and tSNE1/tSNE2 that a Table or List of records has), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. The axes are named by the columns drawn; x and y are named by the title, and stay x and y when that names no embedding. `xlab` and `ylab` name them yourself. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only the labelled ones do, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
 //
 //	umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, xlab, ylab, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil
 //
@@ -12729,7 +12731,7 @@ func (s *Session) VolcanoPlot(data any, options ...any) (any, error) {
 	return s.Call("volcano_plot", append([]any{data}, options...)...)
 }
 
-// Vst calls the BioLang builtin vst. Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend.
+// Vst calls the BioLang builtin vst. Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: "entrez"} names the column of genes when it holds numbers.
 //
 //	vst(counts_or_fit, options?) → Matrix
 //

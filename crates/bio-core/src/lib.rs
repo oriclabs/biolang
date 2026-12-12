@@ -22,6 +22,7 @@ pub mod kmer;
 pub mod melting;
 pub mod melting_tables;
 pub mod nls;
+pub mod parallel;
 pub mod phylo_ops;
 pub mod phylo_tree;
 pub mod protein_props;

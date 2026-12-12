@@ -178,6 +178,12 @@ pub(super) fn cluster_rows(
     indices
 }
 
+/// The value of a cell counted along the rows; NaN where a row is short.
+fn heatmap_cell(row_data: &[Vec<f64>], ncols: usize, cell: usize) -> f64 {
+    let row = &row_data[cell / ncols];
+    row.get(cell % ncols).copied().unwrap_or(f64::NAN)
+}
+
 pub(crate) fn heatmap_cell_name(
     row_labels: &[String],
     col_labels: &[String],
@@ -296,10 +302,11 @@ pub(super) fn render_heatmap_geometry_svg(
         opts,
         "heatmap",
         nrows * ncols,
-        |cell| row_data[cell / ncols][cell % ncols].abs(),
+        |cell| heatmap_cell(&row_data, ncols, cell).abs(),
         |cell| {
             let (row, col) = (cell / ncols, cell % ncols);
-            heatmap_cell_name(&row_labels, &col_labels, row, col, row_data[row][col])
+            let value = heatmap_cell(&row_data, ncols, cell);
+            heatmap_cell_name(&row_labels, &col_labels, row, col, value)
         },
     )?;
     for (ri, row) in row_data.iter().enumerate() {
@@ -1102,6 +1109,19 @@ pub(super) fn builtin_heatmap(args: Vec<Value>) -> Result<Value> {
         ));
     }
 
+    // A row shorter than the first leaves its last cells empty. A longer one
+    // would be drawn past the edge, over the colour scale.
+    if let Some(row) = row_data.iter().position(|row| row.len() > ncols) {
+        return Err(BioLangError::type_error(
+            format!(
+                "heatmap(): row {} has {} values and the first row {ncols}; every row must fit under the columns of the first",
+                row + 1,
+                row_data[row].len()
+            ),
+            None,
+        ));
+    }
+
     // Optional clustering (sort rows by mean)
     let row_order = if do_cluster {
         cluster_rows(&mut row_data, &mut row_labels)
@@ -1237,10 +1257,11 @@ pub(super) fn builtin_heatmap(args: Vec<Value>) -> Result<Value> {
         &opts,
         "heatmap",
         nrows * ncols,
-        |cell| row_data[cell / ncols][cell % ncols].abs(),
+        |cell| heatmap_cell(&row_data, ncols, cell).abs(),
         |cell| {
             let (row, col) = (cell / ncols, cell % ncols);
-            heatmap_cell_name(&row_labels, &col_labels, row, col, row_data[row][col])
+            let value = heatmap_cell(&row_data, ncols, cell);
+            heatmap_cell_name(&row_labels, &col_labels, row, col, value)
         },
     )?;
     // Draw cells

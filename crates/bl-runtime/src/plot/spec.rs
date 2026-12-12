@@ -775,6 +775,66 @@ pub(super) fn svg_dimensions(svg: &str) -> Result<(f64, f64)> {
     Ok((width, height))
 }
 
+/// Whether any tag has an attribute whose name starts with "on", or cannot be
+/// read to its end. Text between tags and inside quoted values may say
+/// anything. Every `<` before a letter is read as a tag on its own, also in a
+/// comment, so nothing written before a tag can hide it.
+fn has_event_handler(svg: &str) -> bool {
+    let bytes = svg.as_bytes();
+    let space = |b: u8| b.is_ascii_whitespace() || b == 0x0b;
+    (0..bytes.len().saturating_sub(1))
+        .filter(|&i| bytes[i] == b'<' && bytes[i + 1].is_ascii_alphabetic())
+        .any(|start| {
+            let mut at = start + 1;
+            let ends = |b: u8| space(b) || b == b'/' || b == b'>';
+            while at < bytes.len() && !ends(bytes[at]) {
+                at += 1;
+            }
+            loop {
+                while at < bytes.len() && (space(bytes[at]) || bytes[at] == b'/') {
+                    at += 1;
+                }
+                match bytes.get(at) {
+                    None => return true,
+                    Some(b'>') => return false,
+                    Some(_) => {}
+                }
+                let name = at;
+                at += 1;
+                while at < bytes.len() && !ends(bytes[at]) && bytes[at] != b'=' {
+                    at += 1;
+                }
+                if at - name > 2 && bytes[name..name + 2].eq_ignore_ascii_case(b"on") {
+                    return true;
+                }
+                let mut value = at;
+                while value < bytes.len() && space(bytes[value]) {
+                    value += 1;
+                }
+                if bytes.get(value) != Some(&b'=') {
+                    continue;
+                }
+                at = value + 1;
+                while at < bytes.len() && space(bytes[at]) {
+                    at += 1;
+                }
+                match bytes.get(at) {
+                    Some(&quote @ (b'"' | b'\'')) => {
+                        let Some(end) = bytes[at + 1..].iter().position(|b| *b == quote) else {
+                            return true;
+                        };
+                        at += end + 2;
+                    }
+                    _ => {
+                        while at < bytes.len() && !ends(bytes[at]) {
+                            at += 1;
+                        }
+                    }
+                }
+            }
+        })
+}
+
 pub(super) fn safe_nested_svg(svg: &str) -> Result<()> {
     let trimmed = svg.trim();
     let lowered = trimmed.to_ascii_lowercase();
@@ -788,9 +848,7 @@ pub(super) fn safe_nested_svg(svg: &str) -> Result<()> {
     if lowered.contains("<script")
         || lowered.contains("<foreignobject")
         || lowered.contains("javascript:")
-        || regex::Regex::new(r#"\son[a-z]+\s*="#)
-            .unwrap()
-            .is_match(&lowered)
+        || has_event_handler(trimmed)
     {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
