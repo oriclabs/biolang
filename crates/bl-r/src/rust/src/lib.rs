@@ -196,7 +196,11 @@ fn from_r(object: &Robj, depth: usize) -> std::result::Result<Value, Failure> {
         }
         Rtype::List => {
             let list = List::try_from(object.clone()).map_err(|e| argument_error(e.to_string()))?;
-            let named = object.names().is_some_and(|mut n| n.any(|name| !name.is_empty()));
+            // `named list()` has names, none of them, and is an empty record;
+            // `list()` has no names and is an empty list.
+            let named = object
+                .names()
+                .is_some_and(|mut n| list.is_empty() || n.any(|name| !name.is_empty()));
             if named {
                 let mut fields = RecordMap::new();
                 for (name, field) in list.iter() {
@@ -432,7 +436,12 @@ fn to_r(value: &Value) -> Result<Robj> {
         Value::Record(fields) | Value::Map(fields) => {
             let names: Vec<&str> = fields.keys().map(String::as_str).collect();
             let values = fields.values().map(to_r).collect::<Result<Vec<_>>>()?;
-            List::from_names_and_values(names, values)?.into()
+            let mut record: Robj = List::from_names_and_values(names, values)?.into();
+            if fields.is_empty() {
+                // So that it goes back as a record and not as a list.
+                record.set_attrib("names", Vec::<String>::new())?;
+            }
+            record
         }
         Value::DNA(seq) => classed(Robj::from(seq.data.as_str()), "bl_dna")?,
         Value::RNA(seq) => classed(Robj::from(seq.data.as_str()), "bl_rna")?,

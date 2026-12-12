@@ -7,11 +7,317 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [1.9.0] - RELEASE DATE
+
+### Check earlier results
+
+These gave a wrong answer in a released version, without an error. Results that
+came from one of them need to be worked out again. The first three matter most.
+
+- **`backbone_angles` had every phi and psi with the wrong sign.** An alpha
+  helix came out at +60, +45 instead of -60, -45, as if the protein were its
+  mirror image, and so did the Ramachandran angles of the `structure` package.
+  **Angles from every release up to and including
+  1.8.0 need their sign changed.** The angles are now
+  those of Biopython. It also gave angles across a gap in the chain, which are
+  now NaN.
+- **`lm` and `glm` fitted a smaller model than the one written.** In a formula
+  literal, anything but a column name or `+` was left out without a word:
+  `lm(~y ~ x + factor(c), t)` fitted `y ~ x`, and `~y ~ x * c` fitted only an
+  intercept. The text form, `"y ~ x + factor(c)"`, already gave an error.
+  **Results from such formulas, in every release up to and
+  including 1.8.0, are for the smaller model and need to be run again.**
+  Formula literals with only names and `+` were fitted as written. Both forms
+  are now read by one parser. Factors and interactions are fitted, and a term
+  that cannot be is an error that names it and says what to write instead.
+- **`epigenetic_age` raises an error.** Its ages came from made-up weights on
+  the first CpGs given; no published clock's coefficients ship with BioLang.
+- **`lm` takes a column declared nominal or ordinal as categories.** Numbers
+  that `set_measure` had declared so were fitted as a slope.
+- **`eigenvalues`, `svd` and matrix `pca` give correct results.** The
+  eigen solver's QR iteration shifted by the bottom-right entry, which could
+  stall or make the shifted matrix singular: `eigenvalues` of
+  `[[2, 1], [1, 2]]` gave `[2, 2]` for 3 and 1, and `svd` inherited the error.
+  It is now a Jacobi solver for symmetric matrices, with eigenvalues largest
+  first, and a non-symmetric matrix, or one holding NaN or infinity, is an
+  error instead of a wrong answer.
+  Matrix `pca` started every component's power iteration from the same
+  vector, so `pca(matrix([[1, 2], [2, 1], [3, 4], [4, 3]]), 2)` reported
+  variance ratios `[0.8, 0.0]` where NumPy and R give `[0.8, 0.2]`. It now
+  uses the same solver.
+- **`pca`'s `explained_variance_ratio` is each component's share of the total variance**, as
+  R's `summary(prcomp())` and scikit-learn report it. It was the share of the components
+  requested, so it always summed to 1: two components of a four-column matrix "explained"
+  100% where R says 93.8%. PCA plot axis percentages change accordingly. (`sc_pca` was
+  already right.)
+- **Very small p-values are no longer 0.** The F tests of `lm`, `anova` and
+  Welch's ANOVA gave exactly 0 once the p-value was below about 1e-16, as did
+  the Poisson tail used for enrichment counts. They are now worked out from
+  the upper tail, as the t, normal and chi-squared ones were, and keep their
+  digits down to about 1e-300. The log-gamma function under all of them is now
+  accurate to the last digits instead of about seven. Checked against R.
+- **`ora` and `enrich` p-values.** The hypergeometric test was given the background size and
+  the number of query genes the wrong way round, so nearly every gene set came out with
+  p = 0 however small its overlap. P-values now match R's `phyper` (to 1e-10 in the tests),
+  and a background smaller than a gene set or the query is an error instead of an overflow.
+  Results from earlier versions should be recomputed.
+- **`gsea` normalises an enrichment score as GSEA and fgsea do**, by the mean of the
+  null scores of the same sign (Subramanian et al., 2005). It used the mean size of
+  every null score, which mixes in the other tail: 1.976 where GSEA gives 1.898.
+- **`kendall` handles ties as R and SciPy do.** It divided by every pair
+  (tau-a) and used the variance for data without ties. When either side had
+  ties, tau was too small and the p-value too large: for `[1, 2, 3, 4, 5]`
+  against `[5, 6, 7, 8, 7]` it gave tau 0.7 and p 0.0864 where R's
+  `cor.test(method = "kendall", exact = FALSE)` gives 0.7379 and 0.0770. It now
+  reports tau-b with the tie-corrected variance. Results without ties are
+  unchanged, and so is the exact p-value, which already refused ties.
+- **`not` binds as it does in Python.** `not a == b` was parsed as `(not a) == b`, which is
+  false for any string or number, with no error: `not line[0..1] == "#"` dropped every
+  line of a GMT file. It now means `not (a == b)`, and `and`/`or` stay outside it. `!` is
+  still a tight prefix.
+- **Window functions treat missing values as R does.** `cumsum`, `cummax` and `cummin` on a
+  table column are missing from the first missing value on, where they used to skip it and
+  carry on; `rank` leaves a missing value unranked instead of ranking it first (dplyr's
+  `min_rank`); `cumsum` of a whole-number column stays whole-number.
+- **`sort_by` with a list key now sorts.** A key such as `|r| [r.chrom, r.start]`
+  compared equal for every row, so the list came back in its original order. List
+  keys now order by their first element and break ties with the next, and Bool keys
+  put `false` first.
+- **Join keys match by value.** Keys were compared as printed text, so `1` and `1.0`
+  did not match, and a missing key matched the text `"nil"` and every other missing
+  key. Equal numbers now match, and a row with no key matches nothing. The same holds
+  for `anti_join` and `semi_join`.
+- **The `differential` package pairs each cell with its own label.** `marker_genes`,
+  `de_wilcoxon`, `pseudo_bulk` and the size-factor functions read the sample columns with
+  `keys()`, which sorts, so `cell_10` came before `cell_2` and labels landed on the wrong
+  cells. They now read columns in the order they were written.
+- **Volcano plots draw a p-value of 0 as the top hit, and use your title.** A p-value that
+  underflowed to 0 (the most significant result there is) was drawn at the bottom and
+  classed as not significant by `volcano` and `volcano_plot`. It is now drawn at the top
+  of the axis, and the plot spec notes how many there were. Negative or NaN p-values are
+  no longer drawn at all. `volcano` and `ma_plot` also ignored `title`.
+- **The `clustering` package's `leiden` finds the communities that are there.** It moved
+  a node to any neighbouring community with more than half a unit of edge weight, even
+  out of a better one, and nothing held a large community back, so two cliques joined by
+  one edge came out as a single cluster. It now uses the modularity gain, which accounts
+  for community size. Reading a community not yet seen also raised an error.
+- **The `pathway` package's `ora` keeps small FDRs.** Adjusted p-values were rounded to
+  six places, so a strongly enriched set was reported with an FDR of exactly 0.
+- **`motif_count` and `motif_find` include overlapping matches.** They resumed
+  the search after each match, so `motif_count(dna"AAAA", "AA")` was 2 where
+  `find_motif`, Biostrings' `countPattern` and BioPython's `nt_search` give 3.
+- **An aligned read's `interval` is the BED interval.** It started at SAM's
+  1-based POS, one base to the right: POS 10 with CIGAR 5M is now `9..14`,
+  as samtools and pysam give it. `end_pos` is the last reference base
+  covered (`pos + aligned_length - 1`, 14 there), as pysam's
+  `reference_end` is; it was one past it.
+- **`coord_convert` reads a VCF-style `pos`.**
+  `coord_convert(coord_vcf({chrom: "chr1", pos: 1001}), "bed")` gave
+  -1..0; it is now 1000..1001, spanning the `ref` allele when there is one.
+  A record with neither `start` nor `pos` is an error instead of 0.
+- **`align` with affine gaps returns strings that score what it reports.**
+  The traceback went back to the match matrix after each gap base, so it
+  could split one gap into several: `align("GGT", "G", "global", 1, -1, -1,
+  -4)` said -5 with the strings `GGT` / `-G-`, which score -9 (92 of 300
+  random pairs disagreed). It now follows each gap to where it opened. An
+  unknown mode, such as `"locl"`, is an error; it ran a global alignment.
+- **`trim_quality` trims a read with no good window to nothing, and every
+  form uses one rule.** The rule: keep the read up to the end of the
+  rightmost 5-base window whose mean Phred score reaches the threshold,
+  scanning from the 3' end (a sliding-window trimmer, checked against a
+  Biopython version of the same rule; not cutadapt's running sum). When no
+  window passed it kept four bases: `trim_quality("#####", 20)` gave
+  `"####"`, and it now gives `""`. The file form,
+  `trim_quality(fastq, out, threshold)`, cut base by base instead; it now
+  uses the same rule. `trim_reads` keeps its own fastp-style options.
+- **`flagstat` counts as samtools does.** The pair counts (paired, properly
+  paired, read1, read2) are over primary records only; secondary and
+  supplementary alignments were counted again. It also takes the records
+  `sam()` streams and `read_sam`'s table, which gave all zeros or a type
+  error, and reports `primary` and `primary_mapped`.
+- **N50 is the smallest length whose contigs cover at least half the
+  total.** `n50([3, 2, 2])` gave 3, because half of 7 was rounded down to 3;
+  it is 2. `fastq_stats`, `fasta_stats` and `read_stats` had the same
+  rounding.
+- **More builtins that gave a wrong number.** `kmer_encode` and `minimizers`
+  gave nothing for a sequence of 256 bases or more. `index_of`, `pad_left` and
+  `pad_right` counted bytes, not characters. `lambda_gc` counted a missing
+  p-value as 0. `betweenness_centrality` was double what networkx gives and
+  counted an edge listed both ways twice; the network builtins now also take a
+  record of neighbours. `has_edge` and `remove_edge` on an undirected graph
+  missed an edge named the other way round. `size_factors`, `tpm_matrix` and
+  `sample_correlation` treated the gene id column as a sample.
+  `normalize_sparse(m, "scale")` left zeros unscaled. `cnv_segment` split at the
+  start of a step, not at it. `gc_bias(path)` measured the path's letters.
+  `sparse_get` outside the matrix gave 0.0. Distances over a tree with a
+  negative branch were wrong.
+- **`query_nearest` no longer returns the first interval twice** when the
+  query lies before every interval on the chromosome and k is 2 or more.
+- **A VCF QUAL of `.` is nil, not 0.** `read_vcf` and the VCF streams read
+  a missing QUAL as 0.0, so `v.qual == nil` was never true and
+  `variant_summary` counted it as 0 in `mean_qual`. It is now nil, left out
+  of the mean (which is nil for a group with no QUAL), written back as `.`
+  by `write_vcf`, and nil in the SDKs. A `variant()` made without a QUAL
+  has none either.
+- **`is_het`, `is_hom_ref`, `is_hom_alt` and `het_hom_ratio` read the genotype.**
+  `read_vcf` dropped the FORMAT and sample columns, and these looked for GT in INFO,
+  where it never is, so `is_het` was always false and `het_hom_ratio` 0. A Variant now
+  keeps the first sample's GT as `v.genotype` (nil when the file has no samples), and
+  all four use it. `het_hom_ratio` on a table no longer counts `0/0` as homozygous
+  alternate.
+- **`pdb_parse` keeps atoms whose alternate locations have no letter A.** They
+  were left out. `st.ca_atoms` and `secondary_structure` no longer take a
+  calcium ion, also called CA, for an alpha carbon.
+- **`pdb_parse` starts a new model after `ENDMDL`** when no `MODEL` record
+  does, so copies are no longer stacked, and refuses coordinates that are not
+  finite numbers.
+- **A CSV or TSV column with any text in it is read as text.** Each cell's type was
+  guessed on its own, so a chromosome column holding 7, 17 and X became two Ints and a
+  Str, and `describe` gave it a mean. Its numbers are now text too, as R and pandas
+  read it; missing cells stay `nil`.
+- **`trim_adapters` and `detect_adapters` find an adapter followed by more bases.** When
+  the insert is shorter than the read, the adapter sits inside the read, followed by
+  whatever the sequencer read next. Both looked only for an adapter running off the end
+  of the read, so they missed these reads entirely. The whole adapter is now looked for
+  anywhere in the read (with about one mismatch in ten), then a partial one at the end
+  as before, and `detect_adapters` finds adapters exactly as `trim_adapters` does.
+- **`kmer_count` reads U as T**, so an RNA gives the k-mers of its DNA. Each U broke the
+  window it was in. Text with a letter that is no nucleotide code, such as a protein, is
+  an error; it gave an empty table. The help says the k-mers are canonical, as they
+  always were, not every k-mer.
+- **`base_counts` refuses a protein.** A protein's A, C, G and T are amino acids, and
+  it counted them as bases, with a GC content.
+- **`ncbi_gene("MYC")` gives the current gene only.** Its symbol search found records
+  NCBI has retired into another, so it returned three IDs, two of them now 4609. In the
+  browser a symbol was searched as free text, where "BRCA1" matches 38,000 records of
+  every organism; it is now looked up as a human gene symbol there too.
+- **`reactome_pathways` gives the pathways a gene is in**, from Reactome's mapping
+  service. It ran a text search, so `reactome_pathways("MYC")` began with "Infection
+  with Mycobacterium tuberculosis". A species Reactome does not have is an error.
+- **JSON keeps the order fields were written in.** `json_stringify`, `write_json` and the
+  `r()`/`py()` bridges sorted keys, so a table reached R with its columns alphabetised and
+  `counts[, -(1:2)]` dropped the wrong ones.
+- **`json_stringify` writes a Matrix as its rows, in full.** It wrote the text
+  shown on screen, rounded to four digits. Sparse matrices, sets and quality
+  scores are written as `write_json` writes them.
+- **`venn` writes the count of every region where that region is**, for two, three or
+  four sets. It wrote the A∩B count at the centre whatever the number of sets, and no
+  other region had a count. Four sets are drawn as four tilted ellipses, since four
+  circles cannot show all fifteen regions.
+- **`venn` and `upset` count the items of Sets.** A field that was not a List was read as
+  an empty set, so a record of Sets drew every count as 0; a field that is neither is
+  now an error naming it.
+
+Also see `/` and `depth`, `coverage_hist` and `vaf_to_ccf` under Breaking changes.
+
+### Breaking changes
+
+A script that worked in 1.8.0 may stop, warn or give another answer because of these.
+
+- **`/` gives a Float, as in R, Python and JavaScript.** `5 / 2` is 2.5 (it was 2) and
+  `4 / 2` is 2.0: the result no longer depends on whether both operands are Ints, so a
+  proportion of two counts is no longer 0. **This changes results of existing programs.**
+  The new `idiv(a, b)` is the old Int division, rounding toward zero as `/` did, so writing
+  `idiv(a, b)` where a program relied on it keeps its results exactly. A quotient used as an
+  index or a count (`xs[len(xs) / 2]`, `range(0, n / 2)`) now stops with an error that
+  points to `idiv`, rather than giving a wrong number. Of the 673 BioLang programs in this
+  repository, 658 print exactly what they printed before; six Rosalind genome-graph and
+  phylogeny exercises now use `idiv` and match their old output; and one was wrong under
+  the old rule: the single-cell example reported 100% sparsity, where it is 67.5%.
+- **Options that are not a record are an error.** `distance_matrix(a, "k80")`
+  gave p-distances without a word, and the plots, the builtins that save them,
+  `umap`, `tsne`, the single-cell integration builtins, `nls`, `primer_design`,
+  `plan_backend`, `rsync` and the window functions (`cumsum`, `lag`, `rank`, ...) ignored
+  such an argument too. The error shows what to write: `{model: "k80"}`.
+- **Table columns keep the order you wrote them in.** `table({sample_id: ..., condition:
+  ..., age: ...})` and `table([{...}, ...])` used to sort columns by name, giving
+  `age, condition, sample_id`. They now come out as written, as R's `data.frame()` does,
+  and the order is still the same on every run. Scripts that relied on alphabetical
+  order can pass the result through `select()` with the order they want.
+- **Joins keep both copies of a column the two tables share.** A column other than the
+  key that both tables have came out twice under one name, so the right table's copy
+  could not be read. It is now named with `_right`, as `bio_join` already did:
+  `score` and `score_right`. This holds for `inner_join`, `left_join`, `right_join`,
+  `outer_join` and `cross_join`.
+- **`right_join` keeps the left table's columns first**, as the other joins do. It was
+  `left_join` with the tables swapped, so the right table's columns came first.
+- **`defer` runs when its block exits.** It ran at once, where it was
+  written. A deferred expression now runs as the enclosing block (a function
+  body, a loop body, a `pipeline`, a whole script) ends, however it ends:
+  normally, by `return`, `break` or an error. Several run last-in first-out.
+  An error in a deferred expression is raised if the block had succeeded; if
+  the block was already failing, its error is the one reported and the
+  cleanup failure is added to it as a hint.
+- **`&`, `|` and `^` bind tighter than `==` and the other comparisons,** as
+  the language book already said: `flags & 0x4 == 0` is
+  `(flags & 0x4) == 0`. It was read as `flags & (0x4 == 0)`.
+- **Builtin arguments that were read and dropped are implemented or gone.**
+  Implemented: `depth(bam, region)` counts only the region; `coverage_hist(bam, bin_size)` gives a row per bin; `read_sam(path,
+  region)` keeps only reads overlapping the region; `vaf_to_ccf`'s fourth
+  argument is the mutation's multiplicity (CCF = vaf * (2(1-p) + p*cn) /
+  (p*m)); `gene_qc` adds a `gene` column from its names; `email`'s fourth
+  argument `{cc}` sends copies; `tool_search` sorts by `sort` ("name",
+  "pulls", "popularity") and `order`. Removed, so passing them is an error:
+  `msa`'s, `ecdf_data`'s and `normal_qq_data`'s options record;
+  `frip_score` takes exactly `(reads_in_peaks, total_reads)`, the two counts it
+  used, not the peaks table it ignored; `tool_search`'s `all_fields`,
+  `toolclass`, `organization`, `registry` and `author`, which Quay cannot
+  filter by; `sparse_matrix` with two arguments.
+- **`consensus` is one function,** returning a string: gaps do not vote, a
+  column of gaps gives `-`, and RNA and protein work. Ties go to the letter
+  that sorts first (A, C, G, T), as in BioPython's `Bio.motifs`; a tie between
+  A and T gave T.
+- **Plots drawn only as SVG** (`volcano_plot`, `density`, `venn` and eight
+  more) give an HTML page for `format: "html"` or `"canvas"`, and refuse
+  `"spec"` and `"data"`, which they have no form for.
+- **`memory_usage()` reports `{rss_bytes, peak_rss_bytes}`**, the process's
+  resident memory from the operating system (Linux, macOS, Windows; nil
+  elsewhere), in place of a `heap_bytes` that was always 0.
+- **`sample(list)` takes n as optional** (five by default) and `sample(table,
+  n)` draws rows at random; it took every other row.
+- **A FASTQ read whose quality line is not as long as its sequence is an error**,
+  naming the record. It was read as it was.
+- **A used-up stream is an error for every consumer.** `count()` on a
+  consumed stream returned 0; now it says "stream already consumed", as
+  `collect` and `map` did.
+- **A FASTQ or FASTA file that cannot be read to the end is an error, not a shorter
+  file.** The readers treated a record they could not parse as the end of the data, so
+  a truncated FASTQ read as one with fewer reads, and a file that was not FASTQ at all
+  (a zip, say) as an empty one, with nothing said. Draining the stream now raises an
+  error naming the file and the record. The same holds through `map`, `filter`,
+  `take` and the other stream steps.
+- **An error in the function a lazy `map`, `filter`, `flat_map` or `scan` calls on a
+  stream is raised.** It ended the stream instead, so
+  `read_fastq(p) |> map(|r| r.nope) |> count()` gave 0. An error raised in a generator
+  (`fn*`) ended its stream quietly too.
+- **The text plots refuse an option they do not take**, listing the ones they do, and a
+  format other than ascii or svg. `dotplot(a, b, {title: "x"})` drew the plot as if
+  the title had not been written.
+- **`validate_seq` accepts what `dna()` and `rna()` accept.**
+  `validate_seq(dna("ACGTR"))` was false because only ACGTN counted; IUPAC
+  ambiguity codes are valid now. It also takes a string, which was an
+  error.
+- **`protein()` checks its letters.**
+- **Error positions count from 1** in "invalid character ... at position n"
+  for DNA, RNA and protein.
+- **The WebAssembly module throws an `Error` with `kind` and `hint`** for a
+  BioLang error in `eval_value`, `call_value`, `call_value_named` and
+  `field_value`, with the same message as before: JavaScript can tell a
+  `DivisionByZero` from a `NameError` without reading the text.
+- **A proxy is chosen by scheme.** `https://` addresses use `https_proxy`,
+  then `all_proxy`, then `http_proxy`; `http://` addresses use `http_proxy`,
+  then `all_proxy`. `all_proxy` used to win over both.
+- **`ftps://` URLs are refused instead of fetched without encryption.** `ftp_download`,
+  `ftp_list` and `ftp_upload` accepted `ftps://` but always made a plain FTP
+  connection, so a login meant for an encrypted connection crossed the network in the
+  clear. They now stop with an error that says so. The FTP client no longer pulls in
+  OpenSSL, which it never used, so the engine also cross-compiles for Android and iOS.
+- **The minimum Rust version for building from source is 1.90,** which the
+  locked dependencies already required.
 
 ### Added
 
-#### For 1.9: analysis and files
+#### Analysis and files
 
 - **GenBank and EMBL flat files.** `read_genbank(path)` reads either, plain
   or gzipped, with every header field, the references, and the features with
@@ -111,8 +417,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `to_newick` writes tree tables too. `neighbor_joining` takes an alignment,
   and `distance_matrix` has the models `k80`, `tn93`, `poisson` and
   `kimura_protein`. Quotes doubled inside a quoted Newick name are read as one,
-  and `phylo_tree` draws quoted names without the quotes. Distances over a
-  tree with a negative branch were wrong. Checked against ape and phangorn.
+  and `phylo_tree` draws quoted names without the quotes. Checked against ape and phangorn.
 - **Aligned FASTA is an alignment.** `read_alignment` and `write_alignment` take
   it, and `distance_matrix`, `neighbor_joining` and `conservation_scores` take the
   table of `read_fasta`, with its names.
@@ -123,128 +428,85 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `--plot kitty|iterm|sixel|blocks` or `BIOLANG_PLOT` asks for one elsewhere,
   and `--plot unicode` keeps the Braille preview. Redirected output is the SVG,
   as before.
-- **BioLang cells in Jupyter.** With the Python package, `%load_ext biolang` adds
-  `%%biolang` cells: `-i` gives a cell Python variables, `-o` makes its variables
-  Python ones, tables and plots are shown, and the cells share one session.
-  `%biolang` runs one line.
-- **A failed run in the browser and npm engine keeps its figures.** `results`
-  and `trace` now hold what was displayed before the error, as `output` already
-  held what was printed. The C interface returns printed text after an internal
-  failure too.
-
-#### For 1.9: the rest
-
-- **Every builtin is a method in the .NET, Go and Dart SDKs.**
-  `session.GcContent(Wire.Dna("ATGC"))` (.NET), `s.GcContent(biolang.DNA("ATGC"))`
-  (Go) and `session.gcContent(const Dna('ATGC'))` (Dart) call `gc_content`,
-  with the builtin's summary, signature and example in the editor's help,
-  as Python, R and JavaScript already could. Generated for all 1,265
-  builtins by `scripts/generate-sdk-methods.mjs` from `bl metadata`;
-  `Call` and `Eval` are unchanged. The .NET package now ships its XML
-  documentation, and its `Call` no longer fails when one `JsonNode` is
-  passed to a second call.
-- **A method returns a .NET, Go or Dart type where the builtin has one.**
-  `GcContent` gives a `double` (`float64` in Go), `Len` a `long` (`int64`,
-  `int`), `Upper` a string, `Transcribe` an `Rna`, and `ToTable` a `Table`
-  (`BlTable` in Dart), for the 475 builtins whose metadata gives one return
-  type that matches their signature; 15 that returned another type when
-  called are left out, and the list can grow as the metadata does. The
-  rest return the wire value as before, and so do `Call` and `Eval`. The
-  only conversion is an Int widened where a Float is expected; any other
-  type is a `ReturnTypeError` naming the builtin and both types, such as
-  `col_max returned Nil, not Float`. .NET gains `Dna`, `Rna`, `Protein` and
-  `Table` types that pass back in as they are. In Dart, `int` and `bool`
-  are `intBuiltin` and `boolBuiltin`, as those names are types there.
-- **Every public member of the SDKs has a doc comment**, for the editor's
-  help and the API pages: the JavaScript declarations (about 380 names),
-  Python's value classes, the R functions and S3 methods, and the rest of
-  .NET, Go and Dart. The R package now ships its manual pages (`man/`) and
-  its README.
-- **`BioLangError` in the JavaScript SDK.** An error from the engine is a
-  `BioLangError` (an `Error`) with `kind`, `message` and `hint`, as the
-  other SDKs raise one, instead of a plain `Error`.
-- **An AI assistant can use the session your Python or JavaScript program
-  holds.** `biolang.mcp` and `biolang/mcp` offer the tools of `bl mcp`
-  (the same names, descriptions and schemas, checked against
-  `crates/bl-cli/src/mcp.rs` by the tests) over a live session:
-  `tools(session)` gives the definitions and runs the calls for any model
-  API that takes tools, and `serve(session)` runs an MCP server with the
-  optional MCP SDK (`pip install "biolang[mcp]"`, or
-  `@modelcontextprotocol/sdk` as an optional peer dependency). The SDK is
-  loaded only when `serve()` runs. `reset_session` is listed but refuses by
-  default, as the session belongs to the host program. See "From Python or
-  JavaScript, with your live session" in `docs/mcp.md`.
-
-- **An Agent Skill that teaches AI assistants BioLang.** `skills/biolang/`
-  is a `SKILL.md` for Claude Code, claude.ai, Claude Desktop and other tools
-  that read Agent Skills: how to run code (`bl mcp` first, then `bl run`),
-  the core syntax, the rules that most often break BioLang code (`/` gives a
-  Float, `take` on a stream is eager, streams are one-shot, `each` returns
-  nil, coordinates stay as stored, and others), and to look builtins up
-  rather than guess them. `reference/` holds the grammar, about 120 builtins
-  by task, the SDKs, the MCP setup and eleven complete programs.
-  `scripts/check-skill.mjs` runs every BioLang block in it and compares what
-  `bl` prints with what the text says, and CI runs it. `docs/mcp.md` says
-  how to install it.
-- **WASM builds are configurable, and a slim core build is published.**
-  `wasm-targets.json` names each build and its features, and
-  `node scripts/build-wasm.mjs --target <name>` (or `--all`, or `--features`
-  with `--out` for a one-off set) builds it. The runtime's domain builtins
-  are in groups: omics, genetics, clinical, plots, Excel, docs and NCBI.
-  `bl-wasm`'s extras are features too: import, format, QC and language
-  services. A group left out of the registry is unreachable, so the linker
-  drops its code. Every existing build keeps everything.
-  - **full:** what the website, books and notebooks use, as before.
-  - **core:** the language, tables, statistics and sequences, 731 builtins,
-    5.5 MB (2.0 MB gzipped). For embedding, as in BioPeek.
-- **A module says what it is.** The build script puts a `biolang-build`
-  custom section in each module, holding the target, features and version.
-  `WebAssembly.Module.customSections` reads it before the module runs, and
-  `build-info.json` beside the module says the same. A new export,
-  `build_info()`, reports the builtin groups, extras and builtin count the
-  module was compiled with.
-
-- **The SDK packages go to their registries.** On a `v*` tag, once the release
-  has its files, the Python wheels and source package go to PyPI and the .NET package
-  to NuGet, both by trusted publishing (no stored token) after a maintainer approves;
-  the Go module gets its `sdk/go/v*` tag, which `go get` needs; and the R source
-  package replaces `oriclabs/biolang-r`, which R-universe builds for Windows, macOS and
-  Linux. npm and pub.dev take a first upload by hand. The SDK READMEs and the book's
-  chapter on other languages give the registry commands first.
-
-- **The Dart package fetches the engine when installed from pub.dev.** Each release
-  attaches the C library for Windows, Linux, macOS and Android as single files, and
-  `scripts/write-dart-prebuilt.mjs` lists them, with their SHA-256, in the package's
-  `hook/prebuilt.json`; the build hook downloads and checks the one it needs, so no
-  Rust is needed. (iOS too now: see below.)
-
-- **`buildInfo()` in the JavaScript SDK** returns what the WebAssembly module was built
-  with: its version, builtin groups, extras and builtin count.
-
-- **iOS without Rust, for Flutter, .NET and Xcode.** Each release attaches
-  `BioLang.xcframework.zip` (static libraries: device arm64, simulator arm64 and
-  x86_64, with `biolang.h` and a module map) and a dynamic library per iOS target.
-  The Dart package's build hook downloads the dylib for the target and checks its
-  SHA-256, as on the other platforms, and Flutter wraps it in a framework (Dart's
-  native assets cannot link a static library yet); `from_source: false` makes a
-  checkout use it too. The NuGet package carries the XCFramework, and its
-  `buildTransitive/BioLang.targets` links it into .NET for iOS and MAUI apps, where
-  the SDK finds the engine in the app itself. CI runs Flutter's integration test,
-  a .NET iOS app (Mono and Native AOT) and C programs on the simulator, and builds a
-  .NET Android app.
-
-- **React Native: `@biolang/react-native`** (`sdk/react-native`). A C++ TurboModule
-  (New Architecture) over the C interface, for iOS and Android, with the JavaScript
-  SDK's main surface: `BioLang.create()`, `evalValue`, `callValue`, `run`, their
-  `Async` forms on a thread of their own with `interrupt()`, `BioLangError` with the
-  error's kind, and every builtin as a method (`bl.gcContent(dna("ATGC"))`),
-  generated with the other SDKs' by `scripts/generate-sdk-methods.mjs`. Ints past
-  2^53 come back as `bigint`. `pod install` and the Gradle build download the
-  engine from the release and check its SHA-256 (`native.json`); it works with
-  Expo development builds. Its tests run the shared conformance cases through the
-  JavaScript layer against the real library, and CI runs the example app on the
-  iOS simulator and an Android emulator.
-
+- **Mixed-effects models.** `lmer(formula, table, options?)` and
+  `glmer(formula, table, family_or_options?)` fit linear and generalised (binomial,
+  Poisson) mixed models as lme4 does, with the formula as text: random intercepts
+  `(1 | g)`, correlated or uncorrelated slopes `(x | g)` and `(x || g)`, nested
+  `(1 | site/subject)` and crossed groupings, `cbind(successes, failures)` outcomes (or `cbind(successes, trials - successes)`).
+  lmer gives Satterthwaite degrees of freedom and p-values as lmerTest does; both give
+  variance components, conditional modes, log-likelihood, AIC and BIC, and flag singular
+  fits. Checked against lme4 2.1 and lmerTest 3.2 on twelve models (lme4's sleepstudy,
+  Penicillin, Pastes, cake, cbpp and grouseticks, and simulated trials), converged
+  tightly in R: estimates, standard errors, degrees of freedom and log-likelihoods agree
+  to about 1e-6 or better. glmer's standard errors come from a Richardson-extrapolated
+  Hessian, closer to the exact value than lme4's own finite differences (which differ
+  from it by up to ~4e-5). The R importer translates `lmer()` and `glmer()` calls.
+  Pure Rust, so it works in the browser build too.
+- **SAS transport files.** `read_xpt(path, dataset?)` reads `.xpt` files, versions 5 (the
+  format FDA submissions use) and 8 (long names, labels and strings), with variable and
+  dataset labels; `xpt_members` lists a file's datasets. Dates and datetimes come as ISO
+  text, SAS's missing values (`.`, `.A`-`.Z`, `._`) as nil. Tested against files written
+  by R's haven. Works in the browser build too.
+- **AnnData `.h5ad` and Cell Ranger `.h5` files.** `read_h5ad(path)` reads what Scanpy and
+  CELLxGENE write: X sparse (CSR or CSC) or dense, obs and var with every column
+  (categoricals, nullable integers, booleans and strings, pandas 3 string indexes), layers,
+  obsm and raw. `read_10x_h5(path)` reads Cell Ranger 2 and 3+ matrices, keeping Gene
+  Expression features by default as scanpy does. Pure Rust (the `hdf5-reader` crate, with
+  h5py's LZF filter added), in native and browser builds: both HDF5 layouts, gzip, LZF,
+  shuffle and Fletcher32. `read_anndata` takes a `.h5ad` file and `read_10x` a `.h5` file;
+  Python and R imports of `read_h5ad`/`read_10x_h5`/`Read10X_h5` now translate to these.
+  Files anndata wrote before 0.7 read too, as example datasets such as CELLxGENE's pbmc3k
+  still use that layout. Tested against anndata 0.13 on eight files, and checked against
+  anndata and scanpy on CELLxGENE's pbmc3k, scanpy's pbmc68k_reduced and 10x Genomics'
+  PBMC 1k v3 matrix.
+- **CRAM alignment files.** `read_cram(path, {reference, region})` reads CRAM 3.0 and 3.1
+  (every 3.1 codec: rANS-Nx16, arithmetic, fqzcomp, name tokenizer) into the columns
+  `read_bam` gives, and `cram()` streams them a container at a time. `reference` is the FASTA
+  the file was compressed against; files that carry their own bases need none. A region
+  reads only the containers the `.crai` index points to. A missing, unindexed or wrong
+  reference (checked by MD5) is an error that says which; CRAM 2.x is refused with the
+  samtools command that converts it, and `read_bam` given a CRAM points to `read_cram`.
+  Tested against htslib 1.24 on every field of 470 reads and eight region queries.
+- **mzML mass spectrometry files.** `read_mzml(path, {ms_level, peaks})` reads the spectra
+  of an mzML file, one row each, with the header (MS level, retention time in seconds,
+  polarity, precursor, isolation window, activation, collision energy, scan numbers) and
+  the peaks as `mz` and `intensity` lists; `mzml_chromatograms` reads TIC and SRM
+  chromatograms. 32/64-bit arrays, zlib, every MS-Numpress codec (alone or followed by
+  zlib), shared parameter groups and `.mzML.gz`, in native and browser builds. Tested
+  against pyteomics on ProteoWizard's example file and files written with psims.
+- **SAS datasets.** `read_sas(path)` reads `.sas7bdat` files from any platform: 32- and
+  64-bit, either byte order, uncompressed or compressed (`COMPRESS=CHAR` and `BINARY`),
+  with variable labels, dates as ISO text and missing values as nil. Tested against files
+  SAS wrote (pandas' test set, with pandas' expected values) and files haven wrote. Value
+  labels kept in a separate format catalog (`.sas7bcat`) are not read yet.
+- **SPSS, Stata, Excel and Prism files in the browser.** The browser build reads `.sav`,
+  `.dta`, `.xlsx`/`.xls`/`.ods` and `.pzfx` files that the page hands over: the JavaScript
+  SDK's `registerFile(path, bytes)` (with `unregisterFile` and `clearFiles`), or a bridge
+  that answers `syncBytes` (the Node SDK reads the disk; the browser SDK takes
+  `fetchBytesSync`). Reading spreadsheets adds 0.4 MB to the gzipped module; writing them
+  stays native-only and says so.
+- **GraphPad Prism files and drc-grade curve fitting.** `read_pzfx` and `pzfx_tables` read
+  Prism's `.pzfx` tables as R's pzfx package does (replicates, mean/SD/N columns, row
+  titles, excluded cells). `fit_dose_response` fits LL.4 and LL.5 log-logistic curves as
+  R's drc does, with fixed parameters, standard errors and p-values; `effective_dose`,
+  `back_calculate` (ELISA standard curves) and `predict_dose_response` give delta-method
+  intervals. Back-calculation standard errors match `car::deltaMethod`; drc's own
+  `ED(type = "absolute")` errors are wrong.
+- **Medical coding.** `icd_normalize`, `icd_chapter` and `icd_match` (prefixes and ranges
+  as case definitions) for ICD-10 and ICD-10-CM; `charlson_index` and `elixhauser_index`
+  from one patient's codes or a long diagnosis table, with Charlson, Quan and van Walraven
+  weights; and `atc_level` for drug codes. The comorbidity code lists give the same
+  conditions as R's `comorbidity` on every 3- and 4-character ICD-10 code. No dictionaries
+  are bundled.
+- **More power and sample-size calculators, each checked against R.** `power_anova(k, f,
+  {power: 0.8})` for a one-way ANOVA (pwr's `pwr.anova.test`, by the noncentral F);
+  `power_survival(hr, {power: 0.8})` for a log-rank trial, giving events by Schoenfeld or
+  Freedman and, with `p_event`, patients per arm (powerSurvEpi); and
+  `power_cluster(delta, sd, m, icc, {power: 0.8})` for cluster randomised trials, with the
+  design effect and n4means' small-sample correction (CRTSize). Each also turns a size
+  into the power it gives.
+- **Geary's C.** `spatial_gearysc(values, neighbours)` takes the same neighbour table as
+  `spatial_moransi` and matches spdep's `geary`, one-way neighbour links included.
 - **An unknown option is a warning.** A builtin that takes an options record
   says once, for each place in the script, when the record has a key it does
   not read: `volcano(t, {titel: "x"})` warns "volcano(): unknown option
@@ -289,72 +551,269 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   triplets, or a wide numeric table with a text column of row names).
 - **`date_add` moves months and years along the calendar:** 2024-01-31 plus
   one month is 2024-02-29. Weeks and singular units (`"day"`) are accepted.
+- **`write_excel` writes `.xlsx` workbooks**, so results go back to collaborators in the
+  format they asked for. `write_excel(t, "out.xlsx")` writes one sheet;
+  `write_excel({"Table S1": a, "Table S2": b}, "supplement.xlsx")` writes one sheet per
+  table, in the order given. Headers are bold and stay in view when scrolling, and
+  columns are sized to fit. R's readxl and openxlsx read the result back with the same
+  values and types, empty cells as `NA`.
+- **Window functions work within groups.** `lag`, `lead`, `rank`, `row_number`, `cumsum`,
+  `cummax`, `cummin`, `rolling_mean` and `rolling_sum` take a last argument `{by: "patient"}`
+  or `{by: ["site", "arm"]}` and compute within each group in row order, as dplyr's
+  `group_by() |> mutate()` does; rows keep their order. Values match base R's `ave()` on
+  the same data.
+
+#### BioLang from other languages
+
+- **A C interface for SDKs** (`crates/bl-ffi`, `include/biolang.h`). Programs in C#,
+  Dart, Go, Swift or any language that calls C can open sessions, run BioLang, call
+  builtins and session functions, read and set variables, and stream what is printed.
+  Values cross as JSON, with tags for sequences, tables, sets, matrices and NaN, so
+  they convert both ways without loss. Sessions are numbers rather than pointers, values
+  are copied, panics stop at the boundary, and bad input is an error rather than a
+  crash. Each session runs on a thread of its own with the stack `bl run` has
+  (`crates/bl-embed`), so a deep recursion is an error instead of a crash of the host,
+  and `bl_session_interrupt` stops a running call from another thread. Sequences sent
+  in are checked as `dna()` checks them. `sdk/conformance/cases.json` holds the cases
+  every SDK must pass.
+- **A .NET package** (`sdk/dotnet`, `BioLang`) over the C interface, with
+  cancellation and a sample, for .NET 8 and later.
+- **A Python package** (`crates/bl-py`, `import biolang`). Every builtin is a function
+  of the module and a method of a sequence (`bl.DNA("ATGC").reverse_complement()`),
+  called with Python values; `bl.Session` runs BioLang code with its own variables.
+  pandas, polars and Arrow tables go in as Tables and come back with `to_pandas()` and
+  the like, NumPy arrays become lists and matrices, and values Python has no type for
+  are held and passed back unchanged. Errors raise `BioLangError`, warnings are Python
+  warnings, printing goes to `sys.stdout` as it happens, and Ctrl-C stops a running
+  call. One abi3 build serves Python 3.9 and later. Generated stubs list every builtin
+  with its parameters, so editors complete them. A source distribution
+  (`scripts/build-python-sdist.mjs`) installs with pip wherever Rust is. The `sdks` CI job runs the shared
+  conformance cases through it and through the .NET SDK.
+- **BioLang cells in Jupyter.** With the Python package, `%load_ext biolang` adds
+  `%%biolang` cells: `-i` gives a cell Python variables, `-o` makes its variables
+  Python ones, tables and plots are shown, and the cells share one session.
+  `%biolang` runs one line.
 - **Python: a `biolang.Value` reads its fields as attributes** (`v.pos`),
   `.to_dict()` gives them all, a stream is a Python iterator, and
   `Session.call` takes a function value as well as a name.
+- **An R package** (`crates/bl-r`, `library(biolang)`), through extendr. `bl$name(...)`
+  calls any builtin with R values, and `bl_eval()` runs BioLang code, with `bindings`
+  for R values it should see. Vectors, named lists, data frames and matrices go in and
+  come back as the same; `NA` is nil, a factor is its labels, `5L` is an Int and `5` a
+  Float. Errors are `biolang_error` conditions with a `$kind`, warnings are R warnings,
+  printing reaches the console as it happens, and Ctrl-C stops a running call. The
+  engine thread never calls R. CI builds it and runs its tests and the shared cases.
+- **An R source package that installs anywhere Rust is.** `scripts/build-r-package.mjs`
+  copies in the engine crates and vendors every crates.io dependency, so
+  `R CMD INSTALL biolang_X.Y.Z.tar.gz` needs neither this repository nor the network.
+  Releases attach it.
+- **Dart and Go packages** (`sdk/dart`, `sdk/go`) over the C interface. Both take and
+  return their own language's values (`6.0` stays a Float, sequences, sets, tuples,
+  tables and matrices have types), throw or return BioLang's errors with their kind and
+  what was printed, and pass the shared cases. In Dart, `evalAsync` runs a call on a
+  background isolate and `interrupt()` stops it from the UI isolate. A build hook
+  compiles the engine for whatever Dart or Flutter builds, Android and iOS included,
+  and bundles it, so `BioLang.open()` needs no path. Installed on its own (as from
+  pub.dev) it instead downloads the library its release lists, checked against a
+  recorded SHA-256, so no Rust is needed; `sdk/dart/flutter_example` is an
+  app with an integration test, which passes on an Android emulator. In Go, the
+  library is loaded at run time, a session can be shared across goroutines, and
+  `EvalContext` interrupts a call when its context ends.
+- **The Dart package fetches the engine when installed from pub.dev.** Each release
+  attaches the C library for Windows, Linux, macOS, Android and iOS as single files, and
+  `scripts/write-dart-prebuilt.mjs` lists them, with their SHA-256, in the package's
+  `hook/prebuilt.json`; the build hook downloads and checks the one it needs, so no
+  Rust is needed.
+- **Every builtin is a method in the .NET, Go and Dart SDKs.**
+  `session.GcContent(Wire.Dna("ATGC"))` (.NET), `s.GcContent(biolang.DNA("ATGC"))`
+  (Go) and `session.gcContent(const Dna('ATGC'))` (Dart) call `gc_content`,
+  with the builtin's summary, signature and example in the editor's help,
+  as Python, R and JavaScript already could. Generated for every
+  builtin by `scripts/generate-sdk-methods.mjs` from `bl metadata`;
+  `Call` and `Eval` are unchanged. The .NET package now ships its XML
+  documentation, and its `Call` no longer fails when one `JsonNode` is
+  passed to a second call.
+- **A method returns a .NET, Go or Dart type where the builtin has one.**
+  `GcContent` gives a `double` (`float64` in Go), `Len` a `long` (`int64`,
+  `int`), `Upper` a string, `Transcribe` an `Rna`, and `ToTable` a `Table`
+  (`BlTable` in Dart), for the builtins whose metadata gives one return
+  type that matches their signature. The
+  rest return the wire value as before, and so do `Call` and `Eval`. The
+  only conversion is an Int widened where a Float is expected; any other
+  type is a `ReturnTypeError` naming the builtin and both types, such as
+  `col_max returned Nil, not Float`. .NET gains `Dna`, `Rna`, `Protein` and
+  `Table` types that pass back in as they are. In Dart, `int` and `bool`
+  are `intBuiltin` and `boolBuiltin`, as those names are types there.
+- **Every public member of the SDKs has a doc comment**, for the editor's
+  help and the API pages: the JavaScript declarations (about 380 names),
+  Python's value classes, the R functions and S3 methods, and the rest of
+  .NET, Go and Dart. The R package now ships its manual pages (`man/`) and
+  its README.
 - **The C interface sends values with no wire form by handle:**
   `{"$handle": n, "type", "text", "fields"}`. Sending `{"$handle": n}` back
   gives the session's value itself, so a Variant made in BioLang can be
-  passed to `is_snp`. Handles last until `bl_handle_release` (new in
-  `biolang.h`) or the session closes. The Go and Dart SDKs carry the handle
-  in `Opaque` and send it back; .NET passes the JSON through. A conformance
-  case covers it.
+  passed to `is_snp`. Handles last until `bl_handle_release` or the session
+  closes. Go's `Session.Release(o)`, Dart's `session.release(o)`, .NET's
+  `session.Release(handle)` and React Native's `bl.release(value)` free one early.
+- **iOS without Rust, for Flutter, .NET and Xcode.** Each release attaches
+  `BioLang.xcframework.zip` (static libraries: device arm64, simulator arm64 and
+  x86_64, with `biolang.h` and a module map) and a dynamic library per iOS target.
+  The Dart package's build hook downloads the dylib for the target and checks its
+  SHA-256, as on the other platforms, and Flutter wraps it in a framework (Dart's
+  native assets cannot link a static library yet); `from_source: false` makes a
+  checkout use it too. The NuGet package carries the XCFramework, and its
+  `buildTransitive/BioLang.targets` links it into .NET for iOS and MAUI apps, where
+  the SDK finds the engine in the app itself. CI runs Flutter's integration test,
+  a .NET iOS app (Mono and Native AOT) and C programs on the simulator, and builds a
+  .NET Android app.
+- **React Native: `@biolang/react-native`** (`sdk/react-native`). A C++ TurboModule
+  (New Architecture) over the C interface, for iOS and Android, with the JavaScript
+  SDK's main surface: `BioLang.create()`, `evalValue`, `callValue`, `run`, their
+  `Async` forms on a thread of their own with `interrupt()`, `BioLangError` with the
+  error's kind, and every builtin as a method (`bl.gcContent(dna("ATGC"))`),
+  generated with the other SDKs' by `scripts/generate-sdk-methods.mjs`. Ints past
+  2^53 come back as `bigint`. `pod install` and the Gradle build download the
+  engine from the release and check its SHA-256 (`native.json`); it works with
+  Expo development builds. Its tests run the shared conformance cases through the
+  JavaScript layer against the real library, and CI runs the example app on the
+  iOS simulator and an Android emulator.
+- **The SDK packages on each release and in their registries.** A `v*` tag attaches the
+  Python wheels and source package, the R binary packages, the NuGet package and the C
+  library for each platform (Android and iOS included) to the GitHub release, with
+  `sdk-checksums.sha256`. Then the Python packages go to PyPI and the .NET package to
+  NuGet, both by trusted publishing (no stored token) after a maintainer approves; the
+  Go module gets its `sdk/go/v*` tag, which `go get` needs; and the R source package
+  replaces `oriclabs/biolang-r`, which R-universe builds for Windows, macOS and Linux.
+  npm and pub.dev are published by hand. The SDK READMEs and the book's chapter
+  "BioLang from Python, R and Other Languages" give the registry commands first. The
+  files come from `.github/workflows/sdk-builds.yml`, which can also be run by hand; it
+  installs each package the way a user would and tests it.
+- **The packages `bl` ships work in every SDK.** A release puts `packages/` beside
+  `bl`, but Python, R, .NET, Go, Dart and phone apps have no such folder, so
+  `import "statistics"` failed in all of them. The engine they embed now carries those
+  packages (about 400 KB of source) and uses them when nothing of the same name is on
+  disk, so a package you install or check out still wins.
+- **Correctness through the SDKs.** The correctness suite's 14 tasks now also run
+  with BioLang reached from Python, R, C#, Go and Dart, compared with references that
+  use no BioLang (BioPython, Bioconductor): Python and R versions that mix BioPython,
+  pandas, Biostrings and base R with the biolang packages, and the BioLang task
+  scripts run through the .NET, Go and Dart SDKs (`benchmarks/correctness/validate_sdks.py`).
+  All 70 agree. The one-liner cases run through the Python and R packages as well
+  (`run_oneliners.py --sdk python,r`), and a CI workflow (`correctness.yml`) runs both
+  for each release, or when started by hand.
+- **`BioLangError` in the JavaScript SDK.** An error from the engine is a
+  `BioLangError` (an `Error`) with `kind`, `message` and `hint`, as the
+  other SDKs raise one, instead of a plain `Error`.
+- **`buildInfo()` in the JavaScript SDK** returns what the WebAssembly module was built
+  with: its version, builtin groups, extras and builtin count.
+- **An AI assistant can use the session your Python or JavaScript program
+  holds.** `biolang.mcp` and `biolang/mcp` offer the tools of `bl mcp`
+  (the same names, descriptions and schemas, checked against
+  `crates/bl-cli/src/mcp.rs` by the tests) over a live session:
+  `tools(session)` gives the definitions and runs the calls for any model
+  API that takes tools, and `serve(session)` runs an MCP server with the
+  optional MCP SDK (`pip install "biolang[mcp]"`, or
+  `@modelcontextprotocol/sdk` as an optional peer dependency). The SDK is
+  loaded only when `serve()` runs. `reset_session` is listed but refuses by
+  default, as the session belongs to the host program. See "From Python or
+  JavaScript, with your live session" in `docs/mcp.md`.
+
+#### The language, `bl` and the browser build
+
+- **A failed run in the browser and npm engine keeps its figures.** `results`
+  and `trace` now hold what was displayed before the error, as `output` already
+  held what was printed. The C interface returns printed text after an internal
+  failure too.
+- **An Agent Skill that teaches AI assistants BioLang.** `skills/biolang/`
+  is a `SKILL.md` for Claude Code, claude.ai, Claude Desktop and other tools
+  that read Agent Skills: how to run code (`bl mcp` first, then `bl run`),
+  the core syntax, the rules that most often break BioLang code (`/` gives a
+  Float, `take` on a stream is eager, streams are one-shot, `each` returns
+  nil, coordinates stay as stored, and others), and to look builtins up
+  rather than guess them. `reference/` holds the grammar, about 120 builtins
+  by task, the SDKs, the MCP setup and eleven complete programs.
+  `scripts/check-skill.mjs` runs every BioLang block in it and compares what
+  `bl` prints with what the text says, and CI runs it. `docs/mcp.md` says
+  how to install it.
+- **WASM builds are configurable, and a slim core build is published.**
+  `wasm-targets.json` names each build and its features, and
+  `node scripts/build-wasm.mjs --target <name>` (or `--all`, or `--features`
+  with `--out` for a one-off set) builds it. The runtime's domain builtins
+  are in groups: omics, genetics, clinical, plots, Excel, docs and NCBI.
+  `bl-wasm`'s extras are features too: import, format, QC and language
+  services. A group left out of the registry is unreachable, so the linker
+  drops its code. Every existing build keeps everything.
+  - **full:** what the website, books and notebooks use, as before.
+  - **core:** the language, tables, statistics and sequences, 731 builtins,
+    5.5 MB (2.0 MB gzipped). For embedding, as in BioPeek.
+- **A module says what it is.** The build script puts a `biolang-build`
+  custom section in each module, holding the target, features and version.
+  `WebAssembly.Module.customSections` reads it before the module runs, and
+  `build-info.json` beside the module says the same. A new export,
+  `build_info()`, reports the builtin groups, extras and builtin count the
+  module was compiled with.
+- **A licence check.** CI's `licences` job runs `cargo deny check licenses` against
+  `deny.toml`: every dependency of everything the workspace builds is under a
+  permissive licence, none GPL, and a new one under any other licence fails the
+  build. `bl-wasm` had no licence field; it is MIT like the rest.
+- **JavaScript spellings.** Arrow functions are another way to write a closure:
+  `xs |> map(x => x * 2)`, `(a, b) => a + b`, `() => 1`, with defaults, `...rest`
+  and a block body in braces. `[1, ...xs, 4]` spreads a List, Set or Range into a list
+  (record and call spread already worked), and spreading a string or a number is an
+  error that says what to use instead. `null` is another name for `nil`. `given`
+  conditions and `match` guards keep their `=>`: there `flag => ...` is still the
+  condition. The JavaScript converter and the SDK builder handle all three.
+- **`bl check` warns when `r.f()` names a field that holds a value.** `x.f(a)` calls
+  the function `f(x, a)`, and a record's field is called only when it holds a function,
+  so `r.count()` on `{count: 5}` called `count(r)` and failed with a confusing error.
+  The warning says to write `r.count`. The book now documents chaining with `.`.
+- **`bl check` finds misspelled names and wrong argument counts.** It used to stop at
+  parsing, so `println(cuont)` or `len(xs, 2)` passed and failed only when the run
+  reached it. It now reports names nothing defines, with the closest real name ("did
+  you mean 'count'?"), builtins called with the wrong number of arguments or with
+  named arguments, and calls to your own functions that miss a parameter. It exits 1
+  on any of them. Names from `import "module"` are read from the module without
+  running it. `bl run` prints the same findings as warnings before the script starts,
+  and the language server shows them in the editor. The check found 22 real mistakes in
+  the repository's own examples, now fixed.
+- **A warning when a new list is thrown away.** Lists and records never change in place,
+  so `push(xs, 2)` on a line of its own builds a new list and drops it. `bl run` and
+  `bl check` now say so, with the line and the fix (`xs = push(xs, ...)`), and editors
+  show it as a warning through the language server. It covers `push`, `pop`, `sort`,
+  `sort_by`, `reverse`, `concat`, `unique` and `merge`, including the `xs |> push(2)`
+  form, and stays quiet for the last line of a script, block or function, whose value
+  is used.
+- **Canonical names for builtins with two names** (`bl-runtime::aliases`). `typeof`,
+  `to_string`, `to_table`, `ncols`, `inspect`, `csv`, `tsv` and `stats_normal_qq_plot`
+  keep working, and their help now opens with "Alias of `type`." (and so on) followed by
+  the canonical function's description. The canonical name's help lists its aliases,
+  completions offer the canonical name rather than both, and `bl metadata` marks each
+  alias with `aliasOf`.
+- **Real help for the functions a first script uses**: `read_csv`, `len`, `map`,
+  `filter`, `push`, `sort_by`, `plot` and about forty more had help that said only
+  "BioLang core builtin." or gave argument names `arg1`, `arg2`.
+- **Smaller additions the book already promised.** `record.field ?? default` gives the
+  default when the record has no such field (only the access directly left of `??` is
+  forgiven, so misspelled fields elsewhere are still errors). `map`, `filter`, `flat_map`,
+  `reduce` and the other higher-order functions take a range as its list of numbers.
+  `chunk(seq, 3)` splits a DNA, RNA, protein or string into pieces (codons). `into(x,
+  "DNA")`, `"RNA"` and `"Protein"` convert text and transcribe between DNA and RNA.
+  `max_phred` joins `min_phred`.
 
 ### Changed
 
 - **`differential.de_welch` is the new name of `de_wald`,** which runs Welch's
   t-test on log counts and no Wald test. `de_wald` still works and is
   deprecated.
-- **.NET: `OnOutput` hands the library a static function, not a delegate**, so
-  iOS's ahead-of-time compiled .NET can call it from native code; an exception
-  the handler throws is dropped rather than ending the process.
-- **The Android libraries name themselves** (`DT_SONAME libbiolang.so`), so an app
-  can link against one.
-
-- **Builtin arguments that were read and dropped are implemented or gone**
-  (engine round 3). Implemented: `depth(bam, region)` counts only the
-  region; `coverage_hist(bam, bin_size)` gives a row per bin; `read_sam(path,
-  region)` keeps only reads overlapping the region; `vaf_to_ccf`'s fourth
-  argument is the mutation's multiplicity (CCF = vaf * (2(1-p) + p*cn) /
-  (p*m)); `gene_qc` adds a `gene` column from its names; `email`'s fourth
-  argument `{cc}` sends copies; `tool_search` sorts by `sort` ("name",
-  "pulls", "popularity") and `order`. Removed, so passing them is an error:
-  `msa`'s, `ecdf_data`'s and `normal_qq_data`'s options record;
-  `frip_score` takes exactly `(reads_in_peaks, total_reads)`, the two counts it
-  used, not the peaks table it ignored; `tool_search`'s `all_fields`,
-  `toolclass`, `organization`, `registry` and `author`, which Quay cannot
-  filter by; `sparse_matrix` with two arguments.
-- **`epigenetic_age` raises an error.** Its ages came from made-up weights on
-  the first CpGs given; no published clock's coefficients ship with BioLang.
-- **`memory_usage()` reports `{rss_bytes, peak_rss_bytes}`**, the process's
-  resident memory from the operating system (Linux, macOS, Windows; nil
-  elsewhere), in place of a `heap_bytes` that was always 0.
-- **Plots drawn only as SVG** (`volcano_plot`, `density`, `venn` and eight
-  more) give an HTML page for `format: "html"` or `"canvas"`, and refuse
-  `"spec"` and `"data"`, which they have no form for.
-- **`sample(list)` takes n as optional** (five by default) and `sample(table,
-  n)` draws rows at random; it took every other row.
 - **`concat` joins any number of arguments.**
-- **C interface SDKs: `bl_handle_release`.** Go `Session.Release(o)`, Dart
-  `session.release(o)` and .NET `session.Release(handle)` let a session forget
-  a value it sent out by handle; a conformance case covers it. The React Native
-  package does the same: a `BioOpaqueValue` carries its handle and fields, goes
-  back to its session as the value itself, and `bl.release(value)` frees it.
 - **The bytecode VM matches the interpreter on a missing key:** `r["k"]` is
   an error and `r["k"] ?? d` is `d`; the VM read any missing key as nil.
-
 - **HTTPS trusts the operating system's certificates too.** Beside the
   Mozilla roots compiled into `bl`, connections now trust the system store, so
   a network whose TLS-inspecting proxy has its certificate installed in the
   system works without setup. `SSL_CERT_FILE` (a PEM bundle) and
   `SSL_CERT_DIR` are read in place of the system store when set. TLS is still
   rustls; nothing links OpenSSL.
-- **A proxy is chosen by scheme.** `https://` addresses use `https_proxy`,
-  then `all_proxy`, then `http_proxy`; `http://` addresses use `http_proxy`,
-  then `all_proxy`. `all_proxy` used to win over both.
-- **The minimum Rust version for building from source is 1.90,** which the
-  locked dependencies already required.
-
 - **The Rosalind solutions moved to a private repository.** Rosalind's FAQ
   asks that solutions not be published outside its site, so the 278 `.bl`
   files under `packs/rosalind-*/examples/` are no longer in this repository.
@@ -428,58 +887,48 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and FPKM tables on the population page, a bootstrap that resampled without
   replacement, and filters that kept nothing on the formats page. Each now
   shows the value BioLang, Python and R all print.
-
-- **The C interface reads and writes JSON without a tree in between.** A
-  value is decoded straight from the text into BioLang values and encoded
-  straight from them, so a large table or list is no longer held as a
-  `serde_json` tree as well, and a list of numbers is gathered at 8 bytes
-  an item before it becomes values. Peak memory of a C program setting a
-  1M-row table went from 1182 MB to 363 MB, and a list of 10M floats from
-  1635 MB to 675 MB (more in `crates/bl-ffi/README.md`).
-- **The .NET package writes a list or table to JSON in one pass.**
-  `Wire.From` built a `JsonNode` for each element first; an array or list
-  of numbers, strings or booleans is now written straight to the
-  `Utf8JsonWriter` when it is sent, and the new `Wire.Columns(("gene",
-  genes), ("score", scores))` does the same for a table. A 1M-row
-  two-column table went from 844 ms and 335 MB allocated to 246 ms and
-  57 MB (Windows, Debug). A .NET double is sent as a Float even when it is
-  whole: `1.0` arrived as the Int 1.
-- **`&`, `|` and `^` bind tighter than `==` and the other comparisons,** as
-  the language book already said: `flags & 0x4 == 0` is
-  `(flags & 0x4) == 0`. It was read as `flags & (0x4 == 0)`.
 - **`??` reaches past a missing key anywhere in a chain:** `a ?? m["x"] ?? 4`
   gives 4 when `a` is nil and `m` has no `x`. It is right-associative.
-- **Error positions count from 1** in "invalid character ... at position n"
-  for DNA, RNA and protein.
-- **`consensus` is one function,** returning a string: gaps do not vote, a
-  column of gaps gives `-`, ties go to the letter that sorts first, and RNA
-  and protein work.
-- **The WebAssembly module throws an `Error` with `kind` and `hint`** for a
-  BioLang error in `eval_value`, `call_value`, `call_value_named` and
-  `field_value`, with the same message as before: JavaScript can tell a
-  `DivisionByZero` from a `NameError` without reading the text.
 - **`bl fmt` refuses a file that does not parse,** with the parse error, and
   leaves it as it was (with `--stdout`, `--check` and in place).
+- **A service that cannot be reached is answered from the cache, with a warning.** When a
+  web API call fails for lack of a connection, a timeout, or a service still busy or down
+  after the retries, its last cached answer is used if one exists (up to 30 days old),
+  and `bl` says so where it happens and again in the run's closing line, with the
+  answer's age. `bl run --events` lists these answers in a `staleCache` field. A service
+  that answers, even with "not found", is never replaced by the cache.
+  `BIOLANG_API_STALE=0` switches this off; `BIOLANG_API_STALE_MAX_DAYS` sets the age
+  limit. Expired cache entries are now kept until the cache's size limit needs the space.
+- **The live API check runs nightly, and checks refusals too.** It used to run weekly. It
+  now never uses the response cache. New cases check that NCBI's refusal of a bad
+  database name arrives as an error rather than as no results, and that an RCSB search
+  with no hits returns an empty list. The tracking issue gets a new comment only when the
+  failures change.
+- **`bl doctor` is faster, can't hang, and is easier to read.** Its checks ran one after
+  another with no time limit, so it sat silent for ten seconds or more, and indefinitely
+  if `docker info` or a Python import stalled. They now run together, each stopped after
+  15 seconds and reported as not answering, so the check takes as long as its slowest
+  probe (about 4 s instead of 11 here). A live line on a terminal says what it is still
+  waiting on. The report opens with a summary (ready, on a fallback, needing setup),
+  shows each capability on one line with ✓, ! or ✗ in colour on a terminal, and ends with
+  a "To set up" list. Piped output stays plain text.
+- **Colour only where a person is looking, and `--color` to choose.** `bl run`, `bl test`,
+  notebooks, `bl upgrade` and the runtime's own warnings wrote colour codes even into a
+  pipe or a log file. Colour is now on only when the output is a terminal and `NO_COLOR`
+  is unset; `FORCE_COLOR` turns it on, and `--color auto|always|never` overrides both.
+  Live progress lines (`read_fastq`, `kmer_count`, sorting a stream) appear only on a
+  terminal. On a terminal, errors show their kind in bold red with a red caret under the
+  source, and a printed table gets a bold header, a dim type row and rules, and grey
+  missing values. Text a script prints is never coloured, and piped output is plain.
+- **Every archive and package carries `LICENSE` and `THIRD_PARTY_NOTICES.md`.**
+  The release archives had only `LICENSE`. The notices cover the code and
+  tables from Seurat, Spotify Annoy and Biopython that are compiled in.
+  `THIRD_PARTY_LICENSES.txt`, new beside them, has the licence texts of the Rust
+  crates each build links, of the C code and data those bundle, and of the Rust
+  standard library.
 
 ### Fixed
 
-- **`json_stringify` writes a Matrix as its rows, in full.** It wrote the text
-  shown on screen, rounded to four digits. Sparse matrices, sets and quality
-  scores are written as `write_json` writes them.
-- **Options that are not a record are an error.** `distance_matrix(a, "k80")`
-  gave p-distances without a word, and the plots, the builtins that save them,
-  `umap`, `tsne`, the single-cell integration builtins, `nls`, `primer_design`,
-  `plan_backend`, `rsync` and the window functions (`cumsum`, `lag`, `rank`, ...) ignored
-  such an argument too. The error shows what to write: `{model: "k80"}`.
-- **`backbone_angles` had every phi and psi with the wrong sign.** An alpha
-  helix came out at +60, +45 instead of -60, -45, as if the protein were its
-  mirror image, and so did the Ramachandran angles of the `structure` package.
-  **Results from earlier releases need their sign changed.** The angles are now
-  those of Biopython. It also gave angles across a gap in the chain, which are
-  now NaN.
-- **`pdb_parse` keeps atoms whose alternate locations have no letter A.** They
-  were left out. `st.ca_atoms` and `secondary_structure` no longer take a
-  calcium ion, also called CA, for an alpha carbon.
 - **A plot specification keeps every option.** Asked for with
   `{format: "spec"}` (or as HTML), `umap_plot`, `pca_plot`, `violin`,
   `dot_plot`, the heatmaps, `volcano` and `ma_plot` lost their palette, and
@@ -490,39 +939,17 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `y` with a title that names no embedding are called `x` and `y`. A list of
   records may have the same columns as a table (PCA and t-SNE ones were drawn
   at the origin), and a point without a coordinate is left out.
-- **`lm` takes a column declared nominal or ordinal as categories.** Numbers
-  that `set_measure` had declared so were fitted as a slope.
 - **An `anova` of groups that do not vary** has an infinite F and p = 0 when
   the groups differ, where p was NaN. When all values are the same both are NaN.
-- **Formulas that stand for too many terms are refused at once.** `lm` with
-  `a * b * ... * r` ran on without an end; more than 10,000 terms is an error.
 - **`heatmap` refuses a row longer than the first.** Its last cells were drawn
   past the edge, over the colour scale. Shorter rows still leave cells empty.
 - **An apostrophe inside a tree's name is a letter**, as in `(O'Brien:1,B:2);`.
   Only one at the start of a name opens a quoted name, and a quoted name that
   does not end is an error.
-- **`pdb_parse` starts a new model after `ENDMDL`** when no `MODEL` record
-  does, so copies are no longer stacked, and refuses coordinates that are not
-  finite numbers.
 - **`plot_grid` accepts a panel with a text such as "x onset = 3".** It took
   the words for an event handler.
 - **The outermost points of `volcano` and `ma_plot` are whole.** The edge of the
   plot cut them in half.
-- **Very small p-values are no longer 0.** The F tests of `lm`, `anova` and
-  Welch's ANOVA gave exactly 0 once the p-value was below about 1e-16, as did
-  the Poisson tail used for enrichment counts. They are now worked out from
-  the upper tail, as the t, normal and chi-squared ones were, and keep their
-  digits down to about 1e-300. The log-gamma function under all of them is now
-  accurate to the last digits instead of about seven. Checked against R.
-- **`lm` and `glm` fitted a smaller model than the one written.** In a formula
-  literal, anything but a column name or `+` was left out without a word:
-  `lm(~y ~ x + factor(c), t)` fitted `y ~ x`, and `~y ~ x * c` fitted only an
-  intercept. The text form, `"y ~ x + factor(c)"`, already gave an error.
-  **Results from such formulas, in this release's predecessors up to and
-  including 1.8.0, are for the smaller model and need to be run again.**
-  Formula literals with only names and `+` were fitted as written. Both forms
-  are now read by one parser. Factors and interactions are fitted, and a term
-  that cannot be is an error that names it and says what to write instead.
 - `stats_associations`, `stats_scan` and the model diagnostics gave no error
   for a name in `exclude_columns` or `categorical_columns` that is not in the
   table, so a misspelled column stayed in the model. The diagnostics now also
@@ -531,100 +958,26 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a scatter is drawn as an image, where `steelblue`, `#0af` and every other
   colour not written as `#rrggbb` came out black. All the forms SVG takes are
   now read the same on both sides.
-- **Dart:** two builds fetching the engine at the same time no longer share a
-  partial file, and an unreachable server is given up on after 30 seconds.
-- **C interface:** `--1` in the JSON is "not JSON" rather than an integer out
-  of range.
-- **.NET: a Windows app built for a runtime identifier loads BioLang.** The NuGet
-  package carried the engine as `runtimes/win-x64/native/biolang.dll`; Windows file
-  names ignore case, so `dotnet run -r win-x64`, `dotnet publish -r win-x64` and
-  every MAUI and WinUI app copied it over the managed `BioLang.dll`, and the app
-  failed with "Could not load file or assembly 'BioLang'". The package now carries
-  it as `biolang_native.dll`, which the SDK looks for first on Windows (then
-  `biolang`), and packing refuses a native `biolang.dll`. CI runs the package on
-  Windows with and without `-r win-x64` before publishing it.
-- **Dart: `prebuilt` names a library per target.** One path gave every target the
-  same library, so a `flutter build apk` for arm64-v8a, armeabi-v7a and x86_64
-  bundled one ABI's library three times. `{target}` (the Rust target triple) and
-  `{abi}` (the Android ABI) in the path are filled in for each target, as in
-  `jniLibs/{abi}/libbiolang.so`, and the hook reads a library's header and refuses
-  one for another architecture than the target's.
-- **Dart: the build hook follows cargo's target directory.** In a checkout it read
-  the library from `target/` whatever cargo had used, so with `CARGO_TARGET_DIR`
-  or a `.cargo/config.toml` moving it, it bundled a stale library or found none.
-  It now takes the library from where cargo reports writing it.
-- **The npm package packs again.** Its checks failed on the module's `build_info`,
-  which had no JavaScript method, and on the generated builtin files, which listed
-  1,032 of the module's 1,041 builtins: the streaming readers (`bam`, `bed` and
-  others) had no methods.
-
-- **Go: a session dropped without `Close` is closed by the garbage collector.**
-  Each one kept its engine thread and variables until the process ended:
-  200 dropped sessions holding 1 MB each took the process from 19 to 402 MB.
-  `Close` still closes at once, and a session is closed only once.
-- **Go: a string that is not valid UTF-8 is an `ArgumentError`.** `encoding/json`
-  wrote each bad byte as U+FFFD, so BioLang silently got a different string.
-  Source, names, strings, map keys, sequences and column and row names are checked.
-
-- **Dart: a session dropped without `close()` is closed by the garbage collector**
-  (a `Finalizer`), as in Go. 200 dropped 1 MB sessions took the process from
-  221 to 565 MB.
-- **Dart: a string holding a lone UTF-16 surrogate is an `ArgumentError`** naming
-  where it is, instead of the engine's "not JSON: unexpected end of hex escape"
-  (or, in source and names, a silent U+FFFD).
-
-- **.NET: a whole `double` arrives as a Float.** System.Text.Json writes `2.0` as `2`,
-  which BioLang reads as an Int, so `JsonValue.Create(2.0)`, `(JsonNode)4.0`,
-  `Wire.From(new[] { 1.0 })` and whole `float`s and `decimal`s arrived as Ints, and
-  BioLang arithmetic on them could become integer division. They are sent as `2.0`
-  now. NaN and the infinities, which System.Text.Json cannot write, are sent as
-  BioLang's tagged floats, from `JsonValue.Create` and `Wire.From` alike. A `ulong`
-  above `long.MaxValue` is refused (`ArgumentError`; `Wire.From` throws) instead of
-  arriving as a Float.
-- **.NET: `Wire.Set` and `Wire.Table` take nodes from an earlier result**, or one node
-  twice, instead of throwing "The node already has a parent": such a node goes in
-  as a copy.
-
 - **JavaScript: a WebAssembly trap no longer poisons the process.** A trap (a
   recursion about 200 deep gives "memory access out of bounds") left the module's
   memory corrupt, and every later call, in any session and in each new
   `BioLang.create()`, failed with the same bare `RuntimeError`. Now every session on
   that module throws an error saying the module stopped and why, nothing more runs
   in it (not even `dispose()`'s free), and in Node the next `BioLang.create()` loads
-  a fresh module. In a browser, reload the page or start a new Worker. Preventing
-  the trap (the WebAssembly build's recursion limit) is an engine change, not this
-  one.
-
-- **Builtins fixed in engine round 3.** `kaplan_meier` with no events list
-  and `sample(list)` with no count panicked. `kmer_encode` and `minimizers`
-  gave nothing for a sequence of 256 bases or more. `write_parquet` refused
-  gzip, zstd and lz4, and wrote text as bytes that came back as lists of
-  numbers. A seeded `gen_int` could fall outside its range. `memoize`,
+  a fresh module. In a browser, reload the page or start a new Worker.
+- **More builtins that crashed, refused valid input or did nothing.**
+  `kaplan_meier` with no events list and `sample(list)` with no count
+  panicked. `write_parquet` refused gzip, zstd and lz4, and wrote text as bytes
+  that came back as lists of numbers. A seeded `gen_int` could fall outside its
+  range, and `gen_str` derived every letter after the first from it. `memoize`,
   `once` and `time_it` called directly returned the function unchanged, and
   the `@once` and `@time_it` decorators did nothing; all three wrap now.
-  `pipe_fuse` returned its list untouched. `index_of`, `pad_left` and
-  `pad_right` counted bytes. `lambda_gc` counted a missing p-value as 0.
-  `betweenness_centrality` was double what networkx gives and counted an edge
-  listed both ways twice; the network builtins take a record of neighbours.
-  `has_edge` and `remove_edge` on an undirected graph missed an edge named
-  the other way round. `size_factors`, `tpm_matrix` and `sample_correlation`
-  treated the gene id column as a sample. `normalize_sparse(m, "scale")` left
-  zeros unscaled. `cnv_segment` split at the start of a step, not at it.
-  `gc_bias(path)` measured the path's letters. `flank` refused a table of
+  `pipe_fuse` returned its list untouched. `flank` refused a table of
   intervals. `write_gff` wrote a missing score as `nil`. `write_anndata`
   refused a dense matrix. `heatmap` drew a gene-name column as data.
   `abs_path` on Windows gave a `\\?\` path. `biocontainers` resolved the
   tag "latest", which most images lack, and sorted versions as text.
-  `gen_str` derived every letter after the first from it. `guide_gc` refused
-  a DNA value. `sparse_get` outside the matrix gave 0.0.
-
-- **`defer` runs when its block exits.** It ran at once, where it was
-  written. A deferred expression now runs as the enclosing block (a function
-  body, a loop body, a `pipeline`, a whole script) ends, however it ends:
-  normally, by `return`, `break` or an error. Several run last-in first-out.
-  An error in a deferred expression is raised if the block had succeeded; if
-  the block was already failing, its error is the one reported and the
-  cleanup failure is added to it as a hint.
+  `guide_gc` refused a DNA value.
 - **`a |> f(c: 5)` is exactly `f(a, c: 5)`.** A named argument after a pipe
   was passed by position, so it went to whichever parameter came next, and a
   `...list` spread was passed as one list. Pipes, method calls and direct
@@ -674,43 +1027,17 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **An unsupported proxy setting is reported.** A `socks5://` or `https://`
   proxy address was silently ignored; `bl` now warns once and tries the next
   proxy variable.
-
 - Editor completion offered nothing after any earlier `.` in a file (a full
   stop in a comment, a decimal, an earlier `x.len()`): the language server
   took the last dot anywhere before the cursor as a member access. Only a
   dot directly before the word being typed counts now.
 - `bl lsp` accepts `--stdio`, which many editors' language clients pass.
-- **`motif_count` and `motif_find` include overlapping matches.** They resumed
-  the search after each match, so `motif_count(dna"AAAA", "AA")` was 2 where
-  `find_motif`, Biostrings' `countPattern` and BioPython's `nt_search` give 3.
-- **`consensus` breaks ties toward the first base in A, C, G, T order,** as
-  BioPython's `Bio.motifs` does. A tie between A and T gave T.
-- **`query_nearest` no longer returns the first interval twice** when the
-  query lies before every interval on the chromosome and k is 2 or more.
-- **`eigenvalues`, `svd` and matrix `pca` give correct results.** The
-  eigen solver's QR iteration shifted by the bottom-right entry, which could
-  stall or make the shifted matrix singular: `eigenvalues` of
-  `[[2, 1], [1, 2]]` gave `[2, 2]` for 3 and 1, and `svd` inherited the error.
-  It is now a Jacobi solver for symmetric matrices, with eigenvalues largest
-  first, and a non-symmetric matrix, or one holding NaN or infinity, is an
-  error instead of a wrong answer.
-  Matrix `pca` started every component's power iteration from the same
-  vector, so `pca(matrix([[1, 2], [2, 1], [3, 4], [4, 3]]), 2)` reported
-  variance ratios `[0.8, 0.0]` where NumPy and R give `[0.8, 0.2]`. It now
-  uses the same solver.
 - **`write_fasta`, `write_fastq`, `write_bed`, `write_bedgraph`, `write_vcf`
   and `write_gff` compress a `.gz` or `.bgz` file.** They wrote plain text
   under the compressed name, which the readers then refused as an invalid
   gzip header. The output is BGZF, so gzip, samtools and tabix read it too.
 - **`float(true)` is 1.0 and `float(false)` 0.0,** as `int` already gave 1
   and 0. It was a type error.
-- **`kendall` handles ties as R and SciPy do.** It divided by every pair
-  (tau-a) and used the variance for data without ties. When either side had
-  ties, tau was too small and the p-value too large: for `[1, 2, 3, 4, 5]`
-  against `[5, 6, 7, 8, 7]` it gave tau 0.7 and p 0.0864 where R's
-  `cor.test(method = "kendall", exact = FALSE)` gives 0.7379 and 0.0770. It now
-  reports tau-b with the tie-corrected variance. Results without ties are
-  unchanged, and so is the exact p-value, which already refused ties.
 - **The tap pipe `|>>` runs what it is given.** `xs |>> |v| println(len(v))`
   never called the lambda, `xs |>> each |v| ...` failed with an ArityError,
   and `xs |>> println()` printed a blank line: the right side was evaluated
@@ -747,50 +1074,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`kmer_count` lists k-mers with the same count alphabetically.** Ties came
   out in hash-map order, which changed between runs; a top-N count also
   chose which tied k-mers to keep at random.
-
-- **`trim_quality` trims a read with no good window to nothing, and every
-  form uses one rule.** The rule: keep the read up to the end of the
-  rightmost 5-base window whose mean Phred score reaches the threshold,
-  scanning from the 3' end (a sliding-window trimmer, checked against a
-  Biopython version of the same rule; not cutadapt's running sum). When no
-  window passed it kept four bases: `trim_quality("#####", 20)` gave
-  `"####"`, and it now gives `""`. The file form,
-  `trim_quality(fastq, out, threshold)`, cut base by base instead; it now
-  uses the same rule. `trim_reads` keeps its own fastp-style options.
-- **A VCF QUAL of `.` is nil, not 0.** `read_vcf` and the VCF streams read
-  a missing QUAL as 0.0, so `v.qual == nil` was never true and
-  `variant_summary` counted it as 0 in `mean_qual`. It is now nil, left out
-  of the mean (which is nil for a group with no QUAL), written back as `.`
-  by `write_vcf`, and nil in the SDKs. A `variant()` made without a QUAL
-  has none either.
-- **An aligned read's `interval` is the BED interval.** It started at SAM's
-  1-based POS, one base to the right: POS 10 with CIGAR 5M is now `9..14`,
-  as samtools and pysam give it. `end_pos` is the last reference base
-  covered (`pos + aligned_length - 1`, 14 there), as pysam's
-  `reference_end` is; it was one past it.
-- **`coord_convert` reads a VCF-style `pos`.**
-  `coord_convert(coord_vcf({chrom: "chr1", pos: 1001}), "bed")` gave
-  -1..0; it is now 1000..1001, spanning the `ref` allele when there is one.
-  A record with neither `start` nor `pos` is an error instead of 0.
 - **`write_lines` ends the last line with a newline,** as Python and R
   write lines, so text appended afterwards starts a line of its own.
-- **`align` with affine gaps returns strings that score what it reports.**
-  The traceback went back to the match matrix after each gap base, so it
-  could split one gap into several: `align("GGT", "G", "global", 1, -1, -1,
-  -4)` said -5 with the strings `GGT` / `-G-`, which score -9 (92 of 300
-  random pairs disagreed). It now follows each gap to where it opened. An
-  unknown mode, such as `"locl"`, is an error; it ran a global alignment.
-- **`flagstat` counts as samtools does.** The pair counts (paired, properly
-  paired, read1, read2) are over primary records only; secondary and
-  supplementary alignments were counted again. It also takes the records
-  `sam()` streams and `read_sam`'s table, which gave all zeros or a type
-  error, and reports `primary` and `primary_mapped`.
 - **`fastq_stats` takes a path,** as `fasta_stats` does (`.gz` too). A path
   was read as FASTQ text and gave all zeros.
-- **N50 is the smallest length whose contigs cover at least half the
-  total.** `n50([3, 2, 2])` gave 3, because half of 7 was rounded down to 3;
-  it is 2. `fastq_stats`, `fasta_stats` and `read_stats` had the same
-  rounding.
 - **`resume_checkpoint` returns the value saved.** It returned the value's
   printed text, so `resume_checkpoint("k").genes` failed. Checkpoints are
   JSON now, and a write that fails is an error instead of being ignored. A
@@ -804,10 +1091,6 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   it to exactly 267.5 first and gave 2.68. Values that are exactly halfway
   still round away from zero (`round(0.125, 2)` is 0.13, `round(2.5)` is 3),
   where Python and R round them to even.
-- **`validate_seq` accepts what `dna()` and `rna()` accept.**
-  `validate_seq(dna("ACGTR"))` was false because only ACGTN counted; IUPAC
-  ambiguity codes are valid now. It also takes a string, which was an
-  error.
 - **A deep recursion in WebAssembly is a RecursionLimit error.** Around 200
   nested calls the npm package's module ran out of its 1 MB stack and
   trapped with "memory access out of bounds", after which nothing in the
@@ -820,26 +1103,6 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`await_all` runs in WebAssembly,** one future after another. It started
   a thread for each, which a browser build cannot do ("failed to spawn
   thread").
-- **The C interface refuses an integer outside Int.** `2^63` or
-  `u64::MAX` sent through `bl_call` or `bl_set` became a Float without a
-  word; it is an `ArgumentError` now, as Python and Go refuse it.
-- **Closing a session stops the call running on it.** `bl_session_close`
-  from another thread returned at once and left the running call going for
-  ever (and `bl_session_interrupt` then found no session). Close now
-  interrupts it, waits for it to return an `Interrupted` error, and fails
-  calls queued behind it, before it returns. The .NET, Go and Dart SDKs'
-  close and dispose behave the same way.
-- **R: a list of one stays a list.** A BioLang list of one value came back
-  as R's vector of one, which went back to BioLang as a single value, so a
-  record holding a list of one lost it:
-  `bl$query_overlaps(bl$interval_tree(df), "chr3", 150L, 151L)` found 0 rows
-  where `bl run` found 1. It now comes back as `I(x)`, which goes back as a
-  list. An R `Date`, `POSIXct`, `POSIXlt` or `difftime`, which became a
-  number, is an `ArgumentError`: BioLang has no date type, so send dates
-  with `format(x)`.
-- **The SDKs can call a function of a module imported under a name.** After
-  `import "x.bl" as gc`, `call("gc.f", ...)` was an "undefined function"
-  error, because the whole dotted name was looked up as one variable.
 - **JavaScript numbers cross into BioLang as they do from the other SDKs.**
   `-0` is the Float -0.0 (it was the Int 0); `NaN`, `Infinity` and
   `-Infinity`, alone or in a matrix, are Floats instead of being refused;
@@ -858,9 +1121,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`aligned_read` takes SAM's `*` for a read with no qualities.**
   `qual: "*"` was "seq length (4) must match qual length (1)"; the read now
   has no qualities.
-
 - **`kmer_count` refuses k outside 1 to 32** instead of overflowing.
-- **`protein()` checks its letters.**
 - **`subseq` shows a negative start as given** (-5, not a huge number).
 - **`write_bed` takes Interval values, and `read_bed` keeps BED7–12
   columns** (`thick_start`, `thick_end`, `item_rgb`, `block_count`,
@@ -868,315 +1129,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   unchanged.
 - **The writers take a stream:** `write_fasta(fasta(path), out)` and the
   other writers. `write_fastq` warns once when it makes up qualities.
-- **A used-up stream is an error for every consumer.** `count()` on a
-  consumed stream returned 0; now it says "stream already consumed", as
-  `collect` and `map` did.
-
-## [1.9.0] - 2026-12-10
-
-### Added
-
-- **Correctness through the SDKs.** The correctness suite's 14 tasks now also run
-  with BioLang reached from Python, R, C#, Go and Dart, compared with references that
-  use no BioLang (BioPython, Bioconductor): Python and R versions that mix BioPython,
-  pandas, Biostrings and base R with the biolang packages, and the BioLang task
-  scripts run through the .NET, Go and Dart SDKs (`benchmarks/correctness/validate_sdks.py`).
-  All 70 agree. The 48 one-liner cases run through the Python and R packages as well
-  (`run_oneliners.py --sdk python,r`), and a CI workflow (`correctness.yml`) runs both
-  for each release, or when started by hand.
-
-- **The SDK packages on each release.** Until they are on PyPI, CRAN, NuGet and
-  pub.dev, a `v*` tag attaches the Python wheels and source package, the R binary
-  packages, the NuGet package and the C library for each platform (Android and iOS
-  included) to the tag's GitHub release, with `sdk-checksums.sha256`. Each SDK's
-  README, and a new chapter of the language book, "BioLang from Python, R and
-  Other Languages", say how to install them from those files.
-
-- **A C interface for SDKs** (`crates/bl-ffi`, `include/biolang.h`). Programs in C#,
-  Dart, Go, Swift or any language that calls C can open sessions, run BioLang, call
-  builtins and session functions, read and set variables, and stream what is printed.
-  Values cross as JSON, with tags for sequences, tables, sets, matrices and NaN, so
-  they convert both ways without loss. Sessions are numbers rather than pointers, values
-  are copied, panics stop at the boundary, and bad input is an error rather than a
-  crash. Each session runs on a thread of its own with the stack `bl run` has
-  (`crates/bl-embed`), so a deep recursion is an error instead of a crash of the host,
-  and `bl_session_interrupt` stops a running call from another thread. Sequences sent
-  in are checked as `dna()` checks them. `sdk/conformance/cases.json` holds the cases
-  every SDK must pass. The first SDK is .NET (`sdk/dotnet`), with a conformance
-  runner, cancellation, and a sample.
-- **A Python package** (`crates/bl-py`, `import biolang`). Every builtin is a function
-  of the module and a method of a sequence (`bl.DNA("ATGC").reverse_complement()`),
-  called with Python values; `bl.Session` runs BioLang code with its own variables.
-  pandas, polars and Arrow tables go in as Tables and come back with `to_pandas()` and
-  the like, NumPy arrays become lists and matrices, and values Python has no type for
-  are held and passed back unchanged. Errors raise `BioLangError`, warnings are Python
-  warnings, printing goes to `sys.stdout` as it happens, and Ctrl-C stops a running
-  call. One abi3 build serves Python 3.9 and later. Generated stubs list every builtin
-  with its parameters, so editors complete them. A source distribution
-  (`scripts/build-python-sdist.mjs`) installs with pip wherever Rust is. The `sdks` CI job runs the shared
-  conformance cases through it and through the .NET SDK.
-- **An R package** (`crates/bl-r`, `library(biolang)`), through extendr. `bl$name(...)`
-  calls any builtin with R values, and `bl_eval()` runs BioLang code, with `bindings`
-  for R values it should see. Vectors, named lists, data frames and matrices go in and
-  come back as the same; `NA` is nil, a factor is its labels, `5L` is an Int and `5` a
-  Float. Errors are `biolang_error` conditions with a `$kind`, warnings are R warnings,
-  printing reaches the console as it happens, and Ctrl-C stops a running call. The
-  engine thread never calls R. CI builds it and runs its tests and the shared cases.
-- **Dart and Go packages** (`sdk/dart`, `sdk/go`) over the C interface. Both take and
-  return their own language's values (`6.0` stays a Float, sequences, sets, tuples,
-  tables and matrices have types), throw or return BioLang's errors with their kind and
-  what was printed, and pass the shared cases. In Dart, `evalAsync` runs a call on a
-  background isolate and `interrupt()` stops it from the UI isolate. A build hook
-  compiles the engine for whatever Dart or Flutter builds, Android and iOS included,
-  and bundles it, so `BioLang.open()` needs no path. Installed on its own (as from
-  pub.dev) it instead downloads the library its release lists, checked against a
-  recorded SHA-256, so no Rust is needed; `sdk/dart/flutter_example` is an
-  app with an integration test, which passes on an Android emulator. In Go, the
-  library is loaded at run time, a session can be shared across goroutines, and
-  `EvalContext` interrupts a call when its context ends; releases tag the module as
-  `sdk/go/vX.Y.Z`.
-- **An R source package that installs anywhere Rust is.** `scripts/build-r-package.mjs`
-  copies in the engine crates and vendors every crates.io dependency, so
-  `R CMD INSTALL biolang_X.Y.Z.tar.gz` needs neither this repository nor the network.
-  Releases attach it.
-- **The packages `bl` ships work in every SDK.** A release puts `packages/` beside
-  `bl`, but Python, R, .NET, Go, Dart and phone apps have no such folder, so
-  `import "statistics"` failed in all of them. The engine they embed now carries those
-  packages (about 400 KB of source) and uses them when nothing of the same name is on
-  disk, so a package you install or check out still wins.
-- **A licence check.** CI's `licences` job runs `cargo deny check licenses` against
-  `deny.toml`: every dependency of everything the workspace builds is under a
-  permissive licence, none GPL, and a new one under any other licence fails the
-  build. `bl-wasm` had no licence field; it is MIT like the rest.
-- **SDK builds** (`.github/workflows/sdk-builds.yml`, run by hand or on a `v*` tag).
-  It builds the C library with its header for Linux (glibc 2.28 and later), macOS and
-  Windows, Android (three ABIs) and iOS (an XCFramework); Python wheels for the same
-  desktop platforms; a NuGet package carrying every desktop library; and R binary
-  packages for Windows, macOS and Linux, plus the R source package. Each is installed
-  the way a user would install it and tested, then kept as a workflow artifact.
-  Nothing is uploaded to a registry yet.
-- **JavaScript spellings.** Arrow functions are another way to write a closure:
-  `xs |> map(x => x * 2)`, `(a, b) => a + b`, `() => 1`, with defaults, `...rest`
-  and a block body in braces. `[1, ...xs, 4]` spreads a List, Set or Range into a list
-  (record and call spread already worked), and spreading a string or a number is an
-  error that says what to use instead. `null` is another name for `nil`. `given`
-  conditions and `match` guards keep their `=>`: there `flag => ...` is still the
-  condition. The JavaScript converter and the SDK builder handle all three.
-- **`bl check` warns when `r.f()` names a field that holds a value.** `x.f(a)` calls
-  the function `f(x, a)`, and a record's field is called only when it holds a function,
-  so `r.count()` on `{count: 5}` called `count(r)` and failed with a confusing error.
-  The warning says to write `r.count`. The book now documents chaining with `.`.
-- **Mixed-effects models.** `lmer(formula, table, options?)` and
-  `glmer(formula, table, family_or_options?)` fit linear and generalised (binomial,
-  Poisson) mixed models as lme4 does, with the formula as text: random intercepts
-  `(1 | g)`, correlated or uncorrelated slopes `(x | g)` and `(x || g)`, nested
-  `(1 | site/subject)` and crossed groupings, `cbind(successes, failures)` outcomes (or `cbind(successes, trials - successes)`).
-  lmer gives Satterthwaite degrees of freedom and p-values as lmerTest does; both give
-  variance components, conditional modes, log-likelihood, AIC and BIC, and flag singular
-  fits. Checked against lme4 2.1 and lmerTest 3.2 on twelve models (lme4's sleepstudy,
-  Penicillin, Pastes, cake, cbpp and grouseticks, and simulated trials), converged
-  tightly in R: estimates, standard errors, degrees of freedom and log-likelihoods agree
-  to about 1e-6 or better. glmer's standard errors come from a Richardson-extrapolated
-  Hessian, closer to the exact value than lme4's own finite differences (which differ
-  from it by up to ~4e-5). The R importer translates `lmer()` and `glmer()` calls.
-  Pure Rust, so it works in the browser build too.
-- **SAS transport files.** `read_xpt(path, dataset?)` reads `.xpt` files, versions 5 (the
-  format FDA submissions use) and 8 (long names, labels and strings), with variable and
-  dataset labels; `xpt_members` lists a file's datasets. Dates and datetimes come as ISO
-  text, SAS's missing values (`.`, `.A`-`.Z`, `._`) as nil. Tested against files written
-  by R's haven. Works in the browser build too.
-- **AnnData `.h5ad` and Cell Ranger `.h5` files.** `read_h5ad(path)` reads what Scanpy and
-  CELLxGENE write: X sparse (CSR or CSC) or dense, obs and var with every column
-  (categoricals, nullable integers, booleans and strings, pandas 3 string indexes), layers,
-  obsm and raw. `read_10x_h5(path)` reads Cell Ranger 2 and 3+ matrices, keeping Gene
-  Expression features by default as scanpy does. Pure Rust (the `hdf5-reader` crate, with
-  h5py's LZF filter added), in native and browser builds: both HDF5 layouts, gzip, LZF,
-  shuffle and Fletcher32. `read_anndata` takes a `.h5ad` file and `read_10x` a `.h5` file;
-  Python and R imports of `read_h5ad`/`read_10x_h5`/`Read10X_h5` now translate to these.
-  Files anndata wrote before 0.7 read too, as example datasets such as CELLxGENE's pbmc3k
-  still use that layout. Tested against anndata 0.13 on eight files, and checked against
-  anndata and scanpy on CELLxGENE's pbmc3k, scanpy's pbmc68k_reduced and 10x Genomics'
-  PBMC 1k v3 matrix.
-- **CRAM alignment files.** `read_cram(path, {reference, region})` reads CRAM 3.0 and 3.1
-  (every 3.1 codec: rANS-Nx16, arithmetic, fqzcomp, name tokenizer) into the columns
-  `read_bam` gives, and `cram()` streams them a container at a time. `reference` is the FASTA
-  the file was compressed against; files that carry their own bases need none. A region
-  reads only the containers the `.crai` index points to. A missing, unindexed or wrong
-  reference (checked by MD5) is an error that says which; CRAM 2.x is refused with the
-  samtools command that converts it, and `read_bam` given a CRAM points to `read_cram`.
-  Tested against htslib 1.24 on every field of 470 reads and eight region queries.
-- **mzML mass spectrometry files.** `read_mzml(path, {ms_level, peaks})` reads the spectra
-  of an mzML file, one row each, with the header (MS level, retention time in seconds,
-  polarity, precursor, isolation window, activation, collision energy, scan numbers) and
-  the peaks as `mz` and `intensity` lists; `mzml_chromatograms` reads TIC and SRM
-  chromatograms. 32/64-bit arrays, zlib, every MS-Numpress codec (alone or followed by
-  zlib), shared parameter groups and `.mzML.gz`, in native and browser builds. Tested
-  against pyteomics on ProteoWizard's example file and files written with psims.
-- **SAS datasets.** `read_sas(path)` reads `.sas7bdat` files from any platform: 32- and
-  64-bit, either byte order, uncompressed or compressed (`COMPRESS=CHAR` and `BINARY`),
-  with variable labels, dates as ISO text and missing values as nil. Tested against files
-  SAS wrote (pandas' test set, with pandas' expected values) and files haven wrote. Value
-  labels kept in a separate format catalog (`.sas7bcat`) are not read yet.
-- **SPSS, Stata, Excel and Prism files in the browser.** The browser build reads `.sav`,
-  `.dta`, `.xlsx`/`.xls`/`.ods` and `.pzfx` files that the page hands over: the JavaScript
-  SDK's `registerFile(path, bytes)` (with `unregisterFile` and `clearFiles`), or a bridge
-  that answers `syncBytes` (the Node SDK reads the disk; the browser SDK takes
-  `fetchBytesSync`). Reading spreadsheets adds 0.4 MB to the gzipped module; writing them
-  stays native-only and says so.
-
-- **GraphPad Prism files and drc-grade curve fitting.** `read_pzfx` and `pzfx_tables` read
-  Prism's `.pzfx` tables as R's pzfx package does (replicates, mean/SD/N columns, row
-  titles, excluded cells). `fit_dose_response` fits LL.4 and LL.5 log-logistic curves as
-  R's drc does, with fixed parameters, standard errors and p-values; `effective_dose`,
-  `back_calculate` (ELISA standard curves) and `predict_dose_response` give delta-method
-  intervals. Back-calculation standard errors match `car::deltaMethod`; drc's own
-  `ED(type = "absolute")` errors are wrong.
-
-- **Medical coding.** `icd_normalize`, `icd_chapter` and `icd_match` (prefixes and ranges
-  as case definitions) for ICD-10 and ICD-10-CM; `charlson_index` and `elixhauser_index`
-  from one patient's codes or a long diagnosis table, with Charlson, Quan and van Walraven
-  weights; and `atc_level` for drug codes. The comorbidity code lists give the same
-  conditions as R's `comorbidity` on every 3- and 4-character ICD-10 code. No dictionaries
-  are bundled.
-
-- **More power and sample-size calculators, each checked against R.** `power_anova(k, f,
-  {power: 0.8})` for a one-way ANOVA (pwr's `pwr.anova.test`, by the noncentral F);
-  `power_survival(hr, {power: 0.8})` for a log-rank trial, giving events by Schoenfeld or
-  Freedman and, with `p_event`, patients per arm (powerSurvEpi); and
-  `power_cluster(delta, sd, m, icc, {power: 0.8})` for cluster randomised trials, with the
-  design effect and n4means' small-sample correction (CRTSize). Each also turns a size
-  into the power it gives.
-- **Geary's C.** `spatial_gearysc(values, neighbours)` takes the same neighbour table as
-  `spatial_moransi` and matches spdep's `geary`, one-way neighbour links included.
-
-- **`bl check` finds misspelled names and wrong argument counts.** It used to stop at
-  parsing, so `println(cuont)` or `len(xs, 2)` passed and failed only when the run
-  reached it. It now reports names nothing defines, with the closest real name ("did
-  you mean 'count'?"), builtins called with the wrong number of arguments or with
-  named arguments, and calls to your own functions that miss a parameter. It exits 1
-  on any of them. Names from `import "module"` are read from the module without
-  running it. `bl run` prints the same findings as warnings before the script starts,
-  and the language server shows them in the editor. The check found 22 real mistakes in
-  the repository's own examples, now fixed.
-- **`write_excel` writes `.xlsx` workbooks**, so results go back to collaborators in the
-  format they asked for. `write_excel(t, "out.xlsx")` writes one sheet;
-  `write_excel({"Table S1": a, "Table S2": b}, "supplement.xlsx")` writes one sheet per
-  table, in the order given. Headers are bold and stay in view when scrolling, and
-  columns are sized to fit. R's readxl and openxlsx read the result back with the same
-  values and types, empty cells as `NA`.
-- **Window functions work within groups.** `lag`, `lead`, `rank`, `row_number`, `cumsum`,
-  `cummax`, `cummin`, `rolling_mean` and `rolling_sum` take a last argument `{by: "patient"}`
-  or `{by: ["site", "arm"]}` and compute within each group in row order, as dplyr's
-  `group_by() |> mutate()` does; rows keep their order. Values match base R's `ave()` on
-  the same data.
-- **A warning when a new list is thrown away.** Lists and records never change in place,
-  so `push(xs, 2)` on a line of its own builds a new list and drops it. `bl run` and
-  `bl check` now say so, with the line and the fix (`xs = push(xs, ...)`), and editors
-  show it as a warning through the language server. It covers `push`, `pop`, `sort`,
-  `sort_by`, `reverse`, `concat`, `unique` and `merge`, including the `xs |> push(2)`
-  form, and stays quiet for the last line of a script, block or function, whose value
-  is used.
-- **Canonical names for builtins with two names** (`bl-runtime::aliases`). `typeof`,
-  `to_string`, `to_table`, `ncols`, `inspect`, `csv`, `tsv` and `stats_normal_qq_plot`
-  keep working, and their help now opens with "Alias of `type`." (and so on) followed by
-  the canonical function's description. The canonical name's help lists its aliases,
-  completions offer the canonical name rather than both, and `bl metadata` marks each
-  alias with `aliasOf`.
-- **Real help for the functions a first script uses**: `read_csv`, `len`, `map`,
-  `filter`, `push`, `sort_by`, `plot` and about forty more had help that said only
-  "BioLang core builtin." or gave argument names `arg1`, `arg2`.
-
-- **Smaller additions the book already promised.** `record.field ?? default` gives the
-  default when the record has no such field (only the access directly left of `??` is
-  forgiven, so misspelled fields elsewhere are still errors). `map`, `filter`, `flat_map`,
-  `reduce` and the other higher-order functions take a range as its list of numbers.
-  `chunk(seq, 3)` splits a DNA, RNA, protein or string into pieces (codons). `into(x,
-  "DNA")`, `"RNA"` and `"Protein"` convert text and transcribe between DNA and RNA.
-  `max_phred` joins `min_phred`.
-
-### Changed
-
-- **`/` gives a Float, as in R, Python and JavaScript.** `5 / 2` is 2.5 (it was 2) and
-  `4 / 2` is 2.0: the result no longer depends on whether both operands are Ints, so a
-  proportion of two counts is no longer 0. **This changes results of existing programs.**
-  The new `idiv(a, b)` is the old Int division, rounding toward zero as `/` did, so writing
-  `idiv(a, b)` where a program relied on it keeps its results exactly. A quotient used as an
-  index or a count (`xs[len(xs) / 2]`, `range(0, n / 2)`) now stops with an error that
-  points to `idiv`, rather than giving a wrong number. Of the 673 BioLang programs in this
-  repository, 658 print exactly what they printed before; six Rosalind genome-graph and
-  phylogeny exercises now use `idiv` and match their old output; and one was wrong under
-  the old rule: the single-cell example reported 100% sparsity, where it is 67.5%.
-- **A service that cannot be reached is answered from the cache, with a warning.** When a
-  web API call fails for lack of a connection, a timeout, or a service still busy or down
-  after the retries, its last cached answer is used if one exists (up to 30 days old),
-  and `bl` says so where it happens and again in the run's closing line, with the
-  answer's age. `bl run --events` lists these answers in a `staleCache` field. A service
-  that answers, even with "not found", is never replaced by the cache.
-  `BIOLANG_API_STALE=0` switches this off; `BIOLANG_API_STALE_MAX_DAYS` sets the age
-  limit. Expired cache entries are now kept until the cache's size limit needs the space.
-- **The live API check runs nightly, and checks refusals too.** It used to run weekly. It
-  now never uses the response cache. New cases check that NCBI's refusal of a bad
-  database name arrives as an error rather than as no results, and that an RCSB search
-  with no hits returns an empty list. The tracking issue gets a new comment only when the
-  failures change.
-- **Table columns keep the order you wrote them in.** `table({sample_id: ..., condition:
-  ..., age: ...})` and `table([{...}, ...])` used to sort columns by name, giving
-  `age, condition, sample_id`. They now come out as written, as R's `data.frame()` does,
-  and the order is still the same on every run. Scripts that relied on alphabetical
-  order can pass the result through `select()` with the order they want.
-- **`bl doctor` is faster, can't hang, and is easier to read.** Its checks ran one after
-  another with no time limit, so it sat silent for ten seconds or more, and indefinitely
-  if `docker info` or a Python import stalled. They now run together, each stopped after
-  15 seconds and reported as not answering, so the check takes as long as its slowest
-  probe (about 4 s instead of 11 here). A live line on a terminal says what it is still
-  waiting on. The report opens with a summary (ready, on a fallback, needing setup),
-  shows each capability on one line with ✓, ! or ✗ in colour on a terminal, and ends with
-  a "To set up" list. Piped output stays plain text.
-
-- **Colour only where a person is looking, and `--color` to choose.** `bl run`, `bl test`,
-  notebooks, `bl upgrade` and the runtime's own warnings wrote colour codes even into a
-  pipe or a log file. Colour is now on only when the output is a terminal and `NO_COLOR`
-  is unset; `FORCE_COLOR` turns it on, and `--color auto|always|never` overrides both.
-  Live progress lines (`read_fastq`, `kmer_count`, sorting a stream) appear only on a
-  terminal. On a terminal, errors show their kind in bold red with a red caret under the
-  source, and a printed table gets a bold header, a dim type row and rules, and grey
-  missing values. Text a script prints is never coloured, and piped output is plain.
-
-### Fixed
-
-- **The R package could lose a value to R's garbage collector on its first native
-  call.** extendr sets up its bookkeeping the first time a native call hands it an R
-  value, and that setup allocates while the value is not yet protected, so a
-  collection at that moment freed it while it was being filled. It showed as
-  `bl$gc_content(...)` failing with "SET_STRING_ELT() can only be applied to a
-  'character vector'", or R crashing, after Biostrings had read a large FASTA file.
-  The package now lets extendr set up when it loads, before any value exists
-  (`tests/gc.R` runs the first calls under `gctorture()`).
-- **The correctness suite's `translate` task** divided with `/`, which now always gives
-  a Float, and then passed the result to `subseq()`, which needs an Int. It uses
-  `idiv()`.
-
-- **`ftps://` URLs are refused instead of fetched without encryption.** `ftp_download`,
-  `ftp_list` and `ftp_upload` accepted `ftps://` but always made a plain FTP
-  connection, so a login meant for an encrypted connection crossed the network in the
-  clear. They now stop with an error that says so. The FTP client no longer pulls in
-  OpenSSL, which it never used, so the engine also cross-compiles for Android and iOS.
 - **xz support is built in.** On Linux and macOS, `bl` and the engine's library linked
   the build machine's `liblzma` when it had one, so a binary copied to a machine
   without it could fail to start, and the Python wheel could not be built without
   bundling it. xz is now compiled in, as zstd and bzip2 already were.
-
-- **Joins keep both copies of a column the two tables share.** A column other than the
-  key that both tables have came out twice under one name, so the right table's copy
-  could not be read. It is now named with `_right`, as `bio_join` already did:
-  `score` and `score_right`. This holds for `inner_join`, `left_join`, `right_join`,
-  `outer_join` and `cross_join`.
-- **Join keys match by value.** Keys were compared as printed text, so `1` and `1.0`
-  did not match, and a missing key matched the text `"nil"` and every other missing
-  key. Equal numbers now match, and a row with no key matches nothing. The same holds
-  for `anti_join` and `semi_join`.
-- **`right_join` keeps the left table's columns first**, as the other joins do. It was
-  `left_join` with the tables swapped, so the right table's columns came first.
 - **`glm` fits a binomial model whose outcome a predictor separates, with a warning,
   as R does.** When every row with some value of a predictor had the same outcome, it
   stopped with "the predictors are collinear", which they were not. It now gives the
@@ -1194,27 +1150,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   were kept as written.
 - **`split(s, "")` gives the characters of `s`.** It gave an empty string at each end
   as well: `["", "A", "B", "C", ""]`.
-- **`base_counts` refuses a protein.** A protein's A, C, G and T are amino acids, and
-  it counted them as bases, with a GC content.
-- **A FASTQ read whose quality line is not as long as its sequence is an error**,
-  naming the record. It was read as it was.
 - **`variant_summary` and `enrich` give ties a fixed order.** Rows with equal values
   came out of a hash table in a different order on each run. `variant_summary` keeps
   chromosomes with equal totals in the order first seen, and `enrich` keeps gene sets
   with equal p-values in the order given. The builtin appendix said
   `variant_summary` returns a Record; it returns a Table.
-- **`gsea` normalises an enrichment score as GSEA and fgsea do**, by the mean of the
-  null scores of the same sign (Subramanian et al., 2005). It used the mean size of
-  every null score, which mixes in the other tail: 1.976 where GSEA gives 1.898.
 - **`tpm(counts, lengths)` takes a table of gene and count with a table of gene and
   length**, as documented. The list form answered first and refused the tables.
-- **`venn` writes the count of every region where that region is**, for two, three or
-  four sets. It wrote the A∩B count at the centre whatever the number of sets, and no
-  other region had a count. Four sets are drawn as four tilted ellipses, since four
-  circles cannot show all fifteen regions.
-- **`venn` and `upset` count the items of Sets.** A field that was not a List was read as
-  an empty set, so a record of Sets drew every count as 0; a field that is neither is
-  now an error naming it.
 - **`bar_chart` draws a list of records whose field names it does not know**, such as
   `{category, count}`, from the first text field and the first number, and the `label`
   and `value` options name the fields. Such records were skipped without a word, as
@@ -1222,49 +1164,18 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`heatmap_ascii` labels the rows of a table with its text column** (or the column the
   `label` option names). The column was drawn as blank cells and the rows were called
   row0, row1 and so on.
-- **The text plots refuse an option they do not take**, listing the ones they do, and a
-  format other than ascii or svg. `dotplot(a, b, {title: "x"})` drew the plot as if
-  the title had not been written.
-- **`kmer_count` reads U as T**, so an RNA gives the k-mers of its DNA. Each U broke the
-  window it was in. Text with a letter that is no nucleotide code, such as a protein, is
-  an error; it gave an empty table. The help says the k-mers are canonical, as they
-  always were, not every k-mer.
-- **`ncbi_gene("MYC")` gives the current gene only.** Its symbol search found records
-  NCBI has retired into another, so it returned three IDs, two of them now 4609. In the
-  browser a symbol was searched as free text, where "BRCA1" matches 38,000 records of
-  every organism; it is now looked up as a human gene symbol there too.
-- **`reactome_pathways` gives the pathways a gene is in**, from Reactome's mapping
-  service. It ran a text search, so `reactome_pathways("MYC")` began with "Infection
-  with Mycobacterium tuberculosis". A species Reactome does not have is an error.
 - **`go_annotations` takes a gene symbol**, looked up as its reviewed human UniProt
   entry. QuickGO takes only IDs, so a symbol got HTTP 400.
 - **`pdb_entry` finds the organism of an entry that starts with DNA.** Only the first
   polymer entity was read, so 1TUP, two DNA strands and then p53, had none.
-- **The builtin appendix**: `group_by` takes a field name, not a function, and returns
-  a Map; `print` adds no newline, and `println` does. The help gave `boxplot`,
+- **The builtin appendix**: `group_by` returns a Map; `print` adds no newline, and `println` does. The help gave `boxplot`,
   `heatmap_ascii`, `quality_plot` and `dotplot` as returning a string; they print and
   return nil, or return the SVG with `format: "svg"`.
-- **A FASTQ or FASTA file that cannot be read to the end is an error, not a shorter
-  file.** The readers treated a record they could not parse as the end of the data, so
-  a truncated FASTQ read as one with fewer reads, and a file that was not FASTQ at all
-  (a zip, say) as an empty one, with nothing said. Draining the stream now raises an
-  error naming the file and the record. The same holds through `map`, `filter`,
-  `take` and the other stream steps.
-- **An error in the function a lazy `map`, `filter`, `flat_map` or `scan` calls on a
-  stream is raised.** It ended the stream instead, so
-  `read_fastq(p) |> map(|r| r.nope) |> count()` gave 0. An error raised in a generator
-  (`fn*`) ended its stream quietly too.
 - **`read_fasta` and `fasta` type a protein sequence as Protein and an RNA one as RNA.**
   Every sequence was DNA, so a protein file gave each protein a GC content. A record is
   Protein when it has a letter no nucleotide code uses (E, F, I, J, L, O, P, Q, Z or
   `*`), RNA when it has U and no T, and DNA otherwise; IUPAC codes and X masking stay
   DNA. A protein's `gc` is nil.
-- **`is_het`, `is_hom_ref`, `is_hom_alt` and `het_hom_ratio` read the genotype.**
-  `read_vcf` dropped the FORMAT and sample columns, and these looked for GT in INFO,
-  where it never is, so `is_het` was always false and `het_hom_ratio` 0. A Variant now
-  keeps the first sample's GT as `v.genotype` (nil when the file has no samples), and
-  all four use it. `het_hom_ratio` on a table no longer counts `0/0` as homozygous
-  alternate.
 - **`to_table` accepts the list `read_vcf` returns**, with the columns `chrom`, `pos`,
   `id`, `ref`, `alt`, `qual`, `filter`, `info` and `genotype`, and `het_hom_ratio`
   accepts that table.
@@ -1276,16 +1187,6 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   could appear after the pipeline's result had been printed.
 - **`count_by` lists keys with the same count in the order they first appear.** They
   came out in hash order, which changed from run to run.
-- **A CSV or TSV column with any text in it is read as text.** Each cell's type was
-  guessed on its own, so a chromosome column holding 7, 17 and X became two Ints and a
-  Str, and `describe` gave it a mean. Its numbers are now text too, as R and pandas
-  read it; missing cells stay `nil`.
-- **`trim_adapters` and `detect_adapters` find an adapter followed by more bases.** When
-  the insert is shorter than the read, the adapter sits inside the read, followed by
-  whatever the sequencer read next. Both looked only for an adapter running off the end
-  of the read, so they missed these reads entirely. The whole adapter is now looked for
-  anywhere in the read (with about one mismatch in ten), then a partial one at the end
-  as before, and `detect_adapters` finds adapters exactly as `trim_adapters` does.
 - **`{n:03}` in an f-string pads with zeros**, as in Python: `f"{7:03}"` is `007` and
   `f"{-7:04}"` is `-007`. The `0` was read as part of the width and the value padded
   with spaces, so a script naming reads `read_{i:03}` wrote `read_  7`; a FASTQ id ends
@@ -1300,7 +1201,6 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`reduce` called directly takes its initial value before or after the function.**
   `xs |> reduce(0, f)` worked, but the same call written as `reduce(xs, 0, f)` failed with
   "Int is not callable". Both now take `reduce(xs, f, init)` and `reduce(xs, init, f)`.
-
 - **BioLang converted to JavaScript computes what BioLang computes.** `transpileJavaScript`
   wrote BioLang's operators as JavaScript's, so `"ab" * 3` gave NaN, `if []` took the true
   branch, `true && nil` gave `null` instead of false, dividing by zero gave Infinity and
@@ -1320,18 +1220,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Printing from the JavaScript SDK.** What BioLang printed during `evalValue`, `callValue`
   or a direct call such as `bl.print(...)` was discarded. It now goes to stdout (Node) or
   the console (browser), or to an `onOutput` function given to `BioLang.create`.
-- **`ora` and `enrich` p-values.** The hypergeometric test was given the background size and
-  the number of query genes the wrong way round, so nearly every gene set came out with
-  p = 0 however small its overlap. P-values now match R's `phyper` (to 1e-10 in the tests),
-  and a background smaller than a gene set or the query is an error instead of an overflow.
-  Results from earlier versions should be recomputed.
-- **`.zsav` files in the browser build.** SPSS's zlib-compressed files needed a feature the
-  browser build left out; it now has it (the library was already in the module).
 - **Dates far outside the calendar.** `read_sav` and `read_dta` overflowed (a panic in
   debug builds, a wrong date in release) on a huge number in a date column, such as a
   sentinel value. Such numbers now stay numbers.
-- **The browser build compiles again.** `write_excel` used the spreadsheet writer in builds
-  without it.
 - **`++` in transpiled JavaScript.** `a ++ b` between two variables became JavaScript's
   `a + b`, which joins two arrays into a string. It now calls the SDK's `concatValues`,
   with BioLang's meaning.
@@ -1346,39 +1237,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Found while adding this: an NCBI search with a bad database name returned no results
   instead of NCBI's error; NCBI database information always had a count of 0; Ensembl's
   ortholog lookup used a retired path; an RCSB PDB search with no hits failed to parse.
-
-- **JSON keeps the order fields were written in.** `json_stringify`, `write_json` and the
-  `r()`/`py()` bridges sorted keys, so a table reached R with its columns alphabetised and
-  `counts[, -(1:2)]` dropped the wrong ones.
-- **`bl check` knows a pipeline stage's name.** A stage using an earlier stage's result
-  (`stage b -> a + 1`) was reported as an undefined name.
 - **Book examples that did not run.** Command-line values now use `--param` and
   `run_param()` (ch01); the R/Python bridge example runs against real R and Python
   (ch00b); per-chromosome summaries keep the chromosome and no longer divide whole numbers
   (ch05); the file-writing, sliding-window, ORF-finder and codon-usage examples read the
   bundled sample data and run (ch02, ch09, ch16); `nfcore_list` takes positional
   arguments (ch12); and the quality example's mean is 39.3, not 39.2.
-
-- **`pca`'s `explained_variance_ratio` is each component's share of the total variance**, as
-  R's `summary(prcomp())` and scikit-learn report it. It was the share of the components
-  requested, so it always summed to 1: two components of a four-column matrix "explained"
-  100% where R says 93.8%. PCA plot axis percentages change accordingly. (`sc_pca` was
-  already right.)
-
-- **Volcano plots draw a p-value of 0 as the top hit, and use your title.** A p-value that
-  underflowed to 0 (the most significant result there is) was drawn at the bottom and
-  classed as not significant by `volcano` and `volcano_plot`. It is now drawn at the top
-  of the axis, and the plot spec notes how many there were. Negative or NaN p-values are
-  no longer drawn at all. `volcano` and `ma_plot` also ignored `title`.
-- **The `differential` package pairs each cell with its own label.** `marker_genes`,
-  `de_wilcoxon`, `pseudo_bulk` and the size-factor functions read the sample columns with
-  `keys()`, which sorts, so `cell_10` came before `cell_2` and labels landed on the wrong
-  cells. They now read columns in the order they were written.
-
-- **`not` binds as it does in Python.** `not a == b` was parsed as `(not a) == b`, which is
-  false for any string or number, with no error: `not line[0..1] == "#"` dropped every
-  line of a GMT file. It now means `not (a == b)`, and `and`/`or` stay outside it. `!` is
-  still a tight prefix.
 - **An error inside an f-string points at its own line.** `f"{s.message}"` failing on
   line 40 was reported at line 1, column 1.
 - **No "did you mean" for one-letter names.** Every one-letter name is one edit from every
@@ -1387,20 +1251,6 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The error-handling chapter matches the language.** It used `e.message` and `e.kind`, but
   the name after `catch` holds the message as a string; the examples now use `e`, and
   the "specific errors" example branches on the message.
-
-- **The `clustering` package's `leiden` finds the communities that are there.** It moved
-  a node to any neighbouring community with more than half a unit of edge weight, even
-  out of a better one, and nothing held a large community back, so two cliques joined by
-  one edge came out as a single cluster. It now uses the modularity gain, which accounts
-  for community size. Reading a community not yet seen also raised an error.
-- **The `pathway` package's `ora` keeps small FDRs.** Adjusted p-values were rounded to
-  six places, so a strongly enriched set was reported with an FDR of exactly 0.
-
-- **Window functions treat missing values as R does.** `cumsum`, `cummax` and `cummin` on a
-  table column are missing from the first missing value on, where they used to skip it and
-  carry on; `rank` leaves a missing value unranked instead of ranking it first (dplyr's
-  `min_rank`); `cumsum` of a whole-number column stays whole-number.
-
 - **`bl run` no longer starts a GPU before every script.** The run header
   looked for one to name it, which took about half a second: a one-line
   script took 0.6 s with the default `BIOLANG_GPU=auto` and 0.13 s with it
@@ -1413,10 +1263,6 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Builtin help prefers the runtime's own description to the book's appendix.** Some
   entries had picked up the wrong column of an appendix table and read "2-3" or "1", and
   `len` was described as "Number of rows".
-- **`sort_by` with a list key now sorts.** A key such as `|r| [r.chrom, r.start]`
-  compared equal for every row, so the list came back in its original order. List
-  keys now order by their first element and break ties with the next, and Bool keys
-  put `false` first.
 
 ## [1.8.0] - 2026-12-06
 

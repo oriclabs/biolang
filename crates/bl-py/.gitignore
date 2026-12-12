@@ -4,3 +4,5 @@ __pycache__/
 *.pdb
 *.so
 *.dylib
+# Made for a release (scripts/dependency-licences.mjs), never committed.
+/THIRD_PARTY_LICENSES.txt

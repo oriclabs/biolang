@@ -8,11 +8,13 @@
 //   node scripts/write-native-json.mjs --checksums path/to/sdk-checksums.sha256 [--base-url URL] [--partial]
 //
 // The checksums come from the release's sdk-checksums.sha256, which lists
-// the files .github/workflows/sdk-builds.yml attaches.
+// the files .github/workflows/sdk-builds.yml attaches. The licences of what
+// is compiled into them, THIRD_PARTY_LICENSES.txt, come from the same place.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { takeLicences } from '../../../scripts/release-licences.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -71,6 +73,9 @@ async function main(args) {
   }
   // --partial: a test release that carries only some of the files.
   const json = nativeJsonFrom(text, baseUrl, args.includes('--partial'));
+  const licenses = await takeLicences(source, text, root);
+  if (licenses) json.licenses = licenses;
+  else if (!args.includes('--partial')) throw new Error("not in the release's checksums: THIRD_PARTY_LICENSES.txt");
   writeFileSync(path.join(root, 'native.json'), `${JSON.stringify(json, null, 2)}\n`);
   console.log(`wrote native.json for ${baseUrl}`);
 }

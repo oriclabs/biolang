@@ -638,7 +638,12 @@ pub(super) fn builtin_volcano(args: Vec<Value>) -> Result<Value> {
 
 pub(super) fn builtin_ma_plot(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "ma_plot")?;
-    let opts = parse_options(&args);
+    let mut opts = parse_options(&args);
+    // nb_test calls the column base_mean; baseMean is DESeq2's name for it.
+    let has = |name: &str| table.col_index(name).is_some();
+    if !opts.contains_key("a") && !has("baseMean") && has("base_mean") {
+        opts.insert("a".into(), Value::Str("base_mean".into()));
+    }
     let a_col = get_opt_str(&opts, "a", "baseMean").to_string();
     let m_col = get_opt_str(&opts, "m", "log2fc").to_string();
 

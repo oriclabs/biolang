@@ -6889,7 +6889,7 @@ public sealed partial class Session
     public Table LrScore(JsonNode? matrix, JsonNode? cellLabels, JsonNode? lrPairs) =>
         ReturnType.Table("lr_score", InvokeBuiltin("lr_score", 3, [matrix, cellLabels, lrPairs]));
 
-    /// <summary>Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| &gt; 1. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean, or the base_mean of `nb_test`) from a Table, marking |M| &gt; 1. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
     /// <para>BioLang: <c>ma_plot(table, {a, m, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
@@ -7752,9 +7752,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="text">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? NexusTrees(JsonNode? text) =>
-        InvokeBuiltin("nexus_trees", 1, [text]);
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray NexusTrees(JsonNode? text) =>
+        ReturnType.List("nexus_trees", InvokeBuiltin("nexus_trees", 1, [text]));
 
     /// <summary>Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version.</summary>
     /// <remarks>
@@ -10243,9 +10244,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="path">Required.</param>
     /// <param name="options">Optional: a record of options, {model, altloc, details, names}.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? ReadStructure(JsonNode? path, JsonNode? options = null) =>
-        InvokeBuiltin("read_structure", 1, [path, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table ReadStructure(JsonNode? path, JsonNode? options = null) =>
+        ReturnType.Table("read_structure", InvokeBuiltin("read_structure", 1, [path, options]));
 
     /// <summary>Returns the whole contents of a text file as a string.</summary>
     /// <remarks>
@@ -10726,9 +10728,10 @@ public sealed partial class Session
     /// <param name="treeA">Required.</param>
     /// <param name="treeB">Required.</param>
     /// <param name="options">Optional: a record of options, {rooted, shared_tips}.</param>
-    /// <returns>The value (Int), in the wire format.</returns>
-    public JsonNode? RobinsonFoulds(JsonNode? treeA, JsonNode? treeB, JsonNode? options = null) =>
-        InvokeBuiltin("robinson_foulds", 2, [treeA, treeB, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject RobinsonFoulds(JsonNode? treeA, JsonNode? treeB, JsonNode? options = null) =>
+        ReturnType.Record("robinson_foulds", InvokeBuiltin("robinson_foulds", 2, [treeA, treeB, options]));
 
     /// <summary>Draws a ROC curve with AUC from a Table of score and 0/1 label columns (label &gt;= 1 is positive), or from precomputed fpr and tpr columns. Returns SVG text; format "spec" returns a Record with thresholds and confusion counts.</summary>
     /// <remarks>
@@ -12840,9 +12843,10 @@ public sealed partial class Session
     /// <param name="mobile">Required.</param>
     /// <param name="target">Required.</param>
     /// <param name="options">Optional: a record of options, {pair}.</param>
-    /// <returns>The value (List), in the wire format.</returns>
-    public JsonNode? Superpose(JsonNode? mobile, JsonNode? target, JsonNode? options = null) =>
-        InvokeBuiltin("superpose", 2, [mobile, target, options]);
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject Superpose(JsonNode? mobile, JsonNode? target, JsonNode? options = null) =>
+        ReturnType.Record("superpose", InvokeBuiltin("superpose", 2, [mobile, target, options]));
 
     /// <summary>Weighted mean with a design-based standard error. Weights only: strata and clusters are not taken into account.</summary>
     /// <remarks>
@@ -13506,9 +13510,10 @@ public sealed partial class Session
     /// </remarks>
     /// <param name="tree">Required.</param>
     /// <param name="options">Optional: a record of options, {largest_first}.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? TreeLadderize(JsonNode? tree, JsonNode? options = null) =>
-        InvokeBuiltin("tree_ladderize", 1, [tree, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table TreeLadderize(JsonNode? tree, JsonNode? options = null) =>
+        ReturnType.Table("tree_ladderize", InvokeBuiltin("tree_ladderize", 1, [tree, options]));
 
     /// <summary>Returns the labels of the tips (nodes with no children) of a tree table from nw_parse, in table order.</summary>
     /// <remarks>
@@ -13528,9 +13533,10 @@ public sealed partial class Session
     /// </code>
     /// </remarks>
     /// <param name="tree">Required.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? TreeMidpointRoot(JsonNode? tree) =>
-        InvokeBuiltin("tree_midpoint_root", 1, [tree]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table TreeMidpointRoot(JsonNode? tree) =>
+        ReturnType.Table("tree_midpoint_root", InvokeBuiltin("tree_midpoint_root", 1, [tree]));
 
     /// <summary>Returns the ape/ggtree node number of the most recent common ancestor of two or more tip labels in a tree table from nw_parse (tips are 1..N, internal nodes N+1.. in preorder).</summary>
     /// <remarks>
@@ -13553,9 +13559,10 @@ public sealed partial class Session
     /// <param name="tree">Required.</param>
     /// <param name="tips">Required.</param>
     /// <param name="options">Optional: a record of options, {keep}.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? TreePrune(JsonNode? tree, JsonNode? tips, JsonNode? options = null) =>
-        InvokeBuiltin("tree_prune", 2, [tree, tips, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table TreePrune(JsonNode? tree, JsonNode? tips, JsonNode? options = null) =>
+        ReturnType.Table("tree_prune", InvokeBuiltin("tree_prune", 2, [tree, tips, options]));
 
     /// <summary>Puts the root on the branch between an outgroup (a tip name, or a List of tips that a branch separates from the rest) and the other tips, and returns the tree as an nw_parse table. position is the outgroup's share of that branch (0.5). Inner names that are all numbers are taken for support values and stay with their branches.</summary>
     /// <remarks>
@@ -13567,9 +13574,10 @@ public sealed partial class Session
     /// <param name="tree">Required.</param>
     /// <param name="outgroup">Required.</param>
     /// <param name="options">Optional: a record of options, {position}.</param>
-    /// <returns>The value (Str), in the wire format.</returns>
-    public JsonNode? TreeReroot(JsonNode? tree, JsonNode? outgroup, JsonNode? options = null) =>
-        InvokeBuiltin("tree_reroot", 2, [tree, outgroup, options]);
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table TreeReroot(JsonNode? tree, JsonNode? outgroup, JsonNode? options = null) =>
+        ReturnType.Table("tree_reroot", InvokeBuiltin("tree_reroot", 2, [tree, outgroup, options]));
 
     /// <summary>Returns the string with leading and trailing whitespace removed.</summary>
     /// <remarks>

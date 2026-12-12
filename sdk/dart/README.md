@@ -150,8 +150,9 @@ arm64, armv7 and x86_64, and iOS) in the first of these ways that applies:
    libraries for Windows x64, Linux x64 and arm64, macOS Intel and Apple
    silicon, Android arm64, armv7 and x86_64, and iOS (device arm64,
    simulator arm64 and x86_64); `node scripts/write-dart-prebuilt.mjs`
-   writes the list from the release before the package is published. In a
-   checkout the list is empty.
+   writes the list from the release before the package is published, and
+   fails if a library is missing; run it with `--check` right before
+   `dart pub publish`. In a checkout the list is empty.
 
 `from_source` overrides the choice between 2 and 3: `from_source: false`
 makes a checkout use the release's library (with the list written), and

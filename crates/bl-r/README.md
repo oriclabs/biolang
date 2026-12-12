@@ -47,7 +47,7 @@ install.packages("biolang_<version>.tar.gz", repos = NULL, type = "source")     
 | nil | `NULL`; inside a vector or data frame, `NA` |
 | Bool, Int, Float, Str | a logical, integer, double or character of length one |
 | List | a vector when every element is the same kind of scalar, otherwise a list; a list of one scalar is `I(x)` |
-| Record, Map | a named list |
+| Record, Map | a named list (an empty one is `named list()`) |
 | Table | a data frame |
 | Matrix | a numeric matrix, with dimnames |
 | DNA, RNA, Protein | `bl_dna()`, `bl_rna()`, `bl_protein()`: a string with a class |
@@ -102,7 +102,7 @@ installs anywhere Rust is, without the repository or network access:
 
 ```sh
 node scripts/build-r-package.mjs target/r-package
-R CMD INSTALL target/r-package/biolang_1.8.0.tar.gz
+R CMD INSTALL target/r-package/biolang_1.9.0.tar.gz
 ```
 
 It copies in the engine crates the package needs and every crates.io
@@ -112,7 +112,7 @@ large for CRAN's 5 MB limit, fine for R-universe or a GitHub release.
 ## Versions and where it runs
 
 The package's version is the engine's. A binary package (`.zip` for Windows, `.tgz`
-for macOS) is for the R minor version it was built with, 4.5 today. The source
+for macOS) is for the R minor version it was built with, 4.6 today. The source
 package installs without network access wherever Rust is, and has been tested on
 R 4.3 and 4.5.
 

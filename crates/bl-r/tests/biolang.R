@@ -46,6 +46,14 @@ stopifnot(identical(bl_eval("3000000000"), 3e9))   # past R's 32-bit integers
 # Records and lists.
 record <- bl_eval('{gene: "TP53", hits: [1, 2]}')
 stopifnot(identical(record$gene, "TP53"), identical(record$hits, c(1L, 2L)))
+# An empty record stays a record, also inside another, and an empty list a list.
+kind <- function(x) bl_eval("type(x)", bindings = list(x = x))
+empty <- bl_eval("{qualifiers: {}, parts: []}")
+stopifnot(
+  identical(names(empty$qualifiers), character(0)), is.null(names(empty$parts)),
+  identical(kind(empty$qualifiers), "Record"), identical(kind(empty$parts), "List"),
+  identical(kind(list()), "List"), identical(kind(list(a = 1)[FALSE]), "Record")
+)
 stopifnot(identical(bl_eval("[1, \"a\"]"), list(1L, "a")))
 
 # Data frames, with NA as nil and factors as their labels.

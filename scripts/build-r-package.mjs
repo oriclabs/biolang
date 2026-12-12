@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LICENCES, write as writeLicences } from './dependency-licences.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.resolve(process.argv[2] ?? path.join(root, 'target', 'r-package'));
@@ -194,6 +195,8 @@ console.error('vendoring crates.io dependencies...');
 run('cargo', ['vendor', '--quiet', '--manifest-path', rToml, path.join(rust, 'vendor')], {
   stdio: ['ignore', 'ignore', 'inherit'],
 });
+// Their licences, from the Cargo.lock that vendoring wrote and the package carries.
+writeLicences(path.join(pkg, 'inst', LICENCES), { manifest: rToml });
 // cargo vendor copies every platform's import libraries, a third of the
 // package. R builds for Linux, macOS and 64-bit Windows with the GNU
 // toolchain (Rtools), so the libraries for 32-bit, MSVC and ARM Windows are
