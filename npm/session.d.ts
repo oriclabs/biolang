@@ -19,7 +19,7 @@ export interface RunResult {
   output: string;
   /** The last value as data for display: a table as columns and rows, a record as fields. Null for a value with no such form. */
   structured: unknown | null;
-  /** Every table, record or plot the code displayed, as in `structured`, the last value included. */
+  /** Every table, record or plot the code displayed, as in `structured`, the last value included; on failure, those displayed before the error. */
   results: unknown[];
   /** Each value the code displayed, with its line (from 1) and its short text, for annotating the source. */
   trace: Array<{ line: number; text: string }>;

@@ -69,6 +69,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   figure is as before.
 - **`save_pdf(plot, path, {width_mm?, height_mm?}?)`** writes a figure as a PDF
   with lines as lines and text as text, beside `save_svg` and `save_png`.
+- **A failed run in the browser and npm engine keeps its figures.** `results`
+  and `trace` now hold what was displayed before the error, as `output` already
+  held what was printed. The C interface returns printed text after an internal
+  failure too.
 
 #### For 1.9: the rest
 

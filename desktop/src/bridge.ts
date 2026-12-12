@@ -317,6 +317,8 @@ function runBrowserSource(source: string): number {
           }
           finishBrowserJob(jobId, 0, startedAt);
         } else {
+          // What the program displayed before it failed is still shown.
+          dispatchBrowserJobResult(jobId, "", false, undefined, undefined, result.results);
           dispatchBrowserJobOutput(jobId, "stderr", `${result.error ?? "BioLang evaluation failed"}\n`);
           finishBrowserJob(jobId, 1, startedAt);
         }
