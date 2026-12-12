@@ -64,8 +64,8 @@ const BUNDLED = {
   "lzma-sys": "Contains liblzma from XZ Utils (https://tukaani.org/xz/), the part that is in the public domain.",
   "pdf-extract":
     "Contains glyph names from the Adobe Glyph List and its TeX extensions, and the character widths of\n" +
-    "Adobe's 14 core PostScript fonts, taken from their AFM files. The crate carries no notice for these.",
-  lopdf: "Contains glyph names from the Adobe Glyph List. The crate carries no notice for these.",
+    "Adobe's 14 core PostScript fonts, taken from their AFM files. Adobe's notices are in THIRD_PARTY_NOTICES.md.",
+  lopdf: "Contains glyph names from the Adobe Glyph List. Adobe's notices are in THIRD_PARTY_NOTICES.md.",
 };
 
 /** Licence files for parts of a crate that are not compiled in. */
