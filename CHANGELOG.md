@@ -469,7 +469,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Options that are not a record are an error.** `distance_matrix(a, "k80")`
   gave p-distances without a word, and the plots, the builtins that save them,
   `umap`, `tsne`, the single-cell integration builtins, `nls`, `primer_design`,
-  `plan_backend` and the window functions (`cumsum`, `lag`, `rank`, ...) ignored
+  `plan_backend`, `rsync` and the window functions (`cumsum`, `lag`, `rank`, ...) ignored
   such an argument too. The error shows what to write: `{model: "k80"}`.
 - **`backbone_angles` had every phi and psi with the wrong sign.** An alpha
   helix came out at +60, +45 instead of -60, -45, as if the protein were its

@@ -152,6 +152,7 @@ pub const OPTIONS_AT: &[(usize, &str, &[&str])] = &[
         "by: \"sample\"",
         &["lag", "lead", "rolling_mean", "rolling_sum"],
     ),
+    (2, "delete: true", &["rsync"]),
     (3, "max_tm: 65", &["primer_design"]),
     (3, "k_weight: 100", &["sc_integrate_anchors"]),
     (3, "solver: \"lanczos\"", &["sc_pca"]),
