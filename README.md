@@ -39,8 +39,8 @@ curl -fsSL https://biolang.dev/install.sh | sh
 iwr -useb https://biolang.dev/install.ps1 | iex
 ```
 
-Or download it yourself: [latest release](https://github.com/oriclabs/biolang/releases/latest)
-([all releases](https://github.com/oriclabs/biolang/releases)).
+**[All downloads](https://github.com/oriclabs/biolang/blob/main/docs/downloads.md)**: `bl` for each system, the packages for other languages, and the C library.
+Older versions are on the [releases page](https://github.com/oriclabs/biolang/releases).
 
 ```bash
 bl run analysis.bl    # run a script
@@ -148,6 +148,7 @@ Read before relying on it: [Running code from a URL](https://github.com/oriclabs
 | [Website](https://biolang.dev) | Getting started, tutorials, every builtin, runnable examples |
 | [Language reference](https://biolang.dev/books/language/html/) | The complete guide |
 | [Playground](https://biolang.dev/playground.html) | Try BioLang in the browser |
+| [Downloads](https://github.com/oriclabs/biolang/blob/main/docs/downloads.md) | Every file and package, by system and language |
 | [Installing BioLang](https://github.com/oriclabs/biolang/blob/main/docs/install.md) | Installer, release archives, building from source, verifying downloads |
 | [Using the `bl` command](https://github.com/oriclabs/biolang/blob/main/docs/cli.md) | Everyday commands and reproducible recorded runs |
 | [Running code from a URL](https://github.com/oriclabs/biolang/blob/main/docs/remote-scripts.md) | What a fetched script can do, and the limits of the protection |
