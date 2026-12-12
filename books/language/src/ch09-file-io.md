@@ -439,6 +439,82 @@ print(paste0("Mean gene length: ", num(round(mean(lengths), 0)), " bp"))
 </details>
 <!-- /block-equivalents -->
 
+## Reading GenBank and EMBL
+
+`read_genbank()` reads both formats, plain or gzipped, and gives a list of
+records: the header fields, the sequence and the features. A feature's
+qualifiers are lists, since a file may repeat one. Positions are 1-based with
+the end included, as in the file.
+
+```biolang
+let phage = read_genbank("J02482.gb")[0]
+println(phage.id, phage.organism, phage.topology)
+
+for f in phage.features |> filter(|f| f.type == "CDS") {
+    let protein = feature_translate(phage, f)
+    println(f.qualifiers.product[0], f.location, len(protein))
+}
+
+# Any location can be cut out, not only a feature's
+let promoter = feature_seq(phage, "complement(join(5300..5386,1..20))")
+```
+
+`feature_translate()` uses the feature's own genetic code and reading frame,
+so the result is the `/translation` in the file. Give `{table: 2}` or
+`{codon_start: 3}` to override them.
+
+For a file too large to hold, `genbank(path)` goes through it one record at a
+time. `parse_genbank(text)` reads text you already have, and works in the
+browser. To write, use `write_genbank(records, path)`; a name ending in
+`.embl`, or `{format: "embl"}`, writes EMBL.
+
+## Reading BLAST and HMMER Results
+
+`read_blast()` reads BLAST's tables (`-outfmt 6` and `7`) and XML, and finds
+out which it has been given. Each alignment is a row, under the column names
+BLAST itself uses, with BLAST's positions.
+
+```biolang
+let hits = read_blast("hits.tsv")
+let best = hits
+    |> filter(|h| h.evalue < 1e-10 && h.pident > 90.0)
+    |> arrange("-bitscore")
+```
+
+If you asked BLAST for other columns, name them the same way:
+`read_blast("hits.tsv", {columns: "qseqid sseqid evalue qcovs"})`. Queries
+without hits are left out; `{no_hits: true}` gives each a row with the other
+columns empty.
+
+`read_hmmer()` reads the `--tblout` and `--domtblout` tables of HMMER3, a row
+for each target or each domain.
+
+## Reading and Writing Alignments
+
+`read_alignment()` reads Clustal, Stockholm and PHYLIP files and finds out
+which it has been given. The result is the record `msa()` gives, so it goes
+straight on to the builtins for alignments.
+
+```biolang
+let aln = read_alignment("globins.sto")
+println(aln.n_seqs, "sequences of", aln.length, "columns")
+println(consensus(aln))
+
+let tree = distance_matrix(aln) |> neighbor_joining()
+
+write_alignment(aln, "globins.phy")
+```
+
+A Stockholm file also has `annotations`, `sequence_annotations`,
+`residue_annotations` and `column_annotations`; a Clustal file has
+`conservation`. For a file of many alignments, such as Pfam, `alignments(path)`
+goes through them one at a time.
+
+PHYLIP files do not say whether names are ten columns wide or end at a space,
+or whether the sequences are in blocks. BioLang works it out, and if a file can
+be read in two ways it asks: `{names: "strict", layout: "sequential"}`. The same
+options choose how one is written.
+
 ## Reading CSV and TSV
 
 `read_csv()` and `read_tsv()` return tables where column headers become field names.
@@ -1395,6 +1471,10 @@ Returns `804` in BioLang, `804` in Python, `804` in Bioconductor.
 | `read_vcf(path)` | VCF | `[{chrom, pos, id, ref, alt, qual, filter, info_str, genotypes}]` |
 | `read_bed(path)` | BED | `[{chrom, start, end, name?, score?, strand?}]` |
 | `read_gff(path)` | GFF3/GTF | `[{chrom, source, type, start, end, score, strand, phase, attributes}]` |
+| `read_genbank(path)` | GenBank, EMBL | `[{id, seq, organism, ..., features}]` |
+| `read_blast(path)` | BLAST tables and XML | `[{qseqid, sseqid, pident, ..., evalue, bitscore}]` |
+| `read_hmmer(path)` | HMMER3 tables | `[{target, query, evalue, bitscore, ...}]` |
+| `read_alignment(path)` | Clustal, Stockholm, PHYLIP | `{names, sequences, n_seqs, length, ...}` |
 | `read_bam(path, region)` | BAM | reads overlapping the region (needs an index) |
 | `read_bigwig(path, region?)` | bigWig | `[{chrom, start, end, value}]` |
 | `index_file(path)` | BAM, FASTA, bgzipped VCF/BED/GFF | writes `.bai`, `.fai`, `.tbi` or `.csi` |
@@ -1404,6 +1484,8 @@ Returns `804` in BioLang, `804` in Python, `804` in Bioconductor.
 | `write_fastq(records, path)` | FASTQ | writes file |
 | `write_vcf(records, path)` | VCF | writes file |
 | `write_bed(records, path)` | BED | writes file |
+| `write_genbank(records, path)` | GenBank, EMBL | writes file |
+| `write_alignment(alignment, path)` | Clustal, Stockholm, PHYLIP | writes file |
 | `write_tsv(records, path)` | CSV | writes file |
 
 All readers accept `.gz` paths and decompress automatically. All writers

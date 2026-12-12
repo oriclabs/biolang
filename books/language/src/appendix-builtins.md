@@ -98,6 +98,8 @@ Builtins that operate on bio-typed sequences (`dna`, `rna`, `protein`).
 | `restriction_sites(seq, enzyme?) -> List[Record]` | Recognition sites for restriction enzymes. `enzyme` is a name (`"EcoRI"`), `"all"`, or a recognition site in IUPAC letters (`"GAATTC"`, `"GANTC"`); a name that is neither is an error that lists the known enzymes |
 | `consensus(seqs) -> Str` | The most common letter in each column of aligned DNA, RNA, protein or strings; gaps (`-`, `.`) do not vote, a column of only gaps gives `-`, and a tie goes to the letter that sorts first |
 | `tm(seq) -> Float` | Melting temperature estimate for a short oligonucleotide |
+| `tm(seq, {method: "nn", na, mg, conc, ...}) -> Float` | Melting temperature from the nearest-neighbour model, with salt, strand concentrations, mismatches and dangling ends; `{method: "gc"}` and `{method: "wallace"}` are simpler formulas |
+| `protein_properties(seq, {ph, flexibility}?) -> Record` | `molecular_weight`, `isoelectric_point`, `charge`, `gravy`, `instability_index` and the rest of what ProtParam reports |
 | `slice(seq, start, end) -> Dna \| Rna \| Protein` | Extract a subsequence by 0-based coordinates |
 
 ```biolang
@@ -281,6 +283,14 @@ or `.bgz` write BGZF-compressed output.
 | `read_fastq(path) -> Table` | Parse FASTQ; columns are `id`, `description`, `seq`, `length`, and `quality` |
 | `read_vcf(path, region?) -> List[Variant]` | Parse VCF. Each Variant has `chrom`, `pos`, `id`, `ref`, `alt`, `quality`, `filter`, `info`, and `genotype` (the first sample's GT, or nil); `to_table` makes a table of them |
 | `read_bed(path, region?) -> Table` | Parse BED; columns include `chrom`, `start`, and `end` |
+| `read_genbank(path) -> List` | The records of a GenBank or EMBL file, with their header fields, references and `features`; `genbank(path)` streams them and `parse_genbank(text)` takes text |
+| `write_genbank(records, path, {format}?) -> Int` | Write GenBank, or EMBL with `{format: "embl"}`; `genbank_text(records)` returns the text |
+| `feature_seq(record, feature, {references}?) -> DNA` | The sequence of a GenBank feature, or of a location such as `"complement(1..9)"` |
+| `feature_translate(record, feature, options?) -> Protein` | The protein of a GenBank CDS, by its own `/transl_table` and `/codon_start` |
+| `read_blast(path, {columns, no_hits}?) -> Table` | BLAST results, `-outfmt 6`, `7` or XML, one row per alignment under BLAST's column names; `parse_blast(text)` takes text |
+| `read_hmmer(path) -> Table` | HMMER3 `--tblout` or `--domtblout`; `parse_hmmer(text)` takes text |
+| `read_alignment(path, {format, names, layout}?) -> Record` | A Clustal, Stockholm or PHYLIP alignment: `names`, `sequences`, `n_seqs`, `length`, and Stockholm's annotations; `alignments(path)` streams a file of many, `parse_alignment(text)` and `parse_alignments(text)` take text |
+| `write_alignment(alignment, path, {format, names, layout}?) -> Int` | Write Clustal, Stockholm or PHYLIP, by the extension or `format`; `alignment_text(alignment)` returns the text |
 | `read_gff(path, region?) -> Table` | Parse GFF/GTF; columns include `seqid`, `type`, `start`, `end`, and raw `attributes` text |
 | `read_bam(path, region?) -> Table` | Parse BAM; with a region, only the reads overlapping it (needs an index). The columns are the eleven SAM fields (`qname`, `flag`, `rname`, `pos`, `mapq`, `cigar`, `rnext`, `pnext`, `tlen`, `seq`, `qual`) and what `aligned_read()` computes from them: `is_paired`, `is_proper_pair`, `is_mapped`, `is_unmapped`, `is_reverse`, `is_mate_unmapped`, `is_mate_reverse`, `is_read1`, `is_read2`, `is_secondary`, `is_qc_fail`, `is_duplicate`, `is_supplementary`, `is_primary`, `aligned_length`, `query_length`, `end_pos` and `interval`. `read_sam`, `bam()`, `sam()` and `read_cram` give the same fields; `read_sam` on a BAM file says to use `read_bam` |
 | `read_cram(path, region?)`, `read_cram(path, {reference, region}) -> Table` | Parse CRAM 3.0/3.1 into `read_bam`'s columns. `reference` is the FASTA (with `.fai`) the file was compressed against, not needed when it carries its own bases; a region reads only the containers the `.crai` points to |
@@ -961,7 +971,7 @@ let counts = rna.filter_genes(counts, 10, 3)
 let norm   = rna.normalize_sf(counts)
 
 let conditions = ["ctrl", "ctrl", "ctrl", "treated", "treated", "treated"]
-let results = de.de_wald(norm, [0, 1, 2], [3, 4, 5])
+let results = de.de_welch(norm, [0, 1, 2], [3, 4, 5])
 results |> filter(|r| r.padj <= 0.05 && abs(r.log2fc) >= 1.0)
 ```
 

@@ -1,0 +1,24 @@
+ 3 125
+human      tCaGccGGcc GCTGTCAtGT gTTaCNGgAA CacTccNcCa ttNgccAcac
+chimp      tCaGccGGcc GCCGTCAGGT gTTaCNGgAt CaGTccNCcC tTCgcctcaN
+mouse      tCgGcAaGcc TCTGTCAtGT gCTaCNGgAG agcTcANtca tGagcctcac
+
+           tat------g NCttGttagt cAGgtGcggt ccNctgtcGA aGcGcCNNAG
+           taGATatTCg GCtGgTtagt cAGctGGggg GcActgacNA aGcG--NNAG
+           taGATatTCg NCtcgTNagt tACgtGTggg ccgctgCcNA aGcGcCNNAG
+
+           TcCgTGNGgC GacGTacttT gATcN
+           TcCcTGTagC gactTacaNT AAAaN
+           TcCcTTTGgC gaNATatGtT AATtN
+ 5 61
+a          TGCCGCCGTC CTAGCGTGTG CGGCTGC--- TCAACCTCCC TCGCAATTCA
+b          GGCAGCAGTC ATTGCG---G GTTGTATTAT TCAACCTCCC TCGCGGTTCA
+c          GGAGGCAGTC ATTGCTTGGG CAGCTGTTCT TCAACCTCC- ---AAATTAA
+d          CTCAGATGT- ------TGGG CCTCTGTTAT TCAACCTCCC TCGCAACTCA
+e          TGCAGCATTC ATTGAATGCT G-------AT TCAACCTCCC TCGCACTTCA
+
+           TCCCCATACG G
+           GCCCCATAAG G
+           TCGCCATACT T
+           TCCCCGTACG G
+           TGCCCATACG G

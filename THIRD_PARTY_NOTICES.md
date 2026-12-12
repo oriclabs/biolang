@@ -58,6 +58,38 @@ GPL-licensed Rcpp/R wrapper source is included or linked. BioLang's
 uses 50 trees, the default Annoy seed, Euclidean float vectors, and
 `search_k=-1`, matching Seurat 5.5.1's `NNHelper(method = "annoy")` contract.
 
+## Biopython 1.87
+
+No Biopython code is included. These tables of published values were read out
+of Biopython's data modules; each names the paper or database it comes from:
+
+- `crates/bio-core/src/genetic_code.rs` (the NCBI genetic codes);
+- `crates/bio-core/src/melting_tables.rs` (nearest-neighbour, mismatch and
+  dangling-end energies);
+- `crates/bio-core/src/protein_props.rs` (instability index weights and other
+  per-residue values).
+
+Copyright (c) 1999-2025, The Biopython Contributors. Distributed under the
+Biopython License Agreement:
+
+Permission to use, copy, modify, and distribute this software and its
+documentation with or without modifications and for any purpose and
+without fee is hereby granted, provided that any copyright notices
+appear in all copies and that both those copyright notices and this
+permission notice appear in supporting documentation, and that the
+names of the contributors or copyright holders not be used in
+advertising or publicity pertaining to distribution of the software
+without specific prior permission.
+
+THE CONTRIBUTORS AND COPYRIGHT HOLDERS OF THIS SOFTWARE DISCLAIM ALL
+WARRANTIES WITH REGARD TO THIS SOFTWARE, INCLUDING ALL IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS, IN NO EVENT SHALL THE
+CONTRIBUTORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY SPECIAL, INDIRECT
+OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
+OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE
+OR PERFORMANCE OF THIS SOFTWARE.
+
 ## Optional GPL SCTransform provider
 
 `bl-sctransform` / `sctransform-rs` is a separate GPL-3.0-only executable. It is

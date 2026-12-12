@@ -11,6 +11,46 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+#### For 1.10
+
+- **GenBank and EMBL flat files.** `read_genbank(path)` reads either, plain
+  or gzipped, with every header field, the references, and the features with
+  their qualifiers; `genbank(path)` streams a large file and
+  `parse_genbank(text)` takes text. `write_genbank(records, path)` and
+  `genbank_text(records)` write them again in either layout. Every form of
+  location is understood (join, order, complement, `<` and `>`, one-of,
+  parts on other sequences, joins through the origin of a circular
+  sequence): `feature_seq(record, feature)` gives a feature's sequence, and
+  `feature_translate(record, feature)` its protein, using its
+  `/transl_table`, `/codon_start` and `/transl_except`. Checked against
+  Biopython 1.87.
+- **BLAST and HMMER results.** `read_blast(path)` reads BLAST tables
+  (`-outfmt 6` and `7`, with any columns) and XML (`5`, `14` and `16`) into
+  a table with a row for each alignment, under BLAST's own column names.
+  `read_hmmer(path)` does the same for HMMER3's `--tblout` and
+  `--domtblout`. `parse_blast(text)` and `parse_hmmer(text)` take text.
+- **Protein properties.** `protein_properties(seq)` gives what ProtParam
+  reports: molecular weight, isoelectric point, charge at a pH, GRAVY,
+  aromaticity, instability index, extinction coefficients, the fractions
+  that favour helix, turn and sheet and, when asked, flexibility.
+- **Melting temperatures by the nearest-neighbour model.** `tm(seq,
+  {method: "nn"})` takes eight published tables for DNA, RNA and hybrids,
+  strand and salt concentrations with seven corrections, mismatches and
+  dangling ends. `{method: "gc"}` and `{method: "wallace"}` are the simpler
+  formulas. `tm(seq)` with no options is unchanged. Differences from
+  Biopython, each where it departs from the published values, are in the
+  builtin's help.
+- **Alignment files.** `read_alignment(path)` reads Clustal, Stockholm and
+  PHYLIP (strict or relaxed names, interleaved or sequential) and tells which
+  it is. The result is the record `msa()` gives, with Stockholm's annotations
+  and Clustal's conservation line beside it. `alignments(path)` streams a file
+  of many, such as Pfam, and `parse_alignment(text)` takes text.
+  `write_alignment(alignment, path)` and `alignment_text(alignment)` write all
+  three. `consensus` and `alignment_view` take such a record, and
+  `distance_matrix` and `conservation_scores` count Stockholm's `.` as a gap.
+
+#### For 1.9
+
 - **Every builtin is a method in the .NET, Go and Dart SDKs.**
   `session.GcContent(Wire.Dna("ATGC"))` (.NET), `s.GcContent(biolang.DNA("ATGC"))`
   (Go) and `session.gcContent(const Dna('ATGC'))` (Dart) call `gc_content`,
@@ -39,8 +79,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   its README.
 - **`BioLangError` in the JavaScript SDK.** An error from the engine is a
   `BioLangError` (an `Error`) with `kind`, `message` and `hint`, as the
-  other SDKs raise one, instead of a plain `Error`. The WebAssembly module
-  passes on only the message for now, so `kind` and `hint` are null.
+  other SDKs raise one, instead of a plain `Error`.
 - **An AI assistant can use the session your Python or JavaScript program
   holds.** `biolang.mcp` and `biolang/mcp` offer the tools of `bl mcp`
   (the same names, descriptions and schemas, checked against
@@ -180,6 +219,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **`differential.de_welch` is the new name of `de_wald`,** which runs Welch's
+  t-test on log counts and no Wald test. `de_wald` still works and is
+  deprecated.
 - **.NET: `OnOutput` hands the library a static function, not a delegate**, so
   iOS's ahead-of-time compiled .NET can call it from native code; an exception
   the handler throws is dropped rather than ending the process.
@@ -338,6 +380,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Dart:** two builds fetching the engine at the same time no longer share a
+  partial file, and an unreachable server is given up on after 30 seconds.
+- **C interface:** `--1` in the JSON is "not JSON" rather than an integer out
+  of range.
 - **.NET: a Windows app built for a runtime identifier loads BioLang.** The NuGet
   package carried the engine as `runtimes/win-x64/native/biolang.dll`; Windows file
   names ignore case, so `dotnet run -r win-x64`, `dotnet publish -r win-x64` and

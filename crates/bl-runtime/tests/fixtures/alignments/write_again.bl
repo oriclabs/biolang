@@ -1,0 +1,18 @@
+# Writes every alignment here in every format, for check_written.py.
+# Run from this folder: mkdir written, then bl run write_again.bl
+let files = ["clustal21.aln", "counts.aln", "biopython.aln", "two_blocks.sto", "biopython.sto",
+  "RF00500.sto", "PF03487.sto", "strict.phy", "relaxed.phy", "sequential.phy", "several.phy", "grouped.phy"]
+for file in files {
+  let found = alignments(file) |> collect()
+  let has_spaces = found |> any(|a| a.names |> any(|n| contains(n, " ")))
+  let fits = found |> all(|a| a.names |> all(|n| len(n) <= 10))
+  if !has_spaces {
+    write_alignment(found, "written/" + file + ".aln")
+    write_alignment(found, "written/" + file + ".sto")
+    write_alignment(found, "written/" + file + ".phylip-relaxed.phy")
+  }
+  if fits {
+    write_alignment(found, "written/" + file + ".phylip.phy", {names: "strict"})
+    write_alignment(found, "written/" + file + ".phylip-sequential.phy", {names: "strict", layout: "sequential"})
+  }
+}

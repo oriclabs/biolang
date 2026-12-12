@@ -59,7 +59,7 @@ println(f"  Normalized {n_genes} genes across {n_samples} samples")
 println("")
 println("Step 3: Running Wald test (treated vs control)...")
 
-let de_results = de.de_wald(norm_counts, ctrl_samples, treated_samples)
+let de_results = de.de_welch(norm_counts, ctrl_samples, treated_samples)
 
 let sig_genes  = de_results |> filter(|r| r.significant)
 let up_genes   = sig_genes  |> filter(|r| r.log2fc > 0)

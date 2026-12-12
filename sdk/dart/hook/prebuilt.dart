@@ -64,7 +64,8 @@ Future<File> fetchPrebuilt(PrebuiltFile file, Directory cacheDirectory) async {
   if (cached.existsSync() && _sha256(cached) == file.sha256) return cached;
 
   cacheDirectory.createSync(recursive: true);
-  final partial = File('${cached.path}.part');
+  // Its own name per process: two builds may fetch the same library at once.
+  final partial = File('${cached.path}.$pid.part');
   if (partial.existsSync()) partial.deleteSync();
   if (file.url.scheme == 'file') {
     final source = File.fromUri(file.url);
@@ -86,12 +87,19 @@ Future<File> fetchPrebuilt(PrebuiltFile file, Directory cacheDirectory) async {
         'this package was released with (SHA-256 $got, expected ${file.sha256}); '
         'it was not used');
   }
-  if (cached.existsSync()) cached.deleteSync();
+  if (cached.existsSync()) {
+    // Another build finished first, or the copy was damaged.
+    if (_sha256(cached) == file.sha256) {
+      partial.deleteSync();
+      return cached;
+    }
+    cached.deleteSync();
+  }
   return partial.renameSync(cached.path);
 }
 
 Future<void> _download(Uri url, File to) async {
-  final client = HttpClient();
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
   try {
     final request = await client.getUrl(url);
     final response = await request.close();

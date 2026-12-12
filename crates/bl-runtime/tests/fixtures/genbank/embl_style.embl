@@ -1,0 +1,77 @@
+ID   SYNEMBL1; SV 3; linear; mRNA; STD; PLN; 100 BP.
+XX
+AC   SYNEMBL1; S46826;
+XX
+PR   Project:PRJNA77;
+XX
+DT   12-SEP-1991 (Rel. 29, Created)
+DT   25-NOV-2005 (Rel. 85, Last updated, Version 11)
+XX
+DE   Trifolium repens mRNA for a synthetic example,
+DE   complete cds.
+XX
+KW   beta-glucosidase; example.
+XX
+OS   Trifolium repens (white clover)
+OC   Eukaryota; Viridiplantae; Streptophyta; Embryophyta; Tracheophyta;
+OC   Trifolium.
+OG   Plastid:Chloroplast
+XX
+RN   [5]
+RC   A remark.
+RP   1-100
+RX   DOI; 10.1007/BF00039495.
+RX   PUBMED; 1907511.
+RA   Oxtoby E., Dunn M.A., Pancoro A., Hughes M.A.;
+RT   "Nucleotide and derived amino acid sequence of the cyanogenic
+RT   beta-glucosidase (linamarase) from white clover (Trifolium repens L.)";
+RL   Plant Mol. Biol. 17(2):209-219(1991).
+XX
+RN   [6]
+RP   1-50, 60-100
+RG   Example Consortium
+RA   Hughes M.A.;
+RT   ;
+RL   Submitted (19-NOV-1990) to the INSDC.
+XX
+DR   MD5; 1e51ca3a5450c43524b9185c236cc5cc.
+DR   EuropePMC; PMC99098; 11752244.
+XX
+CC   First comment.
+CC   Second line.
+XX
+FH   Key             Location/Qualifiers
+FH
+FT   source          1..100
+FT                   /organism="Trifolium repens"
+FT                   /mol_type="mRNA"
+FT                   /db_xref="taxon:3899"
+FT   mRNA            1..100
+FT   CDS             14..>100
+FT                   /product="beta-glucosidase"
+FT                   /note="a note that is long enough to be
+FT                   wrapped"
+FT                   /codon_start=1
+FT                   /translation="MTDKPLAVI*"
+XX
+SQ   Sequence 100 BP; 27 A; 23 C; 23 G; 27 T; 0 other;
+     aaacaaacca aatatgaccg ataaaccgtt agcggtcatt tgaccgttaa cggcattagc        60
+     atgccaattg ctaggctaat cgttacggca ttaccggaat                             100
+//
+ID   SYNOLD standard; circular genomic DNA; FUN; 20 BP.
+XX
+AC   X00001;
+XX
+SV   X00001.1
+XX
+DE   Pre-2006 ID line.
+XX
+OS   Saccharomyces cerevisiae (baker's yeast)
+OC   Eukaryota; Fungi.
+XX
+FH   Key             Location/Qualifiers
+FT   misc_feature    join(15..20,1..5)
+FT                   /pseudo
+SQ   Sequence 20 BP; 5 A; 5 C; 5 G; 5 T; 0 other;
+     acgtacgtac gtacgtacgt                                                    20
+//

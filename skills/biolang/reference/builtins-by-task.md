@@ -18,6 +18,8 @@ Every block below runs with `bl`; the data files are in the BioLang repository u
 | `len(collection) → Int` | Bases or residues in a sequence, items in a list, rows in a table, bytes in a Str. |
 | `seq_len(seq) → Int` | Length of a DNA, RNA or protein sequence. |
 | `gc_content(seq, {ambiguous}?) → Float` | Fraction of known bases that are G or C, 0.0 to 1.0; N is left out. |
+| `tm(seq, {method, ...}?) → Float` | Melting temperature. `{method: "nn"}` is the nearest-neighbour model, with `na`, `mg`, `dntps` (mM), `conc` (nM), `table`, `salt_correction`, `complement`. |
+| `protein_properties(seq, {ph, flexibility}?) → Record` | As ProtParam: `molecular_weight`, `isoelectric_point`, `charge`, `gravy`, `instability_index`, `extinction_reduced`, `helix`, ... |
 | `reverse_complement(seq) → DNA/RNA` | The opposite strand, read 5' to 3'. |
 | `complement(seq)` † | The complement, not reversed. |
 | `transcribe(dna) → RNA` | T becomes U. |
@@ -55,6 +57,10 @@ Stream that reads one record at a time. `.gz` files are recognised by their exte
 | `read_fastq(path) → Table` | Columns `id`, `description`, `seq`, `length`, `quality`. |
 | `read_vcf(path) → List[Variant]` | Variants with `chrom`, `pos` (1-based), `id`, `ref`, `alt`, `qual`, `filter`, `info` (a record), and `is_snp`, `is_indel`, `is_transition`, `is_transversion`, `is_multiallelic`, `alt_alleles`, `is_het`, `is_hom_ref`, `is_hom_alt`. |
 | `read_bed(path) → Table` | `chrom`, `start` (0-based), `end`, then `name`, `score`, `strand` when present. |
+| `read_genbank(path) → List[Record]` | GenBank or EMBL: `id`, `seq`, `organism`, ..., and `features` with `type`, `location`, `start`/`end` (1-based inclusive) and `qualifiers` (a list per name). `feature_seq(rec, f)`, `feature_translate(rec, f)`; `write_genbank(records, path)`. |
+| `read_blast(path, {columns, no_hits}?) → Table` | BLAST `-outfmt 6`, `7` or XML: `qseqid`, `sseqid`, `pident`, `length`, ..., `evalue`, `bitscore`, a row per HSP. |
+| `read_hmmer(path) → Table` | HMMER3 `--tblout` or `--domtblout`: `target`, `query`, `evalue`, `bitscore`, ...; domain tables add `i_evalue`, `env_start`, `env_end`. |
+| `read_alignment(path, {format, names, layout}?) → Record` | Clustal, Stockholm or PHYLIP, as `msa()` returns it: `names`, `sequences`, `n_seqs`, `length`. Goes to `consensus`, `distance_matrix`, `conservation_scores`, `alignment_view`. `alignments(path)` streams many; `write_alignment(aln, path)`. |
 | `read_gff(path) → Table` | `seqid`, `source`, `type`, `start` (1-based), `end`, `score`, `strand`, `phase`, `attributes`. |
 | `read_sam(path)` †, `read_bam(path)` † | Alignments as a table: `qname`, `flag`, `rname`, `pos`, `mapq`, `cigar`, ... |
 | `read_csv(path, {sep, header, stream}?) → Table\|Stream` | Column names from the first row; `stream: true` reads row by row. |

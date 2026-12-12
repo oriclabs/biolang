@@ -31,6 +31,7 @@ age_standardize
 aic
 align
 aligned_read
+alignment_text
 alignment_view
 all
 allele_freq
@@ -297,6 +298,8 @@ eye
 factorial
 feature_group
 feature_plot
+feature_seq
+feature_translate
 fill_null
 filter
 filter_by
@@ -337,6 +340,7 @@ gc_skew
 gen_float
 gen_int
 gen_str
+genbank_text
 gene
 gene_bodies
 gene_id_map
@@ -625,9 +629,14 @@ pad_right
 pairwise_ttest
 par_filter
 par_map
+parse_alignment
+parse_alignments
 parse_attr
+parse_blast
 parse_featurecounts
+parse_genbank
 parse_gtf
+parse_hmmer
 parse_info
 parse_json
 parse_qual
@@ -694,6 +703,7 @@ profile_probability
 promoters
 prop_test
 protein
+protein_properties
 protein_ttest
 provenance
 provenance_chain

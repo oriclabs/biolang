@@ -4697,7 +4697,12 @@ fn builtin_motif_count(args: &[Value]) -> Result<Value> {
 /// T for DNA), as in Biopython's `Bio.motifs` consensus. Letters are counted
 /// as given, so RNA gives U and a protein gives amino acids.
 fn builtin_consensus(args: &[Value]) -> Result<Value> {
-    let sequences: Vec<&str> = match &args[0] {
+    // An alignment, from msa() or a file, stands for its sequences.
+    let given = match &args[0] {
+        Value::Record(alignment) => alignment.get("sequences").unwrap_or(&args[0]),
+        other => other,
+    };
+    let sequences: Vec<&str> = match given {
         Value::List(items) => items
             .iter()
             .map(|v| match v {
@@ -6960,6 +6965,30 @@ pub(crate) fn modules() -> Vec<Module> {
             list: crate::seq::seq_builtin_list,
             claims: crate::seq::is_seq_builtin,
             call: crate::seq::call_seq_builtin,
+        },
+        Module {
+            name: "genbank",
+            list: crate::genbank::genbank_builtin_list,
+            claims: crate::genbank::is_genbank_builtin,
+            call: crate::genbank::call_genbank_builtin,
+        },
+        Module {
+            name: "search_results",
+            list: crate::search_results::search_results_builtin_list,
+            claims: crate::search_results::is_search_results_builtin,
+            call: crate::search_results::call_search_results_builtin,
+        },
+        Module {
+            name: "alignment_files",
+            list: crate::alignment_files::alignment_files_builtin_list,
+            claims: crate::alignment_files::is_alignment_files_builtin,
+            call: crate::alignment_files::call_alignment_files_builtin,
+        },
+        Module {
+            name: "seq_properties",
+            list: crate::seq_properties::seq_properties_builtin_list,
+            claims: crate::seq_properties::is_seq_properties_builtin,
+            call: crate::seq_properties::call_seq_properties_builtin,
         },
         #[cfg(all(not(feature = "native"), feature = "builtins-ncbi"))]
         Module {

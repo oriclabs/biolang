@@ -2472,6 +2472,17 @@ pub(super) fn builtin_alignment_view(args: Vec<Value>) -> Result<Value> {
 
     // Extract sequences: List of Records with {id, sequence}
     let (ids, sequences): (Vec<String>, Vec<String>) = match &args[0] {
+        // An alignment, from msa() or a file.
+        Value::Record(alignment) => {
+            let field = |key: &str| match alignment.get(key) {
+                Some(Value::List(items)) => Ok(items.iter().map(|v| format!("{v}")).collect()),
+                _ => Err(BioLangError::type_error(
+                    format!("alignment_view() needs an alignment with a List of {key}"),
+                    None,
+                )),
+            };
+            (field("names")?, field("sequences")?)
+        }
         Value::List(items) => {
             let mut ids = Vec::new();
             let mut seqs = Vec::new();

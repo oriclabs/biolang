@@ -725,6 +725,46 @@ fn open_maybe_gz(path: &str, func: &str) -> Result<Box<dyn std::io::Read>> {
     }
 }
 
+/// A text file for a reader that works line by line: found through
+/// `BIOLANG_DATA_DIR` as every reader's is, and decompressed when its name
+/// ends in `.gz` or `.bgz`.
+pub fn open_text(path: &str, func: &str) -> Result<Box<dyn std::io::BufRead + Send>> {
+    let path = resolve_data_path(path);
+    let file = File::open(&path).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("{func}(): cannot open '{path}': {e}"),
+            None,
+        )
+    })?;
+    if path.ends_with(".gz") || path.ends_with(".bgz") {
+        Ok(Box::new(BufReader::new(flate2::read::MultiGzDecoder::new(
+            file,
+        ))))
+    } else {
+        Ok(Box::new(BufReader::with_capacity(256 * 1024, file)))
+    }
+}
+
+/// Write a text file piece by piece, compressed when its name ends in `.gz`
+/// or `.bgz`, as the format writers do. `next` gives the
+/// pieces until it returns `None`.
+pub fn write_text_pieces(
+    path: &str,
+    mut next: impl FnMut() -> Result<Option<String>>,
+) -> Result<()> {
+    use std::io::Write;
+    // The first piece comes before the file is made, so that a wrong
+    // argument leaves no empty file behind.
+    let mut piece = next()?;
+    let mut file = OutputFile::create(&resolve_write_path(path))?;
+    while let Some(text) = piece {
+        file.write_all(text.as_bytes()).map_err(io_error)?;
+        piece = next()?;
+    }
+    file.finish()
+}
+
 pub(crate) use bl_core::bio_rows::{bed_column_name, bed_values, BED_COLUMNS};
 
 /// Read a BED file (BED3/BED6/BED12), returning a Table.

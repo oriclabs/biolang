@@ -42,6 +42,28 @@ fn base_index(b: u8) -> Option<usize> {
     }
 }
 
+/// The bases an IUPAC code stands for; none for a letter that is not one.
+fn iupac_bases(code: u8) -> &'static [u8] {
+    match code.to_ascii_uppercase() {
+        b'A' => b"A",
+        b'C' => b"C",
+        b'G' => b"G",
+        b'T' | b'U' => b"T",
+        b'R' => b"AG",
+        b'Y' => b"CT",
+        b'S' => b"CG",
+        b'W' => b"AT",
+        b'K' => b"GT",
+        b'M' => b"AC",
+        b'B' => b"CGT",
+        b'D' => b"AGT",
+        b'H' => b"ACT",
+        b'V' => b"ACG",
+        b'N' | b'X' => b"ACGT",
+        _ => b"",
+    }
+}
+
 fn codon_index(codon: &[u8]) -> Option<usize> {
     Some(base_index(codon[0])? * 16 + base_index(codon[1])? * 4 + base_index(codon[2])?)
 }
@@ -51,6 +73,32 @@ impl GeneticCode {
     /// A, C, G, T or U.
     pub fn amino_acid(&self, codon: &[u8]) -> char {
         codon_index(codon).map_or('X', |i| self.amino_acids.as_bytes()[i] as char)
+    }
+
+    /// The amino acid of one codon, looking through the IUPAC ambiguity codes:
+    /// `GGN` is glycine whatever the last base. A codon that could be one of
+    /// two residues with a letter of their own gives it (`B`, `Z`, `J`), and
+    /// any other doubt is `X`.
+    pub fn amino_acid_iupac(&self, codon: &[u8]) -> char {
+        let mut found: Vec<char> = Vec::new();
+        for &a in iupac_bases(codon[0]) {
+            for &b in iupac_bases(codon[1]) {
+                for &c in iupac_bases(codon[2]) {
+                    let aa = self.amino_acid(&[a, b, c]);
+                    if !found.contains(&aa) {
+                        found.push(aa);
+                    }
+                }
+            }
+        }
+        found.sort_unstable();
+        match found.as_slice() {
+            [one] => *one,
+            ['D', 'N'] => 'B',
+            ['E', 'Q'] => 'Z',
+            ['I', 'L'] => 'J',
+            _ => 'X',
+        }
     }
 
     /// Whether this code can start translation at `codon`.

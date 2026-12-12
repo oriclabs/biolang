@@ -33,7 +33,7 @@ pub fn seq_builtin_list() -> Vec<(&'static str, Arity)> {
         ("find_orfs", Arity::Range(1, 2)),
         ("seq_len", Arity::Exact(1)),
         ("codon_usage", Arity::Exact(1)),
-        ("tm", Arity::Exact(1)),
+        ("tm", Arity::Range(1, 2)),
         ("validate_seq", Arity::Exact(1)),
         ("ani", Arity::Exact(2)),
         ("containment", Arity::Exact(2)),
@@ -330,6 +330,15 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             Ok(Value::Record((result).into()))
         }
         "tm" => {
+            // Without options it keeps the formula it has always used.
+            let plain = match args.get(1) {
+                None | Some(Value::Nil) => true,
+                Some(Value::Record(opts)) => opts.is_empty(),
+                Some(_) => false,
+            };
+            if !plain {
+                return crate::seq_properties::tm_with_options(&args);
+            }
             let seq = get_seq_data(&args[0], "tm")?;
             // Wallace rule for short oligos, nearest-neighbor approx for longer
             let len = seq.len();

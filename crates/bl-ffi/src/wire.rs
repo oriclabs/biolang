@@ -445,8 +445,8 @@ pub fn check_integers(text: &str) -> Result<(), String> {
             (None, true) => start = Some(index),
             (Some(from), false) => {
                 let token = &text[from..index];
-                let integer = token.bytes().all(|b| b == b'-' || b.is_ascii_digit())
-                    && token.bytes().any(|b| b.is_ascii_digit());
+                let digits = token.strip_prefix('-').unwrap_or(token);
+                let integer = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
                 if integer && token.parse::<i64>().is_err() {
                     return Err(integer_out_of_range(token));
                 }
@@ -1103,6 +1103,9 @@ mod tests {
             r#"["99999999999999999999999", "a\"9999999999999999999999"]"#,
             r#"{"$float":"NaN"}"#,
             "[true, null, -0, 0.5]",
+            // Not numbers at all: the JSON reader says so.
+            "--1",
+            "1-2",
         ] {
             assert!(check_integers(text).is_ok(), "{text}");
         }

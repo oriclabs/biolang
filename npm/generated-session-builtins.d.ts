@@ -64,11 +64,25 @@ export interface BioLangSessionBuiltinMethods {
    */
   "alignedRead"(fields: unknown): BioJsValue;
   /**
-   * Draws a multiple sequence alignment (List of sequences or id/sequence records, or a Table) as coloured cells with a consensus row, up to 100 columns from 0-based `start`; `color_by` is nucleotide, protein or conservation. Returns SVG text.
+   * Returns an alignment (a Record with names and sequences, from read_alignment or msa, or a List of them) as the text of a file. The format is {format: ...}, or else the one it was read from, or else Clustal. PHYLIP is written in blocks with names ended by a space, unless layout or names says otherwise. Stockholm's . is written as - in the other two, which have no other gap. Annotations are written where the format has a place for them: conservation in Clustal, and the annotation tables in Stockholm. Sequences of unequal length, names given twice and names the format cannot hold are errors; nothing is cut short to fit.
+   * BioLang: `alignment_text(alignment, {format, names, layout}?) → Str`
+   * @category bio
+   * @example let aln = {names: ["human", "mouse"], sequences: ["ACGT", "AC-T"]} println(alignment_text(aln, {format: "phylip"}))
+   */
+  "alignmentText"(alignment: unknown, options?: unknown): string;
+  /**
+   * Draws a multiple sequence alignment (from read_alignment or msa, a List of sequences or id/sequence records, or a Table) as coloured cells with a consensus row, up to 100 columns from 0-based `start`; `color_by` is nucleotide, protein or conservation. Returns SVG text.
    * BioLang: `alignment_view(sequences, {title, color_by, start, end, width, height, format}?) → Str (SVG) | Nil`
    * @category plot
    */
   "alignmentView"(sequences: unknown, options?: unknown): string | null;
+  /**
+   * Streams the alignments of a Clustal, Stockholm or PHYLIP file, plain or gzipped, each as read_alignment gives it. A Stockholm file is read one alignment at a time, so the whole of Pfam or Rfam can be gone through.
+   * BioLang: `alignments(path, {format, names, layout}?) → Stream[Record{names, sequences, n_seqs, length, format}]`
+   * @category bio
+   * @example alignments("Rfam.seed.gz") |> filter(|a| a.n_seqs > 50) |> map(|a| a.length) |> take(5)
+   */
+  "alignments"(path: unknown, options?: unknown): BioJsValue;
   /**
    * Returns true if fn returns a truthy value for every element of the list (true for an empty list), stopping at the first falsy result.
    * BioLang: `all(list, fn) → Bool`
@@ -863,7 +877,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "connectedComponents"(graph: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * The most common letter in each column of aligned sequences (DNA, RNA, protein or strings). Gaps (- and .) do not vote, a column of gaps gives -, and a tie goes to the letter that sorts first.
+   * The most common letter in each column of aligned sequences (a List of DNA, RNA, protein or strings, or an alignment from read_alignment or msa). Gaps (- and .) do not vote, a column of gaps gives -, and a tie goes to the letter that sorts first.
    * BioLang: `consensus(sequences) → Str`
    * @category bio
    */
@@ -1685,6 +1699,20 @@ export interface BioLangSessionBuiltinMethods {
    */
   "featurePlot"(points: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle | null;
   /**
+   * Returns the sequence of a feature of a read_genbank() record, its parts joined in order and read along its strand. The feature may also be a location such as "complement(join(1..5,8..9))", 1-based with the end included. A part on another sequence is taken from {references: {"J00194.1": sequence}}, and is an error without it.
+   * BioLang: `feature_seq(record, feature, {references}?) → DNA|RNA|Protein`
+   * @category bio
+   * @example let rec = {id: "X", seq: dna"ATGAAACCCTAG"} feature_seq(rec, "complement(1..6)")  # → DNA(TTTCAT)
+   */
+  "featureSeq"(record: unknown, feature: unknown, options?: unknown): BioSequenceValue | BioValueHandle;
+  /**
+   * Translates a feature of a read_genbank() record in the genetic code of its /transl_table, from its /codon_start. A CDS gives the protein its /translation states: a start codon at a complete beginning is M, /transl_except residues such as selenocysteine are put in (Biopython leaves them out), and the final stop is dropped; a stop within it stays as *. {cds: true} makes anything but a complete coding sequence an error, {cds: false} translates plainly; table, codon_start, to_stop and references are options too.
+   * BioLang: `feature_translate(record, feature, {table, codon_start, to_stop, cds, references}?) → Protein`
+   * @category bio
+   * @example let rec = {id: "X", seq: dna"GTGAAACCCTAG"} feature_translate(rec, {type: "CDS", location: "1..12", qualifiers: {transl_table: "11"}})  # → Protein(MKP)
+   */
+  "featureTranslate"(record: unknown, feature: unknown, options?: unknown): BioSequenceValue | BioValueHandle;
+  /**
    * Looks up an SRA accession through NCBI E-utilities and returns {accession, title, platform, strategy, source, organism, total_runs, total_bases, download_cmd}, or an error field when nothing is found.
    * BioLang: `fetch_sra(accession) → Record`
    * @category api
@@ -1927,6 +1955,20 @@ export interface BioLangSessionBuiltinMethods {
    * @category core
    */
   "genStr"(length?: unknown): string;
+  /**
+   * Streams the records of a GenBank or EMBL flat file, plain or gzipped, one at a time with the fields read_genbank() gives, so a file larger than memory can be gone through.
+   * BioLang: `genbank(path) → Stream`
+   * @category bio
+   * @example genbank("gbvrl1.seq.gz") |> filter(|r| r.topology == "circular") |> map(|r| r.id) |> collect()
+   */
+  "genbank"(path: unknown): BioJsValue;
+  /**
+   * Returns the text write_genbank() would write, as GenBank or {format: "embl"}, for places without a file system.
+   * BioLang: `genbank_text(records, {format}?) → Str`
+   * @category bio
+   * @example genbank_text({id: "MINE.1", seq: dna"ATGAAATAG"}, {format: "embl"})
+   */
+  "genbankText"(records: unknown, options?: unknown): string;
   /**
    * Returns a Gene from a symbol, or from a record with symbol (required), gene_id, chrom, start, end, strand, biotype and description; nothing is looked up.
    * BioLang: `gene(symbol_or_fields) → Gene`
@@ -3712,17 +3754,52 @@ export interface BioLangSessionBuiltinMethods {
    */
   "parMap"(list: unknown, fn: unknown): BioJsValue[] | BioValueHandle;
   /**
+   * Reads the one alignment in a Clustal, Stockholm or PHYLIP string, as read_alignment does for a file.
+   * BioLang: `parse_alignment(text, {format, names, layout}?) → Record{names, sequences, n_seqs, length, format}`
+   * @category bio
+   * @example let aln = parse_alignment("CLUSTAL W\n\nhuman ACGT\nmouse AC-T\n") aln.sequences  # → ["ACGT", "AC-T"]
+   */
+  "parseAlignment"(text: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
+   * Reads every alignment in a Clustal, Stockholm or PHYLIP string and returns the list of them, each as read_alignment gives it; empty text gives an empty list.
+   * BioLang: `parse_alignments(text, {format, names, layout}?) → List[Record]`
+   * @category bio
+   * @example len(parse_alignments(" 1 4\na ACGT\n 1 4\nb ACGA\n"))  # → 2
+   */
+  "parseAlignments"(text: unknown, options?: unknown): BioJsValue[] | BioValueHandle;
+  /**
+   * Reads BLAST results in a string, as read_blast() reads a file. For text already in memory, as in a browser.
+   * BioLang: `parse_blast(text, {columns, no_hits}?) → Table`
+   * @category bio
+   * @example let hits = parse_blast("q1\tP1\t98.2\t56\t1\t0\t3\t58\t11\t66\t2e-30\t104") hits[0].sseqid  # → "P1"
+   */
+  "parseBlast"(text: unknown, options?: unknown): BioTableValue | BioValueHandle;
+  /**
    * Parses featureCounts output text (not a path) into a table with gene_id and one integer count column per sample, dropping the Chr, Start, End, Strand and Length columns.
    * BioLang: `parse_featurecounts(text) → Table`
    * @category bio
    */
   "parseFeaturecounts"(text: unknown): BioTableValue | BioValueHandle;
   /**
+   * Reads the GenBank or EMBL records in a string, with the fields read_genbank() gives. For text already in memory, as in a browser.
+   * BioLang: `parse_genbank(text) → List[Record]`
+   * @category bio
+   * @example parse_genbank(read_text("plasmid.gb"))[0].organism
+   */
+  "parseGenbank"(text: unknown): BioJsValue[] | BioValueHandle;
+  /**
    * Parses GTF or GFF3 text (auto-detected; text, not a path) into a table with columns chrom, source, feature, start, end, strand, gene_id, transcript_id, gene_name, gene_type, keeping the file's 1-based coordinates.
    * BioLang: `parse_gtf(text) → Table`
    * @category bio
    */
   "parseGtf"(text: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Reads a HMMER3 --tblout or --domtblout table in a string, as read_hmmer() reads a file.
+   * BioLang: `parse_hmmer(text) → Table`
+   * @category bio
+   * @example parse_hmmer(read_text("hits.tblout"))[0].target
+   */
+  "parseHmmer"(text: unknown): BioTableValue | BioValueHandle;
   /**
    * Returns the value a JSON string encodes: objects become records, arrays lists, null nil, and numbers Int or Float. Errors on invalid JSON.
    * BioLang: `parse_json(text) → Value`
@@ -4110,6 +4187,13 @@ export interface BioLangSessionBuiltinMethods {
    */
   "protein"(text: unknown): BioSequenceValue | BioValueHandle;
   /**
+   * Returns what ExPASy's ProtParam reports for a protein: length, molecular_weight (average, in daltons), isoelectric_point, charge at pH 7 or {ph: ...}, gravy (mean hydropathy), aromaticity, instability_index (above 40 suggests an unstable protein), extinction_reduced and extinction_cystines (per M per cm at 280 nm, without and with disulfide bonds), and helix, turn and sheet (the fractions of residues that favour each; L counts for both helix and sheet). {flexibility: true} adds a list of Vihinen's flexibility over windows of nine, one for each residue from the fifth to the fifth from last (Biopython's flexibility() weights the wrong residue most and leaves out the last window; its protein_scale() agrees). Only the twenty standard amino acids have values, so any other letter is an error; a final * is left out.
+   * BioLang: `protein_properties(seq, {ph, flexibility}?) → Record{length, molecular_weight, isoelectric_point, charge, gravy, aromaticity, instability_index, extinction_reduced, extinction_cystines, helix, turn, sheet}`
+   * @category bio
+   * @example let p = protein_properties(protein"MVHLTPEEKSAVTALWGKV") round(p.isoelectric_point, 2)  # → 6.51
+   */
+  "proteinProperties"(seq: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
    * Runs a Welch t-test per protein (row) between two lists of 0-based sample column indices and returns protein_idx, mean_a, mean_b, log2fc, t_stat, p_value; logged=true takes log2fc as mean_a - mean_b.
    * BioLang: `protein_ttest(matrix, group_a, group_b, logged=false) → Table`
    * @category bio
@@ -4395,6 +4479,13 @@ export interface BioLangSessionBuiltinMethods {
    */
   "read10xSparse"(path: unknown, gene_column?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
+   * Reads the one alignment of a Clustal, Stockholm or PHYLIP file, plain or gzipped, as the Record msa() gives: names, sequences (text of equal length, as in the file), n_seqs and length, and the format found. The format is told from the first line; {format: "clustal", "stockholm" or "phylip"} insists on one. Clustal adds conservation, its line of * : and . (nil without one). Stockholm adds annotations (a Table of the #=GF lines: tag, text), sequence_annotations (#=GS: name, tag, text), residue_annotations (#=GR: name, tag, text) and column_annotations (#=GC, a Record by tag). Stockholm's gaps may be - or . and are kept, where Biopython makes them all -. A PHYLIP file does not say how it is laid out: it is tried with names of ten columns and names ended by a space, in blocks and one sequence at a time, and if two of these give different alignments that is an error, which {names: "strict" or "relaxed", layout: "interleaved" or "sequential"} settles. Sequences of unequal length, a wrong letter count and a file cut short are errors, as is more than one alignment; use alignments() for those.
+   * BioLang: `read_alignment(path, {format, names, layout}?) → Record{names, sequences, n_seqs, length, format}`
+   * @category bio
+   * @example let aln = read_alignment("family.sto") consensus(aln)
+   */
+  "readAlignment"(path: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
    * Reads a BAM file into a Table with columns qname, flag, rname, pos (1-based), mapq, cigar, rnext, pnext, tlen, seq, qual; a region like "chr1:100-200" (needs a .bai) reads only overlapping reads.
    * BioLang: `read_bam(path, region?) → Table`
    * @category bio
@@ -4407,6 +4498,13 @@ export interface BioLangSessionBuiltinMethods {
    * @example read_bed("regions.bed")  # → Table
    */
   "readBed"(path: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Reads BLAST results, plain or gzipped, into a table with a row for each alignment (HSP) in file order: tables (-outfmt 6 and 7) and XML (-outfmt 5, 14 and 16) are told apart by their content. Columns have BLAST's own names: qseqid, sseqid, pident, length, mismatch, gapopen, qstart, qend, sstart, send, evalue, bitscore; XML adds qlen, slen, score, nident, positive, gaps, qframe, sframe, qseq, sseq, midline, sacc, stitle (the first title of a shared hit) and qtitle. Positions are BLAST's: 1-based with the end included, and sstart after send on the minus strand (Biopython swaps them). A table written with other columns needs them named as they were to BLAST, {columns: "std qlen slen"}; outfmt 7 names its own. Queries with no hits are left out unless {no_hits: true} asks for a row with only qseqid, which outfmt 6 cannot give. PSI-BLAST rounds get an iteration column.
+   * BioLang: `read_blast(path, {columns, no_hits}?) → Table`
+   * @category bio
+   * @example read_blast("hits.tsv", {columns: "std qlen"}) |> filter(|h| h.evalue < 1e-10 && h.length > 0.8 * h.qlen)
+   */
+  "readBlast"(path: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
    * Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
    * BioLang: `read_csv(path, {sep, header, stream}?) → Table|Stream`
@@ -4446,6 +4544,13 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readFastq"(path: unknown): BioTableValue | BioValueHandle;
   /**
+   * Reads a GenBank or EMBL flat file, plain or gzipped (the two are told apart by their first line), into a list of records: id (accession.version), name, description, seq (nil when the record has a CONTIG line instead), length, molecule_type, topology, division, date, accessions, version, keywords, source, organism, taxonomy, dbxrefs, references, comment, structured_comment, contig, other (header lines with no field of their own) and features. A feature has type, location (as in the file), start, end, strand (+, - or . when mixed), operator (join, order or bond), partial, parts and qualifiers (a List for each name, true for one without a value). Positions are 1-based with the end included, as in the file; start and end are the lowest and highest. A malformed file is an error naming the line.
+   * BioLang: `read_genbank(path) → List[Record]`
+   * @category bio
+   * @example let rec = read_genbank("plasmid.gb")[0] rec.features |> filter(|f| f.type == "CDS") |> map(|f| f.qualifiers.product[0])
+   */
+  "readGenbank"(path: unknown): BioJsValue[] | BioValueHandle;
+  /**
    * Reads a GFF3/GTF file into a Table with columns seqid, source, type, start, end (1-based inclusive), score, strand, phase, attributes; a region needs a bgzipped, indexed file.
    * BioLang: `read_gff(path, region?) → Table`
    * @category bio
@@ -4459,6 +4564,13 @@ export interface BioLangSessionBuiltinMethods {
    * @example let cells = read_h5ad("pbmc3k.h5ad")  # cells.obs, cells.matrix, cells.layers
    */
   "readH5ad"(path: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
+   * Reads a table of HMMER3's hmmsearch, hmmscan, phmmer or jackhmmer, plain or gzipped, told apart by its heading. --tblout gives a row for each target: target, target_acc, query, query_acc, evalue, bitscore, bias, the same for the best domain (best_evalue, ...), the domain counts exp, reg, clu, ov, env, dom, rep, inc, and description. --domtblout gives a row for each domain, with target_len, query_len, domain, n_domains, c_evalue, i_evalue, domain_bitscore, domain_bias, hmm_start, hmm_end, ali_start, ali_end, env_start, env_end (1-based with the end included) and acc. An accession or description of - is nil. With hmmscan the target is the profile, as in the file.
+   * BioLang: `read_hmmer(path) → Table`
+   * @category bio
+   * @example read_hmmer("pfam.domtblout") |> filter(|d| d.i_evalue < 0.001) |> select("query", "target", "env_start", "env_end")
+   */
+  "readHmmer"(path: unknown): BioTableValue | BioValueHandle;
   /**
    * Bins a list of read lengths into equal-width bins (default 20) between the shortest and longest and returns a table with columns bin_start, bin_end, count.
    * BioLang: `read_length_hist(lengths, bins=20) → Table`
@@ -5836,11 +5948,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "titvRatio"(variants: unknown): number;
   /**
-   * Returns a melting temperature in Celsius: 2(A+T) + 4(G+C) below 14 bases, otherwise 81.5 + 16.6 log10(0.05) + 41 GC/N - 600/N.
-   * BioLang: `tm(seq) → Float`
+   * Returns a melting temperature in Celsius: 2(A+T) + 4(G+C) below 14 bases, otherwise 81.5 + 16.6 log10(0.05) + 41 GC/N - 600/N. Options choose a better method. The method "nn" (the default once there are options) is the nearest-neighbour model: table is allawi_1997 (default), santalucia_2004, sugimoto_1996 or breslauer_1986 for DNA, xia_1998 (default), chen_2012 or freier_1986 for RNA, or sugimoto_1995 for RNA paired with DNA. conc (25) and template_conc (25) are the strands in nM; na (50), k, tris, mg and dntps are in mM; salt_correction is santalucia_1998 (default), owczarzy_2008 (for magnesium), owczarzy_2004, santalucia_1998_tm, santalucia_1996, wetmur_1991, schildkraut_1965 or none. Mismatches and unpaired ends are counted when complement gives the other strand, written 3' to 5' so that it lies base under base; shift is how many bases the sequence starts after it. self_complementary: true is for a strand that pairs with itself. The method "gc" uses length and GC content, with formula 1 to 8 (default 7) as Biopython numbers them, and "wallace" is 2(A+T) + 4(G+C) at any length. Agrees with Biopython's MeltingTemp, except that the end of a helix is scored by its last pair and not by an unpaired base beyond it, that RNA never gets DNA values, and that one misprinted enthalpy (a G opposite G after a G at an end) is put right.
+   * BioLang: `tm(seq, {method, table, complement, shift, conc, template_conc, self_complementary, na, k, tris, mg, dntps, salt_correction, formula}?) → Float`
    * @category bio
+   * @example tm(dna"GATTACA")  # → 18.0 tm(dna"CGTTCCAAAGATGTGGGCATGAGCTTAC", {method: "nn"}) |> round(2)  # → 60.32
    */
-  "tm"(seq: unknown): number;
+  "tm"(seq: unknown, options?: unknown): number;
   /**
    * Converts a SparseMatrix to a dense Matrix, keeping row and column names.
    * BioLang: `to_dense(sparse) → Matrix`

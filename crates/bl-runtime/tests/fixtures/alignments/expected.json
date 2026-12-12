@@ -1,0 +1,757 @@
+{
+ "biopython": "1.87",
+ "files": [
+  {
+   "file": "clustal21.aln",
+   "format": "clustal",
+   "alignments": [
+    {
+     "rows": [
+      {
+       "name": "sp|P1|ONE",
+       "sequence": "YRYKWWRCYDRTYDKSEMVDLMAHMQTMNSFPDRSQPHLKYKWPMMMSFHNGETITMLPPNPGIQGWCVEGFPWVCTWHWLALFGWDSAYHSKVVLCFIMIVIPKVWRTVLCNPYR------QGSILIQFSPLGTEIMHLGSF",
+       "residues": {}
+      },
+      {
+       "name": "two",
+       "sequence": "NFYKTWRCYDRMYKISEMVDLFCHMSELNSQVDRSQPHLKFKDPMMMSFSKRETIYELPPNPGQQGWDVAGFPCVLTAHWLALFGWDHLFHWKHVVCFIHIVIPKDWNTVLCNWKKWEQMPQFFSILMQFSPLGTEIVHNGSF",
+       "residues": {}
+      },
+      {
+       "name": "Three_of_them",
+       "sequence": "EFYLWWICYDRHNCKSMHVDLFAHMQTENSQVDRWQC------PMFMSFSKIETIYERPPNPGQQYWCVAGDPCVLTMHLLALFGPRWHFHSKHTVCFIMIVISVVWRTVLCNPYRWNQMPLQGSILMQVSPLGTERMTNGGF",
+       "residues": {}
+      },
+      {
+       "name": "4",
+       "sequence": "-------CYDRMYKKSTMVDLFIHMQTLNSQVDRSQPYSKFKWPMMMSFSKGEGIGLLPPNHYQQGPCVNGFPCVLTWHWLALFGWDRFFLSKHVVKFIMILIVMVWRTVTEWPYRWMQMPQQMSLLGQFSPLYTEIMHNGSQ",
+       "residues": {}
+      }
+     ],
+     "columns": {},
+     "conservation": "       ****    *  ***  **   **  ** *       ** ***   * *   ***   *   * * * * * * *****       *  : ** *:*   * **     :        *:* * *** ** :  *  "
+    }
+   ]
+  },
+  {
+   "file": "counts.aln",
+   "format": "clustal",
+   "alignments": [
+    {
+     "rows": [
+      {
+       "name": "human",
+       "sequence": "tCaGccGGccGCTGTCAtGTgTTaCNGgAACacTccNcCattNgccAcactat------gNCttGttagtcAGgtGcggtccNctgtcGAaGcGcCNNAGTcCgTGNGgCGacGTacttTgATcN",
+       "residues": {}
+      },
+      {
+       "name": "chimp",
+       "sequence": "tCaGccGGccGCCGTCAGGTgTTaCNGgAtCaGTccNCcCtTCgcctcaNtaGATatTCgGCtGgTtagtcAGctGGgggGcActgacNAaGcG--NNAGTcCcTGTagCgactTacaNTAAAaN",
+       "residues": {}
+      },
+      {
+       "name": "mouse",
+       "sequence": "tCgGcAaGccTCTGTCAtGTgCTaCNGgAGagcTcANtcatGagcctcactaGATatTCgNCtcgTNagttACgtGTgggccgctgCcNAaGcGcCNNAGTcCcTTTGgCgaNATatGtTAATtN",
+       "residues": {}
+      }
+     ],
+     "columns": {},
+     "conservation": "** **  *** * **** *** *******    ** *   *  *** ** **       * **    *** *  ** **  * *** * *****  ******* *   ** *  **   * *  *"
+    }
+   ]
+  },
+  {
+   "file": "biopython.aln",
+   "format": "clustal",
+   "alignments": [
+    {
+     "rows": [
+      {
+       "name": "sp|P1|ONE",
+       "sequence": "YRYKWWRCYDRTYDKSEMVDLMAHMQTMNSFPDRSQPHLKYKWPMMMSFHNGETITMLPPNPGIQGWCVEGFPWVCTWHWLALFGWDSAYHSKVVLCFIMIVIPKVWRTVLCNPYR------QGSILIQFSPLGTEIMHLGSF",
+       "residues": {}
+      },
+      {
+       "name": "two",
+       "sequence": "NFYKTWRCYDRMYKISEMVDLFCHMSELNSQVDRSQPHLKFKDPMMMSFSKRETIYELPPNPGQQGWDVAGFPCVLTAHWLALFGWDHLFHWKHVVCFIHIVIPKDWNTVLCNWKKWEQMPQFFSILMQFSPLGTEIVHNGSF",
+       "residues": {}
+      },
+      {
+       "name": "Three_of_them",
+       "sequence": "EFYLWWICYDRHNCKSMHVDLFAHMQTENSQVDRWQC------PMFMSFSKIETIYERPPNPGQQYWCVAGDPCVLTMHLLALFGPRWHFHSKHTVCFIMIVISVVWRTVLCNPYRWNQMPLQGSILMQVSPLGTERMTNGGF",
+       "residues": {}
+      },
+      {
+       "name": "4",
+       "sequence": "-------CYDRMYKKSTMVDLFIHMQTLNSQVDRSQPYSKFKWPMMMSFSKGEGIGLLPPNHYQQGPCVNGFPCVLTWHWLALFGWDRFFLSKHVVKFIMILIVMVWRTVTEWPYRWMQMPQQMSLLGQFSPLYTEIMHNGSQ",
+       "residues": {}
+      }
+     ],
+     "columns": {},
+     "conservation": null
+    },
+    {
+     "rows": [
+      {
+       "name": "human",
+       "sequence": "tCaGccGGccGCTGTCAtGTgTTaCNGgAACacTccNcCattNgccAcactat------gNCttGttagtcAGgtGcggtccNctgtcGAaGcGcCNNAGTcCgTGNGgCGacGTacttTgATcN",
+       "residues": {}
+      },
+      {
+       "name": "chimp",
+       "sequence": "tCaGccGGccGCCGTCAGGTgTTaCNGgAtCaGTccNCcCtTCgcctcaNtaGATatTCgGCtGgTtagtcAGctGGgggGcActgacNAaGcG--NNAGTcCcTGTagCgactTacaNTAAAaN",
+       "residues": {}
+      },
+      {
+       "name": "mouse",
+       "sequence": "tCgGcAaGccTCTGTCAtGTgCTaCNGgAGagcTcANtcatGagcctcactaGATatTCgNCtcgTNagttACgtGTgggccgctgCcNAaGcGcCNNAGTcCcTTTGgCgaNATatGtTAATtN",
+       "residues": {}
+      }
+     ],
+     "columns": {},
+     "conservation": null
+    }
+   ]
+  },
+  {
+   "file": "two_blocks.sto",
+   "format": "stockholm",
+   "alignments": [
+    {
+     "rows": [
+      {
+       "name": "one/3-13",
+       "sequence": "ACDe-fGHKLMN",
+       "residues": {
+        "SS": "HHHH.CCCEEEE"
+       },
+       "AC": "P00001.1",
+       "OS": null,
+       "DR": [
+        "PDB; 1abc A; 3-9;",
+        "PDB; 2abc A; 3-9;"
+       ]
+      },
+      {
+       "name": "two",
+       "sequence": "AC-EkfG-K--N",
+       "residues": {},
+       "AC": null,
+       "OS": "Homo sapiens",
+       "DR": []
+      }
+     ],
+     "columns": {
+      "RF": "xxxx.xxxxxxx",
+      "SS_cons": "HHHH.CCCEEEE"
+     },
+     "conservation": null
+    }
+   ]
+  },
+  {
+   "file": "biopython.sto",
+   "format": "stockholm",
+   "alignments": [
+    {
+     "rows": [
+      {
+       "name": "sp|P1|ONE",
+       "sequence": "YRYKWWRCYDRTYDKSEMVDLMAHMQTMNSFPDRSQPHLKYKWPMMMSFHNGETITMLPPNPGIQGWCVEGFPWVCTWHWLALFGWDSAYHSKVVLCFIMIVIPKVWRTVLCNPYR------QGSILIQFSPLGTEIMHLGSF",
+       "residues": {},
+       "AC": null,
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "two",
+       "sequence": "NFYKTWRCYDRMYKISEMVDLFCHMSELNSQVDRSQPHLKFKDPMMMSFSKRETIYELPPNPGQQGWDVAGFPCVLTAHWLALFGWDHLFHWKHVVCFIHIVIPKDWNTVLCNWKKWEQMPQFFSILMQFSPLGTEIVHNGSF",
+       "residues": {},
+       "AC": null,
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "Three_of_them",
+       "sequence": "EFYLWWICYDRHNCKSMHVDLFAHMQTENSQVDRWQC------PMFMSFSKIETIYERPPNPGQQYWCVAGDPCVLTMHLLALFGPRWHFHSKHTVCFIMIVISVVWRTVLCNPYRWNQMPLQGSILMQVSPLGTERMTNGGF",
+       "residues": {},
+       "AC": null,
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "4",
+       "sequence": "-------CYDRMYKKSTMVDLFIHMQTLNSQVDRSQPYSKFKWPMMMSFSKGEGIGLLPPNHYQQGPCVNGFPCVLTWHWLALFGWDRFFLSKHVVKFIMILIVMVWRTVTEWPYRWMQMPQQMSLLGQFSPLYTEIMHNGSQ",
+       "residues": {},
+       "AC": null,
+       "OS": null,
+       "DR": []
+      }
+     ],
+     "columns": {},
+     "conservation": null
+    },
+    {
+     "rows": [
+      {
+       "name": "human",
+       "sequence": "tCaGccGGccGCTGTCAtGTgTTaCNGgAACacTccNcCattNgccAcactat------gNCttGttagtcAGgtGcggtccNctgtcGAaGcGcCNNAGTcCgTGNGgCGacGTacttTgATcN",
+       "residues": {},
+       "AC": null,
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "chimp",
+       "sequence": "tCaGccGGccGCCGTCAGGTgTTaCNGgAtCaGTccNCcCtTCgcctcaNtaGATatTCgGCtGgTtagtcAGctGGgggGcActgacNAaGcG--NNAGTcCcTGTagCgactTacaNTAAAaN",
+       "residues": {},
+       "AC": null,
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "mouse",
+       "sequence": "tCgGcAaGccTCTGTCAtGTgCTaCNGgAGagcTcANtcatGagcctcactaGATatTCgNCtcgTNagttACgtGTgggccgctgCcNAaGcGcCNNAGTcCcTTTGgCgaNATatGtTAATtN",
+       "residues": {},
+       "AC": null,
+       "OS": null,
+       "DR": []
+      }
+     ],
+     "columns": {},
+     "conservation": null
+    }
+   ]
+  },
+  {
+   "file": "RF00500.sto",
+   "format": "stockholm",
+   "alignments": [
+    {
+     "rows": [
+      {
+       "name": "X05193.1/1360-1404",
+       "sequence": "GGGUAACCACUAAAAUCCCGAAAGGGUGGGCU-GUGGUGACCUUCC",
+       "residues": {},
+       "AC": null,
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "M29290.1/257-302",
+       "sequence": "GGGUAACCACUAAAAUCCCGAAAGGGUGGGCUAGUGGCGACCCUCC",
+       "residues": {},
+       "AC": null,
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "X12750.1/269-313",
+       "sequence": "GGGUAACCACUAAAAUCCCGAAAGGGUGGGCU-GUGGGGACCCUCC",
+       "residues": {},
+       "AC": null,
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "AY312063.1/3963-4007",
+       "sequence": "GGGUAACCACUAAAAUCCCGAAAGGGUGGGCU-GUGGUGACCUUCC",
+       "residues": {},
+       "AC": null,
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "M22445.2/3960-4004",
+       "sequence": "GGGUAACCACUAAAAUCCCGAAAGGGUGGGCU-GUGGUGACCUUCC",
+       "residues": {},
+       "AC": null,
+       "OS": null,
+       "DR": []
+      }
+     ],
+     "columns": {
+      "RF": "gGGUAaCCACUAAAAUCCCGAAAGGGUGGGCU.GUGGuGACCcUCC",
+      "SS_cons": "<<<<-<<<<<------<<<____>>>------.>>>>>->>>>:::"
+     },
+     "conservation": null
+    }
+   ]
+  },
+  {
+   "file": "PF03487.sto",
+   "format": "stockholm",
+   "alignments": [
+    {
+     "rows": [
+      {
+       "name": "F7DGH7_MACMU/16-144",
+       "sequence": "ALLLTMVIALTCLGGFASPSPV-----PP----S----TALKELIEELVNITQNQ--KA--PLCNGSMVWSINL--TAGV-------------YCAALESLINVSGCSAIEKTQRMLNGFC-PHKVSAG-QFSSLRVRDTKIEVAQFVKDLLVHLKKLFREGQ",
+       "residues": {},
+       "AC": "F7DGH7.2",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "L8YAP6_TUPCH/2-130",
+       "sequence": "ALWLTVVIALTCLGGLASPASV-----PS----I----RALKELIEELDNVTQNQ--KA--QLCNGSMVWSVNL--TTDV-------------CCVALESLTNVSGCSTLQRTLRLLNGLC-TSKSSAE-QVSSLPTRDTKIEVAQFVKDLLRHLKRLYRHRV",
+       "residues": {},
+       "AC": "L8YAP6.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "B5FW67_OTOGA/2-129",
+       "sequence": "ALWLTMVIALTCLGGLASPGPV-----PR----L----TKLKELIEELDNITQNQ--RA--PLCNGSMVWSVNL--TTDI-------------YCAALESLINVSSCSAIQRTQRILGGLC-KQKDLPG--VPSSHIRDTKIEVAQFIKDLLRHLKKRFRDAN",
+       "residues": {},
+       "AC": "B5FW67.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A8C9AJH8_PROSS/2-130",
+       "sequence": "ALWLTMVIALTCLGGLASPGPV-----PP----S----TNLRELIEELVNITQNQ--KM--PLCNGSMVWSLNL--TSGV-------------YCGALESLTNVSGCGAIQKTQRMLRGLC-AHKPSAG-QVPGSYTRDTKIEMAQFVKDLLRHLRKLFHRGK",
+       "residues": {},
+       "AC": "A0A8C9AJH8.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "G1SCQ2_RABIT/2-130",
+       "sequence": "ALWWAVAIAVTCLGSLVSPGPV-----PP----P----TSLKELIEELVNITHNQ--KA--PLCNGTMVWSVNL--TGSV-------------YCAALESLVNVSGCNAIQRTQRMLSGLC-TDKAVAK-QVTSVQARDTKIELLQFLKELRRHLQMLYRLGK",
+       "residues": {},
+       "AC": "G1SCQ2.2",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0AA41T537_SCICA/2-130",
+       "sequence": "APWLTVVLTLACLSGLAAPGPV------L---LS----TELKELIEELVNITQDQ--KA--PLCNGSMVWSVNL--TAGE-------------YCAALESLINVSNCSAIQKTQRILRGLC-TRKTTPG-QMFTMPIPDTKIEVGQFVKKLLTHLRSLIRNKN",
+       "residues": {},
+       "AC": "A0AA41T537.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A8D2HZB7_UROPR/16-145",
+       "sequence": "ALWLTVVLTLACLGGLAAPGPV-----PP---PS----PAVRELIEELVNITQDQ--KA--PLCNGSMVWSINL--TAGE-------------YCAALDSLIKVSNCSAIQKTQRMLSGLC-THKNTAG-QASTVPILDTKIEVGQFVKKLLSHLRCLLRHGK",
+       "residues": {},
+       "AC": "A0A8D2HZB7.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A8C6QUE5_NANGA/2-134",
+       "sequence": "ALWVTVVLALTCLGGFAAPGPV-----PRPVPYPVPSPVALKELIEELTNITLDQ---T--PLCNSSMVWSVDL--TDGG-------------YCAALESLINISNCNAIHKTQRILNGLC-TRKASAG--VSS--LPDTKVEVAQFIKTLLTYSRKLFRTNK",
+       "residues": {},
+       "AC": "A0A8C6QUE5.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A6I9MKV7_PERMB/2-130",
+       "sequence": "ALWVTAVLALACLGGLAAPGPV-----PR----PMTPPVALMELIEELSNITQDQ--RT--PLCNGSMVWSVDL--TAGG-------------FCAALESLTNISSCKPIYKTQRLLSGLC-TRK-SAG--LSS--LPDTKIEVIQFITTLLSYSRQLFRYGT",
+       "residues": {},
+       "AC": "A0A6I9MKV7.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "IL13_RAT/2-131",
+       "sequence": "ALWVTAVLALACLGGLATPGPV-----RR----STSPPVALRELIEELSNITQDQ--KT--SLCNSSMVWSVDL--TAGG-------------FCAALESLTNISSCNAIHRTQRILNGLC-NQKASDV--ASS--PPDTKIEVAQFISKLLNYSKQLFRYGH",
+       "residues": {},
+       "AC": "P42203.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "IL13_MOUSE/2-130",
+       "sequence": "ALWVTAVLALACLGGLAAPGPV-----PR----SVSLPLTLKELIEELSNITQDQ---T--PLCNGSMVWSVDL--AAGG-------------FCVALDSLTNISNCNAIYRTQRILHGLC-NRKAPTT--VSS--LPDTKIEVAHFITKLLSYTKQLFRHGP",
+       "residues": {},
+       "AC": "P20109.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A8C5JVW8_JACJA/2-131",
+       "sequence": "ALWVTAVLALACFGDLTAPGPV-----PC----SVPPLVALRELIEELVNITQDQ--KA--PLCNNSMVWSADL--TAGG-------------YCAALESLANVSGCSAILKTQRMLRGLC-TRKASAG--GSS--LPDTKIEVAQFIKTLLQYSRKLFRNPN",
+       "residues": {},
+       "AC": "A0A8C5JVW8.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A8B7VKB7_CASCN/2-128",
+       "sequence": "ALLVTVVLALTCLGGLAAPGPV-----PH----S----MALKELIEELVNITQDQ--KT--PLCNGSMVWSADL--TAGG-------------YCAALESLANVSSCSTIHKTQKMLNGLC-TRKASTR-QVSS--IRDTKIEVAQFIKTLLRYSQKLYRNEI",
+       "residues": {},
+       "AC": "A0A8B7VKB7.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A1S3GC36_DIPOR/2-127",
+       "sequence": "ALLVIMILALTCCGGLAAPSST-----PM--------LVALKELIEELHNITQDQ--KT--PLCNGTMVWSANL--TAGG-------------YCAALAALTN-SSCSTIHKTQKILNGLC-THKASTG-QAPS--LRDTKIEVAQFIKTLLRYSKQLFRNGT",
+       "residues": {},
+       "AC": "A0A1S3GC36.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A6P3F4M5_OCTDE/2-131",
+       "sequence": "ALGVTVILALTCLGGLTAPVPG-----PS---PM----VILKDFIEELVNITQDQ--KT--PLCNGTMVWSVNL--TAGM------------WYCAAHESLSNVSSCSALQRTQKTLSSLC-QRKALAG--APSLHSQDTKIEVAQFVKRLLKHLKSLYRNGK",
+       "residues": {},
+       "AC": "A0A6P3F4M5.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "H0W834_CAVPO/2-134",
+       "sequence": "AFWVTVVLALACLGGLTAPGPV-----PV----SSTVAVSIKELLGELVNITQDQ--KT--PLCNSSMVWSVNL--TAGL------------WYCAARESLINVSNCSALQRTQKILSGLC-QHKASAG--VSSLRSPDTKIEVAEFVKKLRIHVQCLYRHGK",
+       "residues": {},
+       "AC": "H0W834.2",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "IL13_CANLF/2-129",
+       "sequence": "ALWLTVVIALTCLGGLASPSPV-----TP----S----PTLKELIEELVNITQNQ---A--SLCNGSMVWSVNL--TAGM-------------YCAALESLINVSDCSAIQRTQRMLKALC-SQKPAAG-QISSERSRDTKIEVIQLVKNLLTYVRGVYRHGN",
+       "residues": {},
+       "AC": "Q9N0W9.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A2Y9I1L4_NEOSC/55-184",
+       "sequence": "ALWLTMVIALTCLGGLASPVPG-----PN----S----IALRELIEELDNITQNQ---A--SLCNGSMVWSVNWTRTSSM-------------YCAALESLINVSDCSAIQRTRRMLKALC-LQDTLAR-QISSERSRDTKIEAIQLMKNLLTNARQHFRHGK",
+       "residues": {},
+       "AC": "A0A2Y9I1L4.2",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A8U0SS05_MUSPF/55-179",
+       "sequence": "ALWLTVIIAFTCLSGLASPGPV-----HN----L----TTTKELIEELANITQNQ---A--SLCNGSMVWSVNR--TTSM-------------YCAALESLTSVSNCSAIHRTQRLLKSLC-HQDTSAG-QISS---KDTKIEVIQLVKNLLTYARSVFRHGN",
+       "residues": {},
+       "AC": "A0A8U0SS05.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A7J7ECB0_DICBM/2-129",
+       "sequence": "ALWLTVVIALTCLGGLASPGPV-----PS----S----KGLTELINELVNITQNQ---A--SLCNGSMVWSVNL--TAET-------------YCAALESLNDISNCSAIVRTRRMLTALC-RHKPSAG-QVSRERIRDTKIEVIELAKDLLNNVRKTYRHGE",
+       "residues": {},
+       "AC": "A0A7J7ECB0.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A9L0JHS3_EQUAS/2-129",
+       "sequence": "ALWLTAVIALACLGGLASPAPL-----PS----S----MALKELIKELVNITQNQ---A--PLCNGSMVWSVNL--TADT-------------YCRALESLSNVSTCSAIQNTRKMLTKLC-PHQLSAG-QVSSERARDTKIEVIVLVKDLLKNLRKIFHGGK",
+       "residues": {},
+       "AC": "A0A9L0JHS3.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A2U3V5Y5_TURTR/15-143",
+       "sequence": "ALWLTVVIALTCFGGLASLGPV-----PP----S----TALKELIEELVNITQNQ--KA--PLCNGSMVWSVNL--TANM-------------YCSALEALINVSNCSAIQRTQRMLSALC-LHKPSAG-QVSSEHIRDTKIEVAHFLKDLLKHSRIIFHYGK",
+       "residues": {},
+       "AC": "A0A2U3V5Y5.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "IL13_BOVIN/2-130",
+       "sequence": "ALLLTAVIVLICFGGLTSPSPV-----PS----A----TALKELIEELVNITQNQ--KV--PLCNGSMVWSLNL--TSSM-------------YCAALDSLISISNCSVIQRTKRMLNALC-PHKPSAK-QVSSEYVRDTKIEVAQFLKDLLRHSRIVFRNER",
+       "residues": {},
+       "AC": "Q9XSV9.2",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "IL13_CAMBA/2-129",
+       "sequence": "ALWLTVVIAFTCIGGLASPVPT-----PS----P----KALKELIEELVNITQNQ--KA--PLCNGSMVWSINL--TTSM-------------YCAARESLINITNCSVIQRTQRMLNALC-PHKLSAK--VSSEHVRDTKIEVTQFIKTLLQHSRNVFHYRS",
+       "residues": {},
+       "AC": "Q865W5.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A7E6CTV7_9CHIR/2-128",
+       "sequence": "ALWVTLVIALTCFSGLASPVPM-----PP----S---FIALRELIEELANITQD-------SLCNGSMVWHVNL--TAGS-------------YCPALDSLMNVTDCRAIQKTQRLLSKFC-PHKPSAG-QGPKPPIRDTKVEVTQFAKDLLRHLRKMVRHSV",
+       "residues": {},
+       "AC": "A0A7E6CTV7.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A6P3QN89_PTEVA/2-132",
+       "sequence": "ALWLTLVITLTCFGGFASPGPV-----PS----P---FTALRELIKELNNITQKV--SAHWPGCQLXGCW----------------VAFCPLQYCAALESLTNVSDCHAIQRTQRMLSTLC-SPKPSST-QVSSQPIRDTKVEVTRFVKDLLQHLRKIVRHGK",
+       "residues": {},
+       "AC": "A0A6P3QN89.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "S7MSM8_MYOBR/2-128",
+       "sequence": "ALWLTLVIVLTCFGGLASPGPV-----P-----I---LTVVKELIEELDNITQ----KA--PLCNGSMVWSVNL--TAGS-------------CCAALQSLMNVSDCPAIQRTQRMLNALC-LRKPSAW-PVSSPPVRDTKVEVTRLAKDLLQQLRKGVRQGK",
+       "residues": {},
+       "AC": "S7MSM8.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A7J8I8A1_MOLMO/2-128",
+       "sequence": "ALWLTLVVVLTCFGSFASPGPV-----P-----S---FTVLKELIQELDNVTQ----KV--HLCNGSMVWNVNL--TDGS-------------YCAVLESLMNISDCRAIYRTQRLLNAFC-PEKPSAR-QPSKQLVRDTKVEVIQLAKGLLQQLRKTARYGK",
+       "residues": {},
+       "AC": "A0A7J8I8A1.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A671FK22_RHIFE/16-142",
+       "sequence": "ALWMTLVIALTCFGGLASPGPV-----P-----T---FTVLRELIEELDNITQ----KA--SLCNGSMVWHVNL--TANW-------------SCAALESLINVSDCHAIQKTQRMLKTLC-PHKPSAR-QVPSQLVRHTKIEVSRFAKDLLRHARKIVRYGK",
+       "residues": {},
+       "AC": "A0A671FK22.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A4X2KE70_VOMUR/8-134",
+       "sequence": "ALWVKGIILLTCLEGYVSSSPI----------HK---NDTMKEVISQLHSLNTNP--KQ--LSCNSSMVWQVNFR-KEK--------------PCAALEVLNNITNCPKIEPLKRNMQFLL---GNSSS-NENCLEVQDTKIQLSRFLKDLYNFLLKNNRDGI",
+       "residues": {},
+       "AC": "A0A4X2KE70.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A8C3HT04_CHRPI/2-139",
+       "sequence": "FILLKATFALFCLIDYISSRPMINTAIKT----SH-QESSMKEMVKRITNISSGA--Q---IPCNNTRVMRVKF--TDPKVPESEK-------LCQASEALKSVTKCKG--DYEPILSNLLSLHERNQNCSLEN----GDEIYLRNFLPQLGNYTQGLIRNLR",
+       "residues": {},
+       "AC": "A0A8C3HT04.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "G1N9Y5_MELGA/2-134",
+       "sequence": "HRTLKAALALLCLAELIASTPL-----PT----SSMPKMKLSDITRSIQQLNKGE--Q---VPCNDTRVAQVAF--TDRKLSEQEL-------LCQAATVLTKVTRCKK--DYEPLITSLQSLHGQMSC-QLST----DNEIYLRNFLPTLGNFTQALYRRNT",
+       "residues": {},
+       "AC": "G1N9Y5.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A8B7A229_ORYAF/2-130",
+       "sequence": "ALLLTVVIAIACLGDLASSVPV----------HQ---VSVLQEIIEELIKITQNQ---A--PLCNGSMVWSVNL--TGNE-------------YCAAMEALSNVSNCRTIHNAKRLLDGACKQYKAPAS-QVSSLQVRDTKIELTEFIKNLREHLRSIFRHGL",
+       "residues": {},
+       "AC": "A0A8B7A229.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "G3T2N9_LOXAF/2-135",
+       "sequence": "ALWLTVVIALTCIGGLASPVPV--------YNRH---IWVLRELIGELINITQNQLPQA--SLCNGSMVWNVNL--TTNV-------------YCAAMEALSNVSDCRAIEKTKRNLSGACEQYKAPAS-QVSSLQVRDTKIELITFMKNLLDHLRRIYRYRS",
+       "residues": {},
+       "AC": "G3T2N9.1",
+       "OS": null,
+       "DR": []
+      },
+      {
+       "name": "A0A2Y9RJZ5_TRIMA/2-133",
+       "sequence": "ALWLTVVIALTCVGGLASPVPV--------YYHH---TKVLQELIGELINITQNQ--KT--PLCNGSMVWSVNL--TTTN-------------YCAAVEALSNVSDCKAIQNTKRILSSACIQHKAPAS-QVSSLKVRDTKIELTSFIKNLLERLRNIFRHGP",
+       "residues": {},
+       "AC": "A0A2Y9RJZ5.1",
+       "OS": null,
+       "DR": []
+      }
+     ],
+     "columns": {
+      "seq_cons": "ALWLTlVIALTCLGGLASPuPV.....P.....s....ssLKELIEELsNITQsQ..+s..PLCNGSMVWSVNL..Tuuh.............YCAALESLhNVSsCsAIp+TQRhLsuLC.s+KsSAu.QlSS..lRDTKIEVsQFlKsLLpahRplaRpGp"
+     },
+     "conservation": null
+    }
+   ]
+  },
+  {
+   "file": "strict.phy",
+   "format": "phylip",
+   "alignments": [
+    {
+     "rows": [
+      {
+       "name": "Homo sapie",
+       "sequence": "ACAAGCAGAAGGGCTGTTATTGCATAGATCTCGCTCCCATTTTCTATCCTGAGGCGTG----AGCGAAGGTGACGGCAATTTATGCACGAAGGAAAGGAAAGTAGTTAAGTGGCAATCCTTAGAAGTGAT",
+       "residues": {}
+      },
+      {
+       "name": "Pan trogl",
+       "sequence": "AAGAGCAGCAGGACTGACATTGCATAGATCTAGCACCCATTTACTATCCTTTTGTCATTGCAAGCGAAGGTAACGGCATTTGAACCACGAAGAAGAGCACAGTAGTTAAGT---GGGCCCTGAAATTGTT",
+       "residues": {}
+      },
+      {
+       "name": "Mus",
+       "sequence": "AGATGCAACAGGACTGTTATAGCGTAGCTCTAGCACCCGTTTACTATCCTGTCTTAATGGCAAGCAAAGTTGACGGCCTTTGAAGCACGAAAAAAA----AGTAGTCAAGTGTTAGGCTCAGAAAGTGAT",
+       "residues": {}
+      },
+      {
+       "name": "ABCDEFGHIJ",
+       "sequence": "AAACGTAGCAGGACTTTTTTTGCATAGCTCTAACACCCATTTACTATCCGGTTGTCTTTGCAAGCGAGGGTGACGGCATCTGAAGCACGTAGAAAAGCATAGTAG------GGAAGGCCCTCAAAGTGAT",
+       "residues": {}
+      }
+     ],
+     "columns": {},
+     "conservation": null
+    }
+   ]
+  },
+  {
+   "file": "relaxed.phy",
+   "format": "phylip-relaxed",
+   "alignments": [
+    {
+     "rows": [
+      {
+       "name": "sp|P1|ONE",
+       "sequence": "YRYKWWRCYDRTYDKSEMVDLMAHMQTMNSFPDRSQPHLKYKWPMMMSFHNGETITMLPPNPGIQGWCVEGFPWVCTWHWLALFGWDSAYHSKVVLCFIMIVIPKVWRTVLCNPYR------QGSILIQFSPLGTEIMHLGSF",
+       "residues": {}
+      },
+      {
+       "name": "two",
+       "sequence": "NFYKTWRCYDRMYKISEMVDLFCHMSELNSQVDRSQPHLKFKDPMMMSFSKRETIYELPPNPGQQGWDVAGFPCVLTAHWLALFGWDHLFHWKHVVCFIHIVIPKDWNTVLCNWKKWEQMPQFFSILMQFSPLGTEIVHNGSF",
+       "residues": {}
+      },
+      {
+       "name": "Three_of_them",
+       "sequence": "EFYLWWICYDRHNCKSMHVDLFAHMQTENSQVDRWQC------PMFMSFSKIETIYERPPNPGQQYWCVAGDPCVLTMHLLALFGPRWHFHSKHTVCFIMIVISVVWRTVLCNPYRWNQMPLQGSILMQVSPLGTERMTNGGF",
+       "residues": {}
+      },
+      {
+       "name": "4",
+       "sequence": "-------CYDRMYKKSTMVDLFIHMQTLNSQVDRSQPYSKFKWPMMMSFSKGEGIGLLPPNHYQQGPCVNGFPCVLTWHWLALFGWDRFFLSKHVVKFIMILIVMVWRTVTEWPYRWMQMPQQMSLLGQFSPLYTEIMHNGSQ",
+       "residues": {}
+      }
+     ],
+     "columns": {},
+     "conservation": null
+    }
+   ]
+  },
+  {
+   "file": "sequential.phy",
+   "format": "phylip-sequential",
+   "alignments": [
+    {
+     "rows": [
+      {
+       "name": "Homo sapie",
+       "sequence": "ACAAGCAGAAGGGCTGTTATTGCATAGATCTCGCTCCCATTTTCTATCCTGAGGCGTG----AGCGAAGGTGACGGCAATTTATGCACGAAGGAAAGGAAAGTAGTTAAGTGGCAATCCTTAGAAGTGAT",
+       "residues": {}
+      },
+      {
+       "name": "Pan trogl",
+       "sequence": "AAGAGCAGCAGGACTGACATTGCATAGATCTAGCACCCATTTACTATCCTTTTGTCATTGCAAGCGAAGGTAACGGCATTTGAACCACGAAGAAGAGCACAGTAGTTAAGT---GGGCCCTGAAATTGTT",
+       "residues": {}
+      },
+      {
+       "name": "Mus",
+       "sequence": "AGATGCAACAGGACTGTTATAGCGTAGCTCTAGCACCCGTTTACTATCCTGTCTTAATGGCAAGCAAAGTTGACGGCCTTTGAAGCACGAAAAAAA----AGTAGTCAAGTGTTAGGCTCAGAAAGTGAT",
+       "residues": {}
+      },
+      {
+       "name": "ABCDEFGHIJ",
+       "sequence": "AAACGTAGCAGGACTTTTTTTGCATAGCTCTAACACCCATTTACTATCCGGTTGTCTTTGCAAGCGAGGGTGACGGCATCTGAAGCACGTAGAAAAGCATAGTAG------GGAAGGCCCTCAAAGTGAT",
+       "residues": {}
+      }
+     ],
+     "columns": {},
+     "conservation": null
+    }
+   ]
+  },
+  {
+   "file": "several.phy",
+   "format": "phylip",
+   "alignments": [
+    {
+     "rows": [
+      {
+       "name": "human",
+       "sequence": "tCaGccGGccGCTGTCAtGTgTTaCNGgAACacTccNcCattNgccAcactat------gNCttGttagtcAGgtGcggtccNctgtcGAaGcGcCNNAGTcCgTGNGgCGacGTacttTgATcN",
+       "residues": {}
+      },
+      {
+       "name": "chimp",
+       "sequence": "tCaGccGGccGCCGTCAGGTgTTaCNGgAtCaGTccNCcCtTCgcctcaNtaGATatTCgGCtGgTtagtcAGctGGgggGcActgacNAaGcG--NNAGTcCcTGTagCgactTacaNTAAAaN",
+       "residues": {}
+      },
+      {
+       "name": "mouse",
+       "sequence": "tCgGcAaGccTCTGTCAtGTgCTaCNGgAGagcTcANtcatGagcctcactaGATatTCgNCtcgTNagttACgtGTgggccgctgCcNAaGcGcCNNAGTcCcTTTGgCgaNATatGtTAATtN",
+       "residues": {}
+      }
+     ],
+     "columns": {},
+     "conservation": null
+    },
+    {
+     "rows": [
+      {
+       "name": "a",
+       "sequence": "TGCCGCCGTCCTAGCGTGTGCGGCTGC---TCAACCTCCCTCGCAATTCATCCCCATACGG",
+       "residues": {}
+      },
+      {
+       "name": "b",
+       "sequence": "GGCAGCAGTCATTGCG---GGTTGTATTATTCAACCTCCCTCGCGGTTCAGCCCCATAAGG",
+       "residues": {}
+      },
+      {
+       "name": "c",
+       "sequence": "GGAGGCAGTCATTGCTTGGGCAGCTGTTCTTCAACCTCC----AAATTAATCGCCATACTT",
+       "residues": {}
+      },
+      {
+       "name": "d",
+       "sequence": "CTCAGATGT-------TGGGCCTCTGTTATTCAACCTCCCTCGCAACTCATCCCCGTACGG",
+       "residues": {}
+      },
+      {
+       "name": "e",
+       "sequence": "TGCAGCATTCATTGAATGCTG-------ATTCAACCTCCCTCGCACTTCATGCCCATACGG",
+       "residues": {}
+      }
+     ],
+     "columns": {},
+     "conservation": null
+    }
+   ]
+  },
+  {
+   "file": "grouped.phy",
+   "format": "phylip-sequential",
+   "alignments": [
+    {
+     "rows": [
+      {
+       "name": "human",
+       "sequence": "tCaGccGGccGCTGTCAtGTgTTaCNGgAACacTccNcCattNgccAcactat------gNCttGttagtcAGgtGcggtccNctgtcGAaGcGcCNNAGTcCgTGNGgCGacGTacttTgATcN",
+       "residues": {}
+      },
+      {
+       "name": "chimp",
+       "sequence": "tCaGccGGccGCCGTCAGGTgTTaCNGgAtCaGTccNCcCtTCgcctcaNtaGATatTCgGCtGgTtagtcAGctGGgggGcActgacNAaGcG--NNAGTcCcTGTagCgactTacaNTAAAaN",
+       "residues": {}
+      },
+      {
+       "name": "mouse",
+       "sequence": "tCgGcAaGccTCTGTCAtGTgCTaCNGgAGagcTcANtcatGagcctcactaGATatTCgNCtcgTNagttACgtGTgggccgctgCcNAaGcGcCNNAGTcCcTTTGgCgaNATatGtTAATtN",
+       "residues": {}
+      }
+     ],
+     "columns": {},
+     "conservation": null
+    }
+   ]
+  }
+ ]
+}

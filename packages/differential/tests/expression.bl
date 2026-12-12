@@ -24,8 +24,10 @@ fn test_normalised_counts_are_not_rounded() {
     assert near(normed[0].s1, 10.0 / 1.0057465935354766, 0.0000001)
 }
 
-fn test_de_wald_p_values_match_a_welch_test_on_log_counts() {
-    let rows = de.de_wald(de.deseq2_norm(counts), ["s1", "s2", "s3"], ["s4", "s5", "s6"])
+fn test_de_welch_p_values_match_a_welch_test_on_log_counts() {
+    let rows = de.de_welch(de.deseq2_norm(counts), ["s1", "s2", "s3"], ["s4", "s5", "s6"])
+    # The old name still works.
+    assert de.de_wald(de.deseq2_norm(counts), ["s1", "s2", "s3"], ["s4", "s5", "s6"]) == rows
     let g1 = filter(rows, |r| r.gene == "g1")[0]
     assert near(g1.log2fc, 1.809107738, 0.000001)
     assert near(g1.t_stat, 12.33080897, 0.00001)
