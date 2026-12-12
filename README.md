@@ -5,7 +5,7 @@
 A pipe-first domain-specific language (DSL) for bioinformatics.
 
 BioLang is a DSL purpose-built for genomics and molecular biology. It brings
-first-class biological types, 1000+ domain builtins, 21 bio API clients, and composable pipelines
+first-class biological types, 1,300+ builtins, 21 bio API clients, and composable pipelines
 to bioinformatics workflows. Write analysis scripts that read like the science
 they describe.
 
@@ -56,8 +56,9 @@ Release archives, building from source and checking a download: [Installing BioL
   partial.** 276 assert Rosalind's published sample answer, and CI runs all 278 on every
   commit. At Rosalind's request the solutions are kept in a private repository; the
   [Rosalind page](https://biolang.dev/docs/examples/rosalind.html) lists every problem.
-- **18 tasks written three times**, in BioLang, in Python with BioPython and in R with
-  Bioconductor, with the three outputs compared: floats to 1e-6, integers and strings exactly.
+- **23 tasks compared with Python and R**, 14 on generated data and 9 on real genomes and
+  variant sets. Each is written again with BioPython, and most with Bioconductor: floats agree
+  to 1e-6, integers and strings exactly. Nearly 300 shorter examples are compared the same way.
 - **Statistics checked against NIST's reference datasets.** `mean`, `stdev`, `anova`, `lm` and
   `nls` are compared with the certified values of 56 of the 58
   [NIST StRD](https://www.itl.nist.gov/div898/strd/) datasets on every commit. Agreement runs
@@ -76,8 +77,12 @@ The detail, the commands to reproduce it, and what this evidence does not prove:
 
 - **Biological types**: DNA, RNA, Protein, Interval, Variant, Gene, AlignedRead, Quality.
 - **A pipe operator**: `a |> f(b)` means `f(a, b)`, so an analysis reads top to bottom.
-- **1000+ builtins**: FASTQ, FASTA, VCF, BED and GFF I/O, sequence operations, statistics,
-  genomic intervals, tables, 42 plot types.
+- **1,300+ builtins**: sequence operations, genomic intervals, statistics, tables and more
+  than 40 plot types.
+- **File formats**: FASTQ, FASTA, SAM, BAM, CRAM, VCF, BED, GFF, GenBank, EMBL, BLAST and
+  HMMER results, alignments, trees, PDB and mmCIF structures, `.h5ad`, mzML and Excel.
+- **RNA-seq and regression models**: negative-binomial and log-value models for any design,
+  `lm`, `glm` and mixed-effects models.
 - **21 database clients**: NCBI, Ensembl, UniProt, UCSC, KEGG, STRING, PDB, Reactome, GO,
   ClinVar, gnomAD, GTEx, GEO, cBioPortal, Open Targets and more.
 - **Streams and tables**: lazy reading of large files, and R-like data frames.
@@ -89,8 +94,18 @@ Examples of each: [A tour of the language](https://github.com/oriclabs/biolang/b
 
 ## From Python, R and other languages
 
-Packages for Python, R, Go, .NET and Dart, and a C interface, put the same
-engine inside your own program:
+Packages for other languages put the same engine inside your own program:
+
+| Language | Install |
+|---|---|
+| [Python](https://biolang.dev/docs/tools/python.html) 3.9+ | `pip install biolang` |
+| [R](https://biolang.dev/docs/tools/r.html) | `install.packages("biolang", repos = c("https://oriclabs.r-universe.dev", "https://cloud.r-project.org"))` |
+| [JavaScript](https://biolang.dev/docs/tools/javascript.html) | `npm install biolang` |
+| [.NET](https://biolang.dev/docs/tools/dotnet.html) 8+ | `dotnet add package BioLang` |
+| [Dart and Flutter](https://biolang.dev/docs/tools/dart.html) | `dart pub add biolang` or `flutter pub add biolang` |
+| React Native | `npm install @biolang/react-native` |
+| [Go](https://biolang.dev/docs/tools/go.html) | `go get github.com/oriclabs/biolang/sdk/go`, and the C library from the [latest release](https://github.com/oriclabs/biolang/releases/latest) |
+| [C](https://biolang.dev/docs/tools/c.html), and any language that can call it | the C library from the [latest release](https://github.com/oriclabs/biolang/releases/latest) |
 
 ```python
 import biolang as bl
@@ -104,9 +119,9 @@ library(biolang)
 bl$gc_content(bl_dna("ATGCGC"))   # 0.666...
 ```
 
-They are not on PyPI, CRAN, NuGet or pub.dev yet. Until they are, each
-release carries them as files to download and install:
-[BioLang from Python, R and other languages](https://github.com/oriclabs/biolang/blob/main/books/language/src/ch00c-from-other-languages.md).
+Which to pick, and how values cross between the languages:
+[BioLang from other languages](https://biolang.dev/docs/tools/sdks.html). Worked examples
+in each language, with their output: [biolang-samples](https://github.com/oriclabs/biolang-samples).
 
 ## Running a script someone sent you
 
@@ -140,6 +155,7 @@ Read before relying on it: [Running code from a URL](https://github.com/oriclabs
 | [How BioLang is checked](https://github.com/oriclabs/biolang/blob/main/docs/verification.md) | Rosalind, BioPython and Bioconductor agreement, NIST reference datasets, file-format tests, benchmarks |
 | [Working on BioLang](https://github.com/oriclabs/biolang/blob/main/docs/development.md) | How the source is laid out |
 | [BL Convert guide](https://biolang.dev/docs/tools/bl-convert.html) | Safe file conversion and optional external-tool backends |
+| [Samples](https://github.com/oriclabs/biolang-samples) | The same analyses in every supported language, and phone apps |
 | [Workflows](https://github.com/oriclabs/biolang-workflows) | Runnable analyses, courses, notebooks and independent validation |
 | [Changelog](https://github.com/oriclabs/biolang/blob/main/CHANGELOG.md) | What changed in each release |
 
