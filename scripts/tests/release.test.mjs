@@ -9,6 +9,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { attach } from "../attach-release-assets.mjs";
 import { DECLARED, versionProblems } from "../check-versions.mjs";
+import { LICENCES } from "../dependency-licences.mjs";
 import { LIBRARIES } from "../write-dart-prebuilt.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -115,10 +116,17 @@ test("each package that falls behind is named", (t) => {
 // --- write-dart-prebuilt.mjs -------------------------------------------------
 
 test("the Dart list is written whole or not at all, and --check guards publishing", (t) => {
-  const names = Object.values(LIBRARIES);
+  const names = [...Object.values(LIBRARIES), LICENCES];
   const sums = (list) => list.map((name) => `${sha(name)}  ${name}`).join("\n");
-  const dir = folder(t, { all: sums(names), short: sums(names.slice(1)) });
-  const out = path.join(dir, "prebuilt.json");
+  const dir = folder(t, {
+    all: sums(names),
+    short: sums(names.slice(1)),
+    unlicensed: sums(names.slice(0, -1)),
+    [LICENCES]: LICENCES, // the release's file, beside its checksum lists
+    "dart/hook/build.dart": "",
+  });
+  const out = path.join(dir, "dart", "hook", "prebuilt.json");
+  const shipped = path.join(dir, "dart", LICENCES);
   const run = (...args) =>
     spawnSync(process.execPath, [path.join(root, "scripts/write-dart-prebuilt.mjs"), "--out", out, ...args], { encoding: "utf8" });
 
@@ -126,11 +134,18 @@ test("the Dart list is written whole or not at all, and --check guards publishin
   assert.equal(short.status, 1);
   assert.match(short.stderr, new RegExp(names[0]));
   assert.equal(existsSync(out), false);
+  assert.match(run("--checksums", path.join(dir, "unlicensed")).stderr, /no THIRD_PARTY_LICENSES/);
+  assert.equal(existsSync(out), false);
 
   assert.equal(run("--partial", "--checksums", path.join(dir, "short")).status, 0);
   assert.equal(run("--check").status, 1);
   assert.equal(run("--checksums", path.join(dir, "all")).status, 0);
   assert.equal(run("--check").status, 0);
+  // The licences in the package must be there, and that release's.
+  writeFileSync(shipped, "another release's");
+  assert.match(run("--check").stderr, /is not the release's/);
+  rmSync(shipped);
+  assert.match(run("--check").stderr, /no THIRD_PARTY_LICENSES/);
   // A list written for a mirror, or for another version, is not for pub.dev.
   assert.equal(run("--checksums", path.join(dir, "all"), "--base-url", "file:///tmp/").status, 0);
   assert.equal(run("--check").status, 1);

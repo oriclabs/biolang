@@ -18,10 +18,13 @@
 //
 // The checksums come from the release's sdk-checksums.sha256, which lists the
 // bare libraries .github/workflows/sdk-builds.yml attaches (LIBRARIES below).
+// The licences of what is compiled into them, THIRD_PARTY_LICENSES.txt, come
+// from the same place and go into the package.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { licenceProblems, takeLicences } from "./release-licences.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -96,9 +99,11 @@ async function main(args) {
   const baseUrl = option("--base-url") ?? `https://github.com/oriclabs/biolang/releases/download/v${version}/`;
   const source = option("--checksums") ?? `${baseUrl}sdk-checksums.sha256`;
   const out = option("--out") ?? path.join(root, "sdk", "dart", "hook", "prebuilt.json");
+  const dartPackage = path.resolve(path.dirname(out), "..");
 
   if (args.includes("--check")) {
-    const problems = manifestProblems(JSON.parse(readFileSync(out, "utf8")), version);
+    const listed = JSON.parse(readFileSync(out, "utf8"));
+    const problems = [...manifestProblems(listed, version), ...licenceProblems(dartPackage, listed.licenses)];
     if (problems.length) {
       throw new Error(`do not publish, ${path.relative(process.cwd(), out)} has ${problems.join("; ")}. ` +
         "Run this without --check once the release has its files.");
@@ -119,6 +124,10 @@ async function main(args) {
   if (missing.length && !args.includes("--partial")) {
     throw new Error(`not in the release: ${missing.join(", ")}; nothing was written`);
   }
+  const licenses = await takeLicences(source, text, dartPackage);
+  if (licenses) manifest.licenses = licenses;
+  else if (args.includes("--partial")) console.warn("the release has no THIRD_PARTY_LICENSES.txt");
+  else throw new Error("the release has no THIRD_PARTY_LICENSES.txt; nothing was written");
   writeFileSync(out, `${JSON.stringify(manifest, null, 2)}\n`);
   console.log(`wrote ${path.relative(process.cwd(), out)}: ${Object.keys(manifest.files).length} libraries for ${manifest.base_url}`);
   if (missing.length) console.warn(`not in the release: ${missing.join(", ")}`);

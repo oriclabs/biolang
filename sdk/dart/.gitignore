@@ -2,3 +2,5 @@
 .packages
 pubspec.lock
 build/
+# Made for a release (scripts/dependency-licences.mjs), never committed.
+/THIRD_PARTY_LICENSES.txt

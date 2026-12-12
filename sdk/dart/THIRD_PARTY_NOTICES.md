@@ -1,5 +1,9 @@
 # Third-party notices
 
+This file covers code and tables in BioLang's own source. The licences of the
+Rust crates compiled into the binaries are in `THIRD_PARTY_LICENSES.txt`, which
+each build makes for the versions it used and ships beside this file.
+
 ## Seurat 5.5.1
 
 Parts of BioLang's single-cell compatibility implementation adapt algorithms

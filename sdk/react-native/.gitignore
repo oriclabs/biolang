@@ -7,3 +7,5 @@ example/android/app/build/
 .gradle/
 example/ios/Pods/
 example/ios/build/
+# Made for a release (scripts/dependency-licences.mjs), never committed.
+/THIRD_PARTY_LICENSES.txt

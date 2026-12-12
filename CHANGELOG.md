@@ -923,6 +923,9 @@ A script that worked in 1.8.0 may stop, warn or give another answer because of t
 - **Every archive and package carries `LICENSE` and `THIRD_PARTY_NOTICES.md`.**
   The release archives had only `LICENSE`. The notices cover the code and
   tables from Seurat, Spotify Annoy and Biopython that are compiled in.
+  `THIRD_PARTY_LICENSES.txt`, new beside them, has the licence texts of the Rust
+  crates each build links, of the C code and data those bundle, and of the Rust
+  standard library.
 
 ### Fixed
 

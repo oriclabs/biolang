@@ -11,10 +11,13 @@
 // scripts/check-generated.mjs and ci.yml fail when one is stale. Everything
 // else takes the files as it is packed: the release archives and C libraries
 // in their workflows, npm in its prepack, NuGet from the repository root.
+// The dependencies' licences, THIRD_PARTY_LICENSES.txt, are never committed:
+// see dependency-licences.mjs.
 
 import { copyFileSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { LICENCES } from "./dependency-licences.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const LICENSE = "LICENSE";
@@ -49,7 +52,7 @@ function main(args) {
   }
   const to = path.join(root, dir, NOTICES);
   if (mode === "--pack") copyFileSync(path.join(root, NOTICES), to);
-  else rmSync(to, { force: true });
+  else for (const name of [NOTICES, LICENCES]) rmSync(path.join(root, dir, name), { force: true });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

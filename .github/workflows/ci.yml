@@ -76,6 +76,13 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check licenses
+      # And each must have a licence text to ship: this makes the file the
+      # releases carry, and fails on a crate it has no text for.
+      - uses: dtolnay/rust-toolchain@stable
+      - name: The licence texts a release would ship
+        run: |
+          cargo generate-lockfile
+          node scripts/dependency-licences.mjs
 
   lint:
     name: Rust lint (advisory)

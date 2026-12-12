@@ -99,7 +99,8 @@
     "wasm/bl_wasm_bg.wasm",
     "README.md",
     "LICENSE",
-    "THIRD_PARTY_NOTICES.md"
+    "THIRD_PARTY_NOTICES.md",
+    "THIRD_PARTY_LICENSES.txt"
   ],
   "engines": {
     "node": ">=18"
@@ -114,7 +115,7 @@
     "check:package": "node ../scripts/check-npm-package.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:types": "tsc -p tsconfig.types.json",
-    "prepack": "npm run build && npm test && npm run test:types && npm run check:coverage && npm run check:corpus && npm run check:package && node ../scripts/copy-notices.mjs --pack npm",
+    "prepack": "npm run build && npm test && npm run test:types && npm run check:coverage && npm run check:corpus && npm run check:package && node ../scripts/copy-notices.mjs --pack npm && node ../scripts/dependency-licences.mjs --only wasm --out THIRD_PARTY_LICENSES.txt",
     "postpack": "node ../scripts/copy-notices.mjs --unpack npm"
   },
   "peerDependencies": {

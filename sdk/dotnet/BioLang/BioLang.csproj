@@ -24,6 +24,8 @@
     <None Include="README.md" Pack="true" PackagePath="\" />
     <None Include="..\..\..\LICENSE" Pack="true" PackagePath="\" Visible="false" />
     <None Include="..\..\..\THIRD_PARTY_NOTICES.md" Pack="true" PackagePath="\" Visible="false" />
+    <!-- Made for each build by scripts/dependency-licences.mjs; sdk-builds checks that it is in the package. -->
+    <None Include="..\..\..\THIRD_PARTY_LICENSES.txt" Condition="Exists('..\..\..\THIRD_PARTY_LICENSES.txt')" Pack="true" PackagePath="\" Visible="false" />
     <!--
       The native library for each platform, placed here by the build (CI's
       sdk-builds workflow, or by hand) as runtimes/<rid>/native/libbiolang.so

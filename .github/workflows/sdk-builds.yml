@@ -30,6 +30,20 @@ jobs:
         env:
           TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
         run: node scripts/check-versions.mjs ${TAG:+--tag "$TAG"}
+      # Cargo.lock is not in the repository. Every job of this run builds with
+      # the one made here, and ships the licence texts of what it names.
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cargo.lock, and the licences of the crates in it
+        run: |
+          cargo generate-lockfile
+          node scripts/dependency-licences.mjs --out THIRD_PARTY_LICENSES.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lock-and-licences
+          path: |
+            Cargo.lock
+            THIRD_PARTY_LICENSES.txt
+          if-no-files-found: error
 
   # The C interface (crates/bl-ffi) with its header: what .NET, Go, Dart
   # and C programs load.
@@ -51,6 +65,10 @@ jobs:
     container: ${{ matrix.container }}
     steps:
       - uses: actions/checkout@v4
+      # The Cargo.lock to build with, and the licences of what is in it.
+      - uses: actions/download-artifact@v4
+        with:
+          name: lock-and-licences
       - name: Rust
         shell: bash
         run: |
@@ -68,7 +86,7 @@ jobs:
             # Found by rpath wherever the program puts it.
             export RUSTFLAGS="-C link-arg=-Wl,-install_name,@rpath/libbiolang.dylib"
           fi
-          cargo build --release -p bl-ffi --target ${{ matrix.target }}
+          cargo build --locked --release -p bl-ffi --target ${{ matrix.target }}
       - name: Package
         shell: bash
         run: |
@@ -79,7 +97,7 @@ jobs:
             cp target/${{ matrix.target }}/release/biolang.dll.lib $d/lib/biolang.lib
           fi
           cp crates/bl-ffi/include/biolang.h $d/include/
-          cp LICENSE THIRD_PARTY_NOTICES.md $d/
+          cp LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt $d/
           cp crates/bl-ffi/README.md $d/
       - name: Check it from C
         # (An Intel macOS library cannot run on the Apple Silicon runner.)
@@ -114,6 +132,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The Cargo.lock to build with, and the licences of what is in it.
+      - uses: actions/download-artifact@v4
+        with:
+          name: lock-and-licences
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
@@ -137,7 +159,7 @@ jobs:
                 "AR_${env_target}=$bin/llvm-ar" \
                 "CXXSTDLIB_${env_target}=c++_static" \
                 "CARGO_TARGET_${upper}_RUSTFLAGS=-Clink-arg=-lc++abi -Clink-arg=-Wl,-soname,libbiolang.so" \
-              cargo build --release -p bl-ffi --target "$target"
+              cargo build --locked --release -p bl-ffi --target "$target"
             mkdir -p "$d/jniLibs/$abi"
             "$bin/llvm-strip" -o "$d/jniLibs/$abi/libbiolang.so" "target/$target/release/libbiolang.so"
             # Only Android's own libraries may be needed, and no C++ symbol may be missing.
@@ -147,7 +169,7 @@ jobs:
             ! "$bin/llvm-nm" -D --undefined-only "$d/jniLibs/$abi/libbiolang.so" | grep -E '_Z|__cxa' | grep -v '@LIBC'
           done
           cp crates/bl-ffi/include/biolang.h $d/include/
-          cp LICENSE THIRD_PARTY_NOTICES.md $d/
+          cp LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt $d/
       - uses: actions/upload-artifact@v4
         with:
           name: biolang-c-android
@@ -182,6 +204,10 @@ jobs:
       CARGO_PROFILE_RELEASE_LTO: "thin"
     steps:
       - uses: actions/checkout@v4
+      # The Cargo.lock to build with, and the licences of what is in it.
+      - uses: actions/download-artifact@v4
+        with:
+          name: lock-and-licences
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
@@ -192,7 +218,7 @@ jobs:
           CARGO_TERM_COLOR: never
         run: |
           for t in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
-            cargo rustc --color never --release -p bl-ffi --lib --target $t --crate-type staticlib \
+            cargo rustc --locked --color never --release -p bl-ffi --lib --target $t --crate-type staticlib \
               -- --print native-static-libs 2> "native-libs-$t.txt" || { cat "native-libs-$t.txt"; exit 1; }
             # Debug symbols out; the global bl_* symbols stay.
             strip -S "target/$t/release/libbiolang.a"
@@ -207,7 +233,7 @@ jobs:
             # Found by rpath: Flutter puts it in a framework and renames it.
             # (env, as bash takes a computed name before = for a command.)
             env "CARGO_TARGET_$(echo "$t" | tr a-z- A-Z_)_RUSTFLAGS=-Clink-arg=-Wl,-install_name,@rpath/libbiolang.dylib" \
-              cargo build --release -p bl-ffi --target "$t"
+              cargo build --locked --release -p bl-ffi --target "$t"
             strip -x -o "libbiolang-$t.dylib" "target/$t/release/libbiolang.dylib"
             otool -L "libbiolang-$t.dylib"
           done
@@ -239,13 +265,20 @@ jobs:
             echo "(Xcode: Other Linker Flags. Importing the BioLang module asks for libc++ and CoreFoundation.)"
           } > $d/LINKING.txt
           cat $d/LINKING.txt
-          cp LICENSE THIRD_PARTY_NOTICES.md $d/
+          cp LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt $d/
           cp crates/bl-ffi/README.md $d/
           mkdir -p $d/dylib
           cp libbiolang-*.dylib $d/dylib/
           # The XCFramework on its own too, zipped as Swift Package Manager's
           # binaryTarget and CocoaPods take it.
-          (cd $d && ditto -c -k --sequesterRsrc --keepParent BioLang.xcframework ../BioLang.xcframework.zip)
+          # The licences go beside the framework in the zip, not inside it:
+          # the framework stays as Xcode made it, and CocoaPods (our podspec)
+          # and Swift Package Manager look for BioLang.xcframework by name.
+          mkdir xcframework-zip
+          cp -R $d/BioLang.xcframework LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt xcframework-zip/
+          ditto -c -k --sequesterRsrc xcframework-zip BioLang.xcframework.zip
+          unzip -l BioLang.xcframework.zip | grep -q ' BioLang.xcframework/Info.plist$'
+          unzip -l BioLang.xcframework.zip | grep -q ' THIRD_PARTY_LICENSES.txt$'
           find $d -maxdepth 3 | sort
           du -sh $d/BioLang.xcframework/* BioLang.xcframework.zip
       - name: Run both from C on the simulator
@@ -558,6 +591,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      # The Cargo.lock to build with, and the licences of what is in it.
+      - uses: actions/download-artifact@v4
+        with:
+          name: lock-and-licences
+      - run: cp THIRD_PARTY_LICENSES.txt crates/bl-py/
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -568,7 +606,7 @@ jobs:
           working-directory: crates/bl-py
           target: ${{ matrix.target }}
           manylinux: "2_28"
-          args: --release --out dist
+          args: --release --locked --out dist
       - name: Install it in a clean environment and run the tests
         if: matrix.name != 'macos-x64'
         shell: bash
@@ -579,7 +617,7 @@ jobs:
           # From outside the source tree, so the installed wheel is what imports.
           cd "$RUNNER_TEMP"
           "$py" -c "import biolang; print(biolang.__file__)"
-          "$py" -c "from importlib.metadata import files; n = {f.name for f in files('biolang')}; assert {'LICENSE', 'THIRD_PARTY_NOTICES.md'} <= n, n"
+          "$py" -c "from importlib.metadata import files; n = {f.name for f in files('biolang')}; assert {'LICENSE', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt'} <= n, n"
           "$py" -m unittest discover -s "$GITHUB_WORKSPACE/crates/bl-py/tests"
       - uses: actions/upload-artifact@v4
         with:
@@ -594,6 +632,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The Cargo.lock to build with, and the licences of what is in it.
+      - uses: actions/download-artifact@v4
+        with:
+          name: lock-and-licences
+      - run: cp THIRD_PARTY_LICENSES.txt crates/bl-py/
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
         with:
@@ -626,6 +669,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The Cargo.lock to build with, and the licences of what is in it.
+      - uses: actions/download-artifact@v4
+        with:
+          name: lock-and-licences
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
@@ -667,7 +714,7 @@ jobs:
       - name: Check what the package carries
         run: |
           unzip -l nupkg/BioLang.*.nupkg | tee contents.txt
-          for f in LICENSE THIRD_PARTY_NOTICES.md buildTransitive/BioLang.targets build/BioLang.targets \
+          for f in LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt buildTransitive/BioLang.targets build/BioLang.targets \
                    native/ios/BioLang.xcframework/Info.plist \
                    runtimes/android-arm64/native/libbiolang.so runtimes/linux-x64/native/libbiolang.so \
                    runtimes/win-x64/native/biolang_native.dll; do
@@ -895,7 +942,7 @@ jobs:
           R_LIBS="$RUNNER_TEMP/rlib" Rscript biolang.R
           R_LIBS="$RUNNER_TEMP/rlib" Rscript conformance.R
           R_LIBS="$RUNNER_TEMP/rlib" Rscript gc.R
-          R_LIBS="$RUNNER_TEMP/rlib" Rscript -e 'stopifnot(nzchar(system.file("THIRD_PARTY_NOTICES.md", package = "biolang")))'
+          R_LIBS="$RUNNER_TEMP/rlib" Rscript -e 'stopifnot(nzchar(system.file("THIRD_PARTY_NOTICES.md", package = "biolang")), nzchar(system.file("THIRD_PARTY_LICENSES.txt", package = "biolang")))'
           R_LIBS="$RUNNER_TEMP/rlib" Rscript -e 'library(biolang); stopifnot(identical(bl_eval("import \"statistics\" as stat\nstat.bonferroni([0.01, 0.02])"), c(0.02, 0.04)))'
       - uses: actions/upload-artifact@v4
         with:
@@ -958,6 +1005,9 @@ jobs:
           cp a/biolang-ios-xcframework/BioLang.xcframework.zip out/
           cp a/python-wheel-*/*.whl a/python-sdist/*.tar.gz a/nuget/*.nupkg out/
           cp a/r-binary-*/biolang_* out/
+          # For the bare libraries, and the Dart and React Native packages,
+          # which download them.
+          cp LICENSE THIRD_PARTY_NOTICES.md a/lock-and-licences/THIRD_PARTY_LICENSES.txt out/
           (cd out && sha256sum * | sort -k2 > sdk-checksums.sha256)
           ls -la out
           cat out/sdk-checksums.sha256
