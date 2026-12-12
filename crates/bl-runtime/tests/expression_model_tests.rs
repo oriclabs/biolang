@@ -457,7 +457,12 @@ fn mistakes_are_explained() {
         ("nb_fit(counts, design, {trend: \"loess\"})", "\"parametric\""),
         ("nb_fit(counts, design, {size_factors: [1, 2]})", "12 numbers"),
         ("nb_test(nb_fit(counts, design), \"condition\")", "conditiontreated"),
-        ("nb_test(nb_fit(counts, design), {factor: \"condition\", level: \"treated\", versus: \"control\"})", "leave out versus"),
+        ("nb_test(nb_fit(counts, design), {factor: \"condition\", level: \"treated\", versus: \"mock\"})", "'mock' is not a category of 'condition'; the categories are control, treated"),
+        ("nb_test(nb_fit(counts, design), {factor: \"condition\", level: \"Treated\"})", "the categories are control, treated"),
+        ("nb_test(nb_fit(counts, design), {factor: \"condition\", level: \"control\"})", "versus: \"treated\""),
+        ("nb_test(nb_fit(counts, design), {factor: \"condition\", level: \"control\", versus: \"control\"})", "are the same"),
+        ("gene_lm_test(gene_lm_fit(counts, design), {factor: \"condition\", level: \"treated\", versus: \"mock\"})", "the categories are control, treated"),
+        ("nb_test(nb_fit(counts, matrix([[1,0],[1,0],[1,0],[1,0],[1,0],[1,0],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1]])), {factor: \"condition\", level: \"treated\"})", "leave out versus"),
         ("nb_test(nb_fit(counts, design), \"batchb\", {alternative: \"within\"})", "threshold"),
         ("nb_test(nb_fit(counts, design), [0, 0, 0])", "every weight"),
         ("nb_test(counts, \"batchb\")", "nb_fit()"),
@@ -469,4 +474,58 @@ fn mistakes_are_explained() {
         let message = run(&with_data(code)).expect_err(code);
         assert!(message.contains(said), "{code}: {message}");
     }
+}
+
+/// The reference has no coefficient, and the design says which it is.
+#[test]
+fn versus_may_name_the_reference() {
+    let code = |fit: &str, test: &str, contrast: &str| {
+        with_data(&format!(
+            "let three = samples |> mutate(\"group\", |r| if r.batch == \"b\" then \"c\" else (if r.condition == \"treated\" then \"b\" else \"a\"))\nlet f = {fit}(counts, model_matrix(three, \"~ group\", {{rows: \"sample\"}}))\n{test}(f, {contrast})"
+        ))
+    };
+    for (fit, test) in [("nb_fit", "nb_test"), ("gene_lm_fit", "gene_lm_test")] {
+        let get = |contrast: &str| run(&code(fit, test, contrast)).unwrap();
+        let results = |contrast: &str| field(&get(contrast), "results");
+        let short = get("{factor: \"group\", level: \"b\"}");
+        let full = get("{factor: \"group\", level: \"b\", versus: \"a\"}");
+        assert_eq!(short, full);
+        assert_eq!(
+            field(&full, "contrast"),
+            Value::Str("group: b versus a".into())
+        );
+        assert_eq!(field(&full, "results"), results("\"groupb\""));
+        // The other way round, only the signs differ.
+        let back = results("{factor: \"group\", level: \"a\", versus: \"b\"}");
+        let forth = field(&full, "results");
+        for (name, sign) in [("log2fc", -1.0), ("stat", -1.0), ("pvalue", 1.0)] {
+            let want: Vec<f64> = column(&forth, name).iter().map(|v| v * sign).collect();
+            agree(name, &column(&back, name), &want, 1e-12, 1e-12);
+        }
+        // Neither is the reference: b - c, as before.
+        let between = results("{factor: \"group\", level: \"b\", versus: \"c\"}");
+        assert_eq!(between, results("{groupb: 1, groupc: -1}"));
+    }
+}
+
+#[test]
+fn the_reference_is_the_one_chosen_and_may_be_a_coded_value() {
+    let contrast = "{factor: \"condition\", level: \"control\", versus: \"treated\"}";
+    let chosen = run(&with_data(&format!(
+        "let d = model_matrix(samples, \"~ batch + condition\", {{rows: \"sample\", reference: {{condition: \"treated\"}}}})\nlet f = nb_fit(counts, d)\nlet t = nb_test(f, {contrast})\n[t.contrast, t.results == nb_test(f, \"conditioncontrol\").results]"
+    )));
+    assert_eq!(
+        chosen.unwrap(),
+        Value::List(
+            vec![
+                Value::Str("condition: control versus treated".into()),
+                Value::Bool(true)
+            ]
+            .into()
+        )
+    );
+    let coded = run(&with_data(
+        "let s = samples |> mutate(\"arm\", |r| if r.condition == \"treated\" then 2 else 1)\nlet f = nb_fit(counts, model_matrix(s, \"~ factor(arm)\", {rows: \"sample\"}))\nnb_test(f, {factor: \"arm\", level: 2, versus: 1}).results == nb_test(f, \"factor(arm)2\").results",
+    ));
+    assert_eq!(coded.unwrap(), Value::Bool(true));
 }

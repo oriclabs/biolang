@@ -1105,9 +1105,14 @@ the steps together in `rnaseq_de` and `moderated_de`.
 | `gene_lm_fit(log_expr, design)` | 2 | Linear model of every gene with moderated variances |
 | `gene_lm_test(fit, contrast)` | 2 | Moderated t test; a list of contrasts gives an F test |
 
-A contrast is the name of a coefficient, `{factor: "group", level: "b"}` for a
-category against the reference (add `versus: "c"` for another category),
-weights `{coefficient: weight}`, or a list of weights.
+A contrast is the name of a coefficient, `{factor: "group", level: "b",
+versus: "a"}` for one category against another (the reference, when `versus` is
+left out), weights `{coefficient: weight}`, or a list of weights.
+
+With two or three samples a group, the share of false discoveries runs above
+the one asked for, as it does with DESeq2: there is little to judge a gene's
+spread by. Five or more samples a group bring it to about what was asked, and a
+`threshold` on the fold change leaves out most of the doubtful genes.
 
 ```biolang
 let samples = table({

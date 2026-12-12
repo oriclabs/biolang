@@ -29,7 +29,7 @@ fn test_a_design_with_a_batch() {
     assert top.gene[0] == "g1"
     assert abs(top.log2fc[0] - 2.0) < 0.3, "four times is 2 on the log2 scale"
     assert out.summary.up >= 1
-    assert out.contrast == "condition: treated versus the reference"
+    assert out.contrast == "condition: treated versus control"
     assert out.formula == "~ batch + condition"
     assert out.options.filter == false
     assert contains(out.method, "Wald")

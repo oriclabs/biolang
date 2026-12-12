@@ -500,6 +500,11 @@ fn model_matrix(args: &[Value]) -> Result<Value> {
         }
     }
     matrix.col_names = Some(names);
+    matrix.levels = Some(
+        vars.iter()
+            .filter_map(|v| Some((v.name.clone(), v.levels.clone()?)))
+            .collect(),
+    );
     if let Some(rows) = options.get("rows") {
         let name = match rows {
             Value::Str(name) if table.col_index(name).is_some() => name,

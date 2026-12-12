@@ -4514,7 +4514,7 @@ export interface BioLangBuiltins {
    */
   mode(x: unknown): BioJsValue;
   /**
-   * The design matrix of a formula of predictors such as "~ batch + group", with a row for each row of the table and columns named and coded as R's model.matrix names and codes them: text, nominal columns and factor(x) as categories compared with the first (or with {reference: {col: level}}), a:b and a * b as interactions, 0 + for no intercept. {rows: "sample"} names the rows from a column. A missing value in a column used is an error.
+   * The design matrix of a formula of predictors such as "~ batch + group", with a row for each row of the table and columns named and coded as R's model.matrix names and codes them: text, nominal columns and factor(x) as categories compared with the first (or with {reference: {col: level}}), a:b and a * b as interactions, 0 + for no intercept. {rows: "sample"} names the rows from a column. The design keeps the categories of each column, so a contrast can name the reference. A missing value in a column used is an error.
    *
    * BioLang: `model_matrix(table, formula, options?) → Matrix`
    *
@@ -4666,7 +4666,7 @@ export interface BioLangBuiltins {
    */
   nbShrink(fit: unknown, coefficient: unknown, options?: unknown): BioJsValue;
   /**
-   * Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "other"}, {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.
+   * Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "control"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.
    *
    * BioLang: `nb_test(fit, contrast, options?) → Record`
    *

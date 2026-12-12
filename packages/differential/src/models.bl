@@ -25,8 +25,8 @@ fn design_of(samples, formula, options) {
 ##             the names (options.sample names another column)
 ## formula   — the predictors, such as "~ batch + condition"
 ## contrast  — what to test: a coefficient ("conditiontreated"),
-##             {factor: "condition", level: "treated"} for a category against
-##             the reference (add versus: for another category), or weights
+##             {factor: "condition", level: "treated", versus: "control"}
+##             (versus the reference when it is left out), or weights
 ##             {coefficient: weight}
 ## options   — reference: {column: category}, sample, fit: options of
 ##             nb_fit, test: options of nb_test, shrink: true to add shrunken

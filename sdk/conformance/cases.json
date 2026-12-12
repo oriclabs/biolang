@@ -240,6 +240,13 @@
         {"eval": "json_parse(json_stringify(matrix([[0.123456789, 1.5], [2.5, 3.5]])))", "expect": {"ok": true, "value": [[0.123456789, 1.5], [2.5, 3.5]]}},
         {"eval": "parse_alignment(\">a\\nACGT\\n>b\\nACG\\n\")", "expect": {"ok": false, "error_contains": "are not aligned"}}
       ]
+    },
+    {
+      "name": "options must be a record, and a contrast may name the reference",
+      "steps": [
+        {"eval": "distance_matrix([\"ACGT\", \"ACGA\"], \"k80\")", "expect": {"ok": false, "error_contains": "options must be a Record such as {model: \"k80\"}, got Str"}},
+        {"eval": "let s = table([{sample: \"s1\", group: \"a\"}, {sample: \"s2\", group: \"a\"}, {sample: \"s3\", group: \"b\"}, {sample: \"s4\", group: \"b\"}])\nlet x = table([{gene: \"g1\", s1: 1.0, s2: 1.5, s3: 3.0, s4: 3.5}, {gene: \"g2\", s1: 2.0, s2: 2.5, s3: 2.0, s4: 3.5}])\nlet f = gene_lm_fit(x, model_matrix(s, \"~ group\", {rows: \"sample\"}))\ngene_lm_test(f, {factor: \"group\", level: \"a\", versus: \"b\"}).results.log2fc |> map(|v| round(v, 6))", "expect": {"ok": true, "value": [-2.0, -0.5]}}
+      ]
     }
   ]
 }
