@@ -11,7 +11,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-#### For 1.10
+#### For 1.9: analysis and files
 
 - **GenBank and EMBL flat files.** `read_genbank(path)` reads either, plain
   or gzipped, with every header field, the references, and the features with
@@ -48,8 +48,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `write_alignment(alignment, path)` and `alignment_text(alignment)` write all
   three. `consensus` and `alignment_view` take such a record, and
   `distance_matrix` and `conservation_scores` count Stockholm's `.` as a gap.
+- **A dark theme and colour-blind-safe palettes for plots.**
+  `{theme: "dark"}` draws any plot for a dark page, including the plots that
+  had only one look. `{palette: "okabe_ito"}`, `"viridis"` and `"cividis"`
+  colour the groups or values of the plots that have them, with the steps
+  matplotlib publishes; `layered_plot` takes the names beside its list of
+  colours. A palette name that is not known gives a warning.
 
-#### For 1.9
+#### For 1.9: the rest
 
 - **Every builtin is a method in the .NET, Go and Dart SDKs.**
   `session.GcContent(Wire.Dna("ATGC"))` (.NET), `s.GcContent(biolang.DNA("ATGC"))`
@@ -378,6 +384,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A named colour stays that colour in a large scatter.** Above 20,000 points
+  a scatter is drawn as an image, where `steelblue`, `#0af` and every other
+  colour not written as `#rrggbb` came out black. All the forms SVG takes are
+  now read the same on both sides.
 - **.NET: a Windows app built for a runtime identifier loads BioLang.** The NuGet
   package carried the engine as `runtimes/win-x64/native/biolang.dll`; Windows file
   names ignore case, so `dotnet run -r win-x64`, `dotnet publish -r win-x64` and

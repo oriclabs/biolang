@@ -192,7 +192,13 @@ pub(crate) fn specification(table: &Table, opts: &RecordMap) -> Result<Value> {
             let fill = if shade == "residual" {
                 publication_diverging_color((residual.clamp(-4.0, 4.0) + 4.0) / 8.0)
             } else {
-                PALETTE[column_index % PALETTE.len()].to_string()
+                plot_theme(opts)
+                    .category(
+                        column_index,
+                        table.columns.len(),
+                        PALETTE[column_index % PALETTE.len()],
+                    )
+                    .to_string()
             };
             rows.push(vec![
                 Value::Int(row_index as i64),

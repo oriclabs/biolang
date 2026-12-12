@@ -182,6 +182,72 @@ pub(crate) fn seurat_feature_color(t: f64) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
+/// A palette asked for by name with `{palette: "..."}`. All three can be told
+/// apart with the common forms of colour blindness.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum NamedPalette {
+    OkabeIto,
+    Viridis,
+    Cividis,
+}
+
+impl NamedPalette {
+    pub(crate) const NAMES: [&'static str; 3] = ["okabe_ito", "viridis", "cividis"];
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        match name.to_ascii_lowercase().replace('-', "_").as_str() {
+            "okabe_ito" => Some(Self::OkabeIto),
+            "viridis" => Some(Self::Viridis),
+            "cividis" => Some(Self::Cividis),
+            _ => None,
+        }
+    }
+
+    /// The colour of group `index` of `count`. Viridis and cividis are spread
+    /// evenly over the groups; Okabe and Ito's eight repeat past the eighth.
+    fn category(self, index: usize, count: usize, dark: bool) -> &'static str {
+        if self == Self::OkabeIto {
+            return OKABE_ITO[index % OKABE_ITO.len()];
+        }
+        let count = count.max(1);
+        self.ramp((index % count) as f64 / (count - 1).max(1) as f64, dark)
+    }
+
+    /// The colour at `t` from 0 to 1. Okabe and Ito's set has no order, so a
+    /// value drawn under it takes viridis. On a dark page the scale starts a
+    /// fifth of the way up, as its first colours are as dark as the page.
+    fn ramp(self, t: f64, dark: bool) -> &'static str {
+        let t = t.clamp(0.0, 1.0);
+        let t = if dark { 0.2 + 0.8 * t } else { t };
+        let step = (t * 255.0).round() as usize;
+        match self {
+            Self::OkabeIto | Self::Viridis => VIRIDIS[step],
+            Self::Cividis => CIVIDIS[step],
+        }
+    }
+}
+
+/// The palette named in a plot's options. A list of colours is read by the
+/// plots that take one; a name nothing knows is a warning, as the figure is
+/// still drawn in its usual colours.
+fn named_palette(opts: &RecordMap) -> Option<NamedPalette> {
+    let name = match opts.get("palette") {
+        Some(Value::Str(name)) if !name.is_empty() => name,
+        _ => return None,
+    };
+    let palette = NamedPalette::from_name(name);
+    if palette.is_none() && !name.eq_ignore_ascii_case("ggplot") {
+        bl_core::warnings::warn_once_keyed(
+            &format!("unknown palette {name}"),
+            &format!(
+                "unknown palette \"{name}\" is ignored; the names are {}",
+                NamedPalette::NAMES.join(", ")
+            ),
+        );
+    }
+    palette
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PlotThemeKind {
     Legacy,
@@ -189,6 +255,7 @@ pub(crate) enum PlotThemeKind {
     Minimal,
     Ggplot,
     Classic,
+    Dark,
 }
 
 /// Presentation tokens shared by runtime and biological plots.
@@ -214,6 +281,8 @@ pub(crate) struct PlotTheme {
     pub(crate) caption_size: f64,
     pub(crate) axis_width: f64,
     pub(crate) grid_width: f64,
+    /// Set by `{palette: "..."}`, for the plots' group and value colours.
+    pub(crate) palette: Option<NamedPalette>,
 }
 
 impl PlotTheme {
@@ -236,6 +305,7 @@ impl PlotTheme {
                 caption_size: 9.0,
                 axis_width: 1.0,
                 grid_width: 0.75,
+                palette: None,
             },
             // ggplot2 `theme_classic()`: white panel, no grid, black axes.
             "classic" => Self {
@@ -255,6 +325,28 @@ impl PlotTheme {
                 caption_size: 9.0,
                 axis_width: 1.0,
                 grid_width: 0.0,
+                palette: None,
+            },
+            // For dark pages and slides. `on_background` turns the dark ink
+            // that plots draw themselves light as well.
+            "dark" => Self {
+                kind: PlotThemeKind::Dark,
+                name: "dark",
+                font_family: "Arial, Helvetica, sans-serif",
+                text_colour: "#e6e8eb",
+                axis_colour: "#b4b9c2",
+                grid_colour: "#33373f",
+                panel_colour: "#1b1e24",
+                background_colour: "#1b1e24",
+                title_size: 16.0,
+                subtitle_size: 11.0,
+                axis_title_size: 11.5,
+                tick_size: 10.0,
+                legend_size: 10.0,
+                caption_size: 8.5,
+                axis_width: 0.8,
+                grid_width: 0.65,
+                palette: None,
             },
             "minimal" => Self {
                 kind: PlotThemeKind::Minimal,
@@ -273,6 +365,7 @@ impl PlotTheme {
                 caption_size: 8.5,
                 axis_width: 0.8,
                 grid_width: 0.65,
+                palette: None,
             },
             // Compatibility preset for lessons that reproduce an analysis
             // originally taught with ggplot2. This is deliberately a visual
@@ -294,6 +387,7 @@ impl PlotTheme {
                 caption_size: 9.0,
                 axis_width: 0.8,
                 grid_width: 1.0,
+                palette: None,
             },
             // `seurat` intentionally remains presentation-compatible with the
             // old renderer. It changes palettes in biological plots, not the
@@ -315,6 +409,7 @@ impl PlotTheme {
                 caption_size: 9.0,
                 axis_width: 1.0,
                 grid_width: 0.0,
+                palette: None,
             },
         }
     }
@@ -322,10 +417,70 @@ impl PlotTheme {
     pub(crate) fn is_adaptive(self) -> bool {
         self.kind != PlotThemeKind::Legacy
     }
+
+    pub(crate) fn is_dark(self) -> bool {
+        self.kind == PlotThemeKind::Dark
+    }
+
+    /// The colour of group `index` of `count`: the named palette's if one was
+    /// asked for, or `usual`.
+    pub(crate) fn category(self, index: usize, count: usize, usual: &'static str) -> &'static str {
+        self.palette.map_or(usual, |palette| {
+            palette.category(index, count, self.is_dark())
+        })
+    }
+
+    /// The colours of `count` groups where ggplot2's hues are the usual ones.
+    pub(crate) fn group_colours(self, count: usize) -> Vec<String> {
+        match self.palette {
+            Some(palette) => (0..count)
+                .map(|index| palette.category(index, count, self.is_dark()).to_string())
+                .collect(),
+            None => hue_palette(count),
+        }
+    }
+
+    /// The colour of the value at `t` from 0 to 1 under a named palette.
+    pub(crate) fn ramp(self, t: f64) -> Option<String> {
+        self.palette
+            .map(|palette| palette.ramp(t, self.is_dark()).to_string())
+    }
+
+    /// `element`, an SVG element, as it should show on this theme's
+    /// background. Plots draw outlines, whiskers and guides in fixed blacks
+    /// and pale greys, which suit a white page: on the dark theme the blacks
+    /// become its axis colour and the pale greys its grid colour. Text keeps
+    /// its fill, as labels inside a cell are picked against the cell.
+    pub(crate) fn on_background(self, element: &str) -> String {
+        const BLACKS: [&str; 9] = [
+            "#000", "#000000", "#111", "#111111", "#202020", "#222", "#333", "#333333", "black",
+        ];
+        const PALE: [&str; 6] = ["#ccc", "#ddd", "#eee", "#cccccc", "#dddddd", "#eeeeee"];
+        let text = element.starts_with("<text");
+        let mut out = element.to_string();
+        for (colours, shown) in [
+            (&BLACKS[..], self.axis_colour),
+            (&PALE[..], self.grid_colour),
+        ] {
+            for colour in colours {
+                out = out.replace(
+                    &format!("stroke=\"{colour}\""),
+                    &format!("stroke=\"{shown}\""),
+                );
+                if !text {
+                    out = out.replace(&format!("fill=\"{colour}\""), &format!("fill=\"{shown}\""));
+                }
+            }
+        }
+        out
+    }
 }
 
 pub(crate) fn plot_theme(opts: &RecordMap) -> PlotTheme {
-    PlotTheme::from_name(get_opt_str(opts, "theme", "biolang"))
+    PlotTheme {
+        palette: named_palette(opts),
+        ..PlotTheme::from_name(get_opt_str(opts, "theme", "biolang"))
+    }
 }
 
 /// Theme for the statistical plot family.
@@ -335,5 +490,8 @@ pub(crate) fn plot_theme(opts: &RecordMap) -> PlotTheme {
 /// figures keep `plot_theme` and its historical look. `{theme: "..."}`
 /// overrides either.
 pub(crate) fn stats_plot_theme(opts: &RecordMap) -> PlotTheme {
-    PlotTheme::from_name(get_opt_str(opts, "theme", "ggplot"))
+    PlotTheme {
+        palette: named_palette(opts),
+        ..PlotTheme::from_name(get_opt_str(opts, "theme", "ggplot"))
+    }
 }

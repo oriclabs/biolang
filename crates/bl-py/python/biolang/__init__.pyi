@@ -787,7 +787,7 @@ def clump(sumstats: Any, p_threshold: Any = ..., window_kb: Any = ..., /) -> Any
     Clumps by distance: takes the most significant SNP at or below p_threshold, drops other SNPs on its chromosome within window_kb kb, and repeats; returns the index SNP rows (needs chrom, pos, pval)."""
 
 def clustered_heatmap(data: Any, arg2: Any = ..., /) -> Any:
-    """clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, format}?) → Str (SVG) | Record | Nil
+    """clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, format}?) → Str (SVG) | Record | Nil
 
     Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Returns SVG text; format "spec" returns a Record."""
 
@@ -1285,7 +1285,7 @@ def delta_delta_ct(sample_delta_ct: Any, control_delta_ct: Any, /) -> Any:
     Returns the 2^-ddCt fold change, 2^-(sample_delta_ct - control_delta_ct), for two numbers or element-wise for two equal-length lists."""
 
 def density(data: Any, arg2: Any = ..., /) -> Any:
-    """density(data, {bandwidth, title, xlab, ylab, width, height, theme, format}?) → Str (SVG) | Nil
+    """density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil
 
     Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text."""
 
@@ -1472,7 +1472,7 @@ def dot(a: Any, b: Any, /) -> Any:
         dot(matrix([[1,0],[0,1]]), matrix([[5],[6]]))  # → matmul"""
 
 def dot_plot(matrix: Any, clusters: Any, arg3: Any = ..., /) -> Any:
-    """dot_plot(matrix, clusters, {genes, features, title, width, height, theme, format}?) → Str (SVG) | Record
+    """dot_plot(matrix, clusters, {genes, features, title, width, height, theme, palette, format}?) → Str (SVG) | Record
 
     Draws a single-cell marker dot plot from a cells x genes matrix and one cluster label per cell: dot size is the fraction of cells expressing (> 0), colour the per-gene z-scored cluster mean. Returns SVG text; format "spec" returns a Record."""
 
@@ -1783,7 +1783,7 @@ def feature_group(features: Any, mz_tol_ppm: Any = ..., rt_tol: Any = ..., /) ->
     Groups LC-MS features whose mz agree within mz_tol_ppm (default 5 ppm) and rt within rt_tol (default 0.1), transitively, and returns the table with an added 0-based group_id column."""
 
 def feature_plot(points: Any, arg2: Any = ..., /) -> Any:
-    """feature_plot(points, {feature, color, label_col, point_size, title, theme, format}?) → Str (SVG) | Record | Nil
+    """feature_plot(points, {feature, color, label_col, point_size, title, theme, palette, format}?) → Str (SVG) | Record | Nil
 
     Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous `feature` column, or by a cluster column when none is given. Returns SVG text; format "spec" returns a Record."""
 
@@ -2419,7 +2419,7 @@ def head(list: Any, n: Any = ..., /) -> Any:
     The first n elements of a list, or rows of a table; 5 when n is left out."""
 
 def heatmap(data: Any, arg2: Any = ..., /) -> Any:
-    """heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, legend_title, format}?) → Str (SVG) | Record
+    """heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, format}?) → Str (SVG) | Record
 
     Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Returns SVG text; format "spec" returns a Record freezing order and colour domain."""
 
@@ -3088,7 +3088,7 @@ def last(collection: Any, /) -> Any:
 def layered_plot(table: Any, opts: Any = ..., /) -> Any:
     """layered_plot(table, opts?) -> Str (SVG) | Record
 
-    Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.
+    Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; palette is a list of colours or okabe_ito, viridis or cividis.
 
     Example (BioLang):
 
@@ -3282,7 +3282,7 @@ def loh_detect(vafs: Any, /) -> Any:
     Summarises loss of heterozygosity from heterozygous-SNP allele frequencies: counts SNPs with |VAF - 0.5| above 0.2 and returns n_snps, n_loh_snps, loh_fraction, mean_vaf and the median deviation from 0.5."""
 
 def lollipop(table: Any, arg2: Any = ..., /) -> Any:
-    """lollipop(table, {pos, label, length, max_labels, title, theme, format}?) → Str (SVG) | Record
+    """lollipop(table, {pos, label, length, max_labels, title, theme, palette, format}?) → Str (SVG) | Record
 
     Draws a lollipop plot of mutations along a protein or sequence from a Table with position, count/height and optional label columns; `length` fixes the full sequence domain. Returns SVG text; format "spec" returns the plot spec Record."""
 
@@ -3312,7 +3312,7 @@ def lr_score(matrix: Any, cell_labels: Any, lr_pairs: Any, /) -> Any:
     Scores ligand-receptor signalling between labelled cell groups of a cells x genes matrix as mean ligand expression in the sender times mean receptor expression in the receiver for each [ligand_idx, receptor_idx] pair; returns sender, receiver, ligand_idx, receptor_idx, score rows above 0, highest first."""
 
 def ma_plot(table: Any, arg2: Any = ..., /) -> Any:
-    """ma_plot(table, {a, m, title, width, height, format}?) → Str (SVG) | Record
+    """ma_plot(table, {a, m, title, theme, width, height, format}?) → Str (SVG) | Record
 
     Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| > 1. Returns SVG text; format "spec" returns a Record."""
 
@@ -3337,7 +3337,7 @@ def mahalanobis(points: Any, center: Any = ..., cov: Any = ..., /) -> Any:
     mahalanobis(points, center?, cov?): squared Mahalanobis distance of each row; the centre and covariance default to those of the points."""
 
 def manhattan(table: Any, arg2: Any = ..., /) -> Any:
-    """manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, format}?) → Str (SVG) | Record
+    """manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, palette, format}?) → Str (SVG) | Record
 
     Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Returns SVG text; format "spec" returns the plot spec Record."""
 
@@ -4121,7 +4121,7 @@ def pca(data: Any, n_components: Any = ..., /) -> Any:
         pca(matrix([[1,2],[3,4],[5,6]]), 2)  # → PCA result"""
 
 def pca_plot(data: Any, arg2: Any = ..., /) -> Any:
-    """pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, format}?) → Str (SVG) | Record | Nil
+    """pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, format}?) → Str (SVG) | Record | Nil
 
     Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Returns SVG text; format "spec" returns a Record."""
 
@@ -4276,7 +4276,7 @@ def plnorm(x: Any, meanlog: Any = ..., sdlog: Any = ..., /) -> Any:
 def plot(table: Any, opts: Any = ..., /) -> Any:
     """plot(table, opts?) → Str (SVG) | Record
 
-    Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, and format "spec" or "data" returns a record instead."""
+    Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, theme "dark" suits a dark page, palette names the colours (okabe_ito, viridis or cividis, all safe for colour blindness), and format "spec" or "data" returns a record instead."""
 
 def plot_grid(plots: Any, arg2: Any = ..., /) -> Any:
     """plot_grid(plots, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record
@@ -6662,7 +6662,7 @@ def umap(data: Any, n_components: Any, arg3: Any = ..., /) -> Any:
     Embeds the rows of a Matrix or list of lists with UMAP (defaults 15 neighbors, 200 epochs, min_dist 0.1, seed 42, euclidean) and returns an n_rows x n_components Matrix."""
 
 def umap_plot(points: Any, arg2: Any = ..., /) -> Any:
-    """umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, format}?) → Str (SVG) | Record | Nil
+    """umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, palette, format}?) → Str (SVG) | Record | Nil
 
     Draws a 2-D embedding scatter (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. Returns SVG text; format "spec" returns a Record."""
 
@@ -6861,7 +6861,7 @@ def violin_data(values: Any, arg2: Any = ..., /) -> Any:
     Computes a Gaussian KDE for a List of numbers (bw.nrd0 bandwidth times `adjust`) and returns violin geometry: a data Table of x, density and scaled density at `points` grid points."""
 
 def violin_plot(data: Any, arg2: Any = ..., /) -> Any:
-    """violin_plot(data, {value, group, title, theme, legend, width, height, format}?) → Str (SVG) | Record
+    """violin_plot(data, {value, group, title, theme, palette, legend, width, height, format}?) → Str (SVG) | Record
 
     Draws one Gaussian KDE violin per group from long-form data (a Table or List of records with value and group columns, or a List of numbers), trimmed to each group's range. Returns SVG text; format "spec" returns a Record."""
 
@@ -6876,7 +6876,7 @@ def vj_usage(repertoire: Any, segment: Any = ..., /) -> Any:
     Returns gene usage for one segment column (v, d, j or c; default v) as gene, count and fraction, sorted by count descending."""
 
 def volcano(table: Any, arg2: Any = ..., /) -> Any:
-    """volcano(table, {fc, p, fc_threshold, p_threshold, title, width, height, format}?) → Str (SVG) | Record
+    """volcano(table, {fc, p, fc_threshold, p_threshold, title, theme, width, height, format}?) → Str (SVG) | Record
 
     Draws a volcano plot of log2 fold change (`fc`, default log2fc) against -log10 p (`p`, default pvalue) from a Table with dashed `fc_threshold` (1) and `p_threshold` (0.05) lines. Returns SVG text; format "spec" returns a Record."""
 

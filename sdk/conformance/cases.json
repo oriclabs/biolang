@@ -165,6 +165,14 @@
         {"eval": "alignment_text({names: [\"a\", \"b\"], sequences: [\"AC.T\", \"ACGT\"]}, {format: \"phylip\"})", "expect": {"ok": true, "value": " 2 4\na         AC-T\nb         ACGT\n"}},
         {"call": "parse_alignment", "args": ["CLUSTAL W\n\na ACGT\nb ACG\n"], "expect": {"ok": false, "error_kind": "IOError", "error_contains": "line 4"}}
       ]
+    },
+    {
+      "name": "plots take a palette by name and a dark theme",
+      "steps": [
+        {"eval": "contains(plot(to_table([{x: 1, a: 2, b: 3}, {x: 2, a: 4, b: 5}]), {type: \"line\", y: [\"a\", \"b\"], palette: \"okabe_ito\"}), \"#e69f00\")", "expect": {"ok": true, "value": true}},
+        {"eval": "contains(heatmap([[0.0, 0.5], [0.75, 1.0]], {palette: \"cividis\", theme: \"dark\"}), \"#fee838\")", "expect": {"ok": true, "value": true}},
+        {"eval": "layered_plot(to_table([{x: 1.0, y: 2.0}]), {palette: \"rainbow\"})", "expect": {"ok": false, "error_contains": "okabe_ito"}}
+      ]
     }
   ]
 }

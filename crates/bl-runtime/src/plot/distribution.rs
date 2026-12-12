@@ -1180,7 +1180,7 @@ pub(super) fn builtin_ecdf_plot(args: Vec<Value>) -> Result<Value> {
         hi - lo
     };
 
-    let mut canvas = SvgCanvas::new(width, height);
+    let mut canvas = SvgCanvas::for_options(width, height, &opts);
     let right_edge = canvas.margin.left + canvas.plot_width();
     let x_scale = Scale {
         domain: (lo, lo + span),
@@ -1348,7 +1348,7 @@ pub(super) fn builtin_density_plot(args: Vec<Value>) -> Result<Value> {
         .fold(0.0f64, f64::max)
         .max(f64::MIN_POSITIVE);
 
-    let mut canvas = SvgCanvas::new(width, height);
+    let mut canvas = SvgCanvas::for_options(width, height, &opts);
     let x_scale = Scale {
         domain: (lo, hi),
         range: (canvas.margin.left, canvas.margin.left + canvas.plot_width()),

@@ -216,7 +216,9 @@ pub(super) fn render_heatmap_geometry_svg(
         ));
     }
     let cell_colour = |t: f64| {
-        if publication_theme && !scheme_explicit {
+        if let Some(colour) = theme.ramp(t) {
+            colour
+        } else if publication_theme && !scheme_explicit {
             if use_diverging {
                 publication_diverging_color(t)
             } else {
@@ -1133,7 +1135,9 @@ pub(super) fn builtin_heatmap(args: Vec<Value>) -> Result<Value> {
         .map(Value::Str);
     }
     let cell_colour = |t: f64| {
-        if publication_theme && !scheme_explicit {
+        if let Some(colour) = theme.ramp(t) {
+            colour
+        } else if publication_theme && !scheme_explicit {
             if use_diverging {
                 publication_diverging_color(t)
             } else {

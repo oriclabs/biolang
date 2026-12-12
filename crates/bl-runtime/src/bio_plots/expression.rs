@@ -1505,6 +1505,8 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
     let colour = |t: f64| {
         if green_black_red {
             green_black_red_color(t)
+        } else if let Some(colour) = theme.ramp(t) {
+            colour
         } else if publication_theme {
             if use_diverging {
                 publication_diverging_color(t)
@@ -2070,7 +2072,9 @@ pub(super) fn render_dot_plot_geometry_svg(
             let x = left + cell_x * (column as f64 + 0.5);
             let radius = radius_max * fraction.sqrt();
             let t = (scaled[row][column] + CLIP) / (2.0 * CLIP);
-            let colour = if publication_theme {
+            let colour = if let Some(colour) = theme.ramp(t) {
+                colour
+            } else if publication_theme {
                 publication_diverging_color(t)
             } else {
                 sequential_color(t)
@@ -2105,7 +2109,9 @@ pub(super) fn render_dot_plot_geometry_svg(
     canvas.add_text(legend_x, bar_top - 6.0, "z-score", "start", legend_size);
     for step in 0..24 {
         let t = 1.0 - step as f64 / 23.0;
-        let colour = if publication_theme {
+        let colour = if let Some(colour) = theme.ramp(t) {
+            colour
+        } else if publication_theme {
             publication_diverging_color(t)
         } else {
             sequential_color(t)
@@ -2744,7 +2750,9 @@ pub(super) fn builtin_dot_plot(args: Vec<Value>) -> Result<Value> {
             // gene on the plot.
             let radius = radius_max * fraction.sqrt();
             let t = (scaled[row][column] + CLIP) / (2.0 * CLIP);
-            let colour = if publication_theme {
+            let colour = if let Some(colour) = theme.ramp(t) {
+                colour
+            } else if publication_theme {
                 publication_diverging_color(t)
             } else {
                 sequential_color(t)
@@ -2782,7 +2790,9 @@ pub(super) fn builtin_dot_plot(args: Vec<Value>) -> Result<Value> {
     canvas.add_text(legend_x, bar_top - 6.0, "z-score", "start", legend_size);
     for step in 0..24 {
         let t = 1.0 - step as f64 / 23.0;
-        let colour = if publication_theme {
+        let colour = if let Some(colour) = theme.ramp(t) {
+            colour
+        } else if publication_theme {
             publication_diverging_color(t)
         } else {
             sequential_color(t)

@@ -71,7 +71,7 @@ pub(super) fn render_volcano_svg(
         .filter(|v| v.is_finite())
         .collect();
     let (_, y_max) = col_range(&finite_y);
-    let mut canvas = SvgCanvas::new(width, height);
+    let mut canvas = SvgCanvas::for_options(width, height, opts);
     let x_scale = Scale {
         domain: (-x_abs, x_abs),
         range: (canvas.margin.left, canvas.margin.left + canvas.plot_width()),
@@ -174,7 +174,7 @@ pub(super) fn render_ma_svg(
     let (x_min, x_max) = col_range(&a_log);
     let (y_min, y_max) = col_range(m_vals);
     let y_abs = y_min.abs().max(y_max.abs());
-    let mut canvas = SvgCanvas::new(width, height);
+    let mut canvas = SvgCanvas::for_options(width, height, opts);
     let x_scale = Scale {
         domain: (x_min, x_max),
         range: (canvas.margin.left, canvas.margin.left + canvas.plot_width()),

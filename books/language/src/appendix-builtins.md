@@ -48,8 +48,8 @@ Options:
   `y_breaks`, `x_minor_breaks`, `y_minor_breaks`. Category axes use 0.6-unit
   expansion. `x_levels`, `color_levels`, `shape_levels`, and `facet_levels`
   explicitly order categories and must include all observed categories.
-- Aesthetics: `palette` (a list with at least one colour per mapped category;
-  default hue palette), `color_type: "categorical"` for numeric category codes,
+- Aesthetics: `palette` (a list with at least one colour per mapped category,
+  or `"okabe_ito"`, `"viridis"` or `"cividis"`; default hue palette), `color_type: "categorical"` for numeric category codes,
   `color_breaks` for the continuous blue CIELAB scale, `shapes` (circle, triangle,
   square), `alpha` (0–1), and point `size` (radius in pixels).
 - Jitter: `jitter_width` (default 0.4 x units), `jitter_height` (default 0),
@@ -65,7 +65,7 @@ Options:
   `facet_by`, `facet_columns`, `facet_gap` (31), `strip_height` (24),
   `label_wrap` (character width, 0 disables wrapping). Facets share scales and
   compute summaries independently; geometry is clipped to each panel.
-- Styling: `theme` (`grey` or `bw`), `vertical_grid`, `horizontal_grid`,
+- Styling: `theme` (`grey`, `bw` or `dark`), `vertical_grid`, `horizontal_grid`,
   `legend`, `legend_width` (reserved space; set 0 when disabling a previously
   explicitly sized legend), `legend_y`, `title`, `subtitle`, `xlabel`, `ylabel`,
   `axis_size`, `title_size`, and `title_bold`.
@@ -79,6 +79,31 @@ and a density table). This is the same computed geometry used for rendering.
 and native `save_png`. SVG is the default; `html`/`canvas` provide the existing
 standalone SVG/canvas export wrapper. Browser figures also use Studio's export
 controls. ASCII rendering is not supported for this plot kind.
+
+## Plot themes and palettes
+
+`{theme: "..."}` sets the look of a plot: `publication`, `minimal`, `ggplot`,
+`classic` or `dark`. `dark` works on every plot and suits a dark page or slide;
+the others apply to the plots that list `theme` in their signature.
+
+`{palette: "..."}` sets the colours of groups and values on the plots that list
+`palette`:
+
+| Palette | For |
+|---|---|
+| `"okabe_ito"` | Up to eight groups. Values drawn under it take viridis |
+| `"viridis"` | Ordered groups, and values from low to high |
+| `"cividis"` | The same; it looks much alike with and without red-green colour blindness |
+
+All three can be told apart with the common forms of colour blindness. On the
+dark theme, viridis and cividis start a fifth of the way up, as their first
+colours are as dark as the page. Options that take a colour accept any CSS
+colour: a name such as `steelblue`, `#rgb`, `#rrggbb`, `rgb(...)` or `hsl(...)`.
+
+```text
+umap_plot(cells, {color: "cluster", palette: "okabe_ito", theme: "dark"})
+heatmap(matrix, {palette: "cividis"})
+```
 
 ## Sequence Operations
 

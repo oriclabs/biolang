@@ -860,8 +860,13 @@ fn survival_colours(opts: &RecordMap, groups: usize) -> Result<Vec<String>> {
         {
             return Ok(hue_palette(groups));
         }
+        let theme = plot_theme(opts);
         return Ok((0..groups)
-            .map(|index| PALETTE[index % PALETTE.len()].to_string())
+            .map(|index| {
+                theme
+                    .category(index, groups, PALETTE[index % PALETTE.len()])
+                    .to_string()
+            })
             .collect());
     };
     let Value::List(values) = value else {

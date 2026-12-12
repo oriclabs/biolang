@@ -129,7 +129,13 @@ pub(super) fn build_cartesian_plot_spec(
         }
         series.push(CartesianSeries {
             name: column.clone(),
-            colour: PALETTE[series_index % PALETTE.len()].to_string(),
+            colour: plot_theme(opts)
+                .category(
+                    series_index,
+                    y_columns.len(),
+                    PALETTE[series_index % PALETTE.len()],
+                )
+                .to_string(),
             points,
         });
     }
@@ -608,7 +614,8 @@ pub(super) fn render_cartesian_plot_spec(
             }
         }
     }
-    draw_legend(&mut canvas, &series_names);
+    let colours: Vec<String> = spec.series.iter().map(|item| item.colour.clone()).collect();
+    draw_legend(&mut canvas, &series_names, &colours);
     canvas.draw_x_axis(
         &Scale {
             domain: spec.x_domain,

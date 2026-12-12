@@ -1473,7 +1473,7 @@ pub(super) fn builtin_upset_plot(args: Vec<Value>) -> Result<Value> {
     if fmt == "svg" {
         let w = get_opt_f64(&opts, "width", 700.0);
         let h = get_opt_f64(&opts, "height", 500.0);
-        let mut c = SvgCanvas::new(w, h);
+        let mut c = SvgCanvas::for_options(w, h, &opts);
         let left_bar_w = 100.0;
         c.margin.left = left_bar_w + 60.0;
         c.margin.bottom = 40.0;
@@ -1530,7 +1530,8 @@ pub(super) fn builtin_upset_plot(args: Vec<Value>) -> Result<Value> {
                 y - 6.0,
                 bar_len,
                 12.0,
-                PALETTE[si % PALETTE.len()],
+                c.theme
+                    .category(si, set_sizes.len(), PALETTE[si % PALETTE.len()]),
             );
             c.add_text(
                 c.margin.left - bar_len - 8.0,

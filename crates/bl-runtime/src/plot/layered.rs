@@ -261,10 +261,11 @@ impl Layer {
         if !["area", "width"].contains(&density_scale.as_str()) {
             return Err(err("density_scale must be area or width"));
         }
+        let dark = string(&o, "theme", "grey")? == "dark";
         Ok(Self {
             geom,
-            color: paint(string(&o, "color", "black")?)?,
-            fill: paint(string(&o, "fill", "white")?)?,
+            color: paint(string(&o, "color", if dark { "#e6e8eb" } else { "black" })?)?,
+            fill: paint(string(&o, "fill", if dark { "#262a32" } else { "white" })?)?,
             color_by: Mapping::new(t, &o, "color_by", missing, false)?,
             fill_by: Mapping::new(t, &o, "fill_by", missing, false)?,
             shape_by: Mapping::new(t, &o, "shape_by", missing, true)?,
@@ -553,7 +554,22 @@ impl<'a> Chart<'a> {
             .map(|m| m.levels.len())
             .max()
             .unwrap_or(1);
-        let palette = if let Some(v) = strings(&o, "palette")? {
+        let named = match o.get("palette") {
+            Some(Value::Str(name)) => Some(NamedPalette::from_name(name).ok_or_else(|| {
+                err(format!(
+                    "unknown palette \"{name}\"; give a List of colours, or one of {}",
+                    NamedPalette::NAMES.join(", ")
+                ))
+            })?),
+            _ => None,
+        };
+        let palette = if let Some(named) = named {
+            PlotTheme {
+                palette: Some(named),
+                ..PlotTheme::from_name(string(&o, "theme", "grey")?)
+            }
+            .group_colours(n)
+        } else if let Some(v) = strings(&o, "palette")? {
             if v.is_empty() {
                 return Err(err("palette cannot be empty"));
             }
@@ -837,14 +853,15 @@ impl Chart<'_> {
             return Err(err("invalid canvas, font, wrapping, or facet dimensions"));
         }
         let theme = string(o, "theme", "grey")?;
-        if !["grey", "bw"].contains(&theme) {
-            return Err(err("theme must be grey or bw"));
-        }
-        let bg = if theme == "grey" { "#EBEBEB" } else { "white" };
-        let grid = if theme == "grey" {
-            "#FFFFFF"
-        } else {
-            "#EBEBEB"
+        let (page, ink, bg, grid, edge, strip_fill) = match theme {
+            "grey" => (
+                "white", "#222222", "#EBEBEB", "#FFFFFF", "#333333", "#D9D9D9",
+            ),
+            "bw" => ("white", "#222222", "white", "#EBEBEB", "#333333", "#D9D9D9"),
+            "dark" => (
+                "#1b1e24", "#e6e8eb", "#262a32", "#3a3f49", "#b4b9c2", "#3a3f49",
+            ),
+            _ => return Err(err("theme must be grey, bw, or dark")),
         };
         let mut legends: Vec<(&Mapping, &str)> = vec![];
         for l in &self.layers {
@@ -915,8 +932,8 @@ impl Chart<'_> {
         if left < 0. || top < 0. || right > w || bottom > h || pw <= 0. || ph <= 0. {
             return Err(err("margins/facet gaps leave no plotting area"));
         }
-        let mut out=format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\" role='img' aria-label='{}'><g font-family='Arial, sans-serif' fill='#222222'>",xml(if title.is_empty() {"Layered statistical plot"} else {title}));
-        rect(&mut out, 0., 0., w, h, "white", "none");
+        let mut out=format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\" role='img' aria-label='{}'><g font-family='Arial, sans-serif' fill='{ink}'>",xml(if title.is_empty() {"Layered statistical plot"} else {title}));
+        rect(&mut out, 0., 0., w, h, page, "none");
         if self.x_name.is_empty() {
             rect(&mut out, 7., 7., w - 14., h - 14., bg, "none");
             out.push_str("</g></svg>");
@@ -959,7 +976,7 @@ impl Chart<'_> {
                     "end",
                     false,
                 );
-                line(&mut out, pl - 4., sy(*y), pl, sy(*y), "#333333", 1.);
+                line(&mut out, pl - 4., sy(*y), pl, sy(*y), edge, 1.);
             }
             if horizontal {
                 for y in &ym {
@@ -987,7 +1004,7 @@ impl Chart<'_> {
                         "middle",
                         false,
                     );
-                    line(&mut out, sx(v), pb, sx(v), pb + 4., "#333333", 1.);
+                    line(&mut out, sx(v), pb, sx(v), pb + 4., edge, 1.);
                 }
             }
             if vertical {
@@ -1003,15 +1020,7 @@ impl Chart<'_> {
                     line(&mut out, sx(i as f64), pt, sx(i as f64), pb, grid, 1.);
                 }
                 if bottom_panel {
-                    line(
-                        &mut out,
-                        sx(i as f64),
-                        pb,
-                        sx(i as f64),
-                        pb + 4.,
-                        "#333333",
-                        1.,
-                    );
+                    line(&mut out, sx(i as f64), pb, sx(i as f64), pb + 4., edge, 1.);
                     for (j, label) in wrap(label, wrap_width as usize).iter().enumerate() {
                         text(
                             &mut out,
@@ -1119,10 +1128,10 @@ impl Chart<'_> {
             }
             out.push_str("</svg>");
             if theme == "bw" {
-                rect(&mut out, pl, pt, pw, ph, "none", "#333333");
+                rect(&mut out, pl, pt, pw, ph, "none", edge);
             }
             if self.facet {
-                rect(&mut out, pl, pt - strip, pw, strip, "#D9D9D9", "#333333");
+                rect(&mut out, pl, pt - strip, pw, strip, strip_fill, edge);
                 text(
                     &mut out,
                     (pl + pr) / 2.,

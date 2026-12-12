@@ -5833,7 +5833,7 @@ fn grouped_relationship_diagnostic_plot(
                 None,
             ))
         }
-        None => crate::plot::hue_palette(fitted.len()),
+        None => theme.group_colours(fitted.len()),
     };
     // ggplot2's `geom_point()` is opaque by default; `alpha` restores the
     // translucency that helps when a dense cloud overplots itself.
@@ -6880,7 +6880,7 @@ fn group_diagnostic_plot(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let group_fills = fill_by_group.then(|| crate::plot::hue_palette(groups.len()));
+    let group_fills = fill_by_group.then(|| theme.group_colours(groups.len()));
     let show_box = match opts.get("box") {
         None | Some(Value::Bool(true)) => true,
         Some(Value::Bool(false)) => false,
@@ -9075,7 +9075,7 @@ fn linear_diagnostic_plot(args: Vec<Value>) -> Result<Value> {
         let mut levels = kept.iter().filter_map(category_label).collect::<Vec<_>>();
         levels.sort();
         levels.dedup();
-        let palette = crate::plot::hue_palette(levels.len());
+        let palette = crate::plot::stats_plot_theme(&opts).group_colours(levels.len());
         colour_of = Some(
             kept.iter()
                 .map(|item| {
@@ -9217,7 +9217,7 @@ fn linear_diagnostic_plot(args: Vec<Value>) -> Result<Value> {
             "start",
             theme.legend_size,
         );
-        let palette = crate::plot::hue_palette(levels.len());
+        let palette = theme.group_colours(levels.len());
         for (index, level) in levels.iter().enumerate() {
             let y = canvas.margin.top + 28.0 + 22.0 * index as f64;
             canvas.add_circle_with_opacity(legend_x + 5.0, y - 3.0, 3.5, &palette[index], 1.0);

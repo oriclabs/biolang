@@ -92,7 +92,10 @@ pub(super) fn render_pca_scores_svg(
             }
         }
     }
-    let colours = if get_opt_str(opts, "palette", "").eq_ignore_ascii_case("ggplot") {
+    let count = next_colour.max(1);
+    let colours = if canvas.theme.palette.is_some() {
+        canvas.theme.group_colours(count)
+    } else if get_opt_str(opts, "palette", "").eq_ignore_ascii_case("ggplot") {
         hue_palette(next_colour.max(1))
     } else {
         (0..next_colour.max(1))
@@ -1609,7 +1612,9 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
                 } else {
                     (feature_values[i] - lo) / (hi - lo)
                 };
-                if seurat_theme {
+                if let Some(colour) = theme.ramp(t) {
+                    colour
+                } else if seurat_theme {
                     seurat_feature_color(t)
                 } else if publication_theme {
                     publication_sequential_color(t)
@@ -1618,11 +1623,12 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
                 }
             } else if has_groups {
                 let ci = group_map.get(&color_labels[i]).copied().unwrap_or(0);
-                if seurat_theme {
-                    SEURAT_PALETTE[ci % SEURAT_PALETTE.len()].to_string()
+                let usual = if seurat_theme {
+                    SEURAT_PALETTE[ci % SEURAT_PALETTE.len()]
                 } else {
-                    PALETTE[ci % PALETTE.len()].to_string()
-                }
+                    PALETTE[ci % PALETTE.len()]
+                };
+                theme.category(ci, group_order.len(), usual).to_string()
             } else {
                 "#4e79a7".to_string()
             }
@@ -1690,7 +1696,9 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
                     y,
                     12.0,
                     bar_height / steps as f64 + 0.6,
-                    &if seurat_theme {
+                    &if let Some(colour) = theme.ramp(t) {
+                        colour
+                    } else if seurat_theme {
                         seurat_feature_color(t)
                     } else if publication_theme {
                         publication_sequential_color(t)
@@ -1731,6 +1739,7 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
                 } else {
                     PALETTE[gi % PALETTE.len()]
                 };
+                let color = theme.category(gi, group_order.len(), color);
                 c.add_circle(column_x + 5.0, ly + 4.0, 4.0, color);
                 c.add_text(column_x + 13.0, ly + 8.0, gname, "start", theme.legend_size);
             }

@@ -93,7 +93,8 @@ pub(super) fn render_legacy_violin_svg(shapes: &[ViolinShape], opts: &RecordMap)
         );
         c.elements.push(format!(
             r#"<polygon points="{all_points}" fill="{}" opacity="0.6" />"#,
-            PALETTE[gi % PALETTE.len()]
+            c.theme
+                .category(gi, shapes.len(), PALETTE[gi % PALETTE.len()])
         ));
         c.add_text(
             cx,
@@ -234,7 +235,8 @@ pub(super) fn render_long_violin_svg(shapes: &[ViolinShape], opts: &RecordMap) -
         .flat_map(|shape| shape.points.iter().map(|point| point.1))
         .fold(0.0_f64, f64::max)
         .max(1e-9);
-    let ggplot_colours = ggplot_like.then(|| hue_palette(shapes.len()));
+    let ggplot_colours =
+        (ggplot_like || theme.palette.is_some()).then(|| theme.group_colours(shapes.len()));
 
     for (gi, shape) in shapes.iter().enumerate() {
         let centre = canvas.margin.left + slot * (gi as f64 + 0.5);
@@ -264,10 +266,10 @@ pub(super) fn render_long_violin_svg(shapes: &[ViolinShape], opts: &RecordMap) -
                 y_scale.map(value)
             ));
         }
-        let colour = if seurat_theme {
-            SEURAT_PALETTE[gi % SEURAT_PALETTE.len()]
-        } else if let Some(colours) = &ggplot_colours {
+        let colour = if let Some(colours) = &ggplot_colours {
             colours[gi].as_str()
+        } else if seurat_theme {
+            SEURAT_PALETTE[gi % SEURAT_PALETTE.len()]
         } else {
             PALETTE[gi % PALETTE.len()]
         };
@@ -951,7 +953,8 @@ pub(super) fn builtin_density(args: Vec<Value>) -> Result<Value> {
             ));
             c.elements.push(format!(
                 r#"<polygon points="{points}" fill="{}" opacity="0.4" />"#,
-                PALETTE[gi % PALETTE.len()]
+                c.theme
+                    .category(gi, groups.len(), PALETTE[gi % PALETTE.len()])
             ));
         }
         let dx = Scale {
@@ -1382,7 +1385,8 @@ pub(super) fn builtin_violin_plot(args: Vec<Value>) -> Result<Value> {
         .flat_map(|shape| shape.points.iter().map(|point| point.1))
         .fold(0.0_f64, f64::max)
         .max(1e-9);
-    let ggplot_colours = ggplot_like.then(|| hue_palette(shapes.len()));
+    let ggplot_colours =
+        (ggplot_like || theme.palette.is_some()).then(|| theme.group_colours(shapes.len()));
 
     for (gi, name) in order.iter().enumerate() {
         let values = &groups[name];
@@ -1417,10 +1421,10 @@ pub(super) fn builtin_violin_plot(args: Vec<Value>) -> Result<Value> {
                 y_scale.map(*value)
             ));
         }
-        let colour = if seurat_theme {
-            SEURAT_PALETTE[gi % SEURAT_PALETTE.len()]
-        } else if let Some(colours) = &ggplot_colours {
+        let colour = if let Some(colours) = &ggplot_colours {
             colours[gi].as_str()
+        } else if seurat_theme {
+            SEURAT_PALETTE[gi % SEURAT_PALETTE.len()]
         } else {
             PALETTE[gi % PALETTE.len()]
         };

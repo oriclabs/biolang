@@ -345,7 +345,11 @@ pub(super) fn render_manhattan_svg(
             (
                 x_scale.map(genome_positions[index]),
                 y_scale.map(negative_log_p[index]),
-                PALETTE[chromosome_index % PALETTE.len()],
+                theme.category(
+                    chromosome_index,
+                    spans.len(),
+                    PALETTE[chromosome_index % PALETTE.len()],
+                ),
             )
         })
         .collect::<Vec<_>>();

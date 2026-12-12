@@ -764,7 +764,7 @@ fn builtin_volcano_plot(args: Vec<Value>) -> Result<Value> {
     if fmt == "svg" {
         let w = get_opt_f64(&opts, "width", 600.0);
         let h = get_opt_f64(&opts, "height", 400.0);
-        let mut c = SvgCanvas::new(w, h);
+        let mut c = SvgCanvas::for_options(w, h, &opts);
         let x_scale = Scale {
             domain: (-x_abs, x_abs),
             range: (c.margin.left, c.margin.left + c.plot_width()),

@@ -1620,10 +1620,10 @@ public sealed partial class Session
 
     /// <summary>Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, format}?) → Str (SVG) | Record | Nil</c></para>
+    /// <para>BioLang: <c>clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, format}.</param>
+    /// <param name="options">Optional: a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, format}.</param>
     /// <returns>The value (Str (SVG) | Record | Nil), in the wire format.</returns>
     public JsonNode? ClusteredHeatmap(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("clustered_heatmap", 1, [data, options]);
@@ -2663,10 +2663,10 @@ public sealed partial class Session
 
     /// <summary>Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>density(data, {bandwidth, title, xlab, ylab, width, height, theme, format}?) → Str (SVG) | Nil</c></para>
+    /// <para>BioLang: <c>density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {bandwidth, title, xlab, ylab, width, height, theme, format}.</param>
+    /// <param name="options">Optional: a record of options, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}.</param>
     /// <returns>The value (Str (SVG) | Nil), in the wire format.</returns>
     public JsonNode? Density(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("density", 1, [data, options]);
@@ -3056,11 +3056,11 @@ public sealed partial class Session
 
     /// <summary>Draws a single-cell marker dot plot from a cells x genes matrix and one cluster label per cell: dot size is the fraction of cells expressing (&gt; 0), colour the per-gene z-scored cluster mean. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>dot_plot(matrix, clusters, {genes, features, title, width, height, theme, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>dot_plot(matrix, clusters, {genes, features, title, width, height, theme, palette, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="matrix">Required.</param>
     /// <param name="clusters">Required.</param>
-    /// <param name="options">Optional: a record of options, {genes, features, title, width, height, theme, format}.</param>
+    /// <param name="options">Optional: a record of options, {genes, features, title, width, height, theme, palette, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? DotPlot(JsonNode? matrix, JsonNode? clusters, JsonNode? options = null) =>
         InvokeBuiltin("dot_plot", 2, [matrix, clusters, options]);
@@ -3693,10 +3693,10 @@ public sealed partial class Session
 
     /// <summary>Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous `feature` column, or by a cluster column when none is given. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>feature_plot(points, {feature, color, label_col, point_size, title, theme, format}?) → Str (SVG) | Record | Nil</c></para>
+    /// <para>BioLang: <c>feature_plot(points, {feature, color, label_col, point_size, title, theme, palette, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
     /// <param name="points">Required.</param>
-    /// <param name="options">Optional: a record of options, {feature, color, label_col, point_size, title, theme, format}.</param>
+    /// <param name="options">Optional: a record of options, {feature, color, label_col, point_size, title, theme, palette, format}.</param>
     /// <returns>The value (Str (SVG) | Record | Nil), in the wire format.</returns>
     public JsonNode? FeaturePlot(JsonNode? points, JsonNode? options = null) =>
         InvokeBuiltin("feature_plot", 1, [points, options]);
@@ -4992,10 +4992,10 @@ public sealed partial class Session
 
     /// <summary>Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Returns SVG text; format "spec" returns a Record freezing order and colour domain.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, legend_title, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, legend_title, format}.</param>
+    /// <param name="options">Optional: a record of options, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? Heatmap(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("heatmap", 1, [data, options]);
@@ -6343,7 +6343,7 @@ public sealed partial class Session
     public JsonNode? Last(JsonNode? collection) =>
         InvokeBuiltin("last", 1, [collection]);
 
-    /// <summary>Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.</summary>
+    /// <summary>Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; palette is a list of colours or okabe_ito, viridis or cividis.</summary>
     /// <remarks>
     /// <para>BioLang: <c>layered_plot(table, opts?) -&gt; Str (SVG) | Record</c></para>
     /// <code>
@@ -6747,10 +6747,10 @@ public sealed partial class Session
 
     /// <summary>Draws a lollipop plot of mutations along a protein or sequence from a Table with position, count/height and optional label columns; `length` fixes the full sequence domain. Returns SVG text; format "spec" returns the plot spec Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>lollipop(table, {pos, label, length, max_labels, title, theme, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>lollipop(table, {pos, label, length, max_labels, title, theme, palette, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <param name="options">Optional: a record of options, {pos, label, length, max_labels, title, theme, format}.</param>
+    /// <param name="options">Optional: a record of options, {pos, label, length, max_labels, title, theme, palette, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? Lollipop(JsonNode? table, JsonNode? options = null) =>
         InvokeBuiltin("lollipop", 1, [table, options]);
@@ -6815,10 +6815,10 @@ public sealed partial class Session
 
     /// <summary>Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| &gt; 1. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ma_plot(table, {a, m, title, width, height, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>ma_plot(table, {a, m, title, theme, width, height, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <param name="options">Optional: a record of options, {a, m, title, width, height, format}.</param>
+    /// <param name="options">Optional: a record of options, {a, m, title, theme, width, height, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? MaPlot(JsonNode? table, JsonNode? options = null) =>
         InvokeBuiltin("ma_plot", 1, [table, options]);
@@ -6870,10 +6870,10 @@ public sealed partial class Session
 
     /// <summary>Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Returns SVG text; format "spec" returns the plot spec Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, palette, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <param name="options">Optional: a record of options, {chrom, pos, p, threshold, label, highlight, title, theme, format}.</param>
+    /// <param name="options">Optional: a record of options, {chrom, pos, p, threshold, label, highlight, title, theme, palette, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? Manhattan(JsonNode? table, JsonNode? options = null) =>
         InvokeBuiltin("manhattan", 1, [table, options]);
@@ -8419,10 +8419,10 @@ public sealed partial class Session
 
     /// <summary>Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, format}?) → Str (SVG) | Record | Nil</c></para>
+    /// <para>BioLang: <c>pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, format}.</param>
+    /// <param name="options">Optional: a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, format}.</param>
     /// <returns>The value (Str (SVG) | Record | Nil), in the wire format.</returns>
     public JsonNode? PcaPlot(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("pca_plot", 1, [data, options]);
@@ -8743,7 +8743,7 @@ public sealed partial class Session
     public double Plnorm(JsonNode? x, JsonNode? meanlog = null, JsonNode? sdlog = null) =>
         ReturnType.Float("plnorm", InvokeBuiltin("plnorm", 1, [x, meanlog, sdlog]));
 
-    /// <summary>Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, and format "spec" or "data" returns a record instead.</summary>
+    /// <summary>Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, theme "dark" suits a dark page, palette names the colours (okabe_ito, viridis or cividis, all safe for colour blindness), and format "spec" or "data" returns a record instead.</summary>
     /// <remarks>
     /// <para>BioLang: <c>plot(table, opts?) → Str (SVG) | Record</c></para>
     /// </remarks>
@@ -13472,10 +13472,10 @@ public sealed partial class Session
 
     /// <summary>Draws a 2-D embedding scatter (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, format}?) → Str (SVG) | Record | Nil</c></para>
+    /// <para>BioLang: <c>umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, palette, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
     /// <param name="points">Required.</param>
-    /// <param name="options">Optional: a record of options, {color, color_col, label_col, feature, point_size, aspect, title, theme, format}.</param>
+    /// <param name="options">Optional: a record of options, {color, color_col, label_col, feature, point_size, aspect, title, theme, palette, format}.</param>
     /// <returns>The value (Str (SVG) | Record | Nil), in the wire format.</returns>
     public JsonNode? UmapPlot(JsonNode? points, JsonNode? options = null) =>
         InvokeBuiltin("umap_plot", 1, [points, options]);
@@ -13860,10 +13860,10 @@ public sealed partial class Session
 
     /// <summary>Draws one Gaussian KDE violin per group from long-form data (a Table or List of records with value and group columns, or a List of numbers), trimmed to each group's range. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>violin_plot(data, {value, group, title, theme, legend, width, height, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>violin_plot(data, {value, group, title, theme, palette, legend, width, height, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {value, group, title, theme, legend, width, height, format}.</param>
+    /// <param name="options">Optional: a record of options, {value, group, title, theme, palette, legend, width, height, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? ViolinPlot(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("violin_plot", 1, [data, options]);
@@ -13892,10 +13892,10 @@ public sealed partial class Session
 
     /// <summary>Draws a volcano plot of log2 fold change (`fc`, default log2fc) against -log10 p (`p`, default pvalue) from a Table with dashed `fc_threshold` (1) and `p_threshold` (0.05) lines. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>volcano(table, {fc, p, fc_threshold, p_threshold, title, width, height, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>volcano(table, {fc, p, fc_threshold, p_threshold, title, theme, width, height, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <param name="options">Optional: a record of options, {fc, p, fc_threshold, p_threshold, title, width, height, format}.</param>
+    /// <param name="options">Optional: a record of options, {fc, p, fc_threshold, p_threshold, title, theme, width, height, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? Volcano(JsonNode? table, JsonNode? options = null) =>
         InvokeBuiltin("volcano", 1, [table, options]);

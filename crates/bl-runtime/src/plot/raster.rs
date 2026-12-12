@@ -6,28 +6,90 @@
 use super::*;
 use bl_core::value::RecordMap;
 
-/// `#rrggbb` to premultiplied-ready RGBA, with the alpha add_circle applies.
+/// A CSS colour as RGBA, with `alpha` multiplied into its own opacity.
 ///
 /// The rastered and vector paths have to agree on colour as well as position,
 /// or the same plot changes appearance when it crosses the raster threshold.
-/// add_circle draws every point at opacity 0.7, so that is baked in here.
-pub(crate) fn hex_to_rgba(hex: &str, alpha: f64) -> [u8; 4] {
-    let digits = hex.strip_prefix('#').unwrap_or(hex);
-    let channel = |at: usize| -> u8 {
-        digits
-            .get(at..at + 2)
-            .and_then(|pair| u8::from_str_radix(pair, 16).ok())
-            .unwrap_or(0)
-    };
-    if digits.len() < 6 {
-        return [0, 0, 0, (alpha.clamp(0.0, 1.0) * 255.0) as u8];
+/// On the vector path the SVG viewer reads the colour, so everything a viewer
+/// takes is read here too: names, `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`,
+/// `rgb()` and `hsl()`. A viewer paints a colour it cannot read black, and so
+/// does this.
+pub(crate) fn colour_to_rgba(colour: &str, alpha: f64) -> [u8; 4] {
+    let ([r, g, b], own) = parse_css_colour(colour).unwrap_or(([0, 0, 0], 1.0));
+    [r, g, b, (alpha.clamp(0.0, 1.0) * own * 255.0) as u8]
+}
+
+/// The RGB value and opacity of a CSS colour, or None if it is not one.
+pub(crate) fn parse_css_colour(colour: &str) -> Option<([u8; 3], f64)> {
+    let colour = colour.trim().to_ascii_lowercase();
+    if let Some(digits) = colour.strip_prefix('#') {
+        let nibbles: Vec<u8> = digits
+            .chars()
+            .map(|c| c.to_digit(16).map(|d| d as u8))
+            .collect::<Option<_>>()?;
+        let bytes: Vec<u8> = match nibbles.len() {
+            3 | 4 => nibbles.iter().map(|d| d * 17).collect(),
+            6 | 8 => nibbles.chunks(2).map(|d| d[0] * 16 + d[1]).collect(),
+            _ => return None,
+        };
+        let opacity = bytes.get(3).map_or(1.0, |a| f64::from(*a) / 255.0);
+        return Some(([bytes[0], bytes[1], bytes[2]], opacity));
     }
-    [
-        channel(0),
-        channel(2),
-        channel(4),
-        (alpha.clamp(0.0, 1.0) * 255.0) as u8,
-    ]
+    if colour == "none" || colour == "transparent" {
+        return Some(([0, 0, 0], 0.0));
+    }
+    if let Some((kind, rest)) = colour.split_once('(') {
+        let parts: Vec<&str> = rest
+            .strip_suffix(')')?
+            .split([',', ' ', '/'])
+            .filter(|part| !part.is_empty())
+            .collect();
+        if !(3..=4).contains(&parts.len()) {
+            return None;
+        }
+        // A number, or a percentage of `whole`.
+        let number = |text: &str, whole: f64| -> Option<f64> {
+            let value = match text.strip_suffix('%') {
+                Some(percent) => percent.parse::<f64>().ok()? / 100.0 * whole,
+                None => text.parse::<f64>().ok()?,
+            };
+            value.is_finite().then_some(value)
+        };
+        let opacity = match parts.get(3) {
+            Some(text) => number(text, 1.0)?.clamp(0.0, 1.0),
+            None => 1.0,
+        };
+        let byte = |value: f64| value.round().clamp(0.0, 255.0) as u8;
+        return match kind {
+            "rgb" | "rgba" => Some((
+                [
+                    byte(number(parts[0], 255.0)?),
+                    byte(number(parts[1], 255.0)?),
+                    byte(number(parts[2], 255.0)?),
+                ],
+                opacity,
+            )),
+            "hsl" | "hsla" => {
+                let hue = number(parts[0].trim_end_matches("deg"), 360.0)?.rem_euclid(360.0);
+                let saturation = number(parts[1], 1.0)?.clamp(0.0, 1.0);
+                let lightness = number(parts[2], 1.0)?.clamp(0.0, 1.0);
+                let spread = saturation * lightness.min(1.0 - lightness);
+                let channel = |offset: f64| {
+                    let k = (offset + hue / 30.0) % 12.0;
+                    byte(255.0 * (lightness - spread * (k - 3.0).min(9.0 - k).clamp(-1.0, 1.0)))
+                };
+                Some(([channel(0.0), channel(8.0), channel(4.0)], opacity))
+            }
+            _ => None,
+        };
+    }
+    CSS_COLOURS
+        .binary_search_by(|(name, _)| (*name).cmp(colour.as_str()))
+        .ok()
+        .map(|at| {
+            let [_, r, g, b] = CSS_COLOURS[at].1.to_be_bytes();
+            ([r, g, b], 1.0)
+        })
 }
 
 /// The opacity `add_circle` writes into every point. The raster path applies it
@@ -423,4 +485,107 @@ pub(super) fn render_png(_svg: &str, _path: &str, _scale: f64) -> Result<()> {
             .to_string(),
         None,
     ))
+}
+
+#[cfg(all(test, feature = "native"))]
+mod colour_tests {
+    use super::*;
+
+    /// The pixel at (x, y) of `svg` as a viewer draws it, over white.
+    fn pixels(svg: &str, at: &[(u32, u32)]) -> Vec<[u8; 3]> {
+        let png = png_bytes(svg, 1.0).unwrap();
+        let image = resvg::tiny_skia::Pixmap::decode_png(&png).unwrap();
+        at.iter()
+            .map(|&(x, y)| {
+                let pixel = image.pixel(x, y).unwrap();
+                [pixel.red(), pixel.green(), pixel.blue()]
+            })
+            .collect()
+    }
+
+    /// Every colour name and form, against the SVG renderer's own reading.
+    #[test]
+    fn colours_are_read_as_an_svg_viewer_reads_them() {
+        let mut colours: Vec<String> = CSS_COLOURS.iter().map(|(n, _)| n.to_string()).collect();
+        assert_eq!(colours.len(), 148);
+        colours.extend(
+            [
+                "SteelBlue",
+                "#f80",
+                "#F80",
+                "#ff8800",
+                "#FF8800",
+                "rgb(12, 200, 99)",
+                "rgb(10%,20%,30%)",
+                "hsl(210, 60%, 40%)",
+                "hsl(0, 100%, 50%)",
+                "hsl(120,100%,25%)",
+            ]
+            .map(str::to_string),
+        );
+        let mut svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="4">"#,
+            colours.len() * 4
+        );
+        for (i, colour) in colours.iter().enumerate() {
+            svg.push_str(&format!(
+                r#"<rect x="{}" y="0" width="4" height="4" fill="{colour}"/>"#,
+                i * 4
+            ));
+        }
+        svg.push_str("</svg>");
+        let at: Vec<(u32, u32)> = (0..colours.len() as u32).map(|i| (i * 4 + 2, 2)).collect();
+        for (colour, drawn) in colours.iter().zip(pixels(&svg, &at)) {
+            // The newest name, from CSS Color 4; resvg does not have it.
+            if colour == "rebeccapurple" {
+                continue;
+            }
+            let [r, g, b, a] = colour_to_rgba(colour, 1.0);
+            assert_eq!(a, 255, "{colour}");
+            for (ours, theirs) in [r, g, b].into_iter().zip(drawn) {
+                assert!(
+                    ours.abs_diff(theirs) <= 1,
+                    "{colour}: {r},{g},{b} {drawn:?}"
+                );
+            }
+        }
+        assert_eq!(colour_to_rgba("not a colour", 1.0), [0, 0, 0, 255]);
+        assert_eq!(colour_to_rgba("#12", 1.0), [0, 0, 0, 255]);
+        assert_eq!(colour_to_rgba("none", 1.0)[3], 0);
+        assert_eq!(colour_to_rgba("#ff000080", 1.0), [255, 0, 0, 128]);
+        assert_eq!(colour_to_rgba("rgba(1, 2, 3, 0.5)", 1.0), [1, 2, 3, 127]);
+    }
+
+    /// The same points on both sides of the raster threshold.
+    #[test]
+    fn a_named_colour_is_the_same_rastered() {
+        let points = ["steelblue", "crimson", "#0a0", "navy", "#4e79a7"]
+            .iter()
+            .enumerate()
+            .map(|(i, colour)| (40.0 + 30.0 * i as f64, 60.0, *colour))
+            .collect::<Vec<_>>();
+        let draw = |enabled: bool| {
+            let mut canvas = SvgCanvas::new(220.0, 120.0);
+            canvas.margin = Margin {
+                top: 10.0,
+                right: 10.0,
+                bottom: 10.0,
+                left: 10.0,
+            };
+            let area = canvas.point_area();
+            let choice = RasterChoice {
+                enabled,
+                scale: 2.0,
+            };
+            canvas.add_scatter(&points, 8.0, area, choice);
+            let at: Vec<(u32, u32)> = points.iter().map(|p| (p.0 as u32, p.1 as u32)).collect();
+            pixels(&canvas.render(), &at)
+        };
+        for ((vector, raster), point) in draw(false).iter().zip(draw(true)).zip(&points) {
+            for (a, b) in vector.iter().zip(raster) {
+                assert!(a.abs_diff(b) <= 2, "{}: {vector:?} {raster:?}", point.2);
+            }
+            assert!(vector.iter().any(|c| *c > 60), "{} is black", point.2);
+        }
+    }
 }

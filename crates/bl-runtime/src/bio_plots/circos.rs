@@ -1208,7 +1208,11 @@ pub(super) fn render_circos_svg(specification: &RecordMap, opts: &RecordMap) -> 
         let legend_x = width - canvas.margin.right + 10.0;
         let mut legend_y = canvas.margin.top + 6.0;
         for (index, row) in track_metadata.rows.iter().enumerate() {
-            let color = PALETTE[index % PALETTE.len()];
+            let color = theme.category(
+                index,
+                track_metadata.rows.len(),
+                PALETTE[index % PALETTE.len()],
+            );
             canvas.add_rect(legend_x, legend_y - 8.0, 9.0, 9.0, color);
             canvas.add_text(
                 legend_x + 14.0,
@@ -1777,7 +1781,7 @@ pub(super) fn builtin_circos_legacy(args: Vec<Value>) -> Result<Value> {
     if fmt == "svg" {
         let w = get_opt_f64(&opts, "width", 500.0);
         let h = get_opt_f64(&opts, "height", 500.0);
-        let mut c = SvgCanvas::new(w, h);
+        let mut c = SvgCanvas::for_options(w, h, &opts);
         let (cx, cy) = (w / 2.0, h / 2.0);
         let r = w.min(h) * 0.38;
         let r_inner = r * 0.85;
@@ -1790,7 +1794,9 @@ pub(super) fn builtin_circos_legacy(args: Vec<Value>) -> Result<Value> {
             chrom_angles.insert(name.clone(), (a1, a2));
             // Draw arc segment
             let ci = chrom_order.iter().position(|c| c == name).unwrap_or(0);
-            let color = PALETTE[ci % PALETTE.len()];
+            let color = c
+                .theme
+                .category(ci, chrom_order.len(), PALETTE[ci % PALETTE.len()]);
             let (x1, y1) = (cx + r * a1.cos(), cy + r * a1.sin());
             let (x2, y2) = (cx + r * a2.cos(), cy + r * a2.sin());
             let (x3, y3) = (cx + r_inner * a2.cos(), cy + r_inner * a2.sin());
@@ -1826,7 +1832,7 @@ pub(super) fn builtin_circos_legacy(args: Vec<Value>) -> Result<Value> {
                         let (px2, py2) = (cx + r_inner * ang2.cos(), cy + r_inner * ang2.sin());
                         c.elements.push(format!(
                             r#"<path d="M {px1:.1},{py1:.1} Q {cx:.1},{cy:.1} {px2:.1},{py2:.1}" fill="none" stroke="{}" opacity="0.4" stroke-width="1.5" />"#,
-                            PALETTE[i % PALETTE.len()]
+                            c.theme.category(i, c1.len(), PALETTE[i % PALETTE.len()])
                         ));
                     }
                 }
@@ -2013,7 +2019,7 @@ pub(super) fn builtin_circos_plot(args: Vec<Value>) -> Result<Value> {
     if fmt == "svg" {
         let w = get_opt_f64(&opts, "width", 500.0);
         let h = w;
-        let mut c = SvgCanvas::new(w, h);
+        let mut c = SvgCanvas::for_options(w, h, &opts);
         let (cx, cy) = (w / 2.0, h / 2.0);
         let r_outer = w.min(h) * 0.40;
         let r_inner = r_outer * 0.82;
@@ -2031,7 +2037,9 @@ pub(super) fn builtin_circos_plot(args: Vec<Value>) -> Result<Value> {
             let a2 = angle + sweep;
             chrom_angles.insert(name.clone(), (a1, a2));
 
-            let color = PALETTE[ci % PALETTE.len()];
+            let color = c
+                .theme
+                .category(ci, chrom_order.len(), PALETTE[ci % PALETTE.len()]);
             let (x1, y1) = (cx + r_outer * a1.cos(), cy + r_outer * a1.sin());
             let (x2, y2) = (cx + r_outer * a2.cos(), cy + r_outer * a2.sin());
             let (x3, y3) = (cx + r_inner * a2.cos(), cy + r_inner * a2.sin());
@@ -2103,7 +2111,7 @@ pub(super) fn builtin_circos_plot(args: Vec<Value>) -> Result<Value> {
                         } else {
                             0
                         };
-                        let color = sequential_color(t);
+                        let color = c.theme.ramp(t).unwrap_or_else(|| sequential_color(t));
                         c.elements.push(format!(
                             r#"<path d="M {bx1:.1},{by1:.1} L {bx2:.1},{by2:.1} A {r_bar:.1},{r_bar:.1} 0 {large_bar} 1 {bx3:.1},{by3:.1} L {bx4:.1},{by4:.1} A {ri:.1},{ri:.1} 0 {large_bar} 0 {bx1:.1},{by1:.1} Z" fill="{color}" opacity="0.8" />"#,
                             ri = r_track_inner

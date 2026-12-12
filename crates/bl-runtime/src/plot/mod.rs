@@ -3,6 +3,9 @@ use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 use std::collections::HashMap;
 
+mod colours;
+pub(crate) use colours::*;
+
 mod theme;
 pub(crate) use theme::*;
 
@@ -1094,7 +1097,7 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value> {
         y_max = y_max.max(0.0);
     }
 
-    let mut canvas = SvgCanvas::new(width, height);
+    let mut canvas = SvgCanvas::for_options(width, height, &opts);
     // No x_scale here: bar positions come from the category layout below and
     // box positions from the column index, so only the vertical scale is
     // shared. The scatter and line arms that needed one now build their own
@@ -1113,6 +1116,7 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value> {
             let group_w = canvas.plot_width() / xs.len() as f64;
             let bar_w = group_w * 0.8 / series.len() as f64;
             let baseline = y_scale.map(0.0f64.max(y_min));
+            let theme = canvas.theme;
             for (index, ys) in series.iter().enumerate() {
                 // A single series keeps its old per-bar colouring, which is what
                 // a bar chart of categories wants; several series colour by
@@ -1129,14 +1133,21 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value> {
                     let bh = (baseline - by).abs();
                     let top = by.min(baseline);
                     let colour = if series.len() == 1 {
-                        PALETTE[i % PALETTE.len()]
+                        theme.category(i, ys.len(), PALETTE[i % PALETTE.len()])
                     } else {
-                        PALETTE[index % PALETTE.len()]
+                        theme.category(index, series.len(), PALETTE[index % PALETTE.len()])
                     };
                     canvas.add_rect(bx, top, bar_w, bh, colour);
                 }
             }
-            draw_legend(&mut canvas, &y_cols);
+            let colours: Vec<String> = (0..y_cols.len())
+                .map(|i| {
+                    theme
+                        .category(i, y_cols.len(), PALETTE[i % PALETTE.len()])
+                        .to_string()
+                })
+                .collect();
+            draw_legend(&mut canvas, &y_cols, &colours);
         }
         "box" => {
             // Box plot per numeric column
@@ -1160,7 +1171,9 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value> {
                     y_scale.map(geometry.q3),
                     bw,
                     (y_scale.map(geometry.q1) - y_scale.map(geometry.q3)).abs(),
-                    PALETTE[ci % PALETTE.len()],
+                    canvas
+                        .theme
+                        .category(ci, table.columns.len(), PALETTE[ci % PALETTE.len()]),
                 );
                 canvas.add_line(
                     bx,
