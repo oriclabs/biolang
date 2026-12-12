@@ -1,7 +1,7 @@
 # ChIP-seq / ATAC-seq QC metrics.
 
 fn frip(reads_in_peaks, total_reads) {
-  frip_score([], total_reads, reads_in_peaks)
+  frip_score(reads_in_peaks, total_reads)
 }
 
 fn tss_score(signal_values, flank=1000) {
