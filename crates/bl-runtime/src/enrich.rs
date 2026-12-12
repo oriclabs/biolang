@@ -8,11 +8,14 @@ pub fn enrich_builtin_list() -> Vec<(&'static str, Arity)> {
         ("enrich", Arity::Exact(3)),
         ("ora", Arity::Exact(3)),
         ("gsea", Arity::Range(2, 3)),
+        ("gsea_multilevel", Arity::Range(2, 3)),
+        ("running_enrichment", Arity::Range(2, 3)),
+        ("parse_gmt", Arity::Exact(1)),
     ]
 }
 
 pub fn is_enrich_builtin(name: &str) -> bool {
-    matches!(name, "read_gmt" | "enrich" | "ora" | "gsea")
+    enrich_builtin_list().iter().any(|(n, _)| *n == name)
 }
 
 pub fn call_enrich_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
@@ -21,6 +24,12 @@ pub fn call_enrich_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "enrich" => builtin_enrich(args, "enrich"),
         "ora" => builtin_enrich(args, "ora"),
         "gsea" => builtin_gsea(args),
+        "gsea_multilevel" => crate::gsea::gsea_multilevel(&args),
+        "running_enrichment" => crate::gsea::running_enrichment(&args),
+        "parse_gmt" => {
+            let text = crate::text_files::str_arg(&args, 0, "parse_gmt", "the text of a GMT file")?;
+            Ok(gene_sets_of(text))
+        }
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
             format!("unknown enrichment builtin '{name}'"),
@@ -49,6 +58,11 @@ fn builtin_read_gmt(args: Vec<Value>) -> Result<Value> {
         )
     })?;
 
+    Ok(gene_sets_of(&content))
+}
+
+/// The sets of a GMT file: a name, a description and the genes, between tabs.
+fn gene_sets_of(content: &str) -> Value {
     let mut map = RecordMap::new();
     for line in content.lines() {
         let fields: Vec<&str> = line.split('\t').collect();
@@ -64,65 +78,7 @@ fn builtin_read_gmt(args: Vec<Value>) -> Result<Value> {
         map.insert(name, Value::List((genes).into()));
     }
 
-    Ok(Value::Map((map).into()))
-}
-
-/// Read gene sets written as a list of `{name, genes}` records.
-///
-/// That is how the tutorials and the enrichment examples all write them, and it
-/// keeps set order readable in source. Shared by `enrich`/`ora` and `gsea` so
-/// the two cannot drift into accepting different shapes.
-/// The gene sets in the order given: with ties in p-value, results follow it.
-fn parse_gene_set_list(value: &Value, func: &str) -> Result<Vec<(String, Vec<String>)>> {
-    let items = match value {
-        Value::List(items) => items,
-        _ => {
-            return Err(BioLangError::type_error(
-                format!("{func}() gene sets must be a List of {{name, genes}} records"),
-                None,
-            ))
-        }
-    };
-
-    let mut sets: Vec<(String, Vec<String>)> = Vec::new();
-    for item in items.iter() {
-        let record = match item {
-            Value::Record(fields) | Value::Map(fields) => fields,
-            _ => {
-                return Err(BioLangError::type_error(
-                    format!("{func}() gene sets must be {{name, genes}} records"),
-                    None,
-                ))
-            }
-        };
-        let name = match record.get("name").and_then(|v| v.as_str()) {
-            Some(name) => name.to_string(),
-            None => {
-                return Err(BioLangError::type_error(
-                    format!("{func}() gene set needs a string 'name'"),
-                    None,
-                ))
-            }
-        };
-        let genes = match record.get("genes") {
-            Some(Value::List(items)) => items
-                .iter()
-                .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                .collect(),
-            _ => {
-                return Err(BioLangError::type_error(
-                    format!("{func}() gene set '{name}' needs a 'genes' list"),
-                    None,
-                ))
-            }
-        };
-        // A name given twice keeps its place, with the later genes.
-        match sets.iter_mut().find(|(existing, _)| *existing == name) {
-            Some(set) => set.1 = genes,
-            None => sets.push((name, genes)),
-        }
-    }
-    Ok(sets)
+    Value::Map((map).into())
 }
 
 /// Over-Representation Analysis using hypergeometric test.
@@ -217,7 +173,7 @@ fn builtin_enrich(args: Vec<Value>, func: &str) -> Result<Value> {
             }
             sets
         }
-        Value::List(_) => parse_gene_set_list(&args[1], func)?,
+        Value::List(_) => crate::gsea::parse_gene_set_list(&args[1], func)?,
         _ => {
             return Err(BioLangError::type_error(
                 format!(
@@ -367,7 +323,9 @@ fn builtin_gsea(args: Vec<Value>) -> Result<Value> {
         // the order sets happen to be written in.
         Value::List(_) => {
             let mut sets: Vec<(String, Vec<String>)> =
-                parse_gene_set_list(&args[1], "gsea")?.into_iter().collect();
+                crate::gsea::parse_gene_set_list(&args[1], "gsea")?
+                    .into_iter()
+                    .collect();
             sets.sort_by(|a, b| a.0.cmp(&b.0));
             sets
         }

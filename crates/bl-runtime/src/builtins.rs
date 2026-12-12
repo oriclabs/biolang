@@ -681,7 +681,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     // unchanged; only a remote or sandboxed run narrows it.
     crate::policy::check(name, &args)?;
     refuse_consumed_stream(name, &args)?;
-    crate::options::check_call(name, &args);
+    crate::options::check_call(name, &args)?;
     match name {
         "print" => {
             let parts: Vec<String> = args.iter().map(format_for_display).collect();
@@ -1505,6 +1505,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         },
         "table" | "to_table" => {
             match &args[0] {
+                Value::Matrix(matrix) => Ok(crate::matrix::named_table(matrix)),
                 // table([{a: 1, b: 2}, ...]) — List of Records (row-oriented)
                 Value::List(items) => {
                     let mut recs: Vec<RecordMap> = Vec::new();
@@ -6595,6 +6596,18 @@ pub(crate) fn modules() -> Vec<Module> {
             call: crate::mixed::call_mixed_builtin,
         },
         Module {
+            name: "expression_models",
+            list: crate::expression_models::expression_builtin_list,
+            claims: crate::expression_models::is_expression_builtin,
+            call: crate::expression_models::call_expression_builtin,
+        },
+        Module {
+            name: "design",
+            list: crate::design::design_builtin_list,
+            claims: crate::design::is_design_builtin,
+            call: crate::design::call_design_builtin,
+        },
+        Module {
             name: "csv",
             list: crate::csv::csv_builtin_list,
             claims: crate::csv::is_csv_builtin,
@@ -6775,6 +6788,13 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::phylo::is_phylo_builtin,
             call: crate::phylo::call_phylo_builtin,
         },
+        #[cfg(feature = "builtins-genetics")]
+        Module {
+            name: "tree_ops",
+            list: crate::tree_ops::tree_ops_builtin_list,
+            claims: crate::tree_ops::is_tree_ops_builtin,
+            call: crate::tree_ops::call_tree_ops_builtin,
+        },
         #[cfg(feature = "builtins-omics")]
         Module {
             name: "chipseq",
@@ -6863,6 +6883,13 @@ pub(crate) fn modules() -> Vec<Module> {
             list: crate::structure::structure_builtin_list,
             claims: crate::structure::is_structure_builtin,
             call: crate::structure::call_structure_builtin,
+        },
+        #[cfg(feature = "builtins-genetics")]
+        Module {
+            name: "structure_ops",
+            list: crate::structure_ops::structure_ops_builtin_list,
+            claims: crate::structure_ops::is_structure_ops_builtin,
+            call: crate::structure_ops::call_structure_ops_builtin,
         },
         #[cfg(feature = "builtins-genetics")]
         Module {

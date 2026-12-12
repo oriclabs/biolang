@@ -25,7 +25,7 @@ zlib = ["dep:flate2"]
 # Reading spreadsheets alone (the browser build); `excel` adds writing.
 excel-read = ["dep:calamine"]
 excel = ["excel-read", "dep:rust_xlsxwriter"]
-native = ["full-builtins", "zlib", "excel", "dep:bl-refs", "dep:zip", "dep:lzma-sys", "dep:glob", "dep:ureq", "dep:bl-bio", "dep:bl-apis", "dep:suppaftp", "dep:toml", "dep:dirs", "dep:rusqlite", "dep:parquet", "dep:pdf-extract", "dep:lz4_flex", "dep:ruzstd", "dep:resvg"]
+native = ["full-builtins", "zlib", "excel", "dep:bl-refs", "dep:zip", "dep:lzma-sys", "dep:glob", "dep:ureq", "dep:bl-bio", "dep:bl-apis", "dep:suppaftp", "dep:toml", "dep:dirs", "dep:rusqlite", "dep:parquet", "dep:pdf-extract", "dep:lz4_flex", "dep:ruzstd", "dep:resvg", "dep:svg2pdf"]
 gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
 bytecode = ["dep:bl-compiler", "dep:bl-jit"]
 jit = ["bytecode", "bl-jit/jit"]
@@ -88,6 +88,10 @@ pdf-extract = { version = "0.10", optional = true }
 # Native only - in the browser the page can rasterise an SVG itself, and the
 # font database would be dead weight in the WASM bundle.
 resvg = { version = "0.48", optional = true, default-features = false, features = ["text", "system-fonts", "raster-images"] }
+# PDF export, from the same SVG. MIT or Apache-2.0, by the author of typst's PDF
+# writer. It is built on usvg 0.45, so a native build has that beside the 0.48
+# above; its successor, krilla-svg, needs Rust 1.92.
+svg2pdf = { version = "0.13", optional = true, default-features = false, features = ["image", "text"] }
 # Rasterises the point layer of large scatter plots. One <circle> per cell is
 # fine for the 2700 of PBMC3k and ruinous at atlas scale: a million cells is a
 # 65 MB string and a million DOM nodes. Pure Rust and no font or system

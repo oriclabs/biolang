@@ -27,6 +27,8 @@
 //! fixed interactions, and `cbind(successes, failures)` for a binomial
 //! outcome counted out of trials.
 
+use crate::design;
+use crate::formula::{term_set, tokenize, Node, Parser, TermSet};
 use std::collections::HashMap;
 
 use bl_core::bio_core::stats_ops as dist;
@@ -207,34 +209,6 @@ fn builtin_glmer(args: Vec<Value>) -> Result<Value> {
 // Formulas
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Debug, PartialEq)]
-enum Tok {
-    Name(String),
-    Num(String),
-    Op(char),
-    Bar,
-    DoubleBar,
-}
-
-#[derive(Clone, Debug)]
-enum Node {
-    Name(String),
-    Num(String),
-    Call(String, Vec<Node>),
-    Bin(char, Box<Node>, Box<Node>),
-    Neg(Box<Node>),
-    Bar(Box<Node>, Box<Node>, bool),
-    Paren(Box<Node>),
-}
-
-/// The fixed part of a formula, or the left side of a random term: whether
-/// there is an intercept, and the terms, each a list of column names.
-#[derive(Clone, Debug)]
-struct TermSet {
-    intercept: bool,
-    terms: Vec<Vec<String>>,
-}
-
 #[derive(Clone, Debug)]
 struct RandomSpec {
     lhs: TermSet,
@@ -246,164 +220,6 @@ struct Spec {
     response: Vec<String>,
     fixed: TermSet,
     random: Vec<RandomSpec>,
-}
-
-fn tokenize(text: &str, func: &str) -> Result<Vec<Tok>> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut tokens = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        if c.is_whitespace() {
-            i += 1;
-        } else if c == '|' {
-            if chars.get(i + 1) == Some(&'|') {
-                tokens.push(Tok::DoubleBar);
-                i += 2;
-            } else {
-                tokens.push(Tok::Bar);
-                i += 1;
-            }
-        } else if "+-*/:(),".contains(c) {
-            tokens.push(Tok::Op(c));
-            i += 1;
-        } else if c == '`' {
-            let end = chars[i + 1..]
-                .iter()
-                .position(|&d| d == '`')
-                .ok_or_else(|| bad(format!("{func}(): a `quoted` column name is not closed")))?;
-            tokens.push(Tok::Name(chars[i + 1..i + 1 + end].iter().collect()));
-            i += end + 2;
-        } else if c.is_ascii_digit() {
-            let start = i;
-            while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.') {
-                i += 1;
-            }
-            tokens.push(Tok::Num(chars[start..i].iter().collect()));
-        } else if c.is_alphanumeric() || c == '_' || c == '.' {
-            let start = i;
-            while i < chars.len()
-                && (chars[i].is_alphanumeric() || chars[i] == '_' || chars[i] == '.')
-            {
-                i += 1;
-            }
-            tokens.push(Tok::Name(chars[start..i].iter().collect()));
-        } else {
-            return Err(bad(format!(
-                "{func}(): unexpected '{c}' in the formula \"{text}\""
-            )));
-        }
-    }
-    Ok(tokens)
-}
-
-struct Parser<'a> {
-    tokens: Vec<Tok>,
-    at: usize,
-    func: &'a str,
-    text: &'a str,
-}
-
-impl Parser<'_> {
-    fn peek(&self) -> Option<&Tok> {
-        self.tokens.get(self.at)
-    }
-
-    fn next(&mut self) -> Option<Tok> {
-        let token = self.tokens.get(self.at).cloned();
-        self.at += 1;
-        token
-    }
-
-    fn error(&self, what: &str) -> BioLangError {
-        bad(format!("{}(): formula \"{}\" {what}", self.func, self.text))
-    }
-
-    fn bar(&mut self) -> Result<Node> {
-        let left = self.sum()?;
-        match self.peek() {
-            Some(Tok::Bar) | Some(Tok::DoubleBar) => {
-                let double = matches!(self.next(), Some(Tok::DoubleBar));
-                let right = self.sum()?;
-                Ok(Node::Bar(Box::new(left), Box::new(right), double))
-            }
-            _ => Ok(left),
-        }
-    }
-
-    fn sum(&mut self) -> Result<Node> {
-        let mut node = if self.peek() == Some(&Tok::Op('-')) {
-            self.next();
-            Node::Neg(Box::new(self.product()?))
-        } else {
-            self.product()?
-        };
-        while let Some(Tok::Op(c @ ('+' | '-'))) = self.peek().cloned() {
-            self.next();
-            let right = self.product()?;
-            node = Node::Bin(c, Box::new(node), Box::new(right));
-        }
-        Ok(node)
-    }
-
-    fn product(&mut self) -> Result<Node> {
-        let mut node = self.interaction()?;
-        while let Some(Tok::Op(c @ ('*' | '/'))) = self.peek().cloned() {
-            self.next();
-            let right = self.interaction()?;
-            node = Node::Bin(c, Box::new(node), Box::new(right));
-        }
-        Ok(node)
-    }
-
-    fn interaction(&mut self) -> Result<Node> {
-        let mut node = self.primary()?;
-        while self.peek() == Some(&Tok::Op(':')) {
-            self.next();
-            let right = self.primary()?;
-            node = Node::Bin(':', Box::new(node), Box::new(right));
-        }
-        Ok(node)
-    }
-
-    fn primary(&mut self) -> Result<Node> {
-        match self.next() {
-            Some(Tok::Name(name)) => {
-                if self.peek() != Some(&Tok::Op('(')) {
-                    return Ok(Node::Name(name));
-                }
-                self.next();
-                let mut args = Vec::new();
-                loop {
-                    args.push(self.bar()?);
-                    match self.next() {
-                        Some(Tok::Op(',')) => continue,
-                        Some(Tok::Op(')')) => break,
-                        _ => return Err(self.error(&format!("has an unclosed {name}("))),
-                    }
-                }
-                Ok(Node::Call(name, args))
-            }
-            Some(Tok::Num(number)) => Ok(Node::Num(number)),
-            Some(Tok::Op('(')) => {
-                let inner = self.bar()?;
-                match self.next() {
-                    Some(Tok::Op(')')) => Ok(Node::Paren(Box::new(inner))),
-                    _ => Err(self.error("has an unclosed '('")),
-                }
-            }
-            Some(other) => Err(self.error(&format!(
-                "has {} where a column name belongs",
-                match other {
-                    Tok::Op(c) => format!("'{c}'"),
-                    Tok::Bar => "'|'".into(),
-                    Tok::DoubleBar => "'||'".into(),
-                    Tok::Name(n) | Tok::Num(n) => format!("'{n}'"),
-                }
-            ))),
-            None => Err(self.error("ends where a column name belongs")),
-        }
-    }
 }
 
 fn parse_formula(text: &str, func: &str) -> Result<Spec> {
@@ -565,169 +381,6 @@ fn split_top(
     }
 }
 
-type Expansion = (Vec<Vec<String>>, Option<bool>);
-
-fn same_term(a: &[String], b: &[String]) -> bool {
-    a.len() == b.len() && a.iter().all(|name| b.contains(name))
-}
-
-fn union_terms(mut left: Vec<Vec<String>>, right: Vec<Vec<String>>) -> Vec<Vec<String>> {
-    for term in right {
-        if !left.iter().any(|t| same_term(t, &term)) {
-            left.push(term);
-        }
-    }
-    left
-}
-
-fn product_terms(left: &[Vec<String>], right: &[Vec<String>]) -> Vec<Vec<String>> {
-    let mut out: Vec<Vec<String>> = Vec::new();
-    for a in left {
-        for b in right {
-            let mut merged = a.clone();
-            for name in b {
-                if !merged.contains(name) {
-                    merged.push(name.clone());
-                }
-            }
-            if !out.iter().any(|t| same_term(t, &merged)) {
-                out.push(merged);
-            }
-        }
-    }
-    out
-}
-
-fn expand(node: &Node, func: &str) -> Result<Expansion> {
-    match node {
-        Node::Name(name) => Ok((vec![vec![name.clone()]], None)),
-        Node::Num(number) => match number.as_str() {
-            "1" => Ok((Vec::new(), Some(true))),
-            "0" => Ok((Vec::new(), Some(false))),
-            other => Err(bad(format!(
-                "{func}(): the number {other} in a formula means nothing; 1 adds the intercept and 0 removes it"
-            ))),
-        },
-        Node::Paren(inner) => expand(inner, func),
-        Node::Bin('+', left, right) => {
-            let (a, ia) = expand(left, func)?;
-            let (b, ib) = expand(right, func)?;
-            Ok((union_terms(a, b), ib.or(ia)))
-        }
-        Node::Bin('-', left, right) => {
-            let (a, ia) = expand(left, func)?;
-            match right.as_ref() {
-                Node::Num(n) if n == "1" => Ok((a, Some(false))),
-                Node::Num(n) if n == "0" => Ok((a, Some(true))),
-                other => {
-                    let (b, _) = expand(other, func)?;
-                    Ok((
-                        a.into_iter()
-                            .filter(|t| !b.iter().any(|r| same_term(t, r)))
-                            .collect(),
-                        ia,
-                    ))
-                }
-            }
-        }
-        Node::Neg(inner) => match inner.as_ref() {
-            Node::Num(n) if n == "1" => Ok((Vec::new(), Some(false))),
-            Node::Num(n) if n == "0" => Ok((Vec::new(), Some(true))),
-            _ => Ok((Vec::new(), None)),
-        },
-        Node::Bin(op @ (':' | '*' | '/'), left, right) => {
-            let (a, ia) = expand(left, func)?;
-            let (b, ib) = expand(right, func)?;
-            if ia.is_some() || ib.is_some() {
-                return Err(bad(format!(
-                    "{func}(): 0 and 1 cannot be multiplied or crossed in a formula"
-                )));
-            }
-            Ok((
-                match op {
-                    ':' => product_terms(&a, &b),
-                    '*' => {
-                        let both = union_terms(a.clone(), b.clone());
-                        union_terms(both, product_terms(&a, &b))
-                    }
-                    _ => {
-                        let mut all = Vec::new();
-                        for term in &a {
-                            for name in term {
-                                if !all.contains(name) {
-                                    all.push(name.clone());
-                                }
-                            }
-                        }
-                        union_terms(a, product_terms(&[all], &b))
-                    }
-                },
-                None,
-            ))
-        }
-        Node::Bar(..) => Err(bad(format!(
-            "{func}(): a random term such as (1 | g) must be added to the formula on its own, not inside another term"
-        ))),
-        Node::Call(name, _) => Err(bad(format!(
-            "{func}(): {name}() inside a formula is not supported; add the transformed values as a column first"
-        ))),
-        Node::Bin(op, _, _) => Err(bad(format!(
-            "{func}(): '{op}' is not a formula operator here"
-        ))),
-    }
-}
-
-fn names_in_order(node: &Node, out: &mut Vec<String>) {
-    match node {
-        Node::Name(name) => {
-            if !out.contains(name) {
-                out.push(name.clone());
-            }
-        }
-        Node::Num(_) => {}
-        Node::Call(_, args) => args.iter().for_each(|a| names_in_order(a, out)),
-        Node::Bin(_, a, b) | Node::Bar(a, b, _) => {
-            names_in_order(a, out);
-            names_in_order(b, out);
-        }
-        Node::Neg(a) | Node::Paren(a) => names_in_order(a, out),
-    }
-}
-
-/// Terms as R's `terms()` orders them: by the number of columns in the term,
-/// then as written; the columns of an interaction in the order the formula
-/// first names them.
-fn term_set(parts: &[(bool, Node)], func: &str) -> Result<TermSet> {
-    let mut intercept = true;
-    let mut terms: Vec<Vec<String>> = Vec::new();
-    let mut order = Vec::new();
-    for (positive, node) in parts {
-        names_in_order(node, &mut order);
-        if *positive {
-            let (expanded, flag) = expand(node, func)?;
-            terms = union_terms(terms, expanded);
-            if let Some(flag) = flag {
-                intercept = flag;
-            }
-        } else {
-            match node {
-                Node::Num(n) if n == "1" => intercept = false,
-                Node::Num(n) if n == "0" => intercept = true,
-                other => {
-                    let (removed, _) = expand(other, func)?;
-                    terms.retain(|t| !removed.iter().any(|r| same_term(t, r)));
-                }
-            }
-        }
-    }
-    let rank = |name: &String| order.iter().position(|n| n == name).unwrap_or(usize::MAX);
-    for term in &mut terms {
-        term.sort_by_key(rank);
-    }
-    terms.sort_by_key(|t| t.len());
-    Ok(TermSet { intercept, terms })
-}
-
 /// The grouping factors of a random term: `g`, `a:b`, or `a/b`, which is
 /// lme4's `b:a` and `a`.
 fn grouping(node: &Node, func: &str) -> Result<Vec<Vec<String>>> {
@@ -828,132 +481,6 @@ struct Model {
     rows_dropped: usize,
 }
 
-/// Levels as model_design orders them: by number for coded values,
-/// alphabetically (ignoring case first) for text.
-fn order_levels(levels: &mut [(String, String, Option<f64>)]) {
-    if levels.iter().all(|(_, _, number)| number.is_some()) {
-        levels.sort_by(|a, b| a.2.unwrap().total_cmp(&b.2.unwrap()));
-    } else {
-        levels.sort_by(|a, b| {
-            a.0.to_lowercase()
-                .cmp(&b.0.to_lowercase())
-                .then(a.0.cmp(&b.0))
-        });
-    }
-}
-
-fn unique_levels(
-    table: &Table,
-    ix: usize,
-    rows: &[usize],
-    labelled: bool,
-) -> Vec<(String, String, Option<f64>)> {
-    let mut seen: Vec<(String, String, Option<f64>)> = Vec::new();
-    let mut index = HashMap::new();
-    for &r in rows {
-        let cell = &table.rows[r][ix];
-        let key = category_key(cell).expect("checked when the rows were chosen");
-        if index.contains_key(&key) {
-            continue;
-        }
-        index.insert(key.clone(), seen.len());
-        let label = if labelled {
-            table
-                .value_label(ix, cell)
-                .map(str::to_string)
-                .unwrap_or_else(|| key.clone())
-        } else {
-            key.clone()
-        };
-        let number = match cell {
-            Value::Str(_) | Value::Bool(_) => None,
-            other => numeric_cell(other),
-        };
-        seen.push((key, label, number));
-    }
-    order_levels(&mut seen);
-    seen
-}
-
-/// A predictor: its numbers, or its categories and each row's category.
-struct Variable {
-    name: String,
-    levels: Option<Vec<String>>,
-    values: Vec<f64>,
-}
-
-/// The columns of a term set, named and coded as R's model.matrix codes them:
-/// a category is compared with its reference when the term without it is
-/// already in the model (the intercept, for a main effect), and otherwise
-/// gets one column per category.
-fn design_columns(set: &TermSet, vars: &[Variable], n: usize) -> (Vec<String>, Vec<Vec<f64>>) {
-    let var = |name: &str| vars.iter().find(|v| v.name == name).expect("collected");
-    let mut names = Vec::new();
-    let mut columns = Vec::new();
-    let mut present: Vec<Vec<String>> = Vec::new();
-    if set.intercept {
-        names.push("(Intercept)".to_string());
-        columns.push(vec![1.0; n]);
-        present.push(Vec::new());
-    }
-    for term in &set.terms {
-        let mut built: Vec<(String, Vec<f64>)> = vec![(String::new(), vec![1.0; n])];
-        let mut spans_intercept = false;
-        for name in term {
-            let variable = var(name);
-            let parts: Vec<(String, Vec<f64>)> = match &variable.levels {
-                None => vec![(name.clone(), variable.values.clone())],
-                Some(levels) => {
-                    let rest: Vec<String> = term.iter().filter(|t| *t != name).cloned().collect();
-                    let contrasts = present.iter().any(|t| same_term(t, &rest));
-                    if !contrasts && term.len() == 1 {
-                        spans_intercept = true;
-                    }
-                    let first = usize::from(contrasts);
-                    (first..levels.len())
-                        .map(|level| {
-                            (
-                                format!("{name}{}", levels[level]),
-                                variable
-                                    .values
-                                    .iter()
-                                    .map(|&v| if v as usize == level { 1.0 } else { 0.0 })
-                                    .collect(),
-                            )
-                        })
-                        .collect()
-                }
-            };
-            let mut next = Vec::with_capacity(built.len() * parts.len());
-            for (part_name, part_values) in &parts {
-                for (built_name, built_values) in &built {
-                    let label = if built_name.is_empty() {
-                        part_name.clone()
-                    } else {
-                        format!("{built_name}:{part_name}")
-                    };
-                    let values = built_values
-                        .iter()
-                        .zip(part_values)
-                        .map(|(a, b)| a * b)
-                        .collect();
-                    next.push((label, values));
-                }
-            }
-            built = next;
-        }
-        for (name, values) in built {
-            names.push(name);
-            columns.push(values);
-        }
-        present.push(term.clone());
-        if spans_intercept {
-            present.push(Vec::new());
-        }
-    }
-    (names, columns)
-}
-
 fn prepare(
     spec: &Spec,
     table: &Table,
@@ -999,30 +526,25 @@ fn prepare(
         random.group.iter().for_each(|n| add(n, &mut groupers));
     }
     for name in predictors.iter().chain(&groupers) {
-        if spec.response.contains(name) {
+        if spec.response.iter().any(|r| r == design::source(name).0) {
             return Err(bad(format!(
                 "{func}(): '{name}' is the outcome and also a predictor or grouping column"
             )));
         }
     }
-    let predictor_ix = predictors
-        .iter()
-        .map(|name| column(name))
-        .collect::<Result<Vec<_>>>()?;
+    for name in &predictors {
+        column(design::source(name).0)?;
+    }
     let grouper_ix = groupers
         .iter()
         .map(|name| column(name))
         .collect::<Result<Vec<_>>>()?;
-    let categorical: Vec<bool> = predictor_ix
+    let sources: Vec<(&str, usize, bool)> = predictors
         .iter()
-        .map(|&ix| {
-            matches!(
-                table.col_meta_at(ix).and_then(|m| m.measure),
-                Some(bl_core::value::MeasureLevel::Nominal | bl_core::value::MeasureLevel::Ordinal)
-            ) || table
-                .rows
-                .iter()
-                .any(|row| matches!(row[ix], Value::Str(_)) && !table.is_missing(ix, &row[ix]))
+        .map(|name| {
+            let source = design::source(name).0;
+            let ix = table.col_index(source).expect("checked");
+            (source, ix, design::is_category(table, name))
         })
         .collect();
 
@@ -1052,12 +574,12 @@ fn prepare(
                 )));
             }
         }
-        for ((name, &ix), &cat) in predictors.iter().zip(&predictor_ix).zip(&categorical) {
-            let cell = &row[ix];
-            if table.is_missing(ix, cell) {
+        for (name, ix, cat) in &sources {
+            let cell = &row[*ix];
+            if table.is_missing(*ix, cell) {
                 complete = false;
-            } else if (cat && category_key(cell).is_none())
-                || (!cat && numeric_cell(cell).is_none())
+            } else if (*cat && category_key(cell).is_none())
+                || (!*cat && numeric_cell(cell).is_none())
             {
                 return Err(bad(format!(
                     "{func}(): column '{name}' holds {} at row {}, which is not a number or a category",
@@ -1091,80 +613,11 @@ fn prepare(
         )));
     }
 
-    // Predictors: numbers, or categories in order, the reference first.
-    let mut vars = Vec::new();
-    for ((name, &ix), &cat) in predictors.iter().zip(&predictor_ix).zip(&categorical) {
-        if !cat {
-            vars.push(Variable {
-                name: name.clone(),
-                levels: None,
-                values: used
-                    .iter()
-                    .map(|&r| numeric_cell(&table.rows[r][ix]).expect("checked"))
-                    .collect(),
-            });
-            continue;
-        }
-        let mut levels = unique_levels(table, ix, &used, true);
-        if let Some(choice) = references.and_then(|r| r.get(name.as_str())) {
-            let wanted = category_key(choice).unwrap_or_default();
-            let at =
-                levels
-                    .iter()
-                    .position(|(key, label, _)| *key == wanted || *label == wanted)
-                    .ok_or_else(|| {
-                        bad(format!(
-                        "{func}(): '{wanted}' is not a category of '{name}'; the categories are {}",
-                        levels.iter().map(|l| l.1.as_str()).collect::<Vec<_>>().join(", ")
-                    ))
-                    })?;
-            let reference = levels.remove(at);
-            levels.insert(0, reference);
-        }
-        if levels.len() < 2 {
-            return Err(bad(format!(
-                "{func}(): '{name}' has only one category ({}) in the rows used, so there is nothing to compare it with",
-                levels[0].1
-            )));
-        }
-        let position: HashMap<&str, usize> = levels
-            .iter()
-            .enumerate()
-            .map(|(i, (key, _, _))| (key.as_str(), i))
-            .collect();
-        let values = used
-            .iter()
-            .map(|&r| {
-                let key = category_key(&table.rows[r][ix]).expect("checked");
-                position[key.as_str()] as f64
-            })
-            .collect();
-        vars.push(Variable {
-            name: name.clone(),
-            levels: Some(levels.into_iter().map(|(_, label, _)| label).collect()),
-            values,
-        });
-    }
-    if let Some(choices) = references {
-        for (name, _) in choices.iter() {
-            match vars.iter().find(|v| v.name == name.as_str()) {
-                Some(Variable { levels: Some(_), .. }) => {}
-                Some(_) => {
-                    return Err(bad(format!(
-                        "{func}(): '{name}' is numeric, so it has no reference category; set_measure(t, \"{name}\", \"nominal\") makes coded values categories"
-                    )))
-                }
-                None => {
-                    return Err(bad(format!(
-                        "{func}(): reference names '{name}', which is not a predictor in the formula"
-                    )))
-                }
-            }
-        }
-    }
+    let vars = design::variables(table, &predictors, &used, references, func)?;
 
     // Fixed effects.
-    let (fixed_names, fixed_columns) = design_columns(&spec.fixed, &vars, n);
+    design::check_size(&spec.fixed, &vars, n, None, func)?;
+    let (fixed_names, fixed_columns) = design::design_columns(&spec.fixed, &vars, n);
     let p = fixed_names.len();
     let mut x = vec![0.0; n * p];
     for (c, values) in fixed_columns.iter().enumerate() {
@@ -1176,7 +629,7 @@ fn prepare(
     // Grouping factors: each column's levels, then each combination present.
     let mut group_levels: HashMap<String, (HashMap<String, usize>, Vec<String>)> = HashMap::new();
     for (name, &ix) in groupers.iter().zip(&grouper_ix) {
-        let levels = unique_levels(table, ix, &used, false);
+        let levels = design::unique_levels(table, ix, &used, false);
         let position = levels
             .iter()
             .enumerate()
@@ -1187,7 +640,8 @@ fn prepare(
     }
     let mut terms = Vec::new();
     for random in &spec.random {
-        let (effects, columns) = design_columns(&random.lhs, &vars, n);
+        design::check_size(&random.lhs, &vars, n, None, func)?;
+        let (effects, columns) = design::design_columns(&random.lhs, &vars, n);
         let k = effects.len();
         let mut combos: Vec<Vec<usize>> = Vec::with_capacity(n);
         for &r in &used {

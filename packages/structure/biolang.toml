@@ -1,7 +1,7 @@
 [package]
 name = "structure"
 version = "0.1.0"
-description = "Protein structure analysis: PDB parsing, RMSD, contact maps, secondary structure, Ramachandran angles"
+description = "Protein structure analysis: PDB and mmCIF files, RMSD and superposition, contact maps, secondary structure, torsion angles, solvent-accessible surface, AlphaFold confidence"
 authors = ["BioLang"]
 
 [lib]

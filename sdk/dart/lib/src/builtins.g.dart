@@ -245,7 +245,7 @@ extension SessionBuiltins on Session {
   Object? alignedRead(Object? fields) =>
       _invoke(this, 'aligned_read', 1, [fields]);
 
-  /// Returns an alignment (a Record with names and sequences, from read_alignment or msa, or a List of them) as the text of a file. The format is {format: ...}, or else the one it was read from, or else Clustal. PHYLIP is written in blocks with names ended by a space, unless layout or names says otherwise. Stockholm's . is written as - in the other two, which have no other gap. Annotations are written where the format has a place for them: conservation in Clustal, and the annotation tables in Stockholm. Sequences of unequal length, names given twice and names the format cannot hold are errors; nothing is cut short to fit.
+  /// Returns an alignment (a Record with names and sequences, from read_alignment or msa, or a List of them) as the text of a file. The format is {format: ...}, or else the one it was read from, or else Clustal. PHYLIP is written in blocks with names ended by a space, unless layout or names says otherwise. Stockholm's . is written as - in Clustal and PHYLIP, which have no other gap. Annotations are written where the format has a place for them: conservation in Clustal, and the annotation tables in Stockholm. Sequences of unequal length, names given twice and names the format cannot hold are errors; nothing is cut short to fit.
   ///
   /// BioLang: `alignment_text(alignment, {format, names, layout}?) → Str`
   ///
@@ -268,7 +268,7 @@ extension SessionBuiltins on Session {
   Object? alignmentView(Object? sequences, [Object? options]) =>
       _invoke(this, 'alignment_view', 1, [sequences, options]);
 
-  /// Streams the alignments of a Clustal, Stockholm or PHYLIP file, plain or gzipped, each as read_alignment gives it. A Stockholm file is read one alignment at a time, so the whole of Pfam or Rfam can be gone through.
+  /// Streams the alignments of a Clustal, Stockholm, PHYLIP or aligned FASTA file, plain or gzipped, each as read_alignment gives it. A Stockholm file is read one alignment at a time, so the whole of Pfam or Rfam can be gone through.
   ///
   /// BioLang: `alignments(path, {format, names, layout}?) → Stream[Record{names, sequences, n_seqs, length, format}]`
   ///
@@ -724,7 +724,7 @@ extension SessionBuiltins on Session {
   BlTable backCalculate(Object? fit, Object? responses, [Object? options]) =>
       _table(this, 'back_calculate', 2, [fit, responses, options]);
 
-  /// Returns the phi and psi backbone dihedral angles in degrees for each residue of a pdb_parse atom table, as chain, resseq, phi, psi; NaN at chain ends.
+  /// Returns the phi and psi backbone dihedral angles in degrees for each residue of a structure table (read_structure, pdb_parse), as chain, resseq, phi, psi; NaN at chain ends and at gaps. torsion_angles() adds omega and the side chains.
   ///
   /// BioLang: `backbone_angles(atoms) → Table`
   ///
@@ -1513,11 +1513,11 @@ extension SessionBuiltins on Session {
   BlTable clump(Object? sumstats, [Object? pThreshold, Object? windowKb]) =>
       _table(this, 'clump', 1, [sumstats, pThreshold, windowKb]);
 
-  /// Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or \`order: "hierarchical"\` with dendrograms. Returns SVG text; format "spec" returns a Record.
+  /// Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or \`order: "hierarchical"\` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same \`names\` option. Returns SVG text; format "spec" returns a Record.
   ///
-  /// BioLang: `clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, format}?) → Str (SVG) | Record | Nil`
+  /// BioLang: `clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil`
   ///
-  /// - `options`: Optional: a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, format}.
+  /// - `options`: Optional: a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}.
   Object? clusteredHeatmap(Object? data, [Object? options]) =>
       _invoke(this, 'clustered_heatmap', 1, [data, options]);
 
@@ -1764,7 +1764,7 @@ extension SessionBuiltins on Session {
   BlTable consensusPeaks(Object? peakTables, [Object? minSamples]) =>
       _table(this, 'consensus_peaks', 1, [peakTables, minSamples]);
 
-  /// Returns one conservation score per column of an alignment (msa or read_alignment result, or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps (- and .) ignored, 1.0 for a single residue and 0.0 for an all-gap column.
+  /// Returns one conservation score per column of an alignment (msa or read_alignment result, read_fasta table, or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps (- and .) ignored, 1.0 for a single residue and 0.0 for an all-gap column.
   ///
   /// BioLang: `conservation_scores(alignment) → List[Float]`
   ///
@@ -2333,9 +2333,9 @@ extension SessionBuiltins on Session {
 
   /// Draws Gaussian kernel density curves (Silverman bandwidth unless \`bandwidth\` is given) for a List of numbers or each numeric column of a Table. Returns SVG text.
   ///
-  /// BioLang: `density(data, {bandwidth, title, xlab, ylab, width, height, theme, format}?) → Str (SVG) | Nil`
+  /// BioLang: `density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil`
   ///
-  /// - `options`: Optional: a record of options, {bandwidth, title, xlab, ylab, width, height, theme, format}.
+  /// - `options`: Optional: a record of options, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}.
   Object? density(Object? data, [Object? options]) =>
       _invoke(this, 'density', 1, [data, options]);
 
@@ -2510,6 +2510,18 @@ extension SessionBuiltins on Session {
   ) =>
       _list(this, 'diffusion_pseudotime', 3, [embedding, knnEdges, startCell]);
 
+  /// Returns the dihedral angle in degrees, from -180 to 180, of four points \[x, y, z\]: positive when, seen along the middle pair, the last is turned clockwise from the first. NaN when three of them are on a line.
+  ///
+  /// BioLang: `dihedral(a, b, c, d) → Float`
+  ///
+  /// ```biolang
+  /// dihedral([1, 0, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1])  # → 90
+  /// ```
+  ///
+  /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  double dihedral(Object? a, Object? b, Object? c, Object? d) =>
+      _float(this, 'dihedral', 4, [a, b, c, d]);
+
   /// Returns the dimensions of a Matrix as \[nrow, ncol\].
   ///
   /// BioLang: `dim(matrix) → List[Int]`
@@ -2546,7 +2558,7 @@ extension SessionBuiltins on Session {
   BlTable distanceDecay(Object? contacts) =>
       _table(this, 'distance_decay', 1, [contacts]);
 
-  /// Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence; model is p_distance (default), hamming or jc (Jukes-Cantor).
+  /// Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, read_fasta table, or list) over the columns where neither has a gap (- or .), named by sequence. model: "p_distance" (default), "hamming", "jc" (Jukes-Cantor), "k80" (Kimura two-parameter) or "tn93" (Tamura-Nei, with the base frequencies of all the sequences) for DNA; "poisson" or "kimura_protein" for protein. Sequences too different for the model are at distance infinity.
   ///
   /// BioLang: `distance_matrix(alignment, {model}?) → Matrix`
   ///
@@ -2658,9 +2670,9 @@ extension SessionBuiltins on Session {
 
   /// Draws a single-cell marker dot plot from a cells x genes matrix and one cluster label per cell: dot size is the fraction of cells expressing (\> 0), colour the per-gene z-scored cluster mean. Returns SVG text; format "spec" returns a Record.
   ///
-  /// BioLang: `dot_plot(matrix, clusters, {genes, features, title, width, height, theme, format}?) → Str (SVG) | Record`
+  /// BioLang: `dot_plot(matrix, clusters, {genes, features, title, width, height, theme, palette, format}?) → Str (SVG) | Record`
   ///
-  /// - `options`: Optional: a record of options, {genes, features, title, width, height, theme, format}.
+  /// - `options`: Optional: a record of options, {genes, features, title, width, height, theme, palette, format}.
   Object? dotPlot(Object? matrix, Object? clusters, [Object? options]) =>
       _invoke(this, 'dot_plot', 2, [matrix, clusters, options]);
 
@@ -3166,11 +3178,11 @@ extension SessionBuiltins on Session {
   BlTable featureGroup(Object? features, [Object? mzTolPpm, Object? rtTol]) =>
       _table(this, 'feature_group', 1, [features, mzTolPpm, rtTol]);
 
-  /// Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous \`feature\` column, or by a cluster column when none is given. Returns SVG text; format "spec" returns a Record.
+  /// Draws a 2-D embedding (the first of x/y, UMAP1/UMAP2, PC1/PC2 and tSNE1/tSNE2 that a Table or List of records has) coloured by the continuous \`feature\` column, or by a cluster column when none is given. Points carry their name, taken from \`name_col\`, \`label_col\` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only those with the highest values do, and \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
   ///
-  /// BioLang: `feature_plot(points, {feature, color, label_col, point_size, title, theme, format}?) → Str (SVG) | Record | Nil`
+  /// BioLang: `feature_plot(points, {feature, color, label_col, point_size, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil`
   ///
-  /// - `options`: Optional: a record of options, {feature, color, label_col, point_size, title, theme, format}.
+  /// - `options`: Optional: a record of options, {feature, color, label_col, point_size, title, theme, palette, names, name_col, format}.
   Object? featurePlot(Object? points, [Object? options]) =>
       _invoke(this, 'feature_plot', 1, [points, options]);
 
@@ -3456,11 +3468,11 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   int floor(Object? x) => _int(this, 'floor', 1, [x]);
 
-  /// Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log \`scale\` with a reference line (0, or 1 on log). Returns SVG text; format "spec" returns a Record.
+  /// Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log \`scale\` with a reference line (0, or 1 on log). Each row carries its label and interval, shown when the pointer rests on it (\`names: false\` for none). Returns SVG text; format "spec" returns a Record.
   ///
-  /// BioLang: `forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, format}?) → Str (SVG) | Record`
+  /// BioLang: `forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, names, format}?) → Str (SVG) | Record`
   ///
-  /// - `options`: Optional: a record of options, {label, estimate, lower, upper, weight, scale, reference, title, theme, format}.
+  /// - `options`: Optional: a record of options, {label, estimate, lower, upper, weight, scale, reference, title, theme, names, format}.
   Object? forestPlot(Object? table, [Object? options]) =>
       _invoke(this, 'forest_plot', 1, [table, options]);
 
@@ -3775,6 +3787,36 @@ extension SessionBuiltins on Session {
   BlTable geneIdMap(Object? annotation) =>
       _table(this, 'gene_id_map', 1, [annotation]);
 
+  /// Linear model of log expression, gene by gene, for a design matrix from model_matrix(), with each gene's variance moderated towards a common value by empirical Bayes (Smyth 2004, the method of limma's eBayes). Test the result with gene_lm_test(). Option: gene_col (the column of genes when it holds numbers).
+  ///
+  /// BioLang: `gene_lm_fit(log_expr, design, options?) → Record`
+  ///
+  /// ```biolang
+  /// let fit = gene_lm_fit(log_expr, model_matrix(samples, "~ group"))
+  /// ```
+  ///
+  /// - `options`: Optional.
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> geneLmFit(
+    Object? logExpr,
+    Object? design, [
+    Object? options,
+  ]) =>
+      _record(this, 'gene_lm_fit', 2, [logExpr, design, options]);
+
+  /// Moderated t tests of a contrast of a gene_lm_fit(), written as for nb_test(), or a moderated F test of several when given a list of them. \`results\` has log2fc, se, stat, pvalue and padj for each gene.
+  ///
+  /// BioLang: `gene_lm_test(fit, contrast) → Record`
+  ///
+  /// ```biolang
+  /// gene_lm_test(fit, ["groupb", "groupc"])  # F test of both
+  /// ```
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> geneLmTest(Object? fit, Object? contrast) =>
+      _record(this, 'gene_lm_test', 2, [fit, contrast]);
+
   /// Computes per-gene QC on a cells x genes matrix (dense or sparse) and returns a table with gene_idx, n_cells (cells with a count above 0), mean_expression and pct_dropout.
   ///
   /// BioLang: `gene_qc(matrix, gene_names?) → Table`
@@ -3887,7 +3929,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String glimpse(Object? table) => _str(this, 'glimpse', 1, [table]);
 
-  /// Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.
+  /// Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a \* b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.
   ///
   /// BioLang: `glm(formula, table, family_or_options?) → Record`
   ///
@@ -4127,7 +4169,7 @@ extension SessionBuiltins on Session {
   ]) =>
       _str(this, 'grouped_density_plot', 2, [values, groups, options]);
 
-  /// Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes).
+  /// Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.
   ///
   /// BioLang: `gsea(ranked, sets, seed?) → Table`
   ///
@@ -4136,6 +4178,38 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   BlTable gsea(Object? ranked, Object? sets, [Object? seed]) =>
       _table(this, 'gsea', 2, [ranked, sets, seed]);
+
+  /// Preranked GSEA whose small p-values are estimated, not cut off at one in the number of permutations: the adaptive multilevel split of fgsea (Korotkevich et al.). The ranking is a Table with gene and score columns (gene_col and score_col name others, such as score_col: "stat" for an nb_test result); the sets are a Map or a List of {name, genes}. \`results\` has term, size, es, nes, p_value, fdr, log2_error (standard error of log2 p) and leading_edge; \`left_out\` lists sets outside min_size (15) and max_size (500). Options also: weight (1; 0 for an unweighted walk), ties ("together" takes genes of equal score as one step, so their order does not matter; "in_order"), seed, permutations (1000), sample_size (101, higher for a smaller error), smallest_p (1e-50).
+  ///
+  /// BioLang: `gsea_multilevel(ranked, sets, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}?) → Record`
+  ///
+  /// ```biolang
+  /// gsea_multilevel(test.results, sets, {score_col: "stat", min_size: 15}).results
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}.
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> gseaMultilevel(
+    Object? ranked,
+    Object? sets, [
+    Object? options,
+  ]) =>
+      _record(this, 'gsea_multilevel', 2, [ranked, sets, options]);
+
+  /// Draws the running enrichment sum of one gene set, with the places of its genes and the scores of the ranking below it. Returns SVG text. Options gene_col, score_col, weight and ties as in gsea_multilevel(), and title, subtitle, caption, width, height, theme, palette, names, format (svg, html or ascii).
+  ///
+  /// BioLang: `gsea_plot(ranked, genes, {title, weight, ties, gene_col, score_col, width, height, theme, format}?) → Str (SVG)`
+  ///
+  /// ```biolang
+  /// gsea_plot(ranked, sets.HALLMARK_HYPOXIA, {title: "Hypoxia"})
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {title, weight, ties, gene_col, score_col, width, height, theme, format}.
+  ///
+  /// Returns the BioLang Str (Str (SVG)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String gseaPlot(Object? ranked, Object? genes, [Object? options]) =>
+      _str(this, 'gsea_plot', 2, [ranked, genes, options]);
 
   /// Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps).
   ///
@@ -4279,11 +4353,11 @@ extension SessionBuiltins on Session {
   Object? head(Object? list, [Object? n]) =>
       _invoke(this, 'head', 1, [list, n]);
 
-  /// Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Returns SVG text; format "spec" returns a Record freezing order and colour domain.
+  /// Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Cells carry their row, column and value, shown when the pointer rests on them: up to 1000, after which the largest values; \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record freezing order and colour domain.
   ///
-  /// BioLang: `heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, legend_title, format}?) → Str (SVG) | Record`
+  /// BioLang: `heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, names, format}?) → Str (SVG) | Record`
   ///
-  /// - `options`: Optional: a record of options, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, legend_title, format}.
+  /// - `options`: Optional: a record of options, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, names, format}.
   Object? heatmap(Object? data, [Object? options]) =>
       _invoke(this, 'heatmap', 1, [data, options]);
 
@@ -5109,7 +5183,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String jsonPretty(Object? value) => _str(this, 'json_pretty', 1, [value]);
 
-  /// Serializes a value to JSON text, indented over several lines; tables become arrays of row objects and sequences strings.
+  /// Serializes a value to JSON text, indented over several lines; tables become arrays of row objects, matrices arrays of rows without their names, and sequences strings.
   ///
   /// BioLang: `json_stringify(value) → Str`
   ///
@@ -5117,7 +5191,7 @@ extension SessionBuiltins on Session {
   String jsonStringify(Object? value) =>
       _str(this, 'json_stringify', 1, [value]);
 
-  /// With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (\`interval\`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot.
+  /// With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (\`interval\`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot whose steps carry their group, time, survival and numbers, shown when the pointer rests on them (\`names: false\` for none).
   ///
   /// BioLang: `kaplan_meier(times_or_table, events_or_options?, options?) → Record{times, survival, ci_lower, ci_upper, at_risk, interval}|Str (SVG)`
   ///
@@ -5340,7 +5414,7 @@ extension SessionBuiltins on Session {
   /// BioLang: `last(collection) → Value`
   Object? last(Object? collection) => _invoke(this, 'last', 1, [collection]);
 
-  /// Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.
+  /// Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by \`name_col\` or a column such as sample or gene, when there are up to 1000 (\`names\` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
   ///
   /// BioLang: `layered_plot(table, opts?) -> Str (SVG) | Record`
   ///
@@ -5547,17 +5621,23 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Record (Record{configured, provider, model, base_url, env_vars}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> llmModels() => _record(this, 'llm_models', 0, []);
 
-  /// Fits ordinary least squares, lm(x, y) on numeric lists or lm("y ~ x1 + x2", table): one predictor gives slope, intercept, r_squared, p_value, std_error; several give coefficients, std_errors, p_values, adj_r_squared.
+  /// Ordinary least squares: lm(x, y) on numeric lists or lm("y ~ x1 + x2", table). One number as predictor gives slope, intercept, r_squared, p_value, std_error; any other formula gives terms, coefficients, std_errors, t_values, p_values, r_squared, adj_r_squared, f_statistic and the references. In a formula a text column is categories and factor(x) makes a coded one so, a:b is an interaction, a \* b both and their interaction, and - 1 leaves out the intercept, all coded as R codes them. Each category is compared with the first unless {reference: {col: level}} names another. A term that cannot be fitted is an error.
   ///
-  /// BioLang: `lm(x_or_formula, y_or_table) → Record`
+  /// BioLang: `lm(x_or_formula, y_or_table, options?) → Record`
   ///
   /// ```biolang
   /// lm([1,2,3], [2,4,6])  # → {slope: 2.0, r2: 1.0, ...}
   /// ```
   ///
+  /// - `options`: Optional.
+  ///
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  Map<String, Object?> lm(Object? xOrFormula, Object? yOrTable) =>
-      _record(this, 'lm', 2, [xOrFormula, yOrTable]);
+  Map<String, Object?> lm(
+    Object? xOrFormula,
+    Object? yOrTable, [
+    Object? options,
+  ]) =>
+      _record(this, 'lm', 2, [xOrFormula, yOrTable, options]);
 
   /// Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as "score ~ arm \* visit + (visit | subject)": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another.
   ///
@@ -5696,9 +5776,9 @@ extension SessionBuiltins on Session {
 
   /// Draws a lollipop plot of mutations along a protein or sequence from a Table with position, count/height and optional label columns; \`length\` fixes the full sequence domain. Returns SVG text; format "spec" returns the plot spec Record.
   ///
-  /// BioLang: `lollipop(table, {pos, label, length, max_labels, title, theme, format}?) → Str (SVG) | Record`
+  /// BioLang: `lollipop(table, {pos, label, length, max_labels, title, theme, palette, format}?) → Str (SVG) | Record`
   ///
-  /// - `options`: Optional: a record of options, {pos, label, length, max_labels, title, theme, format}.
+  /// - `options`: Optional: a record of options, {pos, label, length, max_labels, title, theme, palette, format}.
   Object? lollipop(Object? table, [Object? options]) =>
       _invoke(this, 'lollipop', 1, [table, options]);
 
@@ -5754,11 +5834,11 @@ extension SessionBuiltins on Session {
   BlTable lrScore(Object? matrix, Object? cellLabels, Object? lrPairs) =>
       _table(this, 'lr_score', 3, [matrix, cellLabels, lrPairs]);
 
-  /// Draws an MA plot of log2 fold change (\`m\`, default log2fc) against mean expression (\`a\`, default baseMean) from a Table, marking |M| \> 1. Returns SVG text; format "spec" returns a Record.
+  /// Draws an MA plot of log2 fold change (\`m\`, default log2fc) against mean expression (\`a\`, default baseMean) from a Table, marking |M| \> 1. Points carry the gene, taken from \`name_col\` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
   ///
-  /// BioLang: `ma_plot(table, {a, m, title, width, height, format}?) → Str (SVG) | Record`
+  /// BioLang: `ma_plot(table, {a, m, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record`
   ///
-  /// - `options`: Optional: a record of options, {a, m, title, width, height, format}.
+  /// - `options`: Optional: a record of options, {a, m, title, theme, width, height, names, name_col, format}.
   Object? maPlot(Object? table, [Object? options]) =>
       _invoke(this, 'ma_plot', 1, [table, options]);
 
@@ -5799,11 +5879,11 @@ extension SessionBuiltins on Session {
   List<Object?> mahalanobis(Object? points, [Object? center, Object? cov]) =>
       _list(this, 'mahalanobis', 1, [points, center, cov]);
 
-  /// Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at \`threshold\` (5e-8). Returns SVG text; format "spec" returns the plot spec Record.
+  /// Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at \`threshold\` (5e-8). Points carry the variant, taken from \`name_col\` or a column such as snp, rsid or id, and its values, shown when the pointer rests on them: up to 1000, after which the highlighted and most significant; \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns the plot spec Record.
   ///
-  /// BioLang: `manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, format}?) → Str (SVG) | Record`
+  /// BioLang: `manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record`
   ///
-  /// - `options`: Optional: a record of options, {chrom, pos, p, threshold, label, highlight, title, theme, format}.
+  /// - `options`: Optional: a record of options, {chrom, pos, p, threshold, label, highlight, title, theme, palette, names, name_col, format}.
   Object? manhattan(Object? table, [Object? options]) =>
       _invoke(this, 'manhattan', 1, [table, options]);
 
@@ -5909,7 +5989,7 @@ extension SessionBuiltins on Session {
   Object? matrixFromTable(Object? table, Object? columns) =>
       _invoke(this, 'matrix_from_table', 2, [table, columns]);
 
-  /// Converts a Matrix to a table of floats with its column names, or V1, V2, ... when it has none.
+  /// Converts a Matrix to a table of floats with its column names, or V1, V2, ... when it has none. to_table() keeps the row names too.
   ///
   /// BioLang: `matrix_to_table(matrix) → Table`
   ///
@@ -6071,12 +6151,34 @@ extension SessionBuiltins on Session {
   /// BioLang: `mkdir(path) → Nil`
   Object? mkdir(Object? path) => _invoke(this, 'mkdir', 1, [path]);
 
+  /// Parses the atoms of mmCIF text (not a path; see read_structure) into the table pdb_parse gives. names says whose chains, residue numbers and names to use: "author" (default, as in PDB files) or "archive" (label_). Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all").
+  ///
+  /// BioLang: `mmcif_parse(cif_text, {model, altloc, details, names}?) → Table`
+  ///
+  /// - `options`: Optional: a record of options, {model, altloc, details, names}.
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable mmcifParse(Object? cifText, [Object? options]) =>
+      _table(this, 'mmcif_parse', 1, [cifText, options]);
+
   /// The most frequent value.
   ///
   /// BioLang: `mode(x) → Float`
   ///
   /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   double mode(Object? x) => _float(this, 'mode', 1, [x]);
+
+  /// The design matrix of a formula of predictors such as "~ batch + group", with a row for each row of the table and columns named and coded as R's model.matrix names and codes them: text, nominal columns and factor(x) as categories compared with the first (or with {reference: {col: level}}), a:b and a \* b as interactions, 0 + for no intercept. {rows: "sample"} names the rows from a column. The design keeps the categories of each column, so a contrast can name the reference. A missing value in a column used is an error.
+  ///
+  /// BioLang: `model_matrix(table, formula, options?) → Matrix`
+  ///
+  /// ```biolang
+  /// model_matrix(samples, "~ batch + group")  # columns (Intercept), batchb, grouptreated
+  /// ```
+  ///
+  /// - `options`: Optional.
+  Object? modelMatrix(Object? table, Object? formula, [Object? options]) =>
+      _invoke(this, 'model_matrix', 2, [table, formula, options]);
 
   /// Returns each cell's mean expression over the given 0-based gene columns of a cells x genes matrix (dense or sparse); an empty gene list gives 0.
   ///
@@ -6248,6 +6350,60 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   int n50(Object? lengths) => _int(this, 'n50', 1, [lengths]);
 
+  /// Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
+  ///
+  /// BioLang: `nb_fit(counts, design, options?) → Record`
+  ///
+  /// ```biolang
+  /// let fit = nb_fit(counts, model_matrix(samples, "~ batch + group", {rows: "sample"}))
+  /// ```
+  ///
+  /// - `options`: Optional.
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> nbFit(
+    Object? counts,
+    Object? design, [
+    Object? options,
+  ]) =>
+      _record(this, 'nb_fit', 2, [counts, design, options]);
+
+  /// Shrunken log2 fold changes of one coefficient of an nb_fit(), for ranking and plotting: the posterior mode with a Cauchy prior scaled to all genes (Zhu, Ibrahim & Love 2018), with its standard deviation, the local false sign rate and the s-value. {prior: "normal"} is the prior of the 2014 paper; {scale: ...} sets the width.
+  ///
+  /// BioLang: `nb_shrink(fit, coefficient, options?) → Record`
+  ///
+  /// ```biolang
+  /// nb_shrink(fit, "grouptreated").results  # log2fc, posterior_sd, lfsr
+  /// ```
+  ///
+  /// - `options`: Optional.
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> nbShrink(
+    Object? fit,
+    Object? coefficient, [
+    Object? options,
+  ]) =>
+      _record(this, 'nb_shrink', 2, [fit, coefficient, options]);
+
+  /// Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "control"} (the reference when versus is left out), {coefficient: weight} or a list of weights. \`results\` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.
+  ///
+  /// BioLang: `nb_test(fit, contrast, options?) → Record`
+  ///
+  /// ```biolang
+  /// nb_test(fit, {factor: "group", level: "treated"}).results  # gene, log2fc, pvalue, padj
+  /// ```
+  ///
+  /// - `options`: Optional.
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> nbTest(
+    Object? fit,
+    Object? contrast, [
+    Object? options,
+  ]) =>
+      _record(this, 'nb_test', 2, [fit, contrast, options]);
+
   /// Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.
   ///
   /// BioLang: `ncbi_fetch(ids, db, rettype?) → Str`
@@ -6324,13 +6480,18 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   int ncols(Object? table) => _int(this, 'ncols', 1, [table]);
 
-  /// Builds a neighbor-joining tree from a distance Matrix or list of lists and returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the matrix row names or node_i.
+  /// Builds a neighbor-joining tree from an alignment (msa or read_alignment result, a read_fasta table, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0.
   ///
-  /// BioLang: `neighbor_joining(distances) → List[Record{name, distance, children}]`
+  /// BioLang: `neighbor_joining(alignment_or_distances, {model}?) → List[Record{name, distance, children}]`
+  ///
+  /// - `options`: Optional: a record of options, {model}.
   ///
   /// Returns the BioLang List (List\[Record{name, distance, children}\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  List<Object?> neighborJoining(Object? distances) =>
-      _list(this, 'neighbor_joining', 1, [distances]);
+  List<Object?> neighborJoining(
+    Object? alignmentOrDistances, [
+    Object? options,
+  ]) =>
+      _list(this, 'neighbor_joining', 1, [alignmentOrDistances, options]);
 
   /// Returns the sorted, unique ids adjacent to a node; in a directed graph only its successors.
   ///
@@ -6357,13 +6518,22 @@ extension SessionBuiltins on Session {
   /// BioLang: `next(stream) → Value|Nil`
   Object? next(Object? stream) => _invoke(this, 'next', 1, [stream]);
 
-  /// Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip numbers replaced by names and \[&...\] annotations removed.
+  /// Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip keys replaced by names and \[&...\] annotations removed. nexus_trees() gives all of them.
   ///
   /// BioLang: `nexus_tree(nexus_text) → Str`
   ///
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String nexusTree(Object? nexusText) =>
       _str(this, 'nexus_tree', 1, [nexusText]);
+
+  /// Returns every tree in the text of a Nexus file as {name, rooted, newick}, with Translate-table keys replaced by names and comments removed. rooted is true for \[&R\], false for \[&U\] or utree, nil when the file does not say.
+  ///
+  /// BioLang: `nexus_trees(text) → List[Record{name, rooted, newick}]`
+  ///
+  /// ```biolang
+  /// nexus_trees(to_nexus("((a,b),c);"))[0].newick  # → ((a,b),c);
+  /// ```
+  Object? nexusTrees(Object? text) => _invoke(this, 'nexus_trees', 1, [text]);
 
   /// Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version.
   ///
@@ -6631,7 +6801,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   BlTable nwParse(Object? newick) => _table(this, 'nw_parse', 1, [newick]);
 
-  /// Returns the tip-to-tip patristic distance matrix of a tree table from nw_parse, one column per labelled tip in the same order as the rows.
+  /// Returns the tip-to-tip (patristic) distance matrix of a tree (nw_parse table, Newick text or neighbor_joining result), one column per labelled tip in the same order as the rows.
   ///
   /// BioLang: `nw_to_distance_matrix(tree) → Table`
   ///
@@ -6808,7 +6978,7 @@ extension SessionBuiltins on Session {
   List<Object?> parMap(Object? list, Object? fn) =>
       _list(this, 'par_map', 2, [list, fn]);
 
-  /// Reads the one alignment in a Clustal, Stockholm or PHYLIP string, as read_alignment does for a file.
+  /// Reads the one alignment in a Clustal, Stockholm, PHYLIP or aligned FASTA string, as read_alignment does for a file.
   ///
   /// BioLang: `parse_alignment(text, {format, names, layout}?) → Record{names, sequences, n_seqs, length, format}`
   ///
@@ -6823,7 +6993,7 @@ extension SessionBuiltins on Session {
   Map<String, Object?> parseAlignment(Object? text, [Object? options]) =>
       _record(this, 'parse_alignment', 1, [text, options]);
 
-  /// Reads every alignment in a Clustal, Stockholm or PHYLIP string and returns the list of them, each as read_alignment gives it; empty text gives an empty list.
+  /// Reads every alignment in a Clustal, Stockholm, PHYLIP or aligned FASTA string and returns the list of them, each as read_alignment gives it; empty text gives an empty list.
   ///
   /// BioLang: `parse_alignments(text, {format, names, layout}?) → List[Record]`
   ///
@@ -6879,6 +7049,15 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> parseGenbank(Object? text) =>
       _list(this, 'parse_genbank', 1, [text]);
+
+  /// Reads gene sets from GMT text, as read_gmt() does from a file: a Map of set name to genes.
+  ///
+  /// BioLang: `parse_gmt(text) → Map`
+  ///
+  /// ```biolang
+  /// parse_gmt("SET_A\tnote\tTP53\tMYC\n")  # → {SET_A: ["TP53", "MYC"]}
+  /// ```
+  Object? parseGmt(Object? text) => _invoke(this, 'parse_gmt', 1, [text]);
 
   /// Parses GTF or GFF3 text (auto-detected; text, not a path) into a table with columns chrom, source, feature, start, end, strand, gene_id, transcript_id, gene_name, gene_type, keeping the file's 1-based coordinates.
   ///
@@ -6989,7 +7168,7 @@ extension SessionBuiltins on Session {
   BlTable pathwayEnrichment(Object? metabolites, Object? pathwayDb) =>
       _table(this, 'pathway_enrichment', 2, [metabolites, pathwayDb]);
 
-  /// Returns the sum of branch lengths on the path between two labelled nodes of a tree table from nw_parse.
+  /// Returns the sum of branch lengths on the path between two labelled nodes of a tree (nw_parse table, Newick text or neighbor_joining result).
   ///
   /// BioLang: `patristic_distance(tree, label_a, label_b) → Float`
   ///
@@ -7027,11 +7206,11 @@ extension SessionBuiltins on Session {
   Map<String, Object?> pca(Object? data, [Object? nComponents]) =>
       _record(this, 'pca', 1, [data, nComponents]);
 
-  /// Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by \`color\`; \`precomputed: true\` plots existing PC1/PC2 columns. Returns SVG text; format "spec" returns a Record.
+  /// Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by \`color\`; \`precomputed: true\` plots existing PC1/PC2 columns. Points carry their name, taken from \`name_col\` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
   ///
-  /// BioLang: `pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, format}?) → Str (SVG) | Record | Nil`
+  /// BioLang: `pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil`
   ///
-  /// - `options`: Optional: a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, format}.
+  /// - `options`: Optional: a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}.
   Object? pcaPlot(Object? data, [Object? options]) =>
       _invoke(this, 'pca_plot', 1, [data, options]);
 
@@ -7078,12 +7257,15 @@ extension SessionBuiltins on Session {
   Map<String, Object?> pdbEntry(Object? pdbId) =>
       _record(this, 'pdb_entry', 1, [pdbId]);
 
-  /// Parses ATOM and HETATM lines of PDB text (not a path; first model, altloc A only) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element.
+  /// Parses the ATOM and HETATM lines of PDB text (not a path; see read_structure) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all").
   ///
-  /// BioLang: `pdb_parse(pdb_text) → Table`
+  /// BioLang: `pdb_parse(pdb_text, {model, altloc, details}?) → Table`
+  ///
+  /// - `options`: Optional: a record of options, {model, altloc, details}.
   ///
   /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  BlTable pdbParse(Object? pdbText) => _table(this, 'pdb_parse', 1, [pdbText]);
+  BlTable pdbParse(Object? pdbText, [Object? options]) =>
+      _table(this, 'pdb_parse', 1, [pdbText, options]);
 
   /// Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches.
   ///
@@ -7211,7 +7393,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   double pgeom(Object? k, Object? prob) => _float(this, 'pgeom', 2, [k, prob]);
 
-  /// Draws a phylogenetic tree from a Newick Str, a List of Newick strings (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.
+  /// Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.
   ///
   /// BioLang: `phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil`
   ///
@@ -7287,6 +7469,17 @@ extension SessionBuiltins on Session {
   Map<String, Object?> planBackend(Object? capability, [Object? options]) =>
       _record(this, 'plan_backend', 1, [capability, options]);
 
+  /// Returns AlphaFold's confidence per residue, 0 to 100, from the bfactor column of a structure table of a predicted model: plddt, and band, which is very high (90 and up), confident (70), low (50) or very low. The value is that of the alpha carbon. In an experimental structure the column holds B factors, which say something else.
+  ///
+  /// BioLang: `plddt(atoms) → Table`
+  ///
+  /// ```biolang
+  /// plddt(read_structure("AF-P69905-F1-model_v6.cif")) |> filter(|r| r.plddt >= 70)
+  /// ```
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable plddt(Object? atoms) => _table(this, 'plddt', 1, [atoms]);
+
   /// plnorm(x, meanlog = 0, sdlog = 1): log-normal cumulative probability.
   ///
   /// BioLang: `plnorm(x, meanlog = 0, sdlog = 1) → Float`
@@ -7298,7 +7491,7 @@ extension SessionBuiltins on Session {
   double plnorm(Object? x, [Object? meanlog, Object? sdlog]) =>
       _float(this, 'plnorm', 1, [x, meanlog, sdlog]);
 
-  /// Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, and format "spec" or "data" returns a record instead.
+  /// Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, theme "dark" suits a dark page, palette names the colours (okabe_ito, viridis or cividis, all safe for colour blindness), points of a scatter carry their name (\`name_col\`, or a column such as gene or id) and values when there are up to 1000 (\`names\` sets another number, true or false), and format "spec" or "data" returns a record instead.
   ///
   /// BioLang: `plot(table, opts?) → Str (SVG) | Record`
   ///
@@ -7306,11 +7499,11 @@ extension SessionBuiltins on Session {
   Object? plot(Object? table, [Object? opts]) =>
       _invoke(this, 'plot', 1, [table, opts]);
 
-  /// Arranges a List of plots (SVG strings or plot spec Records) into an equal-cell multi-panel figure with panel tags and shared axis labels. Returns SVG text; format "spec" returns a Record.
+  /// Arranges a List of plots (SVG strings or plot spec Records) into a multi-panel figure with panel tags and shared axis labels. \`widths\` and \`heights\` are weights for the columns and rows; \`layout\`, such as \["AAB", "CCB"\], gives each panel its cells by letter (\`.\` for none); \`legend: "shared"\` takes the one legend of groups the panels have and draws it once. Plot spec Records are drawn to the shape of their cell. Returns SVG text; format "spec" returns a Record.
   ///
-  /// BioLang: `plot_grid(plots, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record`
+  /// BioLang: `plot_grid(plots, {columns, widths, heights, layout, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record`
   ///
-  /// - `options`: Optional: a record of options, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}.
+  /// - `options`: Optional: a record of options, {columns, widths, heights, layout, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}.
   Object? plotGrid(Object? plots, [Object? options]) =>
       _invoke(this, 'plot_grid', 1, [plots, options]);
 
@@ -8097,7 +8290,7 @@ extension SessionBuiltins on Session {
   Map<String, Object?> read10xSparse(Object? path, [Object? geneColumn]) =>
       _record(this, 'read_10x_sparse', 1, [path, geneColumn]);
 
-  /// Reads the one alignment of a Clustal, Stockholm or PHYLIP file, plain or gzipped, as the Record msa() gives: names, sequences (text of equal length, as in the file), n_seqs and length, and the format found. The format is told from the first line; {format: "clustal", "stockholm" or "phylip"} insists on one. Clustal adds conservation, its line of \* : and . (nil without one). Stockholm adds annotations (a Table of the #=GF lines: tag, text), sequence_annotations (#=GS: name, tag, text), residue_annotations (#=GR: name, tag, text) and column_annotations (#=GC, a Record by tag). Stockholm's gaps may be - or . and are kept, where Biopython makes them all -. A PHYLIP file does not say how it is laid out: it is tried with names of ten columns and names ended by a space, in blocks and one sequence at a time, and if two of these give different alignments that is an error, which {names: "strict" or "relaxed", layout: "interleaved" or "sequential"} settles. Sequences of unequal length, a wrong letter count and a file cut short are errors, as is more than one alignment; use alignments() for those.
+  /// Reads the one alignment of a Clustal, Stockholm, PHYLIP or aligned FASTA file, plain or gzipped, as the Record msa() gives: names, sequences (text of equal length, as in the file), n_seqs and length, and the format found. The format is told from the first line; {format: "clustal", "stockholm", "phylip" or "fasta"} insists on one. FASTA sequences must be of one length, and their name is the first word. Clustal adds conservation, its line of \* : and . (nil without one). Stockholm adds annotations (a Table of the #=GF lines: tag, text), sequence_annotations (#=GS: name, tag, text), residue_annotations (#=GR: name, tag, text) and column_annotations (#=GC, a Record by tag). Stockholm's gaps may be - or . and are kept, where Biopython makes them all -. A PHYLIP file does not say how it is laid out: it is tried with names of ten columns and names ended by a space, in blocks and one sequence at a time, and if two of these give different alignments that is an error, which {names: "strict" or "relaxed", layout: "interleaved" or "sequential"} settles. Sequences of unequal length, a wrong letter count and a file cut short are errors, as is more than one alignment; use alignments() for those.
   ///
   /// BioLang: `read_alignment(path, {format, names, layout}?) → Record{names, sequences, n_seqs, length, format}`
   ///
@@ -8398,6 +8591,19 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Record (Record{total_reads, total_bases, length, quality, gc_content, n_content, adapters, duplication_rate}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> readStats(Object? fastqPath) =>
       _record(this, 'read_stats', 1, [fastqPath]);
+
+  /// Reads a PDB or mmCIF file, plain or gzipped, into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. The content says which it is, and both give the same rows, but PDB serial numbers also count the ends of chains. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all"); and names for mmCIF: "author" (default) or "archive".
+  ///
+  /// BioLang: `read_structure(path, {model, altloc, details, names}?) → Table`
+  ///
+  /// ```biolang
+  /// let atoms = read_structure("4hhb.cif")
+  /// atoms |> filter(|a| a.chain == "A" and a.atom == "CA") |> nrow()
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {model, altloc, details, names}.
+  Object? readStructure(Object? path, [Object? options]) =>
+      _invoke(this, 'read_structure', 1, [path, options]);
 
   /// Returns the whole contents of a text file as a string.
   ///
@@ -8766,6 +8972,18 @@ extension SessionBuiltins on Session {
   List<Object?> rnorm(Object? n, [Object? mean, Object? sd]) =>
       _list(this, 'rnorm', 1, [n, mean, sd]);
 
+  /// Distance between two trees with the same tips: the number of groups (splits) in one and not the other. Returns distance, normalized (0 to 1), shared, weighted (sum of the differences in branch length), branch_score (Kuhner-Felsenstein, over all branches; ape's "score" leaves out those to the tips), and only_first and only_second, the groups each has alone. The root is ignored unless {rooted: true}; {shared_tips: true} compares the tips both trees have.
+  ///
+  /// BioLang: `robinson_foulds(tree_a, tree_b, {rooted, shared_tips}?) → Record`
+  ///
+  /// ```biolang
+  /// robinson_foulds("((a,b),(c,d));", "((a,c),(b,d));").distance  # → 2
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {rooted, shared_tips}.
+  Object? robinsonFoulds(Object? treeA, Object? treeB, [Object? options]) =>
+      _invoke(this, 'robinson_foulds', 2, [treeA, treeB, options]);
+
   /// Draws a ROC curve with AUC from a Table of score and 0/1 label columns (label \>= 1 is positive), or from precomputed fpr and tpr columns. Returns SVG text; format "spec" returns a Record with thresholds and confusion counts.
   ///
   /// BioLang: `roc_curve(table, {score, label, show_auc, title, theme, format}?) → Str (SVG) | Record`
@@ -8897,6 +9115,24 @@ extension SessionBuiltins on Session {
   List<Object?> runif(Object? n, [Object? min, Object? max]) =>
       _list(this, 'runif', 1, [n, min, max]);
 
+  /// The running sum of one gene set over a ranking, as numbers: es, at (genes passed at its furthest point), leading_edge, ranks of the set's genes and curve, a Table to plot. Options gene_col, score_col, weight and ties as in gsea_multilevel().
+  ///
+  /// BioLang: `running_enrichment(ranked, genes, {weight, ties, gene_col, score_col}?) → Record`
+  ///
+  /// ```biolang
+  /// running_enrichment(ranked, sets.HALLMARK_HYPOXIA).leading_edge
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {weight, ties, gene_col, score_col}.
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> runningEnrichment(
+    Object? ranked,
+    Object? genes, [
+    Object? options,
+  ]) =>
+      _record(this, 'running_enrichment', 2, [ranked, genes, options]);
+
   /// rweibull(n, shape, scale = 1): n Weibull random draws.
   ///
   /// BioLang: `rweibull(n, shape, scale = 1) → List[Float]`
@@ -8973,6 +9209,16 @@ extension SessionBuiltins on Session {
   /// - `options`: Optional: a record of options, {chromosome, region_start, region_end, max_labels, title, theme, format}.
   Object? sashimi(Object? junctionsOrRecord, [Object? options]) =>
       _invoke(this, 'sashimi', 1, [junctionsOrRecord, options]);
+
+  /// Writes an SVG string or plot spec Record to a one-page PDF and returns the path. Lines stay lines and text stays text, set in the same fonts as save_png(); the points of a plot drawn as an image stay an image. \`width_mm\` and \`height_mm\` set the page: one alone keeps the figure's shape, both fit the figure inside, and neither gives its size at 96 pixels to the inch. Native builds only.
+  ///
+  /// BioLang: `save_pdf(svg_or_spec, path, {width_mm, height_mm}?) → Str (path)`
+  ///
+  /// - `options`: Optional: a record of options, {width_mm, height_mm}.
+  ///
+  /// Returns the BioLang Str (Str (path)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String savePdf(Object? svgOrSpec, Object? path, [Object? options]) =>
+      _str(this, 'save_pdf', 2, [svgOrSpec, path, options]);
 
   /// Writes an SVG string, or a plot spec Record rendered to SVG, to a file and returns the path; profile "publication" embeds a font profile and width_mm/height_mm set the physical size.
   ///
@@ -9546,6 +9792,20 @@ extension SessionBuiltins on Session {
   ///
   /// Returns the BioLang List (List\[Float\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> solve(Object? a, Object? b) => _list(this, 'solve', 2, [a, b]);
+
+  /// Returns the solvent-accessible surface in square Angstrom of each residue of a structure table (Shrake and Rupley's method with Bondi's radii): sasa, and relative, the share of the most that residue can show (Tien 2013; nil for other than the 20 amino acids). Waters, hydrogens and other HETATM atoms are left out. Options: level ("residue" or "atom", which adds sasa to the atoms), probe (1.4), points per atom (960), hetero and hydrogens (true to take them in), radii ({FE: 1.5}) for elements without one. Each model is worked out alone.
+  ///
+  /// BioLang: `solvent_accessibility(atoms, {level, probe, points, hetero, hydrogens, radii}?) → Table`
+  ///
+  /// ```biolang
+  /// solvent_accessibility(read_structure("1crn.cif")) |> filter(|r| r.relative < 0.2)
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {level, probe, points, hetero, hydrogens, radii}.
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable solventAccessibility(Object? atoms, [Object? options]) =>
+      _table(this, 'solvent_accessibility', 1, [atoms, options]);
 
   /// A sorted copy of a list, smallest first, or ordered by a comparison |a, b| that returns a negative number, zero or a positive number.
   ///
@@ -10609,6 +10869,19 @@ extension SessionBuiltins on Session {
   Object? summary(Object? listOrTable) =>
       _invoke(this, 'summary', 1, [listOrTable]);
 
+  /// Moves one set of points onto another as a rigid body so that the root mean square distance is least. Returns rmsd, pairs, rotation (three rows) and translation; transform_coords() applies them. Points are lists of \[x, y, z\] or structure tables, paired in order; {pair: "residue"} pairs the atoms both tables have by chain, residue number and atom name, and left_out counts the others of each. Never a mirror image.
+  ///
+  /// BioLang: `superpose(mobile, target, {pair}?) → Record{rmsd, pairs, left_out, rotation, translation}`
+  ///
+  /// ```biolang
+  /// let fit = superpose([[0, 0, 0], [1, 0, 0], [0, 2, 0]], [[5, 5, 5], [5, 6, 5], [3, 5, 5]])
+  /// fit.translation  # → [5, 5, 5]
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {pair}.
+  Object? superpose(Object? mobile, Object? target, [Object? options]) =>
+      _invoke(this, 'superpose', 2, [mobile, target, options]);
+
   /// Weighted mean with a design-based standard error. Weights only: strata and clusters are not taken into account.
   ///
   /// BioLang: `survey_mean(values, weights, conf_level?) → Record`
@@ -10658,7 +10931,7 @@ extension SessionBuiltins on Session {
   Object? symmetricDifference(Object? set1, Object? set2) =>
       _invoke(this, 'symmetric_difference', 2, [set1, set2]);
 
-  /// Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.
+  /// Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
   ///
   /// BioLang: `table(records) → Table`
   ///
@@ -10871,6 +11144,20 @@ extension SessionBuiltins on Session {
   double tm(Object? seq, [Object? options]) =>
       _float(this, 'tm', 1, [seq, options]);
 
+  /// Trimmed mean of M values scaling factors (Robinson & Oshlack 2010): \`factors\` multiply the library sizes, and \`size_factors\` are ready for nb_fit(). Options: reference (a sample), trim_m (0.3), trim_a (0.05), gene_col (the column of genes when it holds numbers).
+  ///
+  /// BioLang: `tmm_factors(counts, options?) → Record`
+  ///
+  /// ```biolang
+  /// nb_fit(counts, design, {size_factors: tmm_factors(counts).size_factors})
+  /// ```
+  ///
+  /// - `options`: Optional.
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> tmmFactors(Object? counts, [Object? options]) =>
+      _record(this, 'tmm_factors', 1, [counts, options]);
+
   /// Converts a SparseMatrix to a dense Matrix, keeping row and column names.
   ///
   /// BioLang: `to_dense(sparse) → Matrix`
@@ -10896,12 +11183,26 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String toMarkdown(Object? value) => _str(this, 'to_markdown', 1, [value]);
 
-  /// Returns the Newick text of a neighbor_joining tree, with branch lengths and unnamed inner nodes, ending in a semicolon.
+  /// Returns the Newick text of a neighbor_joining tree or of a tree table from nw_parse or the tree_ functions. A table keeps its inner names, and nw_parse() of the text gives the same table back; a name with spaces or punctuation is written in quotes. Branch lengths are left out when all are 0.
   ///
   /// BioLang: `to_newick(tree) → Str`
   ///
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String toNewick(Object? tree) => _str(this, 'to_newick', 1, [tree]);
+
+  /// Writes Nexus text with a taxa block and a trees block from one tree, a List of trees, a Map of names to trees, or a nexus_trees() result. A tree is an nw_parse table, Newick text or a neighbor_joining result. Options: translate (true; number the tips and list their names once) and rooted (mark the trees \[&R\] or \[&U\]; each tree's own mark, or rooted, when not given).
+  ///
+  /// BioLang: `to_nexus(trees, {translate, rooted}?) → Str`
+  ///
+  /// ```biolang
+  /// to_nexus({before: "((a,b),c);", after: "(a,(b,c));"})
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {translate, rooted}.
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String toNexus(Object? trees, [Object? options]) =>
+      _str(this, 'to_nexus', 1, [trees, options]);
 
   /// The fields of a value as a record: a Variant, Interval, aligned read, Gene, Quality, Matrix and other values with fields, giving what field access gives.
   ///
@@ -10937,7 +11238,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String toStringBuiltin(Object? value) => _str(this, 'to_string', 1, [value]);
 
-  /// Alias of \`table\`. Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.
+  /// Alias of \`table\`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
   ///
   /// BioLang: `to_table(records) → Table`
   ///
@@ -11025,6 +11326,18 @@ extension SessionBuiltins on Session {
   List<Object?> topologicalSort(Object? graph) =>
       _list(this, 'topological_sort', 1, [graph]);
 
+  /// Returns the torsion angles in degrees of each residue of a structure table: phi, psi, omega (about the bond to the next residue) and chi1 to chi5 of the side chain, with the residue's chain, number and name. NaN where an atom is missing, the residue has no such angle, or the chain has a gap. Give it one alternate location.
+  ///
+  /// BioLang: `torsion_angles(atoms) → Table`
+  ///
+  /// ```biolang
+  /// torsion_angles(read_structure("1crn.cif")) |> select("resseq", "phi", "psi")
+  /// ```
+  ///
+  /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  BlTable torsionAngles(Object? atoms) =>
+      _table(this, 'torsion_angles', 1, [atoms]);
+
   /// Transcripts per million from read counts and gene lengths in bases: lists of counts and lengths give a list, a counts table and a lengths table give a table with a tpm column.
   ///
   /// BioLang: `tpm(counts, lengths) → List|Table`
@@ -11057,6 +11370,17 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang RNA as `Rna`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Rna transcribe(Object? dna) => _rna(this, 'transcribe', 1, [dna]);
 
+  /// Turns and shifts points (a list of \[x, y, z\], or a table, which keeps its other columns) by the rotation and translation of a superpose() result.
+  ///
+  /// BioLang: `transform_coords(points, transform) → List|Table`
+  ///
+  /// ```biolang
+  /// let mobile = [[0, 0, 0], [1, 0, 0], [0, 2, 0]]
+  /// transform_coords(mobile, superpose(mobile, [[5, 5, 5], [5, 6, 5], [3, 5, 5]]))
+  /// ```
+  Object? transformCoords(Object? points, Object? transform) =>
+      _invoke(this, 'transform_coords', 2, [points, transform]);
+
   /// Translate a DNA or RNA coding sequence to protein, three bases per amino acid. It stops at the first stop codon unless {to_stop: false}; {table: n} picks an NCBI genetic code (default 1, the standard code; 2 is vertebrate mitochondrial, 11 bacterial), and {cds: true} checks a whole coding sequence, as Biopython does: a start codon (read as M), whole codons, and one stop at the end.
   ///
   /// BioLang: `translate(rna|dna, options?) → Protein`
@@ -11077,6 +11401,18 @@ extension SessionBuiltins on Session {
   /// BioLang: `transpose(matrix) → Matrix`
   Object? transpose(Object? matrix) => _invoke(this, 'transpose', 1, [matrix]);
 
+  /// Orders the branches at each node by the number of tips below them, fewest first ({largest_first: true} for the other way), and returns an nw_parse table.
+  ///
+  /// BioLang: `tree_ladderize(tree, {largest_first}?) → Table`
+  ///
+  /// ```biolang
+  /// tree_ladderize("(((a,b),c),d);") |> to_newick()  # → (d,(c,(a,b)));
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {largest_first}.
+  Object? treeLadderize(Object? tree, [Object? options]) =>
+      _invoke(this, 'tree_ladderize', 1, [tree, options]);
+
   /// Returns the labels of the tips (nodes with no children) of a tree table from nw_parse, in table order.
   ///
   /// BioLang: `tree_leaves(tree) → List[Str]`
@@ -11085,6 +11421,16 @@ extension SessionBuiltins on Session {
   List<Object?> treeLeaves(Object? tree) =>
       _list(this, 'tree_leaves', 1, [tree]);
 
+  /// Puts the root half way between the two tips furthest apart and returns the tree as an nw_parse table. Needs branch lengths, none negative.
+  ///
+  /// BioLang: `tree_midpoint_root(tree) → Table`
+  ///
+  /// ```biolang
+  /// tree_midpoint_root("(a:1,b:2,(c:1,d:6):1);") |> to_newick()
+  /// ```
+  Object? treeMidpointRoot(Object? tree) =>
+      _invoke(this, 'tree_midpoint_root', 1, [tree]);
+
   /// Returns the ape/ggtree node number of the most recent common ancestor of two or more tip labels in a tree table from nw_parse (tips are 1..N, internal nodes N+1.. in preorder).
   ///
   /// BioLang: `tree_mrca(tree, tips) → Int`
@@ -11092,6 +11438,30 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   int treeMrca(Object? tree, Object? tips) =>
       _int(this, 'tree_mrca', 2, [tree, tips]);
+
+  /// Removes tips (a name or a List) from a tree, or with {keep: true} all tips but those, and returns an nw_parse table. Nodes left with one child go, and the branch lengths on either side are added.
+  ///
+  /// BioLang: `tree_prune(tree, tips, {keep}?) → Table`
+  ///
+  /// ```biolang
+  /// tree_prune("((a:1,b:1):1,c:2);", "b") |> to_newick()  # → (a:2,c:2);
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {keep}.
+  Object? treePrune(Object? tree, Object? tips, [Object? options]) =>
+      _invoke(this, 'tree_prune', 2, [tree, tips, options]);
+
+  /// Puts the root on the branch between an outgroup (a tip name, or a List of tips that a branch separates from the rest) and the other tips, and returns the tree as an nw_parse table. position is the outgroup's share of that branch (0.5). Inner names that are all numbers are taken for support values and stay with their branches.
+  ///
+  /// BioLang: `tree_reroot(tree, outgroup, {position}?) → Table`
+  ///
+  /// ```biolang
+  /// tree_reroot("((a:1,b:1):1,(c:1,d:1):1);", "c") |> to_newick()
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {position}.
+  Object? treeReroot(Object? tree, Object? outgroup, [Object? options]) =>
+      _invoke(this, 'tree_reroot', 2, [tree, outgroup, options]);
 
   /// Returns the string with leading and trailing whitespace removed.
   ///
@@ -11336,11 +11706,11 @@ extension SessionBuiltins on Session {
   Object? umap(Object? data, Object? nComponents, [Object? options]) =>
       _invoke(this, 'umap', 2, [data, nComponents, options]);
 
-  /// Draws a 2-D embedding scatter (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by \`color\`/\`color_col\` or an auto-detected cluster/group/label/cell_type column. Returns SVG text; format "spec" returns a Record.
+  /// Draws a 2-D embedding scatter (the first of x/y, UMAP1/UMAP2, PC1/PC2 and tSNE1/tSNE2 that a Table or List of records has), coloured by \`color\`/\`color_col\` or an auto-detected cluster/group/label/cell_type column. The axes are named by the columns drawn; x and y are named by the title, and stay x and y when that names no embedding. \`xlab\` and \`ylab\` name them yourself. Points carry their name, taken from \`name_col\`, \`label_col\` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only the labelled ones do, and \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
   ///
-  /// BioLang: `umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, format}?) → Str (SVG) | Record | Nil`
+  /// BioLang: `umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, xlab, ylab, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil`
   ///
-  /// - `options`: Optional: a record of options, {color, color_col, label_col, feature, point_size, aspect, title, theme, format}.
+  /// - `options`: Optional: a record of options, {color, color_col, label_col, feature, point_size, aspect, title, xlab, ylab, theme, palette, names, name_col, format}.
   Object? umapPlot(Object? points, [Object? options]) =>
       _invoke(this, 'umap_plot', 1, [points, options]);
 
@@ -11664,9 +12034,9 @@ extension SessionBuiltins on Session {
 
   /// Draws one Gaussian KDE violin per group from long-form data (a Table or List of records with value and group columns, or a List of numbers), trimmed to each group's range. Returns SVG text; format "spec" returns a Record.
   ///
-  /// BioLang: `violin_plot(data, {value, group, title, theme, legend, width, height, format}?) → Str (SVG) | Record`
+  /// BioLang: `violin_plot(data, {value, group, title, theme, palette, legend, width, height, format}?) → Str (SVG) | Record`
   ///
-  /// - `options`: Optional: a record of options, {value, group, title, theme, legend, width, height, format}.
+  /// - `options`: Optional: a record of options, {value, group, title, theme, palette, legend, width, height, format}.
   Object? violinPlot(Object? data, [Object? options]) =>
       _invoke(this, 'violin_plot', 1, [data, options]);
 
@@ -11688,11 +12058,11 @@ extension SessionBuiltins on Session {
   BlTable vjUsage(Object? repertoire, [Object? segment]) =>
       _table(this, 'vj_usage', 1, [repertoire, segment]);
 
-  /// Draws a volcano plot of log2 fold change (\`fc\`, default log2fc) against -log10 p (\`p\`, default pvalue) from a Table with dashed \`fc_threshold\` (1) and \`p_threshold\` (0.05) lines. Returns SVG text; format "spec" returns a Record.
+  /// Draws a volcano plot of log2 fold change (\`fc\`, default log2fc) against -log10 p (\`p\`, default pvalue) from a Table with dashed \`fc_threshold\` (1) and \`p_threshold\` (0.05) lines. Points carry the gene, taken from \`name_col\` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which the most significant; \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
   ///
-  /// BioLang: `volcano(table, {fc, p, fc_threshold, p_threshold, title, width, height, format}?) → Str (SVG) | Record`
+  /// BioLang: `volcano(table, {fc, p, fc_threshold, p_threshold, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record`
   ///
-  /// - `options`: Optional: a record of options, {fc, p, fc_threshold, p_threshold, title, width, height, format}.
+  /// - `options`: Optional: a record of options, {fc, p, fc_threshold, p_threshold, title, theme, width, height, names, name_col, format}.
   Object? volcano(Object? table, [Object? options]) =>
       _invoke(this, 'volcano', 1, [table, options]);
 
@@ -11711,13 +12081,25 @@ extension SessionBuiltins on Session {
   ]) =>
       _table(this, 'volcano_data', 1, [ttest, fcThreshold, pThreshold]);
 
-  /// Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past \`fc_cutoff\` (1) and \`p_cutoff\` (0.05) and labelling the top 10 genes. Returns SVG text.
+  /// Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past \`fc_cutoff\` (1) and \`p_cutoff\` (0.05) and labelling the top 10 genes. Points carry the gene, taken from \`name_col\` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which the most significant; \`names\` sets another number, true for all or false for none. Returns SVG text.
   ///
-  /// BioLang: `volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, format}?) → Str (SVG) | Nil`
+  /// BioLang: `volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, names, name_col, format}?) → Str (SVG) | Nil`
   ///
-  /// - `options`: Optional: a record of options, {fc_cutoff, p_cutoff, title, width, height, format}.
+  /// - `options`: Optional: a record of options, {fc_cutoff, p_cutoff, title, width, height, names, name_col, format}.
   Object? volcanoPlot(Object? data, [Object? options]) =>
       _invoke(this, 'volcano_plot', 1, [data, options]);
+
+  /// Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: "entrez"} names the column of genes when it holds numbers.
+  ///
+  /// BioLang: `vst(counts_or_fit, options?) → Matrix`
+  ///
+  /// ```biolang
+  /// vst(counts) |> transpose() |> pca(2)
+  /// ```
+  ///
+  /// - `options`: Optional.
+  Object? vst(Object? countsOrFit, [Object? options]) =>
+      _invoke(this, 'vst', 1, [countsOrFit, options]);
 
   /// Returns line, word, character and byte counts for a string, or for the file when the string is an existing file path.
   ///
@@ -11813,7 +12195,7 @@ extension SessionBuiltins on Session {
   BlTable wnnGraph(Object? matrixA, Object? matrixB, Object? k) =>
       _table(this, 'wnn_graph', 3, [matrixA, matrixB, k]);
 
-  /// Writes an alignment, or a List of them, to a file as alignment_text gives it, and returns how many. The format is {format: ...}, or else told from the extension: .aln, .clustal and .clw are Clustal, .sto, .stk and .stockholm Stockholm, .phy and .phylip PHYLIP; .gz after it compresses the file.
+  /// Writes an alignment, or a List of them, to a file as alignment_text gives it, and returns how many. The format is {format: ...}, or else told from the extension: .aln, .clustal and .clw are Clustal, .sto, .stk and .stockholm Stockholm, .phy and .phylip PHYLIP, .fa, .fasta and .afa FASTA; .gz after it compresses the file.
   ///
   /// BioLang: `write_alignment(alignment, path, {format, names, layout}?) → Int`
   ///

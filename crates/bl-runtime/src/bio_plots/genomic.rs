@@ -60,6 +60,16 @@ pub(super) fn manhattan_plot_spec_value(table: &Table, opts: &RecordMap) -> Resu
         .collect::<Vec<_>>();
     let raster = raster_choice(opts, "manhattan", p_values.len())?;
     let thin = thin_requested(opts, "manhattan")?;
+    let names: Option<Vec<String>> = match label_index {
+        Some(column) => Some(
+            table
+                .rows
+                .iter()
+                .map(|row| format!("{}", row[column]))
+                .collect(),
+        ),
+        None => row_names(&Value::Table(table.clone()), opts, "manhattan")?,
+    };
     let rows = (0..p_values.len())
         .map(|index| {
             vec![
@@ -74,8 +84,9 @@ pub(super) fn manhattan_plot_spec_value(table: &Table, opts: &RecordMap) -> Resu
                 Value::Bool(
                     highlight_index.is_some_and(|column| table.rows[index][column].is_truthy()),
                 ),
-                label_index
-                    .map(|column| Value::Str(format!("{}", table.rows[index][column])))
+                names
+                    .as_ref()
+                    .map(|names| Value::Str(names[index].clone()))
                     .unwrap_or(Value::Nil),
             ]
         })
@@ -345,28 +356,61 @@ pub(super) fn render_manhattan_svg(
             (
                 x_scale.map(genome_positions[index]),
                 y_scale.map(negative_log_p[index]),
-                PALETTE[chromosome_index % PALETTE.len()],
+                theme.category(
+                    chromosome_index,
+                    spans.len(),
+                    PALETTE[chromosome_index % PALETTE.len()],
+                ),
             )
         })
         .collect::<Vec<_>>();
     let area = canvas.point_area();
+    let highlighted = |index: usize| {
+        highlighted_column.is_some_and(|column| table.rows[index][column].is_truthy())
+    };
+    let cell = |index: usize, column: &str| -> &Value {
+        table
+            .col_index(column)
+            .map_or(&Value::Nil, |column| &table.rows[index][column])
+    };
+    let names = mark_names(
+        opts,
+        "manhattan",
+        points.len(),
+        |index| {
+            if highlighted(index) {
+                f64::INFINITY
+            } else {
+                negative_log_p[index]
+            }
+        },
+        |index| MarkName {
+            label: cell(index, "label").as_str().unwrap_or("").to_string(),
+            value: format!(
+                "{}:{}, p {}",
+                cell(index, "chromosome"),
+                cell(index, "position").as_float().unwrap_or(f64::NAN),
+                mark_number(cell(index, "p_value").as_float().unwrap_or(f64::NAN))
+            ),
+        },
+    )?;
     let thin = opts.get("thin").is_some_and(Value::is_truthy);
     let drawn = if thin {
         let coordinates = points.iter().map(|&(x, y, _)| (x, y)).collect::<Vec<_>>();
         let grid = if raster.enabled { raster.scale } else { 1.0 };
         let kept = thin_to_pixel_grid(&coordinates, area, grid, &negative_log_p);
         let survivors = kept.iter().map(|&index| points[index]).collect::<Vec<_>>();
-        canvas.add_scatter(&survivors, 2.5, area, raster);
+        let names = kept.iter().map(|&index| names[index].clone()).collect();
+        canvas.add_named_scatter(&survivors, &names, 2.5, area, raster);
         survivors.len()
     } else {
-        canvas.add_scatter(&points, 2.5, area, raster);
+        canvas.add_named_scatter(&points, &names, 2.5, area, raster);
         points.len()
     };
-    if let Some(column) = highlighted_column {
-        for (index, row) in table.rows.iter().enumerate() {
-            if row[column].is_truthy() {
-                canvas.add_circle(points[index].0, points[index].1, 4.5, "#d62728");
-            }
+    for index in (0..points.len()).filter(|&index| highlighted(index)) {
+        canvas.add_circle(points[index].0, points[index].1, 4.5, "#d62728");
+        if let Some(name) = &names[index] {
+            canvas.name_last(name);
         }
     }
     draw_genome_axis(&mut canvas, spans, x_domain, x_label);
@@ -547,7 +591,7 @@ pub(crate) fn render_manhattan_plot_spec_value(
 pub(super) fn builtin_manhattan(args: Vec<Value>) -> Result<Value> {
     let table = require_table_bp(&args[0], "manhattan")?;
     let opts = parse_options(&args);
-    let specification = manhattan_plot_spec_value(table, &opts)?;
+    let specification = keep_options(manhattan_plot_spec_value(table, &opts)?, &opts);
     render_manhattan_plot_spec_value(&specification, &opts)
 }
 

@@ -204,7 +204,12 @@ SVG kept in `_`; use save_plot(_, "plot.svg").
 Use `:plot` with a mode to change later plots and redraw the last plot:
 
 ```text
-:plot auto       # Unicode in a terminal; original SVG when output is redirected
+:plot auto       # an image or Unicode in a terminal; SVG when output is redirected
+:plot image      # an image, saying so when the terminal may not show one
+:plot kitty      # an image by the Kitty graphics protocol
+:plot iterm      # an image by iTerm2's inline images
+:plot sixel      # an image as Sixel
+:plot blocks     # coloured half blocks, for a terminal with 24-bit colour
 :plot unicode    # high-resolution Braille preview
 :plot ascii      # portable ASCII preview
 :plot file       # write biolang-plots/plot-NNN.svg
@@ -224,6 +229,16 @@ bl --plot ascii
 bl --plot file --plot-dir results
 bl run analysis.bl --print-result --plot unicode
 ```
+
+`auto` shows the figure itself in Kitty, Ghostty, iTerm2, WezTerm (not on
+Windows), foot and mlterm, and the Braille preview elsewhere. Some other
+terminals show images too, among them Windows Terminal from 1.22 and VS Code
+with its image setting on (both Sixel), but do not say so reliably: name the
+protocol with `:plot sixel`, `--plot sixel` or the environment variable
+`BIOLANG_PLOT=sixel`. Images are not chosen by themselves inside tmux or
+screen, with `NO_COLOR` set or with `TERM=dumb`; `BIOLANG_PLOT=unicode` turns
+them off everywhere. A file or a pipe gets the SVG and never image codes, even
+when a protocol is named.
 
 When standard output is redirected, `auto` writes the original SVG, exactly as
 earlier versions did, so `bl run figure.bl --print-result > figure.svg` keeps

@@ -8,6 +8,11 @@ pub struct Matrix {
     pub ncol: usize,
     pub row_names: Option<Vec<String>>,
     pub col_names: Option<Vec<String>>,
+    /// For a design matrix, the categories of each factor, the reference
+    /// first: a reference has no column, so nothing else says its name. Kept
+    /// by `model_matrix`, not part of equality, and gone from a matrix made
+    /// from this one.
+    pub levels: Option<Vec<(String, Vec<String>)>>,
 }
 
 impl Matrix {
@@ -26,6 +31,7 @@ impl Matrix {
             ncol,
             row_names: None,
             col_names: None,
+            levels: None,
         })
     }
 
@@ -36,6 +42,7 @@ impl Matrix {
             ncol,
             row_names: None,
             col_names: None,
+            levels: None,
         }
     }
 
@@ -50,6 +57,7 @@ impl Matrix {
             ncol: n,
             row_names: None,
             col_names: None,
+            levels: None,
         }
     }
 
@@ -85,6 +93,7 @@ impl Matrix {
             ncol: self.nrow,
             row_names: self.col_names.clone(),
             col_names: self.row_names.clone(),
+            levels: None,
         }
     }
 
@@ -104,6 +113,7 @@ impl Matrix {
             ncol: self.ncol,
             row_names: self.row_names.clone(),
             col_names: self.col_names.clone(),
+            levels: None,
         })
     }
 
@@ -123,6 +133,7 @@ impl Matrix {
             ncol: self.ncol,
             row_names: self.row_names.clone(),
             col_names: self.col_names.clone(),
+            levels: None,
         })
     }
 
@@ -142,6 +153,7 @@ impl Matrix {
             ncol: self.ncol,
             row_names: self.row_names.clone(),
             col_names: self.col_names.clone(),
+            levels: None,
         })
     }
 
@@ -153,6 +165,7 @@ impl Matrix {
             ncol: self.ncol,
             row_names: self.row_names.clone(),
             col_names: self.col_names.clone(),
+            levels: None,
         }
     }
 
@@ -180,6 +193,7 @@ impl Matrix {
             ncol: other.ncol,
             row_names: self.row_names.clone(),
             col_names: other.col_names.clone(),
+            levels: None,
         })
     }
 

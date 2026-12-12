@@ -68,7 +68,31 @@ pub fn value_to_json(v: &Value) -> serde_json::Value {
                 .collect();
             serde_json::Value::Array(rows)
         }
+        Value::Matrix(_) | Value::SparseMatrix(_) | Value::Set(_) | Value::Quality(_) => {
+            numbers_to_json(v)
+        }
         _ => serde_json::Value::String(format!("{v}")),
+    }
+}
+
+/// A matrix, set or quality string as JSON, as `write_json` writes it. Their
+/// display text rounds a matrix to four digits and is only for reading.
+pub fn numbers_to_json(v: &Value) -> serde_json::Value {
+    match v {
+        Value::Matrix(m) => (0..m.nrow)
+            .map(|row| serde_json::json!(m.row(row)))
+            .collect(),
+        Value::SparseMatrix(m) => serde_json::json!({
+            "format": "csr",
+            "rows": m.nrow,
+            "columns": m.ncol,
+            "indptr": m.indptr,
+            "indices": m.indices,
+            "data": m.data,
+        }),
+        Value::Set(items) => items.iter().map(value_to_json).collect(),
+        Value::Quality(scores) => serde_json::json!(scores),
+        other => value_to_json(other),
     }
 }
 

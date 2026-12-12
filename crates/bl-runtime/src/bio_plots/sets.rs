@@ -326,8 +326,13 @@ pub(super) fn builtin_venn(args: Vec<Value>) -> Result<Value> {
         for (j, shape) in shapes.iter().enumerate() {
             let (cx, cy) = at(shape.x, shape.y);
             let style = format!(
-                r#"fill="{0}" opacity="0.25" stroke="{0}" stroke-width="2""#,
-                colors[j]
+                r#"fill="{0}" {1}="0.25" stroke="{0}" stroke-width="2""#,
+                colors[j],
+                if c.theme.is_dark() {
+                    "fill-opacity"
+                } else {
+                    "opacity"
+                }
             );
             c.elements.push(if shape.tilt == 0.0 && shape.rx == shape.ry {
                 format!(
@@ -634,6 +639,9 @@ pub(super) fn parse_newick(s: &str) -> Result<TreeNode> {
 
 pub(super) fn parse_newick_node(data: &[u8], mut pos: usize) -> Result<(TreeNode, usize)> {
     let mut children = Vec::new();
+    while pos < data.len() && data[pos].is_ascii_whitespace() {
+        pos += 1;
+    }
     if pos < data.len() && data[pos] == b'(' {
         pos += 1; // skip '('
         loop {
@@ -650,11 +658,34 @@ pub(super) fn parse_newick_node(data: &[u8], mut pos: usize) -> Result<(TreeNode
         }
     }
     // Parse name
-    let mut name = String::new();
-    while pos < data.len() && !b",):;".contains(&data[pos]) && data[pos] != b':' {
-        name.push(data[pos] as char);
+    let mut name = Vec::new();
+    let mut quote = false;
+    while pos < data.len() && (quote || !b",):;".contains(&data[pos])) {
+        if data[pos] == b'\'' {
+            // Two quotes inside a quoted name stand for one.
+            if quote && data.get(pos + 1) == Some(&b'\'') {
+                name.push(b'\'');
+                pos += 1;
+            } else if quote {
+                quote = false;
+            } else if name.iter().all(u8::is_ascii_whitespace) {
+                // Only at the start of a name; that of O'Brien is a letter.
+                quote = true;
+            } else {
+                name.push(b'\'');
+            }
+        } else {
+            name.push(data[pos]);
+        }
         pos += 1;
     }
+    if quote {
+        return Err(BioLangError::type_error(
+            "phylo_tree(): a quoted name does not end",
+            None,
+        ));
+    }
+    let name = String::from_utf8_lossy(&name);
     // Parse branch length
     let mut bl = 0.0;
     if pos < data.len() && data[pos] == b':' {
@@ -664,6 +695,7 @@ pub(super) fn parse_newick_node(data: &[u8], mut pos: usize) -> Result<(TreeNode
             && (data[pos].is_ascii_digit()
                 || data[pos] == b'.'
                 || data[pos] == b'-'
+                || data[pos] == b'+'
                 || data[pos] == b'e'
                 || data[pos] == b'E')
         {
@@ -687,7 +719,33 @@ pub(super) fn parse_newick_node(data: &[u8], mut pos: usize) -> Result<(TreeNode
     ))
 }
 
-pub(super) fn builtin_phylo_tree(args: Vec<Value>) -> Result<Value> {
+/// The table of nw_parse() and the functions that change trees, as Newick.
+#[cfg(feature = "builtins-genetics")]
+fn tables_as_newick(value: &mut Value) -> Result<()> {
+    let newick = |v: &Value| -> Result<Value> {
+        let tree = crate::tree_ops::read_tree(v, "phylo_tree")?;
+        Ok(Value::Str(tree.newick()))
+    };
+    match value {
+        Value::Table(_) => *value = newick(value)?,
+        Value::List(items) if items.iter().any(|v| matches!(v, Value::Table(_))) => {
+            let all = items
+                .iter()
+                .map(|v| match v {
+                    Value::Table(_) => newick(v),
+                    other => Ok(other.clone()),
+                })
+                .collect::<Result<Vec<_>>>()?;
+            *value = Value::List(all.into());
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+pub(super) fn builtin_phylo_tree(mut args: Vec<Value>) -> Result<Value> {
+    #[cfg(feature = "builtins-genetics")]
+    tables_as_newick(&mut args[0])?;
     let opts = parse_options(&args);
     let fmt = get_opt_str(&opts, "format", "svg").to_string();
 
@@ -1473,7 +1531,7 @@ pub(super) fn builtin_upset_plot(args: Vec<Value>) -> Result<Value> {
     if fmt == "svg" {
         let w = get_opt_f64(&opts, "width", 700.0);
         let h = get_opt_f64(&opts, "height", 500.0);
-        let mut c = SvgCanvas::new(w, h);
+        let mut c = SvgCanvas::for_options(w, h, &opts);
         let left_bar_w = 100.0;
         c.margin.left = left_bar_w + 60.0;
         c.margin.bottom = 40.0;
@@ -1530,7 +1588,8 @@ pub(super) fn builtin_upset_plot(args: Vec<Value>) -> Result<Value> {
                 y - 6.0,
                 bar_len,
                 12.0,
-                PALETTE[si % PALETTE.len()],
+                c.theme
+                    .category(si, set_sizes.len(), PALETTE[si % PALETTE.len()]),
             );
             c.add_text(
                 c.margin.left - bar_len - 8.0,

@@ -1,13 +1,14 @@
-# A structure table is what pdb_parse returns: one row per ATOM or HETATM
-# record with the columns record, serial, atom, resname, chain, resseq, x, y,
-# z, bfactor, element. `serial` and `resseq` are whole numbers. Only the first model and the
-# first alternate location of each atom are kept. Every
-# MODEL of a multi-model file and every alternate location is kept as its
-# own row.
+# A structure table is what read_structure, pdb_parse and mmcif_parse return:
+# one row per atom with the columns record, serial, atom, resname, chain,
+# resseq, x, y, z, bfactor, element. `serial` and `resseq` are whole numbers.
+# Only the first model and one alternate location of each residue are kept;
+# the options `model`, `altloc` and `details` of read_structure choose others.
 
-fn load(pdb_path)          { read_text(pdb_path) |> pdb_parse }
-fn ca_atoms(pdb_table)     { pdb_table |> filter(fn(r) -> r.atom == "CA") }
-fn backbone(pdb_table)     { pdb_table |> filter(fn(r) -> r.atom == "N" or r.atom == "CA" or r.atom == "C") }
+fn load(path, options={})  { read_structure(path, options) }
+
+# The alpha carbons. Calcium ions are also called CA and are left out.
+fn ca_atoms(pdb_table)     { pdb_table |> filter(fn(r) -> r.atom == "CA" and upper(r.element) != "CA") }
+fn backbone(pdb_table)     { pdb_table |> filter(fn(r) -> r.atom == "N" or (r.atom == "CA" and upper(r.element) != "CA") or r.atom == "C") }
 fn chain(pdb_table, id)    { pdb_table |> filter(fn(r) -> r.chain == id) }
 
 # One row per residue: the first atom of each run of rows that share a chain

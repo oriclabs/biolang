@@ -489,6 +489,15 @@ class Tools:
         if isinstance(value, Table):
             book = self.session.call("codebook", value)
             return self._table_json(value, limit, len(value.rows), book)
+        if isinstance(value, Matrix):
+            return {
+                "nrow": value.nrow,
+                "ncol": value.ncol,
+                "row_names": value.row_names,
+                "col_names": value.col_names,
+                "rows": [[self._to_json(x, limit) for x in row] for row in value.rows()[:limit]],
+                "truncated": value.nrow > limit,
+            }
         return self._display(value)
 
     def _table_json(self, table: Table, limit: int, nrow: int, book: Table) -> Dict[str, Any]:

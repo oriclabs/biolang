@@ -154,6 +154,7 @@ fn dot_plot_spec_freezes_mean_detection_and_scaled_expression() {
                 ncol: 2,
                 row_names: None,
                 col_names: Some(vec!["G1".into(), "G2".into()]),
+                levels: None,
             }
             .into(),
         )
@@ -397,6 +398,7 @@ fn dense_heatmap_spec_keeps_every_cell_and_replays_without_expanding_the_svg_unr
             ncol: COLS,
             row_names: Some((0..ROWS).map(|index| format!("feature-{index}")).collect()),
             col_names: Some((0..COLS).map(|index| format!("sample-{index}")).collect()),
+            levels: None,
         }
         .into(),
     );

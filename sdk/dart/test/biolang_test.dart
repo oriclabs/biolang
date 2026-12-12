@@ -191,8 +191,10 @@ void main() {
 
   test('a session dropped without close is closed by the collector', () async {
     // The library's own functions, to see which sessions it still has:
-    // interrupting one it no longer has fails. Ids count up, so the
-    // sessions opened between two probes are the ones dropped here.
+    // interrupting one it no longer has fails. Ids count up, so a session
+    // alone between two probes is the one dropped here. The other test files
+    // open sessions in this process at the same time: a try that one of
+    // theirs fell into is left out.
     final library = DynamicLibrary.open(libraryPath());
     final open = library
         .lookupFunction<Uint64 Function(), int Function()>('bl_session_open');
@@ -200,14 +202,16 @@ void main() {
         int Function(int)>('bl_session_close');
     final interrupt = library.lookupFunction<Int32 Function(Uint64),
         int Function(int)>('bl_session_interrupt');
-    final first = open();
-    close(first);
-    for (var i = 0; i < 20; i++) {
-      bioLang.session().eval('let x = str_repeat("A", 100000)');
+    final ids = <int>[];
+    for (var tries = 0; tries < 1000 && ids.length < 20; tries++) {
+      final before = open();
+      close(before);
+      final dropped = bioLang.session();
+      final after = open();
+      close(after);
+      dropped.eval('let x = str_repeat("A", 100000)');
+      if (after == before + 2) ids.add(before + 1);
     }
-    final last = open();
-    close(last);
-    final ids = [for (var id = first + 1; id < last; id++) id];
     expect(ids, hasLength(20));
     var stillOpen = ids.length;
     // Dart cannot be told to collect: make garbage until it does.

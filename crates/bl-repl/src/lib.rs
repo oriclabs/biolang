@@ -3,6 +3,7 @@ use bl_core::value::{single_line_cell, Table, Value};
 use bl_lexer::Lexer;
 use bl_parser::Parser;
 use bl_runtime::builtins::{all_builtin_names, flush_trailing_newline, set_output_sink};
+use bl_runtime::plot::TerminalImage;
 use bl_runtime::Interpreter;
 use rustyline::completion::{Completer, Pair};
 use rustyline::error::ReadlineError;
@@ -166,6 +167,12 @@ enum PlotDisplayMode {
     Open = 4,
     Raw = 5,
     None = 6,
+    /// As an image, by the protocol the terminal is known to take.
+    Image = 7,
+    Kitty = 8,
+    Iterm = 9,
+    Sixel = 10,
+    Blocks = 11,
 }
 
 /// Cache behind `PlotDisplayMode::current()`.
@@ -188,6 +195,11 @@ impl PlotDisplayMode {
             "open" => Some(Self::Open),
             "raw" | "svg" => Some(Self::Raw),
             "none" | "off" => Some(Self::None),
+            "image" => Some(Self::Image),
+            "kitty" => Some(Self::Kitty),
+            "iterm" | "iterm2" => Some(Self::Iterm),
+            "sixel" => Some(Self::Sixel),
+            "blocks" => Some(Self::Blocks),
             _ => None,
         }
     }
@@ -201,6 +213,11 @@ impl PlotDisplayMode {
             4 => Some(Self::Open),
             5 => Some(Self::Raw),
             6 => Some(Self::None),
+            7 => Some(Self::Image),
+            8 => Some(Self::Kitty),
+            9 => Some(Self::Iterm),
+            10 => Some(Self::Sixel),
+            11 => Some(Self::Blocks),
             _ => None,
         }
     }
@@ -236,8 +253,73 @@ impl PlotDisplayMode {
             Self::Open => "open",
             Self::Raw => "raw",
             Self::None => "none",
+            Self::Image => "image",
+            Self::Kitty => "kitty",
+            Self::Iterm => "iterm",
+            Self::Sixel => "sixel",
+            Self::Blocks => "blocks",
         }
     }
+
+    /// The image encoding this mode asks for by name.
+    fn image_encoding(self) -> Option<TerminalImage> {
+        match self {
+            Self::Kitty => Some(TerminalImage::Kitty),
+            Self::Iterm => Some(TerminalImage::Iterm),
+            Self::Sixel => Some(TerminalImage::Sixel),
+            Self::Blocks => Some(TerminalImage::Blocks),
+            _ => None,
+        }
+    }
+}
+
+/// The way this terminal is known to take images, from its environment, or
+/// `None` when that is not certain.
+///
+/// Only terminals that name themselves and always take the protocol count. A
+/// terminal that may (VS Code, Windows Terminal, Konsole, mintty) would
+/// otherwise get a screen of base64 or nothing at all. Nor do those inside
+/// tmux or screen, which do not pass images on, and WezTerm on Windows, where
+/// the console layer between may drop them: there the mode is given by name.
+fn detected_image_protocol(
+    variable: impl Fn(&str) -> Option<String>,
+    windows: bool,
+) -> Option<TerminalImage> {
+    let set = |name: &str| variable(name).is_some_and(|value| !value.is_empty());
+    let term = variable("TERM").unwrap_or_default();
+    if set("NO_COLOR")
+        || set("TMUX")
+        || set("STY")
+        || ["dumb", "screen", "tmux"]
+            .iter()
+            .any(|name| term.starts_with(name))
+    {
+        return None;
+    }
+    let program = variable("TERM_PROGRAM").unwrap_or_default();
+    if set("KITTY_WINDOW_ID")
+        || ["xterm-kitty", "xterm-ghostty"].contains(&term.as_str())
+        || program == "ghostty"
+    {
+        return Some(TerminalImage::Kitty);
+    }
+    if program == "iTerm.app"
+        || variable("LC_TERMINAL").as_deref() == Some("iTerm2")
+        || (program == "WezTerm" && !windows)
+    {
+        return Some(TerminalImage::Iterm);
+    }
+    if term == "foot" || term.starts_with("foot-") || term.starts_with("mlterm") {
+        return Some(TerminalImage::Sixel);
+    }
+    None
+}
+
+fn image_protocol() -> Option<TerminalImage> {
+    if bl_core::term::color_choice() == bl_core::term::ColorChoice::Never {
+        return None;
+    }
+    detected_image_protocol(|name| std::env::var(name).ok(), cfg!(windows))
 }
 
 const KEYWORDS: &[&str] = &[
@@ -1341,7 +1423,7 @@ impl Repl {
         );
         println!("  {CYAN}:time{RESET}  <expr>        Evaluate and show elapsed time");
         println!(
-            "  {CYAN}:plot{RESET}  [mode|bins]   Plot display: auto, unicode, ascii, file, open, raw, none"
+            "  {CYAN}:plot{RESET}  [mode|bins]   Plot display: auto, image, unicode, ascii, file, open, raw, none"
         );
         println!("  {CYAN}:reset{RESET}               Clear all user-defined state");
         println!("  {CYAN}:plugins{RESET}             List installed plugins");
@@ -1407,7 +1489,7 @@ impl Repl {
         }
         let Some(mode) = PlotDisplayMode::from_name(arg) else {
             eprintln!(
-                "{RED}Usage: :plot [auto|unicode|ascii|file|open|raw|none|status|BINS]{RESET}"
+                "{RED}Usage: :plot [auto|image|kitty|iterm|sixel|blocks|unicode|ascii|file|open|raw|none|status|BINS]{RESET}"
             );
             return;
         };
@@ -2274,7 +2356,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("head", "The first n elements of a list, or rows of a table; 5 when n is left out."),
     ("unique", "A copy of a list without repeated elements, keeping the first of each in order."),
     ("count", "Number of elements in a list, or rows in a table."),
-    ("table", "Make a table from a list of records, or from a record of columns. Columns keep the order they were written in."),
+    ("table", "Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in."),
     ("mutate", "Add a column, or replace one, computed from each row: mutate(table, \"name\", |row| ...)."),
     ("summarize", "Reduce each group made by group_by to one row: the function gets the group's key and its rows and returns a record."),
     ("join", "Join the elements of a list into one string, with sep between them (none when sep is left out)."),
@@ -2286,7 +2368,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("println", "Print values separated by spaces, then a newline."),
     ("str", "The text form of any value, as println shows it."),
     ("type", "The name of a value's type as a string, such as \"Int\", \"Str\", \"DNA\" or \"Table\"."),
-    ("plot", "Draw a table as a chart and return it as SVG text. Options: type (\"line\", \"scatter\"...), x and y columns, title, width, height; theme \"publication\" adds adaptive layout, and format \"spec\" or \"data\" returns a record instead."),
+    ("plot", "Draw a table as a chart and return it as SVG text. Options: type (\"line\", \"scatter\"...), x and y columns, title, width, height; theme \"publication\" adds adaptive layout, theme \"dark\" suits a dark page, palette names the colours (okabe_ito, viridis or cividis, all safe for colour blindness), points of a scatter carry their name (`name_col`, or a column such as gene or id) and values when there are up to 1000 (`names` sets another number, true or false), and format \"spec\" or \"data\" returns a record instead."),
     ("histogram", "Histogram of a list of numbers, returned as SVG text."),
     ("scatter", "Scatter plot of two lists of numbers, x and y, returned as SVG text."),
     ("push", "A copy of a list with an item added at the end. The list itself is unchanged: write xs = push(xs, item)."),
@@ -2297,7 +2379,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("merge", "A record with the fields of both inputs; where both have a field, the second one's value wins. Neither input changes."),
     ("tap", "Call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged."),
     ("seq_len", "Length of a DNA, RNA or protein sequence. For lists, strings and tables, use len."),
-    ("layered_plot", "Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets."),
+    ("layered_plot", "Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis."),
     ("mosaic_plot", "Contingency-table rectangles whose area is exactly proportional to observed count; optional Pearson-residual shading."),
     ("mosaic_data", "Replayable mosaic geometry with observed and expected counts, proportions, Pearson residuals, colours and rectangle boundaries."),
     ("stats_explore", "Centre, spread, shape, missingness, transformation candidates and review flags for one numeric variable."),
@@ -2549,7 +2631,8 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("kendall", "Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples."),
     ("mutual_information", "How much knowing x tells about y, whatever the shape of the relationship."),
     ("ks_test", "Two-sample Kolmogorov-Smirnov test that two samples come from the same distribution."),
-    ("glm", "Generalised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another. For rates pass {family: \"poisson\", exposure: \"person_years\"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals."),
+    ("glm", "Generalised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: \"poisson\", exposure: \"person_years\"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals."),
+    ("model_matrix", "The design matrix of a formula of predictors such as \"~ batch + group\", with a row for each row of the table and columns named and coded as R's model.matrix names and codes them: text, nominal columns and factor(x) as categories compared with the first (or with {reference: {col: level}}), a:b and a * b as interactions, 0 + for no intercept. {rows: \"sample\"} names the rows from a column. The design keeps the categories of each column, so a contrast can name the reference. A missing value in a column used is an error."),
     ("lmer", "Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as \"score ~ arm * visit + (visit | subject)\": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another."),
     ("glmer", "Generalised linear mixed model, fitted as lme4's glmer() fits it (Laplace approximation): family binomial (the default; a 0/1 outcome, or cbind(successes, failures), where the failures may be written trials - successes) or poisson, with random terms written as for lmer(). Gives Wald z tests and intervals, odds or rate ratios, the variance components, conditional modes, log-likelihood, AIC and BIC; deviance is lme4's (the deviance residuals' sum of squares)."),
     ("cox_ph", "Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance."),
@@ -2601,7 +2684,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("atac_filter_peaks", "Keeps peaks whose width (end - start) is strictly between min_width and max_width, that lie on human standard chromosomes (1-22, X, Y, M) unless standard_chromosomes is false, and that overlap no blacklist interval."),
     ("atac_qc", "Summarises a list of fragment lengths: count, fraction under 150 bp (NFR) and 150-299 bp (mono), the NFR/mono ratio, the median length and the fraction of 500 bp or longer."),
     ("auc_response", "Returns the trapezoid area under the dose-response curve over log10 concentration divided by the log10 range (a mean response); 0 when lengths differ or there are fewer than 2 points."),
-    ("backbone_angles", "Returns the phi and psi backbone dihedral angles in degrees for each residue of a pdb_parse atom table, as chain, resseq, phi, psi; NaN at chain ends."),
+    ("backbone_angles", "Returns the phi and psi backbone dihedral angles in degrees for each residue of a structure table (read_structure, pdb_parse), as chain, resseq, phi, psi; NaN at chain ends and at gaps. torsion_angles() adds omega and the side chains."),
     ("bam", "Streams the alignments of a BAM file as records (qname, flag, rname, pos 1-based, mapq, cigar, rnext, pnext, tlen, seq, qual); a region like \"chr1:100-200\" (needs a .bai) limits it, and \"table\" or {table: true} returns a Table."),
     ("base_counts", "Returns the counts of A, T (U for RNA), G, C and N in a DNA or RNA sequence, plus GC (fraction of called bases that are G or C) and total length; a protein is an error."),
     ("bed", "Streams a BED file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and \"table\" returns a Table."),
@@ -2626,7 +2709,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("complement", "Returns the base-by-base complement of a DNA or RNA sequence without reversing it (A<->T or U, C<->G); use reverse_complement for the opposite strand read 5' to 3'."),
     ("consensus", "The most common letter in each column of aligned sequences (a List of DNA, RNA, protein or strings, or an alignment from read_alignment or msa). Gaps (- and .) do not vote, a column of gaps gives -, and a tie goes to the letter that sorts first."),
     ("consensus_peaks", "Merges the peaks of a list of tables and keeps merged regions overlapped by peaks in at least min_samples samples (capped at the number of samples), returning chrom, start, end, n_samples."),
-    ("conservation_scores", "Returns one conservation score per column of an alignment (msa or read_alignment result, or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps (- and .) ignored, 1.0 for a single residue and 0.0 for an all-gap column."),
+    ("conservation_scores", "Returns one conservation score per column of an alignment (msa or read_alignment result, read_fasta table, or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps (- and .) ignored, 1.0 for a single residue and 0.0 for an all-gap column."),
     ("contact_map", "Returns every pair of points within cutoff (default 8 angstroms) as i, j (0-based, i < j) and distance; coords is a list of [x, y, z] or a table with x, y, z columns."),
     ("coverage_hist", "Reads, aligned bases and mean coverage from a BAM file, per sequence, or per bin of bin_size bases."),
     ("cpg_density", "Counts CG dinucleotides in a sequence string and returns a one-row table with cpg_count, length and density (CpGs per 100 dinucleotide positions)."),
@@ -2646,7 +2729,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("diff_expr", "Runs a Welch t-test per gene between samples labelled 0 and 1 in groups and returns a Table {gene, log2fc, pvalue, padj, mean_a, mean_b}; log2fc is log2((mean_b + 1) / (mean_a + 1)), padj Benjamini-Hochberg."),
     ("differential_methylation", "Runs a Welch t-test per CpG (rows) between two groups of 0-based sample column indices and returns cpg_idx, mean_a, mean_b, delta_beta, t_stat, p_value."),
     ("distance_decay", "Returns the mean contact at each diagonal offset of a square contact-matrix table, as columns distance (in bins) and mean_contact."),
-    ("distance_matrix", "Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence; model is p_distance (default), hamming or jc (Jukes-Cantor)."),
+    ("distance_matrix", "Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, read_fasta table, or list) over the columns where neither has a gap (- or .), named by sequence. model: \"p_distance\" (default), \"hamming\", \"jc\" (Jukes-Cantor), \"k80\" (Kimura two-parameter) or \"tn93\" (Tamura-Nei, with the base frequencies of all the sequences) for DNA; \"poisson\" or \"kimura_protein\" for protein. Sequences too different for the model are at distance infinity."),
     ("dmr_find", "Finds runs of at least min_cpgs consecutive CpG rows whose group mean beta difference (a - b) is at least 0.1 in the same direction; returns start_idx, end_idx (0-based, inclusive), n_cpgs, mean_delta, direction (hyper/hypo)."),
     ("dna", "Returns a DNA sequence from a string, upper-cased; IUPAC codes (N, R, Y, ...) are allowed and any other letter, including U, is an error."),
     ("dose_response_curve", "Evaluates the four-parameter logistic bottom + (top - bottom) / (1 + (c / ic50)^slope) at each concentration; a concentration of 0 or less gives top."),
@@ -2688,12 +2771,12 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("parse_blast", "Reads BLAST results in a string, as read_blast() reads a file. For text already in memory, as in a browser."),
     ("read_hmmer", "Reads a table of HMMER3's hmmsearch, hmmscan, phmmer or jackhmmer, plain or gzipped, told apart by its heading. --tblout gives a row for each target: target, target_acc, query, query_acc, evalue, bitscore, bias, the same for the best domain (best_evalue, ...), the domain counts exp, reg, clu, ov, env, dom, rep, inc, and description. --domtblout gives a row for each domain, with target_len, query_len, domain, n_domains, c_evalue, i_evalue, domain_bitscore, domain_bias, hmm_start, hmm_end, ali_start, ali_end, env_start, env_end (1-based with the end included) and acc. An accession or description of - is nil. With hmmscan the target is the profile, as in the file."),
     ("parse_hmmer", "Reads a HMMER3 --tblout or --domtblout table in a string, as read_hmmer() reads a file."),
-    ("alignments", "Streams the alignments of a Clustal, Stockholm or PHYLIP file, plain or gzipped, each as read_alignment gives it. A Stockholm file is read one alignment at a time, so the whole of Pfam or Rfam can be gone through."),
-    ("read_alignment", "Reads the one alignment of a Clustal, Stockholm or PHYLIP file, plain or gzipped, as the Record msa() gives: names, sequences (text of equal length, as in the file), n_seqs and length, and the format found. The format is told from the first line; {format: \"clustal\", \"stockholm\" or \"phylip\"} insists on one. Clustal adds conservation, its line of * : and . (nil without one). Stockholm adds annotations (a Table of the #=GF lines: tag, text), sequence_annotations (#=GS: name, tag, text), residue_annotations (#=GR: name, tag, text) and column_annotations (#=GC, a Record by tag). Stockholm's gaps may be - or . and are kept, where Biopython makes them all -. A PHYLIP file does not say how it is laid out: it is tried with names of ten columns and names ended by a space, in blocks and one sequence at a time, and if two of these give different alignments that is an error, which {names: \"strict\" or \"relaxed\", layout: \"interleaved\" or \"sequential\"} settles. Sequences of unequal length, a wrong letter count and a file cut short are errors, as is more than one alignment; use alignments() for those."),
-    ("parse_alignment", "Reads the one alignment in a Clustal, Stockholm or PHYLIP string, as read_alignment does for a file."),
-    ("parse_alignments", "Reads every alignment in a Clustal, Stockholm or PHYLIP string and returns the list of them, each as read_alignment gives it; empty text gives an empty list."),
-    ("alignment_text", "Returns an alignment (a Record with names and sequences, from read_alignment or msa, or a List of them) as the text of a file. The format is {format: ...}, or else the one it was read from, or else Clustal. PHYLIP is written in blocks with names ended by a space, unless layout or names says otherwise. Stockholm's . is written as - in the other two, which have no other gap. Annotations are written where the format has a place for them: conservation in Clustal, and the annotation tables in Stockholm. Sequences of unequal length, names given twice and names the format cannot hold are errors; nothing is cut short to fit."),
-    ("write_alignment", "Writes an alignment, or a List of them, to a file as alignment_text gives it, and returns how many. The format is {format: ...}, or else told from the extension: .aln, .clustal and .clw are Clustal, .sto, .stk and .stockholm Stockholm, .phy and .phylip PHYLIP; .gz after it compresses the file."),
+    ("alignments", "Streams the alignments of a Clustal, Stockholm, PHYLIP or aligned FASTA file, plain or gzipped, each as read_alignment gives it. A Stockholm file is read one alignment at a time, so the whole of Pfam or Rfam can be gone through."),
+    ("read_alignment", "Reads the one alignment of a Clustal, Stockholm, PHYLIP or aligned FASTA file, plain or gzipped, as the Record msa() gives: names, sequences (text of equal length, as in the file), n_seqs and length, and the format found. The format is told from the first line; {format: \"clustal\", \"stockholm\", \"phylip\" or \"fasta\"} insists on one. FASTA sequences must be of one length, and their name is the first word. Clustal adds conservation, its line of * : and . (nil without one). Stockholm adds annotations (a Table of the #=GF lines: tag, text), sequence_annotations (#=GS: name, tag, text), residue_annotations (#=GR: name, tag, text) and column_annotations (#=GC, a Record by tag). Stockholm's gaps may be - or . and are kept, where Biopython makes them all -. A PHYLIP file does not say how it is laid out: it is tried with names of ten columns and names ended by a space, in blocks and one sequence at a time, and if two of these give different alignments that is an error, which {names: \"strict\" or \"relaxed\", layout: \"interleaved\" or \"sequential\"} settles. Sequences of unequal length, a wrong letter count and a file cut short are errors, as is more than one alignment; use alignments() for those."),
+    ("parse_alignment", "Reads the one alignment in a Clustal, Stockholm, PHYLIP or aligned FASTA string, as read_alignment does for a file."),
+    ("parse_alignments", "Reads every alignment in a Clustal, Stockholm, PHYLIP or aligned FASTA string and returns the list of them, each as read_alignment gives it; empty text gives an empty list."),
+    ("alignment_text", "Returns an alignment (a Record with names and sequences, from read_alignment or msa, or a List of them) as the text of a file. The format is {format: ...}, or else the one it was read from, or else Clustal. PHYLIP is written in blocks with names ended by a space, unless layout or names says otherwise. Stockholm's . is written as - in Clustal and PHYLIP, which have no other gap. Annotations are written where the format has a place for them: conservation in Clustal, and the annotation tables in Stockholm. Sequences of unequal length, names given twice and names the format cannot hold are errors; nothing is cut short to fit."),
+    ("write_alignment", "Writes an alignment, or a List of them, to a file as alignment_text gives it, and returns how many. The format is {format: ...}, or else told from the extension: .aln, .clustal and .clw are Clustal, .sto, .stk and .stockholm Stockholm, .phy and .phylip PHYLIP, .fa, .fasta and .afa FASTA; .gz after it compresses the file."),
     ("protein_properties", "Returns what ExPASy's ProtParam reports for a protein: length, molecular_weight (average, in daltons), isoelectric_point, charge at pH 7 or {ph: ...}, gravy (mean hydropathy), aromaticity, instability_index (above 40 suggests an unstable protein), extinction_reduced and extinction_cystines (per M per cm at 280 nm, without and with disulfide bonds), and helix, turn and sheet (the fractions of residues that favour each; L counts for both helix and sheet). {flexibility: true} adds a list of Vihinen's flexibility over windows of nine, one for each residue from the fifth to the fifth from last (Biopython's flexibility() weights the wrong residue most and leaves out the last window; its protein_scale() agrees). Only the twenty standard amino acids have values, so any other letter is an error; a final * is left out."),
     ("gff", "Streams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and \"table\" returns a Table."),
     ("genbank", "Streams the records of a GenBank or EMBL flat file, plain or gzipped, one at a time with the fields read_genbank() gives, so a file larger than memory can be gone through."),
@@ -2768,8 +2851,9 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("mvalue_to_beta", "Converts methylation M-values to beta values, 2^M / (2^M + 1)."),
     ("mz_match", "Returns the rows of a database table (needs an exact_mz column) whose mass lies within ppm_tol (default 5 ppm) of observed_mz, with an added ppm_error column."),
     ("n50", "Returns the N50 of a list of read or contig lengths: the length at which the longest sequences first cover half of the total bases (0 for an empty list)."),
-    ("neighbor_joining", "Builds a neighbor-joining tree from a distance Matrix or list of lists and returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the matrix row names or node_i."),
-    ("nexus_tree", "Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip numbers replaced by names and [&...] annotations removed."),
+    ("neighbor_joining", "Builds a neighbor-joining tree from an alignment (msa or read_alignment result, a read_fasta table, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0."),
+    ("nexus_trees", "Returns every tree in the text of a Nexus file as {name, rooted, newick}, with Translate-table keys replaced by names and comments removed. rooted is true for [&R], false for [&U] or utree, nil when the file does not say."),
+    ("nexus_tree", "Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip keys replaced by names and [&...] annotations removed. nexus_trees() gives all of them."),
     ("nf_parse", "Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version."),
     ("nf_to_bl", "Generates BioLang pipeline source, one stage per process with its params as let bindings, from a record returned by nf_parse() and returns it as a string."),
     ("nfr_enrichment", "Returns the ratio of nucleosome-free (<150 bp) to mononucleosomal (150-299 bp) fragment lengths, 0 when there are no mononucleosomal ones."),
@@ -2779,7 +2863,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("nucleosome_fractions", "Returns the fraction of fragment lengths in each class: sub_nfr (<100 bp), nfr (100-149), mono (150-299), di (300-499), tri (500-749) and higher (750 and up)."),
     ("nucleotide_diversity", "Returns nucleotide diversity (pi) of aligned sequences: the mean pairwise number of differences per site, with gap positions not counted as differences."),
     ("nw_parse", "Parses a Newick string into a node table with columns node (0 = root, preorder), parent (-1 for the root), label and branch_length; this table is the tree input of the other tree_ functions."),
-    ("nw_to_distance_matrix", "Returns the tip-to-tip patristic distance matrix of a tree table from nw_parse, one column per labelled tip in the same order as the rows."),
+    ("nw_to_distance_matrix", "Returns the tip-to-tip (patristic) distance matrix of a tree (nw_parse table, Newick text or neighbor_joining result), one column per labelled tip in the same order as the rows."),
     ("on_target", "Returns how many primary mapped reads in a BAM overlap any region of a BED file (0-based half-open), and the on-target fraction."),
     ("parse_attr", "Parses a GFF3 (key=value;...) or GTF (key \"value\";) attribute string, or the attributes field of a record, into a record; comma lists become lists. With key, returns just that value or nil."),
     ("parse_featurecounts", "Parses featureCounts output text (not a path) into a table with gene_id and one integer count column per sample, dropping the Chr, Start, End, Strand and Length columns."),
@@ -2790,9 +2874,17 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("parse_sumstats", "Parses GWAS summary statistics text (tab, comma or space separated) into standard columns chrom, pos, snp, pval, beta, se, a1, a2, maf, keeping those whose header aliases (CHR, BP, P, ...) are present; NA becomes nil."),
     ("parse_vcf_info", "Returns a VCF INFO string such as DP=10;AF=0.5,0.2;DB as a record: numbers become Int or Float, comma-separated values lists, and flags true; \".\" gives an empty record."),
     ("parse_vdj", "Parses 10x VDJ contig annotation text (CSV or TSV) into a table of the known columns present (barcode, raw_clonotype_id, chain, v_gene, d_gene, j_gene, cdr3, cdr3_nt, reads, umis); None and NA become nil."),
-    ("patristic_distance", "Returns the sum of branch lengths on the path between two labelled nodes of a tree table from nw_parse."),
+    ("patristic_distance", "Returns the sum of branch lengths on the path between two labelled nodes of a tree (nw_parse table, Newick text or neighbor_joining result)."),
     ("pcr_efficiency", "Fits Ct against log10 dilution and returns one row with efficiency (10^(-1/slope) - 1, as a fraction clamped to 0-1.5) and slope."),
-    ("pdb_parse", "Parses ATOM and HETATM lines of PDB text (not a path; first model, altloc A only) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element."),
+    ("mmcif_parse", "Parses the atoms of mmCIF text (not a path; see read_structure) into the table pdb_parse gives. names says whose chains, residue numbers and names to use: \"author\" (default, as in PDB files) or \"archive\" (label_). Options: model (a number, or \"all\"; the first when not given), altloc (which alternate location of each residue: \"first\", which is A where there is one, \"highest\" for the one with the most occupancy, a letter, or \"all\") and details (adds icode, altloc, occupancy and model; on with \"all\")."),
+    ("read_structure", "Reads a PDB or mmCIF file, plain or gzipped, into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. The content says which it is, and both give the same rows, but PDB serial numbers also count the ends of chains. Options: model (a number, or \"all\"; the first when not given), altloc (which alternate location of each residue: \"first\", which is A where there is one, \"highest\" for the one with the most occupancy, a letter, or \"all\") and details (adds icode, altloc, occupancy and model; on with \"all\"); and names for mmCIF: \"author\" (default) or \"archive\"."),
+    ("torsion_angles", "Returns the torsion angles in degrees of each residue of a structure table: phi, psi, omega (about the bond to the next residue) and chi1 to chi5 of the side chain, with the residue's chain, number and name. NaN where an atom is missing, the residue has no such angle, or the chain has a gap. Give it one alternate location."),
+    ("dihedral", "Returns the dihedral angle in degrees, from -180 to 180, of four points [x, y, z]: positive when, seen along the middle pair, the last is turned clockwise from the first. NaN when three of them are on a line."),
+    ("solvent_accessibility", "Returns the solvent-accessible surface in square Angstrom of each residue of a structure table (Shrake and Rupley's method with Bondi's radii): sasa, and relative, the share of the most that residue can show (Tien 2013; nil for other than the 20 amino acids). Waters, hydrogens and other HETATM atoms are left out. Options: level (\"residue\" or \"atom\", which adds sasa to the atoms), probe (1.4), points per atom (960), hetero and hydrogens (true to take them in), radii ({FE: 1.5}) for elements without one. Each model is worked out alone."),
+    ("plddt", "Returns AlphaFold's confidence per residue, 0 to 100, from the bfactor column of a structure table of a predicted model: plddt, and band, which is very high (90 and up), confident (70), low (50) or very low. The value is that of the alpha carbon. In an experimental structure the column holds B factors, which say something else."),
+    ("superpose", "Moves one set of points onto another as a rigid body so that the root mean square distance is least. Returns rmsd, pairs, rotation (three rows) and translation; transform_coords() applies them. Points are lists of [x, y, z] or structure tables, paired in order; {pair: \"residue\"} pairs the atoms both tables have by chain, residue number and atom name, and left_out counts the others of each. Never a mirror image."),
+    ("transform_coords", "Turns and shifts points (a list of [x, y, z], or a table, which keeps its other columns) by the rotation and translation of a superpose() result."),
+    ("pdb_parse", "Parses the ATOM and HETATM lines of PDB text (not a path; see read_structure) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. Options: model (a number, or \"all\"; the first when not given), altloc (which alternate location of each residue: \"first\", which is A where there is one, \"highest\" for the one with the most occupancy, a letter, or \"all\") and details (adds icode, altloc, occupancy and model; on with \"all\")."),
     ("peak_annotation", "Adds nearest_gene and dist_to_tss columns to each peak, measured from the peak midpoint to the nearest tss in a genes table with chrom, tss and gene_name; '.' and -1 when no gene shares the chromosome."),
     ("peptide_mass", "Returns the total integer residue mass of a peptide given as a letter string or a list of masses."),
     ("pipeline_steps", "Returns a pipeline record's steps list as a table with columns step (0-based), name, plugin, params and depends_on, the last two as text; no steps gives an empty table."),
@@ -2825,6 +2917,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("relative_abundance", "Returns each count divided by the total, so the list sums to 1 (all zeros if the total is 0)."),
     ("restriction_sites", "Where an enzyme cuts a DNA sequence. Name the enzyme (EcoRI), say \"all\", or give its recognition site in IUPAC letters (GAATTC, GANTC); a name that is neither is an error, listing the known enzymes."),
     ("reversal_distance", "Returns the fewest reversals that turn one permutation of the integers 1-255 into another of the same values."),
+    ("robinson_foulds", "Distance between two trees with the same tips: the number of groups (splits) in one and not the other. Returns distance, normalized (0 to 1), shared, weighted (sum of the differences in branch length), branch_score (Kuhner-Felsenstein, over all branches; ape's \"score\" leaves out those to the tips), and only_first and only_second, the groups each has alone. The root is ignored unless {rooted: true}; {shared_tips: true} compares the tips both trees have."),
     ("rmsd", "Returns the RMSD between two equal-length coordinate sets after optimal superposition (centring plus Kabsch rotation); each is a list of [x, y, z] or a table with x, y, z columns."),
     ("rna", "Returns an RNA sequence from a string, upper-cased; IUPAC codes are allowed and any other letter, including T, is an error."),
     ("sam", "Streams a SAM file as alignment records (qname, flag, rname, pos 1-based, mapq, cigar, rnext, pnext, tlen, seq, qual); pass \"table\" or {table: true} for a Table."),
@@ -2834,6 +2927,13 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("secondary_structure", "Assigns H (helix), E (strand) or C (coil) per CA atom from CA-CA distance patterns in a pdb_parse table or coordinate list and returns residue (0-based) and ss columns."),
     ("shared_clones", "Returns the CDR3 sequences found in at least two of a list of repertoire tables, with columns cdr3 and n_samples, most shared first."),
     ("six_frame_translate", "Translates a DNA sequence in all six frames up to the first stop and returns {frame (+1..+3, -1..-3), start, protein, length} for each."),
+    ("nb_fit", "Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test()."),
+    ("nb_test", "Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: \"group\", level: \"treated\", versus: \"control\"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative \"two_sided\", \"greater\", \"less\" or \"within\"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1."),
+    ("nb_shrink", "Shrunken log2 fold changes of one coefficient of an nb_fit(), for ranking and plotting: the posterior mode with a Cauchy prior scaled to all genes (Zhu, Ibrahim & Love 2018), with its standard deviation, the local false sign rate and the s-value. {prior: \"normal\"} is the prior of the 2014 paper; {scale: ...} sets the width."),
+    ("vst", "Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: \"entrez\"} names the column of genes when it holds numbers."),
+    ("tmm_factors", "Trimmed mean of M values scaling factors (Robinson & Oshlack 2010): `factors` multiply the library sizes, and `size_factors` are ready for nb_fit(). Options: reference (a sample), trim_m (0.3), trim_a (0.05), gene_col (the column of genes when it holds numbers)."),
+    ("gene_lm_fit", "Linear model of log expression, gene by gene, for a design matrix from model_matrix(), with each gene's variance moderated towards a common value by empirical Bayes (Smyth 2004, the method of limma's eBayes). Test the result with gene_lm_test(). Option: gene_col (the column of genes when it holds numbers)."),
+    ("gene_lm_test", "Moderated t tests of a contrast of a gene_lm_fit(), written as for nb_test(), or a moderated F test of several when given a list of them. `results` has log2fc, se, stat, pvalue and padj for each gene."),
     ("size_factors", "Returns DESeq-style median-of-ratios size factors, one per column of a genes-by-samples count table; genes with a zero in any sample are skipped."),
     ("sorting_reversals", "Returns one shortest series of reversals turning source into target, each as a [from, to] pair of 1-based inclusive positions."),
     ("spectrum_convolution", "Returns every positive pairwise difference between the masses of a spectrum, sorted, with repeats kept."),
@@ -2846,10 +2946,15 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("taxonomic_collapse", "Sums sample columns by taxon at level (phylum, class, order, family, genus, species or p/c/o/f/g/s) parsed from a semicolon-separated taxonomy column (p__ style prefixes); returns taxon plus samples, missing as Unclassified."),
     ("titv_ratio", "Returns the transition/transversion ratio of the single-base substitutions in a vcf_parse table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions."),
     ("tm", "Returns a melting temperature in Celsius: 2(A+T) + 4(G+C) below 14 bases, otherwise 81.5 + 16.6 log10(0.05) + 41 GC/N - 600/N. Options choose a better method. The method \"nn\" (the default once there are options) is the nearest-neighbour model: table is allawi_1997 (default), santalucia_2004, sugimoto_1996 or breslauer_1986 for DNA, xia_1998 (default), chen_2012 or freier_1986 for RNA, or sugimoto_1995 for RNA paired with DNA. conc (25) and template_conc (25) are the strands in nM; na (50), k, tris, mg and dntps are in mM; salt_correction is santalucia_1998 (default), owczarzy_2008 (for magnesium), owczarzy_2004, santalucia_1998_tm, santalucia_1996, wetmur_1991, schildkraut_1965 or none. Mismatches and unpaired ends are counted when complement gives the other strand, written 3' to 5' so that it lies base under base; shift is how many bases the sequence starts after it. self_complementary: true is for a strand that pairs with itself. The method \"gc\" uses length and GC content, with formula 1 to 8 (default 7) as Biopython numbers them, and \"wallace\" is 2(A+T) + 4(G+C) at any length. Agrees with Biopython's MeltingTemp, except that the end of a helix is scored by its last pair and not by an unpaired base beyond it, that RNA never gets DNA values, and that one misprinted enthalpy (a G opposite G after a G at an end) is put right."),
-    ("to_newick", "Returns the Newick text of a neighbor_joining tree, with branch lengths and unnamed inner nodes, ending in a semicolon."),
+    ("to_nexus", "Writes Nexus text with a taxa block and a trees block from one tree, a List of trees, a Map of names to trees, or a nexus_trees() result. A tree is an nw_parse table, Newick text or a neighbor_joining result. Options: translate (true; number the tips and list their names once) and rooted (mark the trees [&R] or [&U]; each tree's own mark, or rooted, when not given)."),
+    ("to_newick", "Returns the Newick text of a neighbor_joining tree or of a tree table from nw_parse or the tree_ functions. A table keeps its inner names, and nw_parse() of the text gives the same table back; a name with spaces or punctuation is written in quotes. Branch lengths are left out when all are 0."),
     ("top_loci", "Returns the rows whose pval is at or below p_threshold (default 5e-8), sorted by pval ascending."),
     ("tpm_matrix", "Converts a genes-by-samples count table to TPM using one gene length in bases per row (lengths below 1 count as 1); identifier columns such as gene_id are kept, not treated as samples."),
+    ("tree_ladderize", "Orders the branches at each node by the number of tips below them, fewest first ({largest_first: true} for the other way), and returns an nw_parse table."),
     ("tree_leaves", "Returns the labels of the tips (nodes with no children) of a tree table from nw_parse, in table order."),
+    ("tree_reroot", "Puts the root on the branch between an outgroup (a tip name, or a List of tips that a branch separates from the rest) and the other tips, and returns the tree as an nw_parse table. position is the outgroup's share of that branch (0.5). Inner names that are all numbers are taken for support values and stay with their branches."),
+    ("tree_midpoint_root", "Puts the root half way between the two tips furthest apart and returns the tree as an nw_parse table. Needs branch lengths, none negative."),
+    ("tree_prune", "Removes tips (a name or a List) from a tree, or with {keep: true} all tips but those, and returns an nw_parse table. Nodes left with one child go, and the branch lengths on either side are added."),
     ("tree_mrca", "Returns the ape/ggtree node number of the most recent common ancestor of two or more tip labels in a tree table from nw_parse (tips are 1..N, internal nodes N+1.. in preorder)."),
     ("trim_adapters", "Cuts each read at the earliest match of any adapter (whole, about 1 mismatch per 10 bases, or an 8+ base prefix at the read end), writes reads of at least 36 bases, and returns {total_reads, trimmed_reads, untrimmed_reads, written_reads, adapter_rate, output}."),
     ("trim_quality", "With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}."),
@@ -3055,7 +3160,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("json_keys", "Returns the keys of a record or map, or of the top-level object in a JSON string, in their stored order."),
     ("json_parse", "Parses a JSON string into BioLang values: objects become records, arrays lists, null nil, and numbers Int or Float."),
     ("json_pretty", "Returns indented JSON text for a value, or re-indents a JSON string; tables become arrays of row objects."),
-    ("json_stringify", "Serializes a value to JSON text, indented over several lines; tables become arrays of row objects and sequences strings."),
+    ("json_stringify", "Serializes a value to JSON text, indented over several lines; tables become arrays of row objects, matrices arrays of rows without their names, and sequences strings."),
     ("neighbors", "Returns the sorted, unique ids adjacent to a node; in a directed graph only its successors."),
     ("node_attr", "Returns a node's attribute record, or nil when the node is absent."),
     ("node_count", "Returns the number of nodes in a graph."),
@@ -3090,7 +3195,11 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("enrich", "Tests the genes for over-representation in each gene set (Map, Record or list of {name, genes}) with a hypergeometric test against a background of bg genes, returning term, overlap, p_value, fdr (BH) and genes sorted by p_value."),
     ("enrichment_score", "Returns the mean value of the gene-set members found in a gene-to-value record divided by the mean of all values; 0.0 when the overall mean is 0."),
     ("go_enrichment", "Tests gene symbols against a small built-in term set (GO_Biological_Process_2023 default; GO molecular function, cellular component or KEGG_2021_Human) and returns up to 20 {term_id, term, pvalue, adjusted_pvalue, overlap, genes}, offline."),
-    ("gsea", "Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes)."),
+    ("gsea", "Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits."),
+    ("gsea_multilevel", "Preranked GSEA whose small p-values are estimated, not cut off at one in the number of permutations: the adaptive multilevel split of fgsea (Korotkevich et al.). The ranking is a Table with gene and score columns (gene_col and score_col name others, such as score_col: \"stat\" for an nb_test result); the sets are a Map or a List of {name, genes}. `results` has term, size, es, nes, p_value, fdr, log2_error (standard error of log2 p) and leading_edge; `left_out` lists sets outside min_size (15) and max_size (500). Options also: weight (1; 0 for an unweighted walk), ties (\"together\" takes genes of equal score as one step, so their order does not matter; \"in_order\"), seed, permutations (1000), sample_size (101, higher for a smaller error), smallest_p (1e-50)."),
+    ("running_enrichment", "The running sum of one gene set over a ranking, as numbers: es, at (genes passed at its furthest point), leading_edge, ranks of the set's genes and curve, a Table to plot. Options gene_col, score_col, weight and ties as in gsea_multilevel()."),
+    ("gsea_plot", "Draws the running enrichment sum of one gene set, with the places of its genes and the scores of the ranking below it. Returns SVG text. Options gene_col, score_col, weight and ties as in gsea_multilevel(), and title, subtitle, caption, width, height, theme, palette, names, format (svg, html or ascii)."),
+    ("parse_gmt", "Reads gene sets from GMT text, as read_gmt() does from a file: a Map of set name to genes."),
     ("gsea_score", "Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps)."),
     ("network_enrichment", "Tests whether a gene set is over-represented among the nodes of a graph (edge table) with a hypergeometric test and returns one row: overlap, set_size, network_size, background, pvalue, fold_enrichment."),
     ("ora", "Same as enrich: hypergeometric over-representation of the genes in each gene set against a background of bg genes, returning term, overlap, p_value, fdr (BH) and genes sorted by p_value."),
@@ -3261,7 +3370,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("matrix", "Builds a dense Matrix from a list of equal-length numeric row lists."),
     ("matrix_at", "Returns the value at a 0-based row and column of a Matrix or SparseMatrix (as Float), a list of rows or a table (the stored value); errors when out of range."),
     ("matrix_from_table", "Builds a Matrix from the named columns of a table, one row per table row, keeping the column names; non-numeric cells become NaN."),
-    ("matrix_to_table", "Converts a Matrix to a table of floats with its column names, or V1, V2, ... when it has none."),
+    ("matrix_to_table", "Converts a Matrix to a table of floats with its column names, or V1, V2, ... when it has none. to_table() keeps the row names too."),
     ("norm", "Returns the Frobenius norm of a Matrix (square root of the sum of squared elements)."),
     ("ones", "Returns an nrow x ncol Matrix filled with 1.0."),
     ("read_f64_matrix", "Reads a BLMATF64 binary file (8-byte magic, little-endian u64 row and column counts, then row-major f64 values) into a Matrix."),
@@ -3283,7 +3392,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("categorical_data", "Counts each distinct value of a List in first-seen order and returns a Record whose data Table has label, count and proportion; nil values are counted as missing."),
     ("circos", "Draws a circular genome plot from a Record {segments, links?, tracks?} or a segments Table (chrom, end/length), arcs sized by length, with bar/line/point/heatmap tracks and link ribbons. Returns SVG text; format \"spec\" returns a Record."),
     ("circos_plot", "Draws values (records or a Table with chrom/chr, start/pos, end and value/score) as one ring track around the chromosomes present, sized from built-in hg38 lengths; `track` is bar (default), scatter or line. Returns SVG text."),
-    ("clustered_heatmap", "Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: \"hierarchical\"` with dendrograms. Returns SVG text; format \"spec\" returns a Record."),
+    ("clustered_heatmap", "Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: \"hierarchical\"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. Returns SVG text; format \"spec\" returns a Record."),
     ("cnv_plot", "Draws copy-number segments along the genome from a Table of chrom, start, end and log2ratio columns, marking gains above `gain_threshold` (0.2) and losses below `loss_threshold` (-0.2). Returns SVG text; format \"spec\" returns the plot spec Record."),
     ("coverage_track", "Draws a genome-browser coverage track for one chromosome from a Table or records with pos points or start/end intervals and a value/coverage/signal/score column, clipped to the region. Returns SVG text; format \"spec\" returns a Record."),
     ("density", "Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text."),
@@ -3293,26 +3402,26 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("ecdf_data", "Computes the empirical CDF of a List of numbers with ties merged; the data Table has row, x, count, cumulative, fraction_before and fraction."),
     ("ecdf_plot", "Draws the empirical cumulative distribution step curve of a List of numbers. Returns SVG text."),
     ("elbow_plot", "Draws a scree plot of variance explained per principal component from a List of ratios or the Record sc_pca() returns (explained_variance_ratio). Returns SVG text."),
-    ("feature_plot", "Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous `feature` column, or by a cluster column when none is given. Returns SVG text; format \"spec\" returns a Record."),
-    ("forest_plot", "Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log `scale` with a reference line (0, or 1 on log). Returns SVG text; format \"spec\" returns a Record."),
+    ("feature_plot", "Draws a 2-D embedding (the first of x/y, UMAP1/UMAP2, PC1/PC2 and tSNE1/tSNE2 that a Table or List of records has) coloured by the continuous `feature` column, or by a cluster column when none is given. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only those with the highest values do, and `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns a Record."),
+    ("forest_plot", "Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log `scale` with a reference line (0, or 1 on log). Each row carries its label and interval, shown when the pointer rests on it (`names: false` for none). Returns SVG text; format \"spec\" returns a Record."),
     ("genome_track", "Draws genomic features (Table with start, end, optional chrom, name and strand) as strand-aware boxes packed into non-overlapping lanes, clipped to one region. Returns SVG text; format \"spec\" returns the plot spec Record."),
-    ("heatmap", "Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Returns SVG text; format \"spec\" returns a Record freezing order and colour domain."),
+    ("heatmap", "Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Cells carry their row, column and value, shown when the pointer rests on them: up to 1000, after which the largest values; `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns a Record freezing order and colour domain."),
     ("heatmap_ascii", "Prints a character-shaded heatmap of a Table (a text column labels the rows), Matrix or List of Lists using `chars` (default \" ░▒▓█\") and returns nil."),
     ("hic_map", "Draws the upper triangle of a square contact Matrix or numeric Table as a heatmap with a linear colour scale over positive values. Returns SVG text."),
     ("hist", "Returns an ASCII histogram of a numeric list as text, with equal-width bins (10 by default) showing a bar and a count per bin."),
     ("histogram_data", "Bins a List of numbers and returns the bin geometry: a bins Table with left, right, count, density and cumulative counts; `breaks` takes a count, explicit edges or sturges/fd/scott, and `closed` picks left- or right-closed bins."),
     ("ideogram", "Draws chromosome ideograms on a shared scale from a cytoband Table (chrom, start, end, plus stain/gieStain and band/name), colouring bands by Giemsa stain. Returns SVG text; format \"spec\" returns the plot spec Record."),
-    ("kaplan_meier", "With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (`interval`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot."),
+    ("kaplan_meier", "With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (`interval`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot whose steps carry their group, time, survival and numbers, shown when the pointer rests on them (`names: false` for none)."),
     ("linear_fit_data", "Fits an ordinary least-squares line of y on x and returns slope, intercept and a data Table of fitted values with confidence and prediction bands (level `confidence`, 0.95) at each x or at the `at` values."),
     ("lollipop", "Draws a lollipop plot of mutations along a protein or sequence from a Table with position, count/height and optional label columns; `length` fixes the full sequence domain. Returns SVG text; format \"spec\" returns the plot spec Record."),
-    ("ma_plot", "Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| > 1. Returns SVG text; format \"spec\" returns a Record."),
-    ("manhattan", "Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Returns SVG text; format \"spec\" returns the plot spec Record."),
+    ("ma_plot", "Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| > 1. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns a Record."),
+    ("manhattan", "Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Points carry the variant, taken from `name_col` or a column such as snp, rsid or id, and its values, shown when the pointer rests on them: up to 1000, after which the highlighted and most significant; `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns the plot spec Record."),
     ("missingness_data", "Counts missing (nil or non-finite) cells per column and overall in a Table and returns full counts plus a down-sampled cell grid of at most `max_rows` (100) by `max_columns` (40) for display."),
     ("normal_qq_data", "Computes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope."),
     ("oncoprint", "Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. Returns SVG text."),
-    ("pca_plot", "Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Returns SVG text; format \"spec\" returns a Record."),
-    ("phylo_tree", "Draws a phylogenetic tree from a Newick Str, a List of Newick strings (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text."),
-    ("plot_grid", "Arranges a List of plots (SVG strings or plot spec Records) into an equal-cell multi-panel figure with panel tags and shared axis labels. Returns SVG text; format \"spec\" returns a Record."),
+    ("pca_plot", "Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns a Record."),
+    ("phylo_tree", "Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text."),
+    ("plot_grid", "Arranges a List of plots (SVG strings or plot spec Records) into a multi-panel figure with panel tags and shared axis labels. `widths` and `heights` are weights for the columns and rows; `layout`, such as [\"AAB\", \"CCB\"], gives each panel its cells by letter (`.` for none); `legend: \"shared\"` takes the one legend of groups the panels have and draws it once. Plot spec Records are drawn to the shape of their cell. Returns SVG text; format \"spec\" returns a Record."),
     ("plot_spec", "Builds a renderer-neutral biolang.plot.spec/v1 Record (kind, data, domains, labels, provenance) for a scatter or line chart of a Table without drawing it; pass it to render_plot or save_svg."),
     ("qq_plot", "Draws a genetic Q-Q plot of observed vs expected -log10 p for a List of p-values in (0, 1], annotated with genomic inflation lambda GC; `envelope: true` adds an exact beta confidence band. Returns SVG text; format \"spec\" returns a Record."),
     ("quality_plot", "Prints per-position base quality as a sparkline with n/min/max/mean for a Phred+33 string or List of scores (or per-position medians for a List of reads) and returns nil; format \"svg\" returns SVG text instead."),
@@ -3321,11 +3430,12 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("roc_curve", "Draws a ROC curve with AUC from a Table of score and 0/1 label columns (label >= 1 is positive), or from precomputed fpr and tpr columns. Returns SVG text; format \"spec\" returns a Record with thresholds and confusion counts."),
     ("sashimi", "Draws a sashimi plot of splice junction arcs labelled with read counts from a Table of start, end and count (optional chrom, strand), or a Record {junctions, coverage?} that adds a coverage track. Returns SVG text; format \"spec\" returns a Record."),
     ("save_plot", "Writes an SVG string, or a plot spec Record rendered to SVG, to a file and returns the path; profile \"publication\" embeds a font profile and width_mm/height_mm set the physical size."),
+    ("save_pdf", "Writes an SVG string or plot spec Record to a one-page PDF and returns the path. Lines stay lines and text stays text, set in the same fonts as save_png(); the points of a plot drawn as an image stay an image. `width_mm` and `height_mm` set the page: one alone keeps the figure's shape, both fit the figure inside, and neither gives its size at 96 pixels to the inch. Native builds only."),
     ("save_png", "Rasterises an SVG string or plot spec Record to a PNG file and returns the path; `scale` (default 2) or `dpi` (dpi / 96) sets the resolution."),
     ("save_svg", "Writes an SVG string, or a plot spec Record rendered to SVG, to a file and returns the path; profile \"publication\" embeds a sans/serif/mono font profile and width_mm/height_mm (together) set the physical size."),
     ("sequence_logo", "Draws an information-content sequence logo (bits) from a List of equal-length aligned DNA, RNA or protein sequences; the alphabet is DNA if the first sequence is all ACGTU, else protein. Returns SVG text."),
     ("sparkline", "Returns a one-line sparkline of a List of numbers using the block characters ▁ to █, scaled between the minimum and maximum."),
-    ("umap_plot", "Draws a 2-D embedding scatter (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. Returns SVG text; format \"spec\" returns a Record."),
+    ("umap_plot", "Draws a 2-D embedding scatter (the first of x/y, UMAP1/UMAP2, PC1/PC2 and tSNE1/tSNE2 that a Table or List of records has), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. The axes are named by the columns drawn; x and y are named by the title, and stay x and y when that names no embedding. `xlab` and `ylab` name them yourself. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only the labelled ones do, and `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns a Record."),
     ("upset", "Draws an UpSet plot of exclusive intersection sizes, largest first, from a Record of named Lists or Sets (at least 2). Returns SVG text."),
     ("upset_plot", "Draws an UpSet plot with set-size bars and exclusive intersection sizes, largest first, from a Record of named Lists; `min_size` (default 1) hides smaller intersections. Returns SVG text."),
     ("variable_feature_plot", "Draws mean expression against dispersion per gene, highlighting the selected highly variable genes and labelling the top `label` (10), from a cells x genes matrix or a Table of mean, dispersion and gene. Returns SVG text."),
@@ -3333,8 +3443,8 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("violin", "Draws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format \"spec\" returns a Record with the frozen KDE geometry."),
     ("violin_data", "Computes a Gaussian KDE for a List of numbers (bw.nrd0 bandwidth times `adjust`) and returns violin geometry: a data Table of x, density and scaled density at `points` grid points."),
     ("violin_plot", "Draws one Gaussian KDE violin per group from long-form data (a Table or List of records with value and group columns, or a List of numbers), trimmed to each group's range. Returns SVG text; format \"spec\" returns a Record."),
-    ("volcano", "Draws a volcano plot of log2 fold change (`fc`, default log2fc) against -log10 p (`p`, default pvalue) from a Table with dashed `fc_threshold` (1) and `p_threshold` (0.05) lines. Returns SVG text; format \"spec\" returns a Record."),
-    ("volcano_plot", "Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past `fc_cutoff` (1) and `p_cutoff` (0.05) and labelling the top 10 genes. Returns SVG text."),
+    ("volcano", "Draws a volcano plot of log2 fold change (`fc`, default log2fc) against -log10 p (`p`, default pvalue) from a Table with dashed `fc_threshold` (1) and `p_threshold` (0.05) lines. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which the most significant; `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns a Record."),
+    ("volcano_plot", "Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past `fc_cutoff` (1) and `p_cutoff` (0.05) and labelling the top 10 genes. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which the most significant; `names` sets another number, true for all or false for none. Returns SVG text."),
     // Provenance
     ("checkpoint", "Saves the value as JSON to ~/.biolang/checkpoints/name.json, for resume_checkpoint to read back, and returns it unchanged. A name is letters, digits, -, _ and .; a write that fails is an error."),
     ("plan_backend", "Chooses a backend (native, tool, python or container) for a named capability such as cluster_leiden, prints a one-line note, appends it to .biolang/provenance.json, and returns the decision."),
@@ -3419,7 +3529,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("chi_square_contingency", "Runs a chi-square test of independence on a contingency table given as a list of rows; a 2x2 table gets Yates' continuity correction unless `correct: false`."),
     ("cumsum", "Returns the running total of a list of numbers, or a table with a new <column>_cumsum column computed within each {by} group; integers stay Int unless a Float appears."),
     ("genomic_inflation", "Returns the genomic inflation factor lambda: the median 1-df chi-square implied by the p-values divided by 0.4549, its expected value under the null (1.0 for an empty list)."),
-    ("lm", "Fits ordinary least squares, lm(x, y) on numeric lists or lm(\"y ~ x1 + x2\", table): one predictor gives slope, intercept, r_squared, p_value, std_error; several give coefficients, std_errors, p_values, adj_r_squared."),
+    ("lm", "Ordinary least squares: lm(x, y) on numeric lists or lm(\"y ~ x1 + x2\", table). One number as predictor gives slope, intercept, r_squared, p_value, std_error; any other formula gives terms, coefficients, std_errors, t_values, p_values, r_squared, adj_r_squared, f_statistic and the references. In a formula a text column is categories and factor(x) makes a coded one so, a:b is an interaction, a * b both and their interaction, and - 1 leaves out the intercept, all coded as R codes them. Each category is compared with the first unless {reference: {col: level}} names another. A term that cannot be fitted is an error."),
     ("nls", "Fits model(x, params) to y by nonlinear least squares from the starting values in start (a record or list), returning the fitted parameters, standard errors, fitted values, residuals and RSS."),
     ("normalize", "Rescales a numeric list by method: zscore (mean 0, sample SD 1), minmax (0 to 1) or quantile (rank / (n - 1))."),
     ("p_adjust", "Adjusts a list of p-values for multiple testing with method bh (or fdr), by, bonferroni, holm, hochberg or hommel, keeping the original order."),
@@ -4017,6 +4127,127 @@ const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
         "Matrix",
     ),
     (
+        "nb_fit",
+        "let fit = nb_fit(counts, model_matrix(samples, \"~ batch + group\", {rows: \"sample\"}))",
+        "Record",
+    ),
+    (
+        "nb_test",
+        "nb_test(fit, {factor: \"group\", level: \"treated\"}).results  # gene, log2fc, pvalue, padj",
+        "Record",
+    ),
+    (
+        "nb_shrink",
+        "nb_shrink(fit, \"grouptreated\").results  # log2fc, posterior_sd, lfsr",
+        "Record",
+    ),
+    ("vst", "vst(counts) |> transpose() |> pca(2)", "Matrix"),
+    (
+        "tmm_factors",
+        "nb_fit(counts, design, {size_factors: tmm_factors(counts).size_factors})",
+        "Record",
+    ),
+    (
+        "gene_lm_fit",
+        "let fit = gene_lm_fit(log_expr, model_matrix(samples, \"~ group\"))",
+        "Record",
+    ),
+    (
+        "gene_lm_test",
+        "gene_lm_test(fit, [\"groupb\", \"groupc\"])  # F test of both",
+        "Record",
+    ),
+    (
+        "gsea_multilevel",
+        "gsea_multilevel(test.results, sets, {score_col: \"stat\", min_size: 15}).results",
+        "Record",
+    ),
+    (
+        "running_enrichment",
+        "running_enrichment(ranked, sets.HALLMARK_HYPOXIA).leading_edge",
+        "Record",
+    ),
+    (
+        "gsea_plot",
+        "gsea_plot(ranked, sets.HALLMARK_HYPOXIA, {title: \"Hypoxia\"})",
+        "Str (SVG)",
+    ),
+    (
+        "parse_gmt",
+        "parse_gmt(\"SET_A\\tnote\\tTP53\\tMYC\\n\")  # → {SET_A: [\"TP53\", \"MYC\"]}",
+        "Map",
+    ),
+    (
+        "tree_reroot",
+        "tree_reroot(\"((a:1,b:1):1,(c:1,d:1):1);\", \"c\") |> to_newick()",
+        "Str",
+    ),
+    (
+        "tree_midpoint_root",
+        "tree_midpoint_root(\"(a:1,b:2,(c:1,d:6):1);\") |> to_newick()",
+        "Str",
+    ),
+    (
+        "tree_prune",
+        "tree_prune(\"((a:1,b:1):1,c:2);\", \"b\") |> to_newick()  # → (a:2,c:2);",
+        "Str",
+    ),
+    (
+        "tree_ladderize",
+        "tree_ladderize(\"(((a,b),c),d);\") |> to_newick()  # → (d,(c,(a,b)));",
+        "Str",
+    ),
+    (
+        "robinson_foulds",
+        "robinson_foulds(\"((a,b),(c,d));\", \"((a,c),(b,d));\").distance  # → 2",
+        "Int",
+    ),
+    (
+        "nexus_trees",
+        "nexus_trees(to_nexus(\"((a,b),c);\"))[0].newick  # → ((a,b),c);",
+        "Str",
+    ),
+    (
+        "to_nexus",
+        "to_nexus({before: \"((a,b),c);\", after: \"(a,(b,c));\"})",
+        "Str",
+    ),
+    (
+        "read_structure",
+        "let atoms = read_structure(\"4hhb.cif\")\natoms |> filter(|a| a.chain == \"A\" and a.atom == \"CA\") |> nrow()",
+        "Int",
+    ),
+    (
+        "torsion_angles",
+        "torsion_angles(read_structure(\"1crn.cif\")) |> select(\"resseq\", \"phi\", \"psi\")",
+        "Table",
+    ),
+    (
+        "dihedral",
+        "dihedral([1, 0, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1])  # → 90",
+        "Float",
+    ),
+    (
+        "solvent_accessibility",
+        "solvent_accessibility(read_structure(\"1crn.cif\")) |> filter(|r| r.relative < 0.2)",
+        "Table",
+    ),
+    (
+        "plddt",
+        "plddt(read_structure(\"AF-P69905-F1-model_v6.cif\")) |> filter(|r| r.plddt >= 70)",
+        "Table",
+    ),
+    (
+        "superpose",
+        "let fit = superpose([[0, 0, 0], [1, 0, 0], [0, 2, 0]], [[5, 5, 5], [5, 6, 5], [3, 5, 5]])\nfit.translation  # → [5, 5, 5]",
+        "List",
+    ),
+    (
+        "transform_coords",
+        "let mobile = [[0, 0, 0], [1, 0, 0], [0, 2, 0]]\ntransform_coords(mobile, superpose(mobile, [[5, 5, 5], [5, 6, 5], [3, 5, 5]]))",
+        "List",
+    ),
+    (
         "pca",
         "pca(matrix([[1,2],[3,4],[5,6]]), 2)  # → PCA result",
         "Record",
@@ -4053,6 +4284,11 @@ const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
         "idiv",
         "let mid = idiv(len(values), 2)  # → 2 for five values; len(values) / 2 is 2.5",
         "Int",
+    ),
+    (
+        "model_matrix",
+        "model_matrix(samples, \"~ batch + group\")  # columns (Intercept), batchb, grouptreated",
+        "Matrix",
     ),
     (
         "lmer",
@@ -4525,6 +4761,9 @@ fn value_to_json(val: &Value) -> serde_json::Value {
         Value::DNA(seq) => serde_json::Value::String(seq.data.clone()),
         Value::RNA(seq) => serde_json::Value::String(seq.data.clone()),
         Value::Protein(seq) => serde_json::Value::String(seq.data.clone()),
+        Value::Matrix(_) | Value::SparseMatrix(_) | Value::Set(_) | Value::Quality(_) => {
+            bl_runtime::json::numbers_to_json(val)
+        }
         _ => serde_json::Value::String(format!("{val}")),
     }
 }
@@ -5018,7 +5257,8 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
         "stats_overview_ascii(table, options?) → Str",
         "stats",
     ),
-    ("lm", "lm(x_or_formula, y_or_table) → Record", "stats"),
+    ("lm", "lm(x_or_formula, y_or_table, options?) → Record", "stats"),
+    ("model_matrix", "model_matrix(table, formula, options?) → Matrix", "stats"),
     // Map/Record
     ("keys", "keys(map_or_record) → List[Str]", "map"),
     ("values", "values(map_or_record) → List", "map"),
@@ -5069,7 +5309,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ),
     ("plot_spec", "plot_spec(table, {type, x, y, title, subtitle, caption, width, height, theme}?) → Record", "plot"),
     ("render_plot", "render_plot(spec, {format, width, height}?) → Str", "plot"),
-    ("plot_grid", "plot_grid(plots, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record", "plot"),
+    ("plot_grid", "plot_grid(plots, {columns, widths, heights, layout, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record", "plot"),
     ("boxplot_data", "boxplot_data(list_or_table, {method, coef}?) → Record{schema, kind, method, coefficient, groups, outliers}", "plot"),
     ("ecdf_data", "ecdf_data(values) → Record{schema, kind, n, dropped_non_finite, data}", "plot"),
     ("normal_qq_data", "normal_qq_data(values) → Record{schema, kind, plotting_position, n, line_intercept, line_slope, data}", "plot"),
@@ -5082,7 +5322,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
         "plot(table, opts?) → Str (SVG) | Record",
         "plot",
     ),
-    ("heatmap", "heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, legend_title, format}?) → Str (SVG) | Record", "plot"),
+    ("heatmap", "heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, names, format}?) → Str (SVG) | Record", "plot"),
     ("histogram", "histogram(list, opts?) → Str (SVG)", "plot"),
     (
         "mosaic_plot",
@@ -5097,12 +5337,13 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("histogram_data", "histogram_data(values, {bins, breaks, closed, right, include_lowest}?) → Record{schema, kind, method, closure, include_lowest, n_total, n_finite, n_included, bins, ...}", "plot"),
     ("ecdf_plot", "ecdf_plot(values, {title, width, height}?) → Str (SVG)", "plot"),
     ("density_plot", "density_plot(values, {bandwidth, title, width, height}?) → Str (SVG)", "plot"),
-    ("volcano", "volcano(table, {fc, p, fc_threshold, p_threshold, title, width, height, format}?) → Str (SVG) | Record", "plot"),
-    ("ma_plot", "ma_plot(table, {a, m, title, width, height, format}?) → Str (SVG) | Record", "plot"),
+    ("volcano", "volcano(table, {fc, p, fc_threshold, p_threshold, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record", "plot"),
+    ("ma_plot", "ma_plot(table, {a, m, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record", "plot"),
     ("save_svg", "save_svg(svg_or_spec, path, {profile, width_mm, height_mm, font}?) → Str (path)", "plot"),
+    ("save_pdf", "save_pdf(svg_or_spec, path, {width_mm, height_mm}?) → Str (path)", "plot"),
     ("save_png", "save_png(svg_or_spec, path, {scale, dpi}?) → Str (path)", "plot"),
     ("genome_track", "genome_track(table, {chromosome, region_start, region_end, label, max_labels, title, theme, format}?) → Str (SVG) | Record", "plot"),
-    ("lollipop", "lollipop(table, {pos, label, length, max_labels, title, theme, format}?) → Str (SVG) | Record", "plot"),
+    ("lollipop", "lollipop(table, {pos, label, length, max_labels, title, theme, palette, format}?) → Str (SVG) | Record", "plot"),
     ("sashimi", "sashimi(junctions_or_record, {chromosome, region_start, region_end, max_labels, title, theme, format}?) → Str (SVG) | Record", "plot"),
     ("hist", "hist(values, bins=10) → Str", "plot"),
     ("circos", "circos(data, {title, width, height, gap_degrees, start_degrees, track_width, track_gap, max_labels}?) → Str (SVG) | Record", "plot"),
@@ -5114,19 +5355,19 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     // Signatures verified against each implementation's argument handling.
     // Without these the metadata falls back to `name(arg1, arg2?)`, which made
     // the whole plot family undocumentable and invisible to the arity checker.
-    ("umap_plot", "umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, format}?) → Str (SVG) | Record | Nil", "plot"),
-    ("pca_plot", "pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, format}?) → Str (SVG) | Record | Nil", "plot"),
+    ("umap_plot", "umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, xlab, ylab, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil", "plot"),
+    ("pca_plot", "pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil", "plot"),
     // The single-cell figures. Each was added without an entry here, so each
     // was documented as `name(arg1, arg2?)` - which is how the whole plot
     // family became undocumentable the first time.
-    ("feature_plot", "feature_plot(points, {feature, color, label_col, point_size, title, theme, format}?) → Str (SVG) | Record | Nil", "plot"),
+    ("feature_plot", "feature_plot(points, {feature, color, label_col, point_size, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil", "plot"),
     ("elbow_plot", "elbow_plot(variance_ratios, {title, x_label, y_label, color, line_width, point_radius, x_breaks, y_breaks, theme, width, height}?) → Str (SVG)", "plot"),
-    ("violin_plot", "violin_plot(data, {value, group, title, theme, legend, width, height, format}?) → Str (SVG) | Record", "plot"),
+    ("violin_plot", "violin_plot(data, {value, group, title, theme, palette, legend, width, height, format}?) → Str (SVG) | Record", "plot"),
     ("variable_feature_plot", "variable_feature_plot(data, {n, label, genes, highlight, y, mean_col, dispersion_col, gene_col, title, width, height}?) → Str (SVG)", "plot"),
-    ("dot_plot", "dot_plot(matrix, clusters, {genes, features, title, width, height, theme, format}?) → Str (SVG) | Record", "plot"),
+    ("dot_plot", "dot_plot(matrix, clusters, {genes, features, title, width, height, theme, palette, format}?) → Str (SVG) | Record", "plot"),
     ("violin", "violin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil", "plot"),
-    ("clustered_heatmap", "clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, format}?) → Str (SVG) | Record | Nil", "plot"),
-    ("manhattan", "manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, format}?) → Str (SVG) | Record", "plot"),
+    ("clustered_heatmap", "clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil", "plot"),
+    ("manhattan", "manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record", "plot"),
     ("qq_plot", "qq_plot(pvalues, {confidence, envelope, title, theme, format}?) → Str (SVG) | Record", "plot"),
     ("rainfall", "rainfall(table, {chrom, pos, short_distance, medium_distance, duplicate_floor, title, theme, format}?) → Str (SVG) | Record", "plot"),
     ("ideogram", "ideogram(table, {chrom, start, end, stain, band, title, theme, format}?) → Str (SVG) | Record", "plot"),
@@ -5134,8 +5375,8 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("coverage_track", "coverage_track(data, {chromosome, region_start, region_end, color, title, theme, format}?) → Str (SVG) | Record", "plot"),
     ("kaplan_meier", "kaplan_meier(times_or_table, events_or_options?, options?) → Record{times, survival, ci_lower, ci_upper, at_risk, interval}|Str (SVG)", "plot"),
     ("roc_curve", "roc_curve(table, {score, label, show_auc, title, theme, format}?) → Str (SVG) | Record", "plot"),
-    ("forest_plot", "forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, format}?) → Str (SVG) | Record", "plot"),
-    ("density", "density(data, {bandwidth, title, xlab, ylab, width, height, theme, format}?) → Str (SVG) | Nil", "plot"),
+    ("forest_plot", "forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, names, format}?) → Str (SVG) | Record", "plot"),
+    ("density", "density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil", "plot"),
     ("boxplot", "boxplot(data, {width, format}?) → Nil", "plot"),
     ("sparkline", "sparkline(values) → Str", "plot"),
     ("heatmap_ascii", "heatmap_ascii(data, {chars, label, format}?) → Nil", "plot"),
@@ -5156,6 +5397,10 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("read_gmt", "read_gmt(path) → Map", "enrich"),
     ("enrich", "enrich(genes, sets, bg) → Table", "enrich"),
     ("gsea", "gsea(ranked, sets, seed?) → Table", "enrich"),
+    ("gsea_multilevel", "gsea_multilevel(ranked, sets, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}?) → Record", "enrich"),
+    ("running_enrichment", "running_enrichment(ranked, genes, {weight, ties, gene_col, score_col}?) → Record", "enrich"),
+    ("gsea_plot", "gsea_plot(ranked, genes, {title, weight, ties, gene_col, score_col, width, height, theme, format}?) → Str (SVG)", "plot"),
+    ("parse_gmt", "parse_gmt(text) → Map", "enrich"),
     // Bio
     ("dna", "dna(text) → DNA", "bio"),
     (
@@ -5433,7 +5678,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("resume_checkpoint", "resume_checkpoint(name) → Str|Nil", "provenance"),
     // GAP 10: Bio operations
     ("de_bruijn_graph", "de_bruijn_graph(sequences, k) → Record{nodes, edges}", "bio"),
-    ("neighbor_joining", "neighbor_joining(distances) → List[Record{name, distance, children}]", "bio"),
+    ("neighbor_joining", "neighbor_joining(alignment_or_distances, {model}?) → List[Record{name, distance, children}]", "bio"),
     ("to_newick", "to_newick(tree) → Str", "bio"),
     ("umap", "umap(data, n_components, {n_neighbors, n_epochs, min_dist, spread, seed, negative_sample_rate, metric}?) → Matrix", "bio"),
     ("tsne", "tsne(data, n_components, {perplexity, n_iter, learning_rate}?) → Matrix", "bio"),
@@ -5827,6 +6072,13 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("mz_match", "mz_match(observed_mz, database, ppm_tol=5.0) → Table", "bio"),
     ("n50", "n50(lengths) → Int", "bio"),
     ("nexus_tree", "nexus_tree(nexus_text) → Str", "bio"),
+    ("nexus_trees", "nexus_trees(text) → List[Record{name, rooted, newick}]", "bio"),
+    ("to_nexus", "to_nexus(trees, {translate, rooted}?) → Str", "bio"),
+    ("tree_reroot", "tree_reroot(tree, outgroup, {position}?) → Table", "bio"),
+    ("tree_midpoint_root", "tree_midpoint_root(tree) → Table", "bio"),
+    ("tree_prune", "tree_prune(tree, tips, {keep}?) → Table", "bio"),
+    ("tree_ladderize", "tree_ladderize(tree, {largest_first}?) → Table", "bio"),
+    ("robinson_foulds", "robinson_foulds(tree_a, tree_b, {rooted, shared_tips}?) → Record", "bio"),
     ("nf_parse", "nf_parse(path) → Record{dsl, params, processes, includes, workflow}", "bio"),
     ("nf_to_bl", "nf_to_bl(pipeline) → Str", "bio"),
     ("nfr_enrichment", "nfr_enrichment(lengths) → Float", "bio"),
@@ -5849,7 +6101,15 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("parse_vdj", "parse_vdj(text) → Table", "bio"),
     ("patristic_distance", "patristic_distance(tree, label_a, label_b) → Float", "bio"),
     ("pcr_efficiency", "pcr_efficiency(cts, log10_dilutions) → Table", "bio"),
-    ("pdb_parse", "pdb_parse(pdb_text) → Table", "bio"),
+    ("pdb_parse", "pdb_parse(pdb_text, {model, altloc, details}?) → Table", "bio"),
+    ("mmcif_parse", "mmcif_parse(cif_text, {model, altloc, details, names}?) → Table", "bio"),
+    ("read_structure", "read_structure(path, {model, altloc, details, names}?) → Table", "bio"),
+    ("torsion_angles", "torsion_angles(atoms) → Table", "bio"),
+    ("dihedral", "dihedral(a, b, c, d) → Float", "bio"),
+    ("solvent_accessibility", "solvent_accessibility(atoms, {level, probe, points, hetero, hydrogens, radii}?) → Table", "bio"),
+    ("plddt", "plddt(atoms) → Table", "bio"),
+    ("superpose", "superpose(mobile, target, {pair}?) → Record{rmsd, pairs, left_out, rotation, translation}", "bio"),
+    ("transform_coords", "transform_coords(points, transform) → List|Table", "bio"),
     ("peak_annotation", "peak_annotation(peaks, genes) → Table", "bio"),
     ("peptide_mass", "peptide_mass(peptide) → Int", "bio"),
     ("primer_design", "primer_design(seq, target_start, target_end, {min_length, max_length, min_tm, max_tm, min_gc, max_gc}?) → List[Record]", "bio"),
@@ -5888,6 +6148,13 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("shared_clones", "shared_clones(repertoires) → Table", "bio"),
     ("six_frame_translate", "six_frame_translate(seq) → List[Record]", "bio"),
     ("size_factors", "size_factors(counts) → List[Float]", "bio"),
+    ("nb_fit", "nb_fit(counts, design, options?) → Record", "bio"),
+    ("nb_test", "nb_test(fit, contrast, options?) → Record", "bio"),
+    ("nb_shrink", "nb_shrink(fit, coefficient, options?) → Record", "bio"),
+    ("vst", "vst(counts_or_fit, options?) → Matrix", "bio"),
+    ("tmm_factors", "tmm_factors(counts, options?) → Record", "bio"),
+    ("gene_lm_fit", "gene_lm_fit(log_expr, design, options?) → Record", "bio"),
+    ("gene_lm_test", "gene_lm_test(fit, contrast) → Record", "bio"),
     ("sorting_reversals", "sorting_reversals(source, target) → List", "bio"),
     ("spectrum_convolution", "spectrum_convolution(spectrum) → List[Int]", "bio"),
     ("spectrum_score", "spectrum_score(theoretical, observed) → Int", "bio"),
@@ -6153,7 +6420,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("upset", "upset(sets, {title, width, height, format}?) → Str (SVG) | Nil", "plot"),
     ("upset_plot", "upset_plot(sets, {title, min_size, width, height, format}?) → Str (SVG) | Nil", "plot"),
     ("venn", "venn(sets, {title, width, height, format}?) → Str (SVG) | Nil", "plot"),
-    ("volcano_plot", "volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, format}?) → Str (SVG) | Nil", "plot"),
+    ("volcano_plot", "volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, names, name_col, format}?) → Str (SVG) | Nil", "plot"),
     // Provenance: described from the implementation
     ("plan_backend", "plan_backend(capability, {strict, n_cells}?) → Record{capability, backend, ok, reason, warnings}", "provenance"),
     ("provenance_log", "provenance_log() → List[Record]", "provenance"),
@@ -6850,7 +7117,58 @@ fn render_cli_plot(
     stdout_is_terminal: bool,
     stderr_is_terminal: bool,
 ) -> PlotRender {
+    render_plot_for(
+        svg,
+        mode,
+        stdout_is_terminal,
+        stderr_is_terminal,
+        image_protocol(),
+    )
+}
+
+/// [`render_cli_plot`] for a terminal that takes images by `protocol`.
+fn render_plot_for(
+    svg: &str,
+    mode: PlotDisplayMode,
+    stdout_is_terminal: bool,
+    stderr_is_terminal: bool,
+    protocol: Option<TerminalImage>,
+) -> PlotRender {
     let label = svg_plot_label(svg);
+    let wants_image = matches!(mode, PlotDisplayMode::Auto | PlotDisplayMode::Image);
+    let image = mode
+        .image_encoding()
+        .or(if wants_image { protocol } else { None })
+        // Image codes are for a terminal to read; a file or a pipe never gets
+        // them, whatever was asked for.
+        .filter(|_| stdout_is_terminal);
+    let mut reason = String::new();
+    if let Some(encoding) = image {
+        match bl_runtime::plot::render_svg_image(svg, image_columns(), 28, encoding) {
+            Ok(drawn) => {
+                return PlotRender {
+                    stdout: strip_cli_style(format!("{BOLD}{label}{RESET}\n"), color_enabled())
+                        + &drawn,
+                    stderr: String::new(),
+                }
+            }
+            Err(error) => {
+                reason = format!("{YELLOW}[plot: {label}; image unavailable: {error}]{RESET}\n")
+            }
+        }
+    } else if mode == PlotDisplayMode::Image && stdout_is_terminal {
+        reason = format!(
+            "{YELLOW}[plot: this terminal is not known to show images; if it does, use --plot kitty, iterm or sixel]{RESET}\n"
+        );
+    }
+    let mode = match mode {
+        PlotDisplayMode::Image
+        | PlotDisplayMode::Kitty
+        | PlotDisplayMode::Iterm
+        | PlotDisplayMode::Sixel
+        | PlotDisplayMode::Blocks => PlotDisplayMode::Auto,
+        other => other,
+    };
     // `auto` means "make a terminal readable", not "change what a pipeline
     // receives". Redirected output therefore keeps the SVG it has always had,
     // so a script that writes a figure to a file is unaffected by this feature.
@@ -6923,8 +7241,11 @@ fn render_cli_plot(
             String::new(),
             format!("{DIM}[plot: {label}; display suppressed]{RESET}"),
         ),
-        PlotDisplayMode::Auto => unreachable!("auto mode was resolved above"),
+        // Resolved above.
+        _ => (svg.to_string(), String::new()),
     };
+    let err = reason + &err;
+    let err = err.trim_end().to_string();
     PlotRender {
         // `--color always` keeps the styling on a pipe too.
         stdout: strip_cli_style(out, stdout_is_terminal || color_forced()),
@@ -7186,6 +7507,18 @@ fn colorize_value(value: &Value) -> String {
 }
 
 /// Get terminal width from env or fallback.
+/// How wide an image may be. Without COLUMNS the width is not known, and 80
+/// is what a terminal has at least: one wider than the window is cut or
+/// wrapped, which a table survives and an image does not.
+fn image_columns() -> usize {
+    std::env::var("COLUMNS")
+        .ok()
+        .and_then(|columns| columns.parse::<usize>().ok())
+        .unwrap_or(80)
+        .saturating_sub(2)
+        .min(96)
+}
+
 fn term_width() -> usize {
     std::env::var("COLUMNS")
         .ok()
@@ -7505,7 +7838,10 @@ mod tests {
 
         // Every mode must survive the round trip through the atomic cache, or
         // `:plot` would silently reset the session to `auto`.
-        for name in ["auto", "unicode", "ascii", "file", "open", "raw", "none"] {
+        for name in [
+            "auto", "unicode", "ascii", "file", "open", "raw", "none", "image", "kitty", "iterm",
+            "sixel", "blocks",
+        ] {
             let mode = PlotDisplayMode::from_name(name).expect("known mode");
             assert_eq!(PlotDisplayMode::from_code(mode as u8), Some(mode));
         }
@@ -7513,6 +7849,91 @@ mod tests {
         let raw = render_cli_plot(TEST_SVG, PlotDisplayMode::Raw, true, true);
         assert_eq!(raw.stdout, TEST_SVG);
         assert!(raw.stderr.is_empty());
+    }
+
+    #[test]
+    fn images_go_to_a_terminal_and_never_to_a_file_or_pipe() {
+        let modes = [
+            PlotDisplayMode::Auto,
+            PlotDisplayMode::Image,
+            PlotDisplayMode::Kitty,
+            PlotDisplayMode::Iterm,
+            PlotDisplayMode::Sixel,
+            PlotDisplayMode::Blocks,
+        ];
+        for mode in modes {
+            let piped = render_plot_for(TEST_SVG, mode, false, true, Some(TerminalImage::Kitty));
+            assert_eq!(piped.stdout, TEST_SVG, "{mode:?}");
+            assert!(piped.stderr.is_empty(), "{mode:?}");
+        }
+        let starts = |mode, protocol, code: &str| {
+            let shown = render_plot_for(TEST_SVG, mode, true, true, protocol);
+            assert!(shown.stdout.contains("Dose & response"));
+            assert!(shown.stdout.contains(code), "{mode:?}");
+            assert!(!shown.stdout.contains("<svg"));
+        };
+        starts(
+            PlotDisplayMode::Auto,
+            Some(TerminalImage::Iterm),
+            "\x1b]1337;File=",
+        );
+        starts(
+            PlotDisplayMode::Image,
+            Some(TerminalImage::Kitty),
+            "\x1b_Ga=T,f=100,",
+        );
+        starts(PlotDisplayMode::Sixel, None, "\x1bP0;1;0q");
+        starts(PlotDisplayMode::Blocks, None, "\x1b[38;2;");
+        // Not known to take images: the Braille preview, and for `image` why.
+        let shown = render_plot_for(TEST_SVG, PlotDisplayMode::Auto, true, true, None);
+        assert!(shown.stdout.contains('\u{28ff}') && shown.stderr.is_empty());
+        let shown = render_plot_for(TEST_SVG, PlotDisplayMode::Image, true, true, None);
+        assert!(shown.stdout.contains('\u{28ff}'));
+        assert!(shown.stderr.contains("--plot kitty"));
+    }
+
+    #[test]
+    fn only_terminals_known_to_take_images_are_detected() {
+        let detect = |variables: &[(&str, &str)], windows| {
+            detected_image_protocol(
+                |name| {
+                    variables
+                        .iter()
+                        .find(|(known, _)| *known == name)
+                        .map(|(_, value)| value.to_string())
+                },
+                windows,
+            )
+        };
+        let on = |variables: &[(&str, &str)]| detect(variables, false);
+        assert_eq!(on(&[("TERM", "xterm-kitty")]), Some(TerminalImage::Kitty));
+        assert_eq!(
+            on(&[("TERM_PROGRAM", "ghostty")]),
+            Some(TerminalImage::Kitty)
+        );
+        assert_eq!(
+            on(&[("TERM_PROGRAM", "iTerm.app")]),
+            Some(TerminalImage::Iterm)
+        );
+        assert_eq!(
+            on(&[("TERM_PROGRAM", "WezTerm")]),
+            Some(TerminalImage::Iterm)
+        );
+        assert_eq!(detect(&[("TERM_PROGRAM", "WezTerm")], true), None);
+        assert_eq!(on(&[("TERM", "foot")]), Some(TerminalImage::Sixel));
+        for other in [
+            vec![],
+            vec![("TERM", "xterm-256color")],
+            vec![("TERM_PROGRAM", "vscode")],
+            vec![("TERM_PROGRAM", "Apple_Terminal")],
+            vec![("WT_SESSION", "1")],
+            vec![("TERM", "dumb"), ("TERM_PROGRAM", "iTerm.app")],
+            vec![("TERM", "xterm-kitty"), ("NO_COLOR", "1")],
+            vec![("TERM", "tmux-256color"), ("KITTY_WINDOW_ID", "1")],
+            vec![("TMUX", "/tmp/tmux"), ("TERM_PROGRAM", "iTerm.app")],
+        ] {
+            assert_eq!(on(&other), None, "{other:?}");
+        }
     }
 
     #[test]

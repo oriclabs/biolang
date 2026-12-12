@@ -3,16 +3,31 @@ use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 use std::collections::HashMap;
 
+mod colours;
+pub(crate) use colours::*;
+
 mod theme;
+
+#[cfg(feature = "native")]
+mod terminal_image;
+#[cfg(feature = "native")]
+pub use terminal_image::{render_svg_image, TerminalImage};
 pub(crate) use theme::*;
 
 mod canvas;
 pub(crate) use canvas::*;
 
+mod pdf;
+use pdf::builtin_save_pdf;
+
+mod marks;
+pub(crate) use marks::*;
+
 mod histogram;
 pub(crate) use histogram::*;
 
 mod heatmap;
+pub(crate) use heatmap::heatmap_cell_name;
 use heatmap::*;
 
 mod spec;
@@ -27,6 +42,10 @@ pub(crate) use differential::*;
 
 mod distribution;
 pub(crate) use distribution::*;
+
+mod grid;
+pub(crate) use grid::legend_group_open;
+use grid::*;
 
 mod layered;
 
@@ -62,6 +81,7 @@ pub fn plot_builtin_list() -> Vec<(&'static str, Arity)> {
         ("save_svg", Arity::Range(2, 3)),
         ("save_plot", Arity::Range(2, 3)),
         ("save_png", Arity::Range(2, 3)),
+        ("save_pdf", Arity::Range(2, 3)),
         ("genome_track", Arity::Range(1, 2)),
     ]
 }
@@ -93,6 +113,7 @@ pub fn is_plot_builtin(name: &str) -> bool {
             | "save_svg"
             | "save_plot"
             | "save_png"
+            | "save_pdf"
             | "genome_track"
     )
 }
@@ -152,6 +173,7 @@ pub fn call_plot_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "ma_plot" => builtin_ma_plot(args),
         "save_svg" | "save_plot" => builtin_save_svg(args),
         "save_png" => builtin_save_png(args),
+        "save_pdf" => builtin_save_pdf(args),
         "genome_track" => builtin_genome_track(args),
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
@@ -187,7 +209,7 @@ pub(crate) fn get_opt_f64(opts: &RecordMap, key: &str, default: f64) -> f64 {
 
 pub(crate) fn parse_options(args: &[Value]) -> RecordMap {
     if args.len() > 1 {
-        if let Value::Record(map) = &args[1] {
+        if let Value::Record(map) | Value::Map(map) = &args[1] {
             return (map).as_ref().clone();
         }
     }
@@ -309,25 +331,18 @@ fn plot_grid_spec_value(value: &Value, opts: &RecordMap) -> Result<Value> {
             None,
         ));
     }
-    let columns = get_opt_f64(opts, "columns", (items.len() as f64).sqrt().ceil()) as usize;
-    if columns == 0 || columns > items.len().max(1) {
-        return Err(BioLangError::runtime(
-            ErrorKind::TypeError,
-            "plot_grid() columns must be an integer between 1 and the panel count",
-            None,
-        ));
-    }
-    if get_opt_f64(opts, "columns", columns as f64).fract() != 0.0 {
-        return Err(BioLangError::runtime(
-            ErrorKind::TypeError,
-            "plot_grid() columns must be an integer",
-            None,
-        ));
-    }
-    let rows = items.len().div_ceil(columns);
     let gap = get_opt_f64(opts, "gap", 18.0);
     let panel_width = get_opt_f64(opts, "panel_width", 420.0);
     let panel_height = get_opt_f64(opts, "panel_height", 330.0);
+    let layout = GridLayout::new(opts, items.len(), panel_width, panel_height)?;
+    let (columns, rows) = (layout.columns, layout.rows);
+    let share_legend = match opts.get("legend") {
+        Some(Value::Str(word)) => {
+            crate::options::one_of("plot_grid", "legend", word, &["shared"])?;
+            true
+        }
+        _ => false,
+    };
     let title = get_opt_str(opts, "title", "");
     let subtitle = get_opt_str(opts, "subtitle", "");
     let caption = get_opt_str(opts, "caption", "");
@@ -343,10 +358,24 @@ fn plot_grid_spec_value(value: &Value, opts: &RecordMap) -> Result<Value> {
     let footer = 14.0
         + if shared_xlabel.is_empty() { 0.0 } else { 24.0 }
         + if caption.is_empty() { 0.0 } else { 18.0 };
-    let legend_width = if opts.contains_key("legend") {
-        140.0
+    let (panel_svgs, taken) = grid_panels(items, opts, &layout, panel_width, panel_height, gap)?;
+    let taken = if share_legend {
+        Some(shared_legend(&taken)?)
     } else {
-        0.0
+        None
+    };
+    let legend_width = match &taken {
+        Some(legend) => {
+            let size = PlotTheme::from_name(get_opt_str(opts, "theme", "publication")).legend_size;
+            let names = legend.entries.iter().map(|(name, _)| name.as_str());
+            let widest = names
+                .chain([legend.title.as_str()])
+                .map(|name| estimate_text_width(name, size))
+                .fold(0.0, f64::max);
+            (widest + 40.0).clamp(90.0, 260.0)
+        }
+        None if opts.contains_key("legend") => 140.0,
+        None => 0.0,
     };
     let calculated_width = 20.0
         + columns as f64 * panel_width
@@ -397,59 +426,61 @@ fn plot_grid_spec_value(value: &Value, opts: &RecordMap) -> Result<Value> {
         None => (0..items.len()).map(spreadsheet_panel_tag).collect(),
     };
     let mut panel_rows = Vec::with_capacity(items.len());
-    for (index, item) in items.iter().enumerate() {
-        let mut svg = match item {
-            Value::Str(svg) => svg.to_string(),
-            Value::Record(_) => match builtin_render_plot(vec![item.clone()])? {
-                Value::Str(svg) => svg.to_string(),
-                other => {
-                    return Err(BioLangError::runtime(
-                        ErrorKind::TypeError,
-                        format!(
-                            "plot_grid() PlotSpec rendered as {}, expected SVG",
-                            other.type_of()
-                        ),
-                        None,
-                    ))
-                }
-            },
-            other => {
-                return Err(BioLangError::runtime(
-                    ErrorKind::TypeError,
-                    format!(
-                        "plot_grid() panel {} is {}, expected SVG or PlotSpec",
-                        index + 1,
-                        other.type_of()
-                    ),
-                    None,
-                ))
-            }
-        };
-        safe_nested_svg(&svg)?;
-        if !shared_xlabel.is_empty() {
-            svg = without_child_axis_title(&svg, "x");
-        }
-        if !shared_ylabel.is_empty() {
-            svg = without_child_axis_title(&svg, "y");
-        }
-        let (source_width, source_height) = svg_dimensions(&svg)?;
-        let row = index / columns;
-        let column = index % columns;
-        panel_rows.push(vec![
+    for (index, panel) in panel_svgs.into_iter().enumerate() {
+        let [x, y, cell_width, cell_height] = layout.place(index, panel_width, panel_height, gap);
+        let [row, column, row_span, column_span] = layout.cells[index];
+        let mut values = vec![
             Value::Int(index as i64),
             Value::Int(row as i64),
             Value::Int(column as i64),
             Value::Str(labels[index].clone().into()),
-            Value::Float(20.0 + column as f64 * (panel_width + gap)),
-            Value::Float(header + row as f64 * (panel_height + gap)),
-            Value::Float(panel_width),
-            Value::Float(panel_height),
-            Value::Float(source_width),
-            Value::Float(source_height),
-            Value::Str(svg.into()),
-        ]);
+            Value::Float(20.0 + x),
+            Value::Float(header + y),
+            Value::Float(cell_width),
+            Value::Float(cell_height),
+            Value::Float(panel.width),
+            Value::Float(panel.height),
+            Value::Str(panel.svg.into()),
+        ];
+        if layout.drawn {
+            values.push(Value::Int(row_span as i64));
+            values.push(Value::Int(column_span as i64));
+        }
+        if share_legend {
+            values.push(Value::Float(panel.used));
+        }
+        panel_rows.push(values);
+    }
+    let mut panel_columns: Vec<String> = [
+        "panel_index",
+        "row",
+        "column",
+        "tag",
+        "x",
+        "y",
+        "width",
+        "height",
+        "source_width",
+        "source_height",
+        "svg",
+    ]
+    .map(str::to_string)
+    .to_vec();
+    if layout.drawn {
+        panel_columns.extend(["row_span".into(), "column_span".into()]);
+    }
+    if share_legend {
+        panel_columns.push("used_width".into());
     }
     let legend = match opts.get("legend") {
+        Some(Value::Str(_)) => Table::new(
+            vec!["label".into(), "color".into()],
+            taken
+                .iter()
+                .flat_map(|legend| &legend.entries)
+                .map(|(label, color)| vec![Value::Str(label.clone()), Value::Str(color.clone())])
+                .collect(),
+        ),
         None => Table::new(vec!["label".into(), "color".into()], Vec::new()),
         Some(Value::Table(table)) => {
             let label = table.col_index("label").ok_or_else(|| {
@@ -495,78 +526,209 @@ fn plot_grid_spec_value(value: &Value, opts: &RecordMap) -> Result<Value> {
         Some(_) => {
             return Err(BioLangError::runtime(
                 ErrorKind::TypeError,
-                "plot_grid() legend must be a Table with label and color columns",
+                "plot_grid() legend must be a Table with label and color columns, or \"shared\"",
                 None,
             ))
         }
     };
-    Ok(Value::Record(
-        RecordMap::from([
-            ("schema".into(), Value::Str(PLOT_SPEC_SCHEMA.into())),
-            ("kind".into(), Value::Str("figure-composition".into())),
-            ("plot".into(), Value::Str("plot-grid".into())),
-            ("title".into(), Value::Str(title.into())),
-            ("subtitle".into(), Value::Str(subtitle.into())),
-            ("caption".into(), Value::Str(caption.into())),
-            ("shared_xlabel".into(), Value::Str(shared_xlabel.into())),
-            ("shared_ylabel".into(), Value::Str(shared_ylabel.into())),
-            (
-                "panels".into(),
-                Value::Table(Table::new(
-                    vec![
-                        "panel_index".into(),
-                        "row".into(),
-                        "column".into(),
-                        "tag".into(),
-                        "x".into(),
-                        "y".into(),
-                        "width".into(),
-                        "height".into(),
-                        "source_width".into(),
-                        "source_height".into(),
-                        "svg".into(),
-                    ],
-                    panel_rows,
-                )),
+    let mut spec = RecordMap::from([
+        ("schema".into(), Value::Str(PLOT_SPEC_SCHEMA.into())),
+        ("kind".into(), Value::Str("figure-composition".into())),
+        ("plot".into(), Value::Str("plot-grid".into())),
+        ("title".into(), Value::Str(title.into())),
+        ("subtitle".into(), Value::Str(subtitle.into())),
+        ("caption".into(), Value::Str(caption.into())),
+        ("shared_xlabel".into(), Value::Str(shared_xlabel.into())),
+        ("shared_ylabel".into(), Value::Str(shared_ylabel.into())),
+        (
+            "panels".into(),
+            Value::Table(Table::new(panel_columns, panel_rows)),
+        ),
+        ("legend".into(), Value::Table(legend)),
+        (
+            "options".into(),
+            Value::Record(
+                RecordMap::from([
+                    ("width".into(), Value::Float(width)),
+                    ("height".into(), Value::Float(height)),
+                    ("columns".into(), Value::Int(columns as i64)),
+                    ("rows".into(), Value::Int(rows as i64)),
+                    ("gap".into(), Value::Float(gap)),
+                    ("panel_width".into(), Value::Float(panel_width)),
+                    ("panel_height".into(), Value::Float(panel_height)),
+                    ("header".into(), Value::Float(header)),
+                    ("footer".into(), Value::Float(footer)),
+                    ("legend_width".into(), Value::Float(legend_width)),
+                    (
+                        "theme".into(),
+                        Value::Str(get_opt_str(opts, "theme", "publication").into()),
+                    ),
+                ])
+                .into(),
             ),
-            ("legend".into(), Value::Table(legend)),
-            (
-                "options".into(),
-                Value::Record(
-                    RecordMap::from([
-                        ("width".into(), Value::Float(width)),
-                        ("height".into(), Value::Float(height)),
-                        ("columns".into(), Value::Int(columns as i64)),
-                        ("rows".into(), Value::Int(rows as i64)),
-                        ("gap".into(), Value::Float(gap)),
-                        ("panel_width".into(), Value::Float(panel_width)),
-                        ("panel_height".into(), Value::Float(panel_height)),
-                        ("header".into(), Value::Float(header)),
-                        ("footer".into(), Value::Float(footer)),
-                        ("legend_width".into(), Value::Float(legend_width)),
-                        (
-                            "theme".into(),
-                            Value::Str(get_opt_str(opts, "theme", "publication").into()),
+        ),
+        (
+            "provenance".into(),
+            Value::Record(
+                RecordMap::from([
+                    ("panel_count".into(), Value::Int(items.len() as i64)),
+                    (
+                        "layout".into(),
+                        Value::Str(
+                            if layout.equal() {
+                                "equal_cells"
+                            } else {
+                                "unequal_cells"
+                            }
+                            .into(),
                         ),
-                    ])
-                    .into(),
-                ),
+                    ),
+                    ("child_svg_frozen".into(), Value::Bool(true)),
+                ])
+                .into(),
             ),
-            (
-                "provenance".into(),
-                Value::Record(
-                    RecordMap::from([
-                        ("panel_count".into(), Value::Int(items.len() as i64)),
-                        ("layout".into(), Value::Str("equal_cells".into())),
-                        ("child_svg_frozen".into(), Value::Bool(true)),
-                    ])
-                    .into(),
+        ),
+        ("warnings".into(), Value::List(Vec::<Value>::new().into())),
+    ]);
+    if let Some(legend) = taken.filter(|legend| !legend.title.is_empty()) {
+        spec.insert("legend_title".into(), Value::Str(legend.title));
+    }
+    Ok(Value::Record(spec.into()))
+}
+
+/// A panel ready to be put in its cell.
+struct GridPanel {
+    svg: String,
+    width: f64,
+    height: f64,
+    /// The width in use, less than `width` where a legend was taken out.
+    used: f64,
+}
+
+/// Draw the panels. A plot specification is drawn to the shape of its cell
+/// when the cells differ; a finished figure keeps the shape it has.
+fn grid_panels(
+    items: &[Value],
+    opts: &RecordMap,
+    layout: &GridLayout,
+    panel_width: f64,
+    panel_height: f64,
+    gap: f64,
+) -> Result<(Vec<GridPanel>, Vec<(usize, PanelLegend)>)> {
+    let share = matches!(opts.get("legend"), Some(Value::Str(_)));
+    let draw =
+        |index: usize, size: Option<(f64, f64)>| -> Result<(GridPanel, Option<PanelLegend>)> {
+            let item = &items[index];
+            let mut svg = match item {
+                Value::Str(svg) => svg.to_string(),
+                Value::Record(_) => {
+                    let mut call = vec![item.clone()];
+                    if let Some((width, height)) = size {
+                        let size = [("width", width), ("height", height)]
+                            .map(|(key, value)| (key.to_string(), Value::Float(value)));
+                        call = vec![
+                            resized_spec(item, &size),
+                            Value::Record(RecordMap::from(size).into()),
+                        ];
+                    }
+                    match builtin_render_plot(call)? {
+                        Value::Str(svg) => svg.to_string(),
+                        other => {
+                            return Err(BioLangError::runtime(
+                                ErrorKind::TypeError,
+                                format!(
+                                    "plot_grid() PlotSpec rendered as {}, expected SVG",
+                                    other.type_of()
+                                ),
+                                None,
+                            ))
+                        }
+                    }
+                }
+                other => {
+                    return Err(BioLangError::runtime(
+                        ErrorKind::TypeError,
+                        format!(
+                            "plot_grid() panel {} is {}, expected SVG or PlotSpec",
+                            index + 1,
+                            other.type_of()
+                        ),
+                        None,
+                    ))
+                }
+            };
+            safe_nested_svg(&svg)?;
+            if !get_opt_str(opts, "shared_xlabel", "").is_empty() {
+                svg = without_child_axis_title(&svg, "x");
+            }
+            if !get_opt_str(opts, "shared_ylabel", "").is_empty() {
+                svg = without_child_axis_title(&svg, "y");
+            }
+            let (width, height) = svg_dimensions(&svg)?;
+            let taken = if share {
+                take_legend(&svg, width)
+            } else {
+                None
+            };
+            Ok(match taken {
+                Some((legend, svg, used)) => (
+                    GridPanel {
+                        svg,
+                        width,
+                        height,
+                        used,
+                    },
+                    Some(legend),
                 ),
-            ),
-            ("warnings".into(), Value::List(Vec::<Value>::new().into())),
-        ])
-        .into(),
-    ))
+                None => (
+                    GridPanel {
+                        svg,
+                        width,
+                        height,
+                        used: width,
+                    },
+                    None,
+                ),
+            })
+        };
+    let mut drawn = (0..items.len())
+        .map(|index| draw(index, None))
+        .collect::<Result<Vec<_>>>()?;
+    let resizable = |index: &usize| !layout.equal() && matches!(items[*index], Value::Record(_));
+    // One scale for every panel, so that text has one size.
+    let scale = (0..items.len())
+        .filter(resizable)
+        .map(|index| {
+            let panel = &drawn[index].0;
+            (panel_width / panel.width).min(panel_height / panel.height)
+        })
+        .fold(f64::INFINITY, f64::min);
+    for index in (0..items.len()).filter(resizable) {
+        let [_, _, width, height] = layout.place(index, panel_width, panel_height, gap);
+        let freed = drawn[index].0.width - drawn[index].0.used;
+        drawn[index] = draw(index, Some((width / scale + freed, height / scale)))?;
+    }
+    let mut panels = Vec::with_capacity(items.len());
+    let mut legends = Vec::new();
+    for (index, (panel, legend)) in drawn.into_iter().enumerate() {
+        legends.extend(legend.map(|legend| (index, legend)));
+        panels.push(panel);
+    }
+    Ok((panels, legends))
+}
+
+/// A specification that keeps its size at the top, with another one.
+fn resized_spec(spec: &Value, size: &[(String, Value)]) -> Value {
+    let Value::Record(map) = spec else {
+        return spec.clone();
+    };
+    let mut map = map.as_ref().clone();
+    for (key, value) in size {
+        if map.contains_key(key) {
+            map.insert(key.clone(), value.clone());
+        }
+    }
+    Value::Record(map.into())
 }
 
 fn render_plot_grid_spec_value(value: &Value, render_options: &RecordMap) -> Result<Value> {
@@ -673,6 +835,7 @@ fn render_plot_grid_spec_value(value: &Value, render_options: &RecordMap) -> Res
     let source_height_column = panels.col_index("source_height").unwrap();
     let tag_column = panels.col_index("tag").unwrap();
     let svg_column = panels.col_index("svg").unwrap();
+    let used_column = panels.col_index("used_width");
     for (index, row) in panels.rows.iter().enumerate() {
         if row[index_column].as_float() != Some(index as f64) {
             return Err(BioLangError::runtime(
@@ -718,9 +881,13 @@ fn render_plot_grid_spec_value(value: &Value, render_options: &RecordMap) -> Res
                 None,
             ));
         }
+        let used = used_column
+            .and_then(|column| row[column].as_float())
+            .filter(|used| *used > 0.0 && *used <= values[4])
+            .unwrap_or(values[4]);
         canvas.elements.push(format!(
             r#"<svg x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" viewBox="0 0 {:.2} {:.2}" preserveAspectRatio="xMidYMid meet" data-panel-index="{index}">{svg}</svg>"#,
-            values[0], values[1], values[2], values[3], values[4], values[5]
+            values[0], values[1], values[2], values[3], used, values[5]
         ));
         let tag = row[tag_column].as_str().unwrap_or("");
         canvas.add_text_styled(
@@ -793,6 +960,10 @@ fn render_plot_grid_spec_value(value: &Value, render_options: &RecordMap) -> Res
             .unwrap_or(48.0)
             + 12.0;
         let x = width - legend_width + 12.0;
+        if let Some(title) = map.get("legend_title").and_then(Value::as_str) {
+            canvas.add_text(x, y, title, "start", theme.legend_size);
+            y += 19.0;
+        }
         for row in legend.rows.iter() {
             let label = row[label_column].as_str().unwrap_or("");
             let color = row[color_column]
@@ -862,7 +1033,16 @@ fn render_plot_spec_value(spec: &CartesianPlotSpec, opts: &RecordMap) -> Result<
         .map(|series| series.points.len())
         .sum::<usize>();
     let raster = raster_choice(opts, "plot", point_count)?;
-    let svg = render_cartesian_plot_spec(spec, raster)?;
+    let svg = match opts.get("names") {
+        Some(names) => {
+            let spec = CartesianPlotSpec {
+                names: Some(names.clone()),
+                ..spec.clone()
+            };
+            render_cartesian_plot_spec(&spec, raster)?
+        }
+        None => render_cartesian_plot_spec(spec, raster)?,
+    };
     match format.as_str() {
         "svg" | "raw" => Ok(Value::Str(svg.into())),
         // The terminal preview rasterises through resvg, which the browser
@@ -1094,7 +1274,7 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value> {
         y_max = y_max.max(0.0);
     }
 
-    let mut canvas = SvgCanvas::new(width, height);
+    let mut canvas = SvgCanvas::for_options(width, height, &opts);
     // No x_scale here: bar positions come from the category layout below and
     // box positions from the column index, so only the vertical scale is
     // shared. The scatter and line arms that needed one now build their own
@@ -1113,6 +1293,7 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value> {
             let group_w = canvas.plot_width() / xs.len() as f64;
             let bar_w = group_w * 0.8 / series.len() as f64;
             let baseline = y_scale.map(0.0f64.max(y_min));
+            let theme = canvas.theme;
             for (index, ys) in series.iter().enumerate() {
                 // A single series keeps its old per-bar colouring, which is what
                 // a bar chart of categories wants; several series colour by
@@ -1129,14 +1310,21 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value> {
                     let bh = (baseline - by).abs();
                     let top = by.min(baseline);
                     let colour = if series.len() == 1 {
-                        PALETTE[i % PALETTE.len()]
+                        theme.category(i, ys.len(), PALETTE[i % PALETTE.len()])
                     } else {
-                        PALETTE[index % PALETTE.len()]
+                        theme.category(index, series.len(), PALETTE[index % PALETTE.len()])
                     };
                     canvas.add_rect(bx, top, bar_w, bh, colour);
                 }
             }
-            draw_legend(&mut canvas, &y_cols);
+            let colours: Vec<String> = (0..y_cols.len())
+                .map(|i| {
+                    theme
+                        .category(i, y_cols.len(), PALETTE[i % PALETTE.len()])
+                        .to_string()
+                })
+                .collect();
+            draw_legend(&mut canvas, &y_cols, &colours);
         }
         "box" => {
             // Box plot per numeric column
@@ -1160,7 +1348,9 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value> {
                     y_scale.map(geometry.q3),
                     bw,
                     (y_scale.map(geometry.q1) - y_scale.map(geometry.q3)).abs(),
-                    PALETTE[ci % PALETTE.len()],
+                    canvas
+                        .theme
+                        .category(ci, table.columns.len(), PALETTE[ci % PALETTE.len()]),
                 );
                 canvas.add_line(
                     bx,

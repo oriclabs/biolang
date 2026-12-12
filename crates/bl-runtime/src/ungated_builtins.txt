@@ -237,6 +237,7 @@ diff_table
 difference
 differential_methylation
 diffusion_pseudotime
+dihedral
 dim
 dirname
 dist_matrix
@@ -344,6 +345,8 @@ genbank_text
 gene
 gene_bodies
 gene_id_map
+gene_lm_fit
+gene_lm_test
 gene_qc
 genome
 genome_track
@@ -363,6 +366,8 @@ grouped_bar_plot
 grouped_boxplot_plot
 grouped_density_plot
 gsea
+gsea_multilevel
+gsea_plot
 gsea_score
 guide_counts
 guide_gc
@@ -566,7 +571,9 @@ min
 min_phred
 minimizers
 missingness_data
+mmcif_parse
 mode
+model_matrix
 module_score
 month
 mosaic_data
@@ -584,6 +591,9 @@ mutual_information
 mvalue_to_beta
 mz_match
 n50
+nb_fit
+nb_shrink
+nb_test
 ncol
 ncols
 neighbor_joining
@@ -591,6 +601,7 @@ neighbors
 network_enrichment
 next
 nexus_tree
+nexus_trees
 nf_to_bl
 nfr_enrichment
 nls
@@ -635,6 +646,7 @@ parse_attr
 parse_blast
 parse_featurecounts
 parse_genbank
+parse_gmt
 parse_gtf
 parse_hmmer
 parse_info
@@ -673,6 +685,7 @@ pipeline_steps
 pivot_longer
 pivot_wider
 plan_backend
+plddt
 plnorm
 plot
 plot_grid
@@ -781,6 +794,7 @@ rlnorm
 rmsd
 rna
 rnorm
+robinson_foulds
 roc_curve
 rolling_mean
 rolling_sum
@@ -793,6 +807,7 @@ rpkm
 rpois
 run_param
 runif
+running_enrichment
 rweibull
 sample
 sample_correlation
@@ -850,6 +865,7 @@ sleep
 slice
 snn_graph
 solve
+solvent_accessibility
 sort
 sort_by
 sorting_reversals
@@ -935,6 +951,7 @@ suffix_array
 sum
 summarize
 summary
+superpose
 survey_mean
 survey_prop
 svd
@@ -963,11 +980,13 @@ timestamp
 timestamp_ms
 titv_ratio
 tm
+tmm_factors
 to_dense
 to_html
 to_interval
 to_markdown
 to_newick
+to_nexus
 to_record
 to_records
 to_sparse
@@ -978,14 +997,20 @@ tool_available
 tool_list
 top_loci
 topological_sort
+torsion_angles
 tpm
 tpm_matrix
 trace
 transcribe
+transform_coords
 translate
 transpose
+tree_ladderize
 tree_leaves
+tree_midpoint_root
 tree_mrca
+tree_prune
+tree_reroot
 trim
 trim_left
 trim_right
@@ -1033,6 +1058,7 @@ vj_usage
 volcano
 volcano_data
 volcano_plot
+vst
 weekday
 where
 wilcoxon

@@ -1491,6 +1491,7 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
             use_diverging,
             &opts,
         );
+        let spec = keep_options(spec, &opts);
         if matches!(fmt.as_str(), "spec" | "data") {
             return Ok(spec);
         }
@@ -1505,6 +1506,8 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
     let colour = |t: f64| {
         if green_black_red {
             green_black_red_color(t)
+        } else if let Some(colour) = theme.ramp(t) {
+            colour
         } else if publication_theme {
             if use_diverging {
                 publication_diverging_color(t)
@@ -1620,6 +1623,17 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
         }
         let cw = c.plot_width() / ncols as f64;
         let ch = c.plot_height() / nrows as f64;
+        let cell = |index: usize| (row_order[index / ncols], col_order[index % ncols]);
+        let names = mark_names(
+            &opts,
+            "clustered_heatmap",
+            row_order.len() * ncols,
+            |index| data[cell(index).0][cell(index).1].abs(),
+            |index| {
+                let (row, col) = cell(index);
+                heatmap_cell_name(&row_names, &col_names, row, col, data[row][col])
+            },
+        )?;
         for (ri, &row_i) in row_order.iter().enumerate() {
             for (ci, &col_i) in col_order.iter().enumerate() {
                 let v = data[row_i][col_i];
@@ -1631,6 +1645,9 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
                 let x = c.margin.left + ci as f64 * cw;
                 let y = c.margin.top + ri as f64 * ch;
                 c.add_rect(x, y, cw, ch, &colour(t));
+                if let Some(name) = &names[ri * ncols + ci] {
+                    c.name_last(name);
+                }
                 if theme.is_adaptive() && cw.min(ch) >= 4.0 {
                     c.elements.push(format!(
                         r#"<rect x="{x:.1}" y="{y:.1}" width="{cw:.1}" height="{ch:.1}" fill="none" stroke="{}" stroke-width="0.5" />"#,
@@ -2070,11 +2087,7 @@ pub(super) fn render_dot_plot_geometry_svg(
             let x = left + cell_x * (column as f64 + 0.5);
             let radius = radius_max * fraction.sqrt();
             let t = (scaled[row][column] + CLIP) / (2.0 * CLIP);
-            let colour = if publication_theme {
-                publication_diverging_color(t)
-            } else {
-                sequential_color(t)
-            };
+            let colour = theme.mark_ramp(t, score_colour(publication_theme));
             canvas.add_circle(x, y, radius, &colour);
         }
     }
@@ -2105,11 +2118,7 @@ pub(super) fn render_dot_plot_geometry_svg(
     canvas.add_text(legend_x, bar_top - 6.0, "z-score", "start", legend_size);
     for step in 0..24 {
         let t = 1.0 - step as f64 / 23.0;
-        let colour = if publication_theme {
-            publication_diverging_color(t)
-        } else {
-            sequential_color(t)
-        };
+        let colour = theme.mark_ramp(t, score_colour(publication_theme));
         canvas.add_rect(legend_x, bar_top + step as f64 * 3.0, 10.0, 3.4, &colour);
     }
     canvas.add_text(
@@ -2139,6 +2148,15 @@ pub(super) fn render_dot_plot_geometry_svg(
         canvas.add_text(width / 2.0, 22.0, &title, "middle", 14.0);
     }
     Ok(canvas.render())
+}
+
+/// The usual colours of a z-score in a dot plot.
+fn score_colour(publication_theme: bool) -> fn(f64) -> String {
+    if publication_theme {
+        publication_diverging_color
+    } else {
+        sequential_color
+    }
 }
 
 pub(super) fn dot_plot_spec_value(
@@ -2571,13 +2589,16 @@ pub(super) fn builtin_dot_plot(args: Vec<Value>) -> Result<Value> {
         .collect::<Vec<_>>();
     let format = get_opt_str(&opts, "format", "svg").to_ascii_lowercase();
     if matches!(format.as_str(), "spec" | "data" | "html" | "canvas") {
-        let spec = dot_plot_spec_value(
-            &selected_gene_names,
-            &cluster_order,
-            &means,
-            &detected,
-            &scaled,
-            n_cells,
+        let spec = keep_options(
+            dot_plot_spec_value(
+                &selected_gene_names,
+                &cluster_order,
+                &means,
+                &detected,
+                &scaled,
+                n_cells,
+                &opts,
+            ),
             &opts,
         );
         if matches!(format.as_str(), "spec" | "data") {
@@ -2744,11 +2765,7 @@ pub(super) fn builtin_dot_plot(args: Vec<Value>) -> Result<Value> {
             // gene on the plot.
             let radius = radius_max * fraction.sqrt();
             let t = (scaled[row][column] + CLIP) / (2.0 * CLIP);
-            let colour = if publication_theme {
-                publication_diverging_color(t)
-            } else {
-                sequential_color(t)
-            };
+            let colour = theme.mark_ramp(t, score_colour(publication_theme));
             canvas.add_circle(x, y, radius, &colour);
         }
     }
@@ -2782,11 +2799,7 @@ pub(super) fn builtin_dot_plot(args: Vec<Value>) -> Result<Value> {
     canvas.add_text(legend_x, bar_top - 6.0, "z-score", "start", legend_size);
     for step in 0..24 {
         let t = 1.0 - step as f64 / 23.0;
-        let colour = if publication_theme {
-            publication_diverging_color(t)
-        } else {
-            sequential_color(t)
-        };
+        let colour = theme.mark_ramp(t, score_colour(publication_theme));
         canvas.add_rect(legend_x, bar_top + step as f64 * 3.0, 10.0, 3.4, &colour);
     }
     canvas.add_text(

@@ -517,8 +517,57 @@ pub(super) fn render_survival_svg(groups: &[SurvivalGroup], opts: &RecordMap) ->
             ));
         }
     }
+    // A curve is one path, so each of its steps has an unseen strip of its own,
+    // from that time to the next.
+    let steps: Vec<(&SurvivalGroup, usize)> = groups
+        .iter()
+        .flat_map(|group| (0..group.steps.len()).map(move |index| (group, index)))
+        .collect();
+    let names = mark_names(
+        opts,
+        "kaplan_meier",
+        steps.len(),
+        |index| steps[index].0.steps[steps[index].1].n_event as f64,
+        |index| {
+            let (group, step) = steps[index];
+            let step = &group.steps[step];
+            let mut value = format!(
+                "time {}, survival {}, at risk {}",
+                mark_number(step.time),
+                mark_number(step.survival),
+                step.n_risk
+            );
+            for (count, what) in [(step.n_event, "events"), (step.n_censor, "censored")] {
+                if count > 0 {
+                    value.push_str(&format!(", {what} {count}"));
+                }
+            }
+            MarkName {
+                label: group.name.clone(),
+                value,
+            }
+        },
+    )?;
+    for (&(group, index), name) in steps.iter().zip(&names) {
+        let Some(name) = name else { continue };
+        let step = &group.steps[index];
+        let left = xs.map(step.time);
+        let right = group
+            .steps
+            .get(index + 1)
+            .map_or(left, |next| xs.map(next.time));
+        canvas.elements.push(named_element(
+            &format!(
+                r#"<rect x="{left:.1}" y="{:.1}" width="{:.1}" height="10" fill="none" pointer-events="all" />"#,
+                ys.map(step.survival) - 5.0,
+                (right - left).max(3.0)
+            ),
+            name,
+        ));
+    }
     if groups.len() > 1 && show_legend {
         let legend_title = get_opt_str(opts, "legend_title", "");
+        let start = canvas.elements.len();
         if top_legend {
             let swatch = 18.0 * text_scale;
             let gap = 14.0 * text_scale;
@@ -612,6 +661,16 @@ pub(super) fn render_survival_svg(groups: &[SurvivalGroup], opts: &RecordMap) ->
                 );
             }
         }
+        let left = canvas.margin.left + canvas.plot_width() + 6.0;
+        canvas.legend_group(
+            start,
+            legend_title,
+            groups
+                .iter()
+                .map(|group| group.name.as_str())
+                .zip(colours.iter().map(String::as_str)),
+            (!top_legend).then_some(left),
+        );
     }
     if let Some(label) = survival_p_label(opts) {
         let label_x = opts
@@ -860,8 +919,13 @@ fn survival_colours(opts: &RecordMap, groups: usize) -> Result<Vec<String>> {
         {
             return Ok(hue_palette(groups));
         }
+        let theme = plot_theme(opts);
         return Ok((0..groups)
-            .map(|index| PALETTE[index % PALETTE.len()].to_string())
+            .map(|index| {
+                theme
+                    .category(index, groups, PALETTE[index % PALETTE.len()])
+                    .to_string()
+            })
             .collect());
     };
     let Value::List(values) = value else {
@@ -1142,7 +1206,7 @@ pub(super) fn builtin_kaplan_meier(args: Vec<Value>) -> Result<Value> {
     let table = require_table_bp(&args[0], "kaplan_meier")?;
     let opts = parse_options(&args);
     let groups = kaplan_meier_groups(table, &opts)?;
-    let specification = survival_plot_spec_value(&groups, &opts);
+    let specification = keep_options(survival_plot_spec_value(&groups, &opts), &opts);
     render_survival_plot_spec_value(&specification, &opts)
 }
 
@@ -1428,6 +1492,24 @@ pub(super) fn render_forest_svg(intervals: &[ForestInterval], opts: &RecordMap) 
         .map(|interval| interval.weight)
         .fold(0.0, f64::max)
         .max(f64::EPSILON);
+    let names = mark_names(
+        opts,
+        "forest_plot",
+        intervals.len(),
+        |row| intervals[row].weight,
+        |row| {
+            let interval = &intervals[row];
+            MarkName {
+                label: interval.label.clone(),
+                value: format!(
+                    "{} ({} to {})",
+                    mark_number(interval.estimate),
+                    mark_number(interval.lower),
+                    mark_number(interval.upper)
+                ),
+            }
+        },
+    )?;
     for (row, interval) in intervals.iter().enumerate() {
         let y = canvas.margin.top + (row as f64 + 0.5) * row_height;
         canvas.add_line(
@@ -1438,6 +1520,9 @@ pub(super) fn render_forest_svg(intervals: &[ForestInterval], opts: &RecordMap) 
             PALETTE[0],
             2.0,
         );
+        if let Some(name) = &names[row] {
+            canvas.name_last(name);
+        }
         canvas.add_line(
             xs.map(transform(interval.lower)),
             y - 4.0,
@@ -1456,6 +1541,9 @@ pub(super) fn render_forest_svg(intervals: &[ForestInterval], opts: &RecordMap) 
         );
         let radius = 3.5 + 4.5 * (interval.weight / max_weight).sqrt();
         canvas.add_circle(xs.map(transform(interval.estimate)), y, radius, PALETTE[0]);
+        if let Some(name) = &names[row] {
+            canvas.name_last(name);
+        }
         canvas.add_text(
             canvas.margin.left - 8.0,
             y + theme.tick_size * 0.35,
@@ -1655,7 +1743,7 @@ pub(super) fn builtin_forest_plot(args: Vec<Value>) -> Result<Value> {
             None,
         ));
     }
-    let specification = forest_plot_spec_value(&intervals, &opts);
+    let specification = keep_options(forest_plot_spec_value(&intervals, &opts), &opts);
     render_forest_plot_spec_value(&specification, &opts)
 }
 

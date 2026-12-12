@@ -11,7 +11,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-#### For 1.10
+#### For 1.9: analysis and files
 
 - **GenBank and EMBL flat files.** `read_genbank(path)` reads either, plain
   or gzipped, with every header field, the references, and the features with
@@ -48,8 +48,91 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `write_alignment(alignment, path)` and `alignment_text(alignment)` write all
   three. `consensus` and `alignment_view` take such a record, and
   `distance_matrix` and `conservation_scores` count Stockholm's `.` as a gap.
+- **A dark theme and colour-blind-safe palettes for plots.**
+  `{theme: "dark"}` draws any plot for a dark page, including the plots that
+  had only one look. `{palette: "okabe_ito"}`, `"viridis"` and `"cividis"`
+  colour the groups or values of the plots that have them, with the steps
+  matplotlib publishes; `layered_plot` takes the names beside its list of
+  colours. A palette name that is not known gives a warning. On the dark theme
+  every mark stands out at least 3 to 1 from the page: the colours that would
+  not, such as the usual blue, are drawn lighter.
+- **The marks of a plot say what they are.** Rest the pointer on a point of a
+  volcano, MA, Manhattan, PCA, UMAP or scatter plot, a cell of a heatmap, a row
+  of a forest plot or a step of a survival curve, and it shows the gene, sample,
+  variant or cell and its values. They are in the SVG as a `<title>`,
+  `data-label` and `data-value`; the drawing is the same. A plot names up to
+  1,000 marks, the highest ranked when there are more; `names` sets another
+  number and `name_col` the column of names.
+- **`plot_grid` takes cells of unequal size, panels that span cells and one
+  shared legend.** `{widths: [2, 1], heights: [1, 3]}` weights the columns and
+  rows, `{layout: ["AAB", "CCB"]}` gives each panel its cells, and
+  `{legend: "shared"}` draws the legend the panels have in common once. A plot
+  specification is drawn to the shape of its cell. Without these options the
+  figure is as before.
+- **`save_pdf(plot, path, {width_mm?, height_mm?}?)`** writes a figure as a PDF
+  with lines as lines and text as text, beside `save_svg` and `save_png`.
+- **`lm` and `glm` take R's formulas in full.** `factor(x)`, text columns,
+  interactions (`a:b`, `a * b`, `a / b`) and `- 1` for no intercept, in the
+  text form and the literal, with `{reference: {col: level}}` in `lm` too.
+  Results name their coefficients (`terms`) and the category each factor is
+  compared with (`references`). `lmer` and `glmer` take `factor(x)` as well.
+  `model_matrix(table, "~ batch + group")` gives the design matrix. Checked
+  against R's `lm`, `glm` and `model.matrix` on 24 models.
+- **Differential expression for any design.** `nb_fit`, `nb_test` and
+  `nb_shrink` model RNA-seq counts as DESeq2's paper describes: shrunken
+  dispersions, Wald tests of any contrast, tests against a fold-change
+  threshold, outlier counts, independent filtering and shrunken fold changes.
+  `gene_lm_fit` and `gene_lm_test` are moderated linear models for log values,
+  with t and F tests. `vst` gives variance-stabilised counts and `tmm_factors`
+  TMM scaling factors. In the `differential` package `rnaseq_de` and
+  `moderated_de` go from counts, a sample table and a formula such as
+  `"~ batch + condition"` to results in one call. Checked against DESeq2,
+  apeglm, edgeR and limma; the differences are in the builtins' reference.
+- **GSEA with accurate small p-values.** `gsea_multilevel` estimates p-values
+  far below one in the number of permutations, with their error, as fgsea does;
+  it has set size limits, says which sets it left out, and takes genes of equal
+  score together, so that their order does not change the result. `gsea_plot`
+  draws the running sum of a set and `running_enrichment` gives its numbers.
+  `parse_gmt` reads gene sets from text. `gsea` is as it was.
+- **Structures from mmCIF files, and more to work out from them.**
+  `read_structure(path)` reads PDB and mmCIF, plain or gzipped, into the table
+  `pdb_parse` gives; `mmcif_parse(text)` takes text. All three choose models and
+  alternate locations (`{model: "all", altloc: "highest"}`) and can add the
+  insertion code and occupancy. `torsion_angles(atoms)` gives phi, psi, omega and
+  the side-chain angles, `solvent_accessibility(atoms)` the surface per residue
+  or atom, `plddt(atoms)` AlphaFold's confidence, and `superpose(mobile, target)`
+  the rotation and translation as well as the RMSD, for `transform_coords` to
+  apply. The `structure` package has them as `torsions`, `surface`, `confidence`
+  and `superposed`. Compared with Biopython.
+- **Trees can be rooted, pruned, compared and written.** `tree_reroot`,
+  `tree_midpoint_root`, `tree_prune`, `tree_ladderize` and `robinson_foulds`
+  take the table of `nw_parse`, Newick text or a `neighbor_joining` tree.
+  `nexus_trees` reads every tree of a Nexus file and `to_nexus` writes one;
+  `to_newick` writes tree tables too. `neighbor_joining` takes an alignment,
+  and `distance_matrix` has the models `k80`, `tn93`, `poisson` and
+  `kimura_protein`. Quotes doubled inside a quoted Newick name are read as one,
+  and `phylo_tree` draws quoted names without the quotes. Distances over a
+  tree with a negative branch were wrong. Checked against ape and phangorn.
+- **Aligned FASTA is an alignment.** `read_alignment` and `write_alignment` take
+  it, and `distance_matrix`, `neighbor_joining` and `conservation_scores` take the
+  table of `read_fasta`, with its names.
+- **`to_table` takes a Matrix,** with the row names as a first column `name`, so a
+  distance matrix can be saved with `write_csv`.
+- **Figures in the terminal.** `bl` shows a figure as an image in terminals known
+  to take them (Kitty, Ghostty, iTerm2, WezTerm, foot, mlterm).
+  `--plot kitty|iterm|sixel|blocks` or `BIOLANG_PLOT` asks for one elsewhere,
+  and `--plot unicode` keeps the Braille preview. Redirected output is the SVG,
+  as before.
+- **BioLang cells in Jupyter.** With the Python package, `%load_ext biolang` adds
+  `%%biolang` cells: `-i` gives a cell Python variables, `-o` makes its variables
+  Python ones, tables and plots are shown, and the cells share one session.
+  `%biolang` runs one line.
+- **A failed run in the browser and npm engine keeps its figures.** `results`
+  and `trace` now hold what was displayed before the error, as `output` already
+  held what was printed. The C interface returns printed text after an internal
+  failure too.
 
-#### For 1.9
+#### For 1.9: the rest
 
 - **Every builtin is a method in the .NET, Go and Dart SDKs.**
   `session.GcContent(Wire.Dna("ATGC"))` (.NET), `s.GcContent(biolang.DNA("ATGC"))`
@@ -380,6 +463,74 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`json_stringify` writes a Matrix as its rows, in full.** It wrote the text
+  shown on screen, rounded to four digits. Sparse matrices, sets and quality
+  scores are written as `write_json` writes them.
+- **Options that are not a record are an error.** `distance_matrix(a, "k80")`
+  gave p-distances without a word, and the plots, the builtins that save them,
+  `umap`, `tsne`, the single-cell integration builtins, `nls`, `primer_design`,
+  `plan_backend`, `rsync` and the window functions (`cumsum`, `lag`, `rank`, ...) ignored
+  such an argument too. The error shows what to write: `{model: "k80"}`.
+- **`backbone_angles` had every phi and psi with the wrong sign.** An alpha
+  helix came out at +60, +45 instead of -60, -45, as if the protein were its
+  mirror image, and so did the Ramachandran angles of the `structure` package.
+  **Results from earlier releases need their sign changed.** The angles are now
+  those of Biopython. It also gave angles across a gap in the chain, which are
+  now NaN.
+- **`pdb_parse` keeps atoms whose alternate locations have no letter A.** They
+  were left out. `st.ca_atoms` and `secondary_structure` no longer take a
+  calcium ion, also called CA, for an alpha carbon.
+- **A plot specification keeps every option.** Asked for with
+  `{format: "spec"}` (or as HTML), `umap_plot`, `pca_plot`, `violin`,
+  `dot_plot`, the heatmaps, `volcano` and `ma_plot` lost their palette, and
+  `pca_plot`, `volcano` and `ma_plot` also the theme and texts. Such a figure,
+  drawn later or in `plot_grid`, is now the one the same call draws as SVG.
+- **The axes of `umap_plot` are named by the columns drawn**, not guessed from
+  the title: `{title: "Subset"}` turned "UMAP 1" into "Dim 1". Columns `x` and
+  `y` with a title that names no embedding are called `x` and `y`. A list of
+  records may have the same columns as a table (PCA and t-SNE ones were drawn
+  at the origin), and a point without a coordinate is left out.
+- **`lm` takes a column declared nominal or ordinal as categories.** Numbers
+  that `set_measure` had declared so were fitted as a slope.
+- **An `anova` of groups that do not vary** has an infinite F and p = 0 when
+  the groups differ, where p was NaN. When all values are the same both are NaN.
+- **Formulas that stand for too many terms are refused at once.** `lm` with
+  `a * b * ... * r` ran on without an end; more than 10,000 terms is an error.
+- **`heatmap` refuses a row longer than the first.** Its last cells were drawn
+  past the edge, over the colour scale. Shorter rows still leave cells empty.
+- **An apostrophe inside a tree's name is a letter**, as in `(O'Brien:1,B:2);`.
+  Only one at the start of a name opens a quoted name, and a quoted name that
+  does not end is an error.
+- **`pdb_parse` starts a new model after `ENDMDL`** when no `MODEL` record
+  does, so copies are no longer stacked, and refuses coordinates that are not
+  finite numbers.
+- **`plot_grid` accepts a panel with a text such as "x onset = 3".** It took
+  the words for an event handler.
+- **The outermost points of `volcano` and `ma_plot` are whole.** The edge of the
+  plot cut them in half.
+- **Very small p-values are no longer 0.** The F tests of `lm`, `anova` and
+  Welch's ANOVA gave exactly 0 once the p-value was below about 1e-16, as did
+  the Poisson tail used for enrichment counts. They are now worked out from
+  the upper tail, as the t, normal and chi-squared ones were, and keep their
+  digits down to about 1e-300. The log-gamma function under all of them is now
+  accurate to the last digits instead of about seven. Checked against R.
+- **`lm` and `glm` fitted a smaller model than the one written.** In a formula
+  literal, anything but a column name or `+` was left out without a word:
+  `lm(~y ~ x + factor(c), t)` fitted `y ~ x`, and `~y ~ x * c` fitted only an
+  intercept. The text form, `"y ~ x + factor(c)"`, already gave an error.
+  **Results from such formulas, in this release's predecessors up to and
+  including 1.8.0, are for the smaller model and need to be run again.**
+  Formula literals with only names and `+` were fitted as written. Both forms
+  are now read by one parser. Factors and interactions are fitted, and a term
+  that cannot be is an error that names it and says what to write instead.
+- `stats_associations`, `stats_scan` and the model diagnostics gave no error
+  for a name in `exclude_columns` or `categorical_columns` that is not in the
+  table, so a misspelled column stayed in the model. The diagnostics now also
+  list a categorical column that has only one category, which they leave out.
+- **A named colour stays that colour in a large scatter.** Above 20,000 points
+  a scatter is drawn as an image, where `steelblue`, `#0af` and every other
+  colour not written as `#rrggbb` came out black. All the forms SVG takes are
+  now read the same on both sides.
 - **Dart:** two builds fetching the engine at the same time no longer share a
   partial file, and an unreachable server is given up on after 30 seconds.
 - **C interface:** `--1` in the JSON is "not JSON" rather than an integer out

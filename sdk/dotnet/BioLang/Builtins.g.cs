@@ -155,7 +155,7 @@ public sealed partial class Session
     public JsonNode? AlignedRead(JsonNode? fields) =>
         InvokeBuiltin("aligned_read", 1, [fields]);
 
-    /// <summary>Returns an alignment (a Record with names and sequences, from read_alignment or msa, or a List of them) as the text of a file. The format is {format: ...}, or else the one it was read from, or else Clustal. PHYLIP is written in blocks with names ended by a space, unless layout or names says otherwise. Stockholm's . is written as - in the other two, which have no other gap. Annotations are written where the format has a place for them: conservation in Clustal, and the annotation tables in Stockholm. Sequences of unequal length, names given twice and names the format cannot hold are errors; nothing is cut short to fit.</summary>
+    /// <summary>Returns an alignment (a Record with names and sequences, from read_alignment or msa, or a List of them) as the text of a file. The format is {format: ...}, or else the one it was read from, or else Clustal. PHYLIP is written in blocks with names ended by a space, unless layout or names says otherwise. Stockholm's . is written as - in Clustal and PHYLIP, which have no other gap. Annotations are written where the format has a place for them: conservation in Clustal, and the annotation tables in Stockholm. Sequences of unequal length, names given twice and names the format cannot hold are errors; nothing is cut short to fit.</summary>
     /// <remarks>
     /// <para>BioLang: <c>alignment_text(alignment, {format, names, layout}?) → Str</c></para>
     /// <code>
@@ -180,7 +180,7 @@ public sealed partial class Session
     public JsonNode? AlignmentView(JsonNode? sequences, JsonNode? options = null) =>
         InvokeBuiltin("alignment_view", 1, [sequences, options]);
 
-    /// <summary>Streams the alignments of a Clustal, Stockholm or PHYLIP file, plain or gzipped, each as read_alignment gives it. A Stockholm file is read one alignment at a time, so the whole of Pfam or Rfam can be gone through.</summary>
+    /// <summary>Streams the alignments of a Clustal, Stockholm, PHYLIP or aligned FASTA file, plain or gzipped, each as read_alignment gives it. A Stockholm file is read one alignment at a time, so the whole of Pfam or Rfam can be gone through.</summary>
     /// <remarks>
     /// <para>BioLang: <c>alignments(path, {format, names, layout}?) → Stream[Record{names, sequences, n_seqs, length, format}]</c></para>
     /// <code>
@@ -685,7 +685,7 @@ public sealed partial class Session
     public Table BackCalculate(JsonNode? fit, JsonNode? responses, JsonNode? options = null) =>
         ReturnType.Table("back_calculate", InvokeBuiltin("back_calculate", 2, [fit, responses, options]));
 
-    /// <summary>Returns the phi and psi backbone dihedral angles in degrees for each residue of a pdb_parse atom table, as chain, resseq, phi, psi; NaN at chain ends.</summary>
+    /// <summary>Returns the phi and psi backbone dihedral angles in degrees for each residue of a structure table (read_structure, pdb_parse), as chain, resseq, phi, psi; NaN at chain ends and at gaps. torsion_angles() adds omega and the side chains.</summary>
     /// <remarks>
     /// <para>BioLang: <c>backbone_angles(atoms) → Table</c></para>
     /// </remarks>
@@ -1618,12 +1618,12 @@ public sealed partial class Session
     public Table Clump(JsonNode? sumstats, JsonNode? pThreshold = null, JsonNode? windowKb = null) =>
         ReturnType.Table("clump", InvokeBuiltin("clump", 1, [sumstats, pThreshold, windowKb]));
 
-    /// <summary>Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, format}?) → Str (SVG) | Record | Nil</c></para>
+    /// <para>BioLang: <c>clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, format}.</param>
+    /// <param name="options">Optional: a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}.</param>
     /// <returns>The value (Str (SVG) | Record | Nil), in the wire format.</returns>
     public JsonNode? ClusteredHeatmap(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("clustered_heatmap", 1, [data, options]);
@@ -1946,7 +1946,7 @@ public sealed partial class Session
     public Table ConsensusPeaks(JsonNode? peakTables, JsonNode? minSamples = null) =>
         ReturnType.Table("consensus_peaks", InvokeBuiltin("consensus_peaks", 1, [peakTables, minSamples]));
 
-    /// <summary>Returns one conservation score per column of an alignment (msa or read_alignment result, or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps (- and .) ignored, 1.0 for a single residue and 0.0 for an all-gap column.</summary>
+    /// <summary>Returns one conservation score per column of an alignment (msa or read_alignment result, read_fasta table, or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps (- and .) ignored, 1.0 for a single residue and 0.0 for an all-gap column.</summary>
     /// <remarks>
     /// <para>BioLang: <c>conservation_scores(alignment) → List[Float]</c></para>
     /// </remarks>
@@ -2663,10 +2663,10 @@ public sealed partial class Session
 
     /// <summary>Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>density(data, {bandwidth, title, xlab, ylab, width, height, theme, format}?) → Str (SVG) | Nil</c></para>
+    /// <para>BioLang: <c>density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {bandwidth, title, xlab, ylab, width, height, theme, format}.</param>
+    /// <param name="options">Optional: a record of options, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}.</param>
     /// <returns>The value (Str (SVG) | Nil), in the wire format.</returns>
     public JsonNode? Density(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("density", 1, [data, options]);
@@ -2885,6 +2885,22 @@ public sealed partial class Session
     public JsonArray DiffusionPseudotime(JsonNode? embedding, JsonNode? knnEdges, JsonNode? startCell) =>
         ReturnType.List("diffusion_pseudotime", InvokeBuiltin("diffusion_pseudotime", 3, [embedding, knnEdges, startCell]));
 
+    /// <summary>Returns the dihedral angle in degrees, from -180 to 180, of four points [x, y, z]: positive when, seen along the middle pair, the last is turned clockwise from the first. NaN when three of them are on a line.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>dihedral(a, b, c, d) → Float</c></para>
+    /// <code>
+    /// dihedral([1, 0, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1])  # → 90
+    /// </code>
+    /// </remarks>
+    /// <param name="a">Required.</param>
+    /// <param name="b">Required.</param>
+    /// <param name="c">Required.</param>
+    /// <param name="d">Required.</param>
+    /// <returns>Returns the BioLang Float as <c>double</c>; an Int result is widened.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public double Dihedral(JsonNode? a, JsonNode? b, JsonNode? c, JsonNode? d) =>
+        ReturnType.Float("dihedral", InvokeBuiltin("dihedral", 4, [a, b, c, d]));
+
     /// <summary>Returns the dimensions of a Matrix as [nrow, ncol].</summary>
     /// <remarks>
     /// <para>BioLang: <c>dim(matrix) → List[Int]</c></para>
@@ -2935,7 +2951,7 @@ public sealed partial class Session
     public Table DistanceDecay(JsonNode? contacts) =>
         ReturnType.Table("distance_decay", InvokeBuiltin("distance_decay", 1, [contacts]));
 
-    /// <summary>Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence; model is p_distance (default), hamming or jc (Jukes-Cantor).</summary>
+    /// <summary>Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, read_fasta table, or list) over the columns where neither has a gap (- or .), named by sequence. model: "p_distance" (default), "hamming", "jc" (Jukes-Cantor), "k80" (Kimura two-parameter) or "tn93" (Tamura-Nei, with the base frequencies of all the sequences) for DNA; "poisson" or "kimura_protein" for protein. Sequences too different for the model are at distance infinity.</summary>
     /// <remarks>
     /// <para>BioLang: <c>distance_matrix(alignment, {model}?) → Matrix</c></para>
     /// </remarks>
@@ -3056,11 +3072,11 @@ public sealed partial class Session
 
     /// <summary>Draws a single-cell marker dot plot from a cells x genes matrix and one cluster label per cell: dot size is the fraction of cells expressing (&gt; 0), colour the per-gene z-scored cluster mean. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>dot_plot(matrix, clusters, {genes, features, title, width, height, theme, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>dot_plot(matrix, clusters, {genes, features, title, width, height, theme, palette, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="matrix">Required.</param>
     /// <param name="clusters">Required.</param>
-    /// <param name="options">Optional: a record of options, {genes, features, title, width, height, theme, format}.</param>
+    /// <param name="options">Optional: a record of options, {genes, features, title, width, height, theme, palette, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? DotPlot(JsonNode? matrix, JsonNode? clusters, JsonNode? options = null) =>
         InvokeBuiltin("dot_plot", 2, [matrix, clusters, options]);
@@ -3691,12 +3707,12 @@ public sealed partial class Session
     public Table FeatureGroup(JsonNode? features, JsonNode? mzTolPpm = null, JsonNode? rtTol = null) =>
         ReturnType.Table("feature_group", InvokeBuiltin("feature_group", 1, [features, mzTolPpm, rtTol]));
 
-    /// <summary>Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous `feature` column, or by a cluster column when none is given. Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Draws a 2-D embedding (the first of x/y, UMAP1/UMAP2, PC1/PC2 and tSNE1/tSNE2 that a Table or List of records has) coloured by the continuous `feature` column, or by a cluster column when none is given. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only those with the highest values do, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>feature_plot(points, {feature, color, label_col, point_size, title, theme, format}?) → Str (SVG) | Record | Nil</c></para>
+    /// <para>BioLang: <c>feature_plot(points, {feature, color, label_col, point_size, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
     /// <param name="points">Required.</param>
-    /// <param name="options">Optional: a record of options, {feature, color, label_col, point_size, title, theme, format}.</param>
+    /// <param name="options">Optional: a record of options, {feature, color, label_col, point_size, title, theme, palette, names, name_col, format}.</param>
     /// <returns>The value (Str (SVG) | Record | Nil), in the wire format.</returns>
     public JsonNode? FeaturePlot(JsonNode? points, JsonNode? options = null) =>
         InvokeBuiltin("feature_plot", 1, [points, options]);
@@ -4021,12 +4037,12 @@ public sealed partial class Session
     public long Floor(JsonNode? x) =>
         ReturnType.Int("floor", InvokeBuiltin("floor", 1, [x]));
 
-    /// <summary>Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log `scale` with a reference line (0, or 1 on log). Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log `scale` with a reference line (0, or 1 on log). Each row carries its label and interval, shown when the pointer rests on it (`names: false` for none). Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, names, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <param name="options">Optional: a record of options, {label, estimate, lower, upper, weight, scale, reference, title, theme, format}.</param>
+    /// <param name="options">Optional: a record of options, {label, estimate, lower, upper, weight, scale, reference, title, theme, names, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? ForestPlot(JsonNode? table, JsonNode? options = null) =>
         InvokeBuiltin("forest_plot", 1, [table, options]);
@@ -4397,6 +4413,35 @@ public sealed partial class Session
     public Table GeneIdMap(JsonNode? annotation) =>
         ReturnType.Table("gene_id_map", InvokeBuiltin("gene_id_map", 1, [annotation]));
 
+    /// <summary>Linear model of log expression, gene by gene, for a design matrix from model_matrix(), with each gene's variance moderated towards a common value by empirical Bayes (Smyth 2004, the method of limma's eBayes). Test the result with gene_lm_test(). Option: gene_col (the column of genes when it holds numbers).</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>gene_lm_fit(log_expr, design, options?) → Record</c></para>
+    /// <code>
+    /// let fit = gene_lm_fit(log_expr, model_matrix(samples, "~ group"))
+    /// </code>
+    /// </remarks>
+    /// <param name="logExpr">Required.</param>
+    /// <param name="design">Required.</param>
+    /// <param name="options">Optional.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject GeneLmFit(JsonNode? logExpr, JsonNode? design, JsonNode? options = null) =>
+        ReturnType.Record("gene_lm_fit", InvokeBuiltin("gene_lm_fit", 2, [logExpr, design, options]));
+
+    /// <summary>Moderated t tests of a contrast of a gene_lm_fit(), written as for nb_test(), or a moderated F test of several when given a list of them. `results` has log2fc, se, stat, pvalue and padj for each gene.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>gene_lm_test(fit, contrast) → Record</c></para>
+    /// <code>
+    /// gene_lm_test(fit, ["groupb", "groupc"])  # F test of both
+    /// </code>
+    /// </remarks>
+    /// <param name="fit">Required.</param>
+    /// <param name="contrast">Required.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject GeneLmTest(JsonNode? fit, JsonNode? contrast) =>
+        ReturnType.Record("gene_lm_test", InvokeBuiltin("gene_lm_test", 2, [fit, contrast]));
+
     /// <summary>Computes per-gene QC on a cells x genes matrix (dense or sparse) and returns a table with gene_idx, n_cells (cells with a count above 0), mean_expression and pct_dropout.</summary>
     /// <remarks>
     /// <para>BioLang: <c>gene_qc(matrix, gene_names?) → Table</c></para>
@@ -4535,7 +4580,7 @@ public sealed partial class Session
     public string Glimpse(JsonNode? table) =>
         ReturnType.Str("glimpse", InvokeBuiltin("glimpse", 1, [table]));
 
-    /// <summary>Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.</summary>
+    /// <summary>Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.</summary>
     /// <remarks>
     /// <para>BioLang: <c>glm(formula, table, family_or_options?) → Record</c></para>
     /// </remarks>
@@ -4796,7 +4841,7 @@ public sealed partial class Session
     public string GroupedDensityPlot(JsonNode? values, JsonNode? groups, JsonNode? options = null) =>
         ReturnType.Str("grouped_density_plot", InvokeBuiltin("grouped_density_plot", 2, [values, groups, options]));
 
-    /// <summary>Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes).</summary>
+    /// <summary>Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.</summary>
     /// <remarks>
     /// <para>BioLang: <c>gsea(ranked, sets, seed?) → Table</c></para>
     /// </remarks>
@@ -4807,6 +4852,36 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public Table Gsea(JsonNode? ranked, JsonNode? sets, JsonNode? seed = null) =>
         ReturnType.Table("gsea", InvokeBuiltin("gsea", 2, [ranked, sets, seed]));
+
+    /// <summary>Preranked GSEA whose small p-values are estimated, not cut off at one in the number of permutations: the adaptive multilevel split of fgsea (Korotkevich et al.). The ranking is a Table with gene and score columns (gene_col and score_col name others, such as score_col: "stat" for an nb_test result); the sets are a Map or a List of {name, genes}. `results` has term, size, es, nes, p_value, fdr, log2_error (standard error of log2 p) and leading_edge; `left_out` lists sets outside min_size (15) and max_size (500). Options also: weight (1; 0 for an unweighted walk), ties ("together" takes genes of equal score as one step, so their order does not matter; "in_order"), seed, permutations (1000), sample_size (101, higher for a smaller error), smallest_p (1e-50).</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>gsea_multilevel(ranked, sets, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}?) → Record</c></para>
+    /// <code>
+    /// gsea_multilevel(test.results, sets, {score_col: "stat", min_size: 15}).results
+    /// </code>
+    /// </remarks>
+    /// <param name="ranked">Required.</param>
+    /// <param name="sets">Required.</param>
+    /// <param name="options">Optional: a record of options, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject GseaMultilevel(JsonNode? ranked, JsonNode? sets, JsonNode? options = null) =>
+        ReturnType.Record("gsea_multilevel", InvokeBuiltin("gsea_multilevel", 2, [ranked, sets, options]));
+
+    /// <summary>Draws the running enrichment sum of one gene set, with the places of its genes and the scores of the ranking below it. Returns SVG text. Options gene_col, score_col, weight and ties as in gsea_multilevel(), and title, subtitle, caption, width, height, theme, palette, names, format (svg, html or ascii).</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>gsea_plot(ranked, genes, {title, weight, ties, gene_col, score_col, width, height, theme, format}?) → Str (SVG)</c></para>
+    /// <code>
+    /// gsea_plot(ranked, sets.HALLMARK_HYPOXIA, {title: "Hypoxia"})
+    /// </code>
+    /// </remarks>
+    /// <param name="ranked">Required.</param>
+    /// <param name="genes">Required.</param>
+    /// <param name="options">Optional: a record of options, {title, weight, ties, gene_col, score_col, width, height, theme, format}.</param>
+    /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string GseaPlot(JsonNode? ranked, JsonNode? genes, JsonNode? options = null) =>
+        ReturnType.Str("gsea_plot", InvokeBuiltin("gsea_plot", 2, [ranked, genes, options]));
 
     /// <summary>Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps).</summary>
     /// <remarks>
@@ -4990,12 +5065,12 @@ public sealed partial class Session
     public JsonNode? Head(JsonNode? list, JsonNode? n = null) =>
         InvokeBuiltin("head", 1, [list, n]);
 
-    /// <summary>Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Returns SVG text; format "spec" returns a Record freezing order and colour domain.</summary>
+    /// <summary>Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Cells carry their row, column and value, shown when the pointer rests on them: up to 1000, after which the largest values; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record freezing order and colour domain.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, legend_title, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, names, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, legend_title, format}.</param>
+    /// <param name="options">Optional: a record of options, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, names, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? Heatmap(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("heatmap", 1, [data, options]);
@@ -6054,7 +6129,7 @@ public sealed partial class Session
     public string JsonPretty(JsonNode? value) =>
         ReturnType.Str("json_pretty", InvokeBuiltin("json_pretty", 1, [value]));
 
-    /// <summary>Serializes a value to JSON text, indented over several lines; tables become arrays of row objects and sequences strings.</summary>
+    /// <summary>Serializes a value to JSON text, indented over several lines; tables become arrays of row objects, matrices arrays of rows without their names, and sequences strings.</summary>
     /// <remarks>
     /// <para>BioLang: <c>json_stringify(value) → Str</c></para>
     /// </remarks>
@@ -6064,7 +6139,7 @@ public sealed partial class Session
     public string JsonStringify(JsonNode? value) =>
         ReturnType.Str("json_stringify", InvokeBuiltin("json_stringify", 1, [value]));
 
-    /// <summary>With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (`interval`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot.</summary>
+    /// <summary>With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (`interval`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot whose steps carry their group, time, survival and numbers, shown when the pointer rests on them (`names: false` for none).</summary>
     /// <remarks>
     /// <para>BioLang: <c>kaplan_meier(times_or_table, events_or_options?, options?) → Record{times, survival, ci_lower, ci_upper, at_risk, interval}|Str (SVG)</c></para>
     /// </remarks>
@@ -6343,7 +6418,7 @@ public sealed partial class Session
     public JsonNode? Last(JsonNode? collection) =>
         InvokeBuiltin("last", 1, [collection]);
 
-    /// <summary>Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.</summary>
+    /// <summary>Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.</summary>
     /// <remarks>
     /// <para>BioLang: <c>layered_plot(table, opts?) -&gt; Str (SVG) | Record</c></para>
     /// <code>
@@ -6587,19 +6662,20 @@ public sealed partial class Session
     public JsonObject LlmModels() =>
         ReturnType.Record("llm_models", InvokeBuiltin("llm_models", 0, []));
 
-    /// <summary>Fits ordinary least squares, lm(x, y) on numeric lists or lm("y ~ x1 + x2", table): one predictor gives slope, intercept, r_squared, p_value, std_error; several give coefficients, std_errors, p_values, adj_r_squared.</summary>
+    /// <summary>Ordinary least squares: lm(x, y) on numeric lists or lm("y ~ x1 + x2", table). One number as predictor gives slope, intercept, r_squared, p_value, std_error; any other formula gives terms, coefficients, std_errors, t_values, p_values, r_squared, adj_r_squared, f_statistic and the references. In a formula a text column is categories and factor(x) makes a coded one so, a:b is an interaction, a * b both and their interaction, and - 1 leaves out the intercept, all coded as R codes them. Each category is compared with the first unless {reference: {col: level}} names another. A term that cannot be fitted is an error.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>lm(x_or_formula, y_or_table) → Record</c></para>
+    /// <para>BioLang: <c>lm(x_or_formula, y_or_table, options?) → Record</c></para>
     /// <code>
     /// lm([1,2,3], [2,4,6])  # → {slope: 2.0, r2: 1.0, ...}
     /// </code>
     /// </remarks>
     /// <param name="xOrFormula">Required.</param>
     /// <param name="yOrTable">Required.</param>
+    /// <param name="options">Optional.</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonObject Lm(JsonNode? xOrFormula, JsonNode? yOrTable) =>
-        ReturnType.Record("lm", InvokeBuiltin("lm", 2, [xOrFormula, yOrTable]));
+    public JsonObject Lm(JsonNode? xOrFormula, JsonNode? yOrTable, JsonNode? options = null) =>
+        ReturnType.Record("lm", InvokeBuiltin("lm", 2, [xOrFormula, yOrTable, options]));
 
     /// <summary>Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as "score ~ arm * visit + (visit | subject)": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another.</summary>
     /// <remarks>
@@ -6747,10 +6823,10 @@ public sealed partial class Session
 
     /// <summary>Draws a lollipop plot of mutations along a protein or sequence from a Table with position, count/height and optional label columns; `length` fixes the full sequence domain. Returns SVG text; format "spec" returns the plot spec Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>lollipop(table, {pos, label, length, max_labels, title, theme, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>lollipop(table, {pos, label, length, max_labels, title, theme, palette, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <param name="options">Optional: a record of options, {pos, label, length, max_labels, title, theme, format}.</param>
+    /// <param name="options">Optional: a record of options, {pos, label, length, max_labels, title, theme, palette, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? Lollipop(JsonNode? table, JsonNode? options = null) =>
         InvokeBuiltin("lollipop", 1, [table, options]);
@@ -6813,12 +6889,12 @@ public sealed partial class Session
     public Table LrScore(JsonNode? matrix, JsonNode? cellLabels, JsonNode? lrPairs) =>
         ReturnType.Table("lr_score", InvokeBuiltin("lr_score", 3, [matrix, cellLabels, lrPairs]));
 
-    /// <summary>Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| &gt; 1. Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| &gt; 1. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ma_plot(table, {a, m, title, width, height, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>ma_plot(table, {a, m, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <param name="options">Optional: a record of options, {a, m, title, width, height, format}.</param>
+    /// <param name="options">Optional: a record of options, {a, m, title, theme, width, height, names, name_col, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? MaPlot(JsonNode? table, JsonNode? options = null) =>
         InvokeBuiltin("ma_plot", 1, [table, options]);
@@ -6868,12 +6944,12 @@ public sealed partial class Session
     public JsonArray Mahalanobis(JsonNode? points, JsonNode? center = null, JsonNode? cov = null) =>
         ReturnType.List("mahalanobis", InvokeBuiltin("mahalanobis", 1, [points, center, cov]));
 
-    /// <summary>Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Returns SVG text; format "spec" returns the plot spec Record.</summary>
+    /// <summary>Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Points carry the variant, taken from `name_col` or a column such as snp, rsid or id, and its values, shown when the pointer rests on them: up to 1000, after which the highlighted and most significant; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns the plot spec Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <param name="options">Optional: a record of options, {chrom, pos, p, threshold, label, highlight, title, theme, format}.</param>
+    /// <param name="options">Optional: a record of options, {chrom, pos, p, threshold, label, highlight, title, theme, palette, names, name_col, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? Manhattan(JsonNode? table, JsonNode? options = null) =>
         InvokeBuiltin("manhattan", 1, [table, options]);
@@ -7027,7 +7103,7 @@ public sealed partial class Session
     public JsonNode? MatrixFromTable(JsonNode? table, JsonNode? columns) =>
         InvokeBuiltin("matrix_from_table", 2, [table, columns]);
 
-    /// <summary>Converts a Matrix to a table of floats with its column names, or V1, V2, ... when it has none.</summary>
+    /// <summary>Converts a Matrix to a table of floats with its column names, or V1, V2, ... when it has none. to_table() keeps the row names too.</summary>
     /// <remarks>
     /// <para>BioLang: <c>matrix_to_table(matrix) → Table</c></para>
     /// </remarks>
@@ -7238,6 +7314,17 @@ public sealed partial class Session
     public JsonNode? Mkdir(JsonNode? path) =>
         InvokeBuiltin("mkdir", 1, [path]);
 
+    /// <summary>Parses the atoms of mmCIF text (not a path; see read_structure) into the table pdb_parse gives. names says whose chains, residue numbers and names to use: "author" (default, as in PDB files) or "archive" (label_). Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all").</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>mmcif_parse(cif_text, {model, altloc, details, names}?) → Table</c></para>
+    /// </remarks>
+    /// <param name="cifText">Required.</param>
+    /// <param name="options">Optional: a record of options, {model, altloc, details, names}.</param>
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table MmcifParse(JsonNode? cifText, JsonNode? options = null) =>
+        ReturnType.Table("mmcif_parse", InvokeBuiltin("mmcif_parse", 1, [cifText, options]));
+
     /// <summary>The most frequent value.</summary>
     /// <remarks>
     /// <para>BioLang: <c>mode(x) → Float</c></para>
@@ -7247,6 +7334,20 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public double Mode(JsonNode? x) =>
         ReturnType.Float("mode", InvokeBuiltin("mode", 1, [x]));
+
+    /// <summary>The design matrix of a formula of predictors such as "~ batch + group", with a row for each row of the table and columns named and coded as R's model.matrix names and codes them: text, nominal columns and factor(x) as categories compared with the first (or with {reference: {col: level}}), a:b and a * b as interactions, 0 + for no intercept. {rows: "sample"} names the rows from a column. The design keeps the categories of each column, so a contrast can name the reference. A missing value in a column used is an error.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>model_matrix(table, formula, options?) → Matrix</c></para>
+    /// <code>
+    /// model_matrix(samples, "~ batch + group")  # columns (Intercept), batchb, grouptreated
+    /// </code>
+    /// </remarks>
+    /// <param name="table">Required.</param>
+    /// <param name="formula">Required.</param>
+    /// <param name="options">Optional.</param>
+    /// <returns>The value (Matrix), in the wire format.</returns>
+    public JsonNode? ModelMatrix(JsonNode? table, JsonNode? formula, JsonNode? options = null) =>
+        InvokeBuiltin("model_matrix", 2, [table, formula, options]);
 
     /// <summary>Returns each cell's mean expression over the given 0-based gene columns of a cells x genes matrix (dense or sparse); an empty gene list gives 0.</summary>
     /// <remarks>
@@ -7453,6 +7554,51 @@ public sealed partial class Session
     public long N50(JsonNode? lengths) =>
         ReturnType.Int("n50", InvokeBuiltin("n50", 1, [lengths]));
 
+    /// <summary>Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber &amp; Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>nb_fit(counts, design, options?) → Record</c></para>
+    /// <code>
+    /// let fit = nb_fit(counts, model_matrix(samples, "~ batch + group", {rows: "sample"}))
+    /// </code>
+    /// </remarks>
+    /// <param name="counts">Required.</param>
+    /// <param name="design">Required.</param>
+    /// <param name="options">Optional.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject NbFit(JsonNode? counts, JsonNode? design, JsonNode? options = null) =>
+        ReturnType.Record("nb_fit", InvokeBuiltin("nb_fit", 2, [counts, design, options]));
+
+    /// <summary>Shrunken log2 fold changes of one coefficient of an nb_fit(), for ranking and plotting: the posterior mode with a Cauchy prior scaled to all genes (Zhu, Ibrahim &amp; Love 2018), with its standard deviation, the local false sign rate and the s-value. {prior: "normal"} is the prior of the 2014 paper; {scale: ...} sets the width.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>nb_shrink(fit, coefficient, options?) → Record</c></para>
+    /// <code>
+    /// nb_shrink(fit, "grouptreated").results  # log2fc, posterior_sd, lfsr
+    /// </code>
+    /// </remarks>
+    /// <param name="fit">Required.</param>
+    /// <param name="coefficient">Required.</param>
+    /// <param name="options">Optional.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject NbShrink(JsonNode? fit, JsonNode? coefficient, JsonNode? options = null) =>
+        ReturnType.Record("nb_shrink", InvokeBuiltin("nb_shrink", 2, [fit, coefficient, options]));
+
+    /// <summary>Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "control"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>nb_test(fit, contrast, options?) → Record</c></para>
+    /// <code>
+    /// nb_test(fit, {factor: "group", level: "treated"}).results  # gene, log2fc, pvalue, padj
+    /// </code>
+    /// </remarks>
+    /// <param name="fit">Required.</param>
+    /// <param name="contrast">Required.</param>
+    /// <param name="options">Optional.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject NbTest(JsonNode? fit, JsonNode? contrast, JsonNode? options = null) =>
+        ReturnType.Record("nb_test", InvokeBuiltin("nb_test", 2, [fit, contrast, options]));
+
     /// <summary>Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.</summary>
     /// <remarks>
     /// <para>BioLang: <c>ncbi_fetch(ids, db, rettype?) → Str</c></para>
@@ -7545,15 +7691,16 @@ public sealed partial class Session
     public long Ncols(JsonNode? table) =>
         ReturnType.Int("ncols", InvokeBuiltin("ncols", 1, [table]));
 
-    /// <summary>Builds a neighbor-joining tree from a distance Matrix or list of lists and returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the matrix row names or node_i.</summary>
+    /// <summary>Builds a neighbor-joining tree from an alignment (msa or read_alignment result, a read_fasta table, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>neighbor_joining(distances) → List[Record{name, distance, children}]</c></para>
+    /// <para>BioLang: <c>neighbor_joining(alignment_or_distances, {model}?) → List[Record{name, distance, children}]</c></para>
     /// </remarks>
-    /// <param name="distances">Required.</param>
+    /// <param name="alignmentOrDistances">Required.</param>
+    /// <param name="options">Optional: a record of options, {model}.</param>
     /// <returns>Returns the BioLang List (List[Record{name, distance, children}]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonArray NeighborJoining(JsonNode? distances) =>
-        ReturnType.List("neighbor_joining", InvokeBuiltin("neighbor_joining", 1, [distances]));
+    public JsonArray NeighborJoining(JsonNode? alignmentOrDistances, JsonNode? options = null) =>
+        ReturnType.List("neighbor_joining", InvokeBuiltin("neighbor_joining", 1, [alignmentOrDistances, options]));
 
     /// <summary>Returns the sorted, unique ids adjacent to a node; in a directed graph only its successors.</summary>
     /// <remarks>
@@ -7587,7 +7734,7 @@ public sealed partial class Session
     public JsonNode? Next(JsonNode? stream) =>
         InvokeBuiltin("next", 1, [stream]);
 
-    /// <summary>Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip numbers replaced by names and [&amp;...] annotations removed.</summary>
+    /// <summary>Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip keys replaced by names and [&amp;...] annotations removed. nexus_trees() gives all of them.</summary>
     /// <remarks>
     /// <para>BioLang: <c>nexus_tree(nexus_text) → Str</c></para>
     /// </remarks>
@@ -7596,6 +7743,18 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public string NexusTree(JsonNode? nexusText) =>
         ReturnType.Str("nexus_tree", InvokeBuiltin("nexus_tree", 1, [nexusText]));
+
+    /// <summary>Returns every tree in the text of a Nexus file as {name, rooted, newick}, with Translate-table keys replaced by names and comments removed. rooted is true for [&amp;R], false for [&amp;U] or utree, nil when the file does not say.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>nexus_trees(text) → List[Record{name, rooted, newick}]</c></para>
+    /// <code>
+    /// nexus_trees(to_nexus("((a,b),c);"))[0].newick  # → ((a,b),c);
+    /// </code>
+    /// </remarks>
+    /// <param name="text">Required.</param>
+    /// <returns>The value (Str), in the wire format.</returns>
+    public JsonNode? NexusTrees(JsonNode? text) =>
+        InvokeBuiltin("nexus_trees", 1, [text]);
 
     /// <summary>Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version.</summary>
     /// <remarks>
@@ -7926,7 +8085,7 @@ public sealed partial class Session
     public Table NwParse(JsonNode? newick) =>
         ReturnType.Table("nw_parse", InvokeBuiltin("nw_parse", 1, [newick]));
 
-    /// <summary>Returns the tip-to-tip patristic distance matrix of a tree table from nw_parse, one column per labelled tip in the same order as the rows.</summary>
+    /// <summary>Returns the tip-to-tip (patristic) distance matrix of a tree (nw_parse table, Newick text or neighbor_joining result), one column per labelled tip in the same order as the rows.</summary>
     /// <remarks>
     /// <para>BioLang: <c>nw_to_distance_matrix(tree) → Table</c></para>
     /// </remarks>
@@ -8152,7 +8311,7 @@ public sealed partial class Session
     public JsonArray ParMap(JsonNode? list, JsonNode? fn) =>
         ReturnType.List("par_map", InvokeBuiltin("par_map", 2, [list, fn]));
 
-    /// <summary>Reads the one alignment in a Clustal, Stockholm or PHYLIP string, as read_alignment does for a file.</summary>
+    /// <summary>Reads the one alignment in a Clustal, Stockholm, PHYLIP or aligned FASTA string, as read_alignment does for a file.</summary>
     /// <remarks>
     /// <para>BioLang: <c>parse_alignment(text, {format, names, layout}?) → Record{names, sequences, n_seqs, length, format}</c></para>
     /// <code>
@@ -8167,7 +8326,7 @@ public sealed partial class Session
     public JsonObject ParseAlignment(JsonNode? text, JsonNode? options = null) =>
         ReturnType.Record("parse_alignment", InvokeBuiltin("parse_alignment", 1, [text, options]));
 
-    /// <summary>Reads every alignment in a Clustal, Stockholm or PHYLIP string and returns the list of them, each as read_alignment gives it; empty text gives an empty list.</summary>
+    /// <summary>Reads every alignment in a Clustal, Stockholm, PHYLIP or aligned FASTA string and returns the list of them, each as read_alignment gives it; empty text gives an empty list.</summary>
     /// <remarks>
     /// <para>BioLang: <c>parse_alignments(text, {format, names, layout}?) → List[Record]</c></para>
     /// <code>
@@ -8228,6 +8387,18 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray ParseGenbank(JsonNode? text) =>
         ReturnType.List("parse_genbank", InvokeBuiltin("parse_genbank", 1, [text]));
+
+    /// <summary>Reads gene sets from GMT text, as read_gmt() does from a file: a Map of set name to genes.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>parse_gmt(text) → Map</c></para>
+    /// <code>
+    /// parse_gmt("SET_A\tnote\tTP53\tMYC\n")  # → {SET_A: ["TP53", "MYC"]}
+    /// </code>
+    /// </remarks>
+    /// <param name="text">Required.</param>
+    /// <returns>The value (Map), in the wire format.</returns>
+    public JsonNode? ParseGmt(JsonNode? text) =>
+        InvokeBuiltin("parse_gmt", 1, [text]);
 
     /// <summary>Parses GTF or GFF3 text (auto-detected; text, not a path) into a table with columns chrom, source, feature, start, end, strand, gene_id, transcript_id, gene_name, gene_type, keeping the file's 1-based coordinates.</summary>
     /// <remarks>
@@ -8367,7 +8538,7 @@ public sealed partial class Session
     public Table PathwayEnrichment(JsonNode? metabolites, JsonNode? pathwayDb) =>
         ReturnType.Table("pathway_enrichment", InvokeBuiltin("pathway_enrichment", 2, [metabolites, pathwayDb]));
 
-    /// <summary>Returns the sum of branch lengths on the path between two labelled nodes of a tree table from nw_parse.</summary>
+    /// <summary>Returns the sum of branch lengths on the path between two labelled nodes of a tree (nw_parse table, Newick text or neighbor_joining result).</summary>
     /// <remarks>
     /// <para>BioLang: <c>patristic_distance(tree, label_a, label_b) → Float</c></para>
     /// </remarks>
@@ -8417,12 +8588,12 @@ public sealed partial class Session
     public JsonObject Pca(JsonNode? data, JsonNode? nComponents = null) =>
         ReturnType.Record("pca", InvokeBuiltin("pca", 1, [data, nComponents]));
 
-    /// <summary>Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, format}?) → Str (SVG) | Record | Nil</c></para>
+    /// <para>BioLang: <c>pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, format}.</param>
+    /// <param name="options">Optional: a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}.</param>
     /// <returns>The value (Str (SVG) | Record | Nil), in the wire format.</returns>
     public JsonNode? PcaPlot(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("pca_plot", 1, [data, options]);
@@ -8483,15 +8654,16 @@ public sealed partial class Session
     public JsonObject PdbEntry(JsonNode? pdbId) =>
         ReturnType.Record("pdb_entry", InvokeBuiltin("pdb_entry", 1, [pdbId]));
 
-    /// <summary>Parses ATOM and HETATM lines of PDB text (not a path; first model, altloc A only) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element.</summary>
+    /// <summary>Parses the ATOM and HETATM lines of PDB text (not a path; see read_structure) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all").</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pdb_parse(pdb_text) → Table</c></para>
+    /// <para>BioLang: <c>pdb_parse(pdb_text, {model, altloc, details}?) → Table</c></para>
     /// </remarks>
     /// <param name="pdbText">Required.</param>
+    /// <param name="options">Optional: a record of options, {model, altloc, details}.</param>
     /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public Table PdbParse(JsonNode? pdbText) =>
-        ReturnType.Table("pdb_parse", InvokeBuiltin("pdb_parse", 1, [pdbText]));
+    public Table PdbParse(JsonNode? pdbText, JsonNode? options = null) =>
+        ReturnType.Table("pdb_parse", InvokeBuiltin("pdb_parse", 1, [pdbText, options]));
 
     /// <summary>Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches.</summary>
     /// <remarks>
@@ -8641,7 +8813,7 @@ public sealed partial class Session
     public double Pgeom(JsonNode? k, JsonNode? prob) =>
         ReturnType.Float("pgeom", InvokeBuiltin("pgeom", 2, [k, prob]));
 
-    /// <summary>Draws a phylogenetic tree from a Newick Str, a List of Newick strings (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.</summary>
+    /// <summary>Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.</summary>
     /// <remarks>
     /// <para>BioLang: <c>phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil</c></para>
     /// </remarks>
@@ -8731,6 +8903,19 @@ public sealed partial class Session
     public JsonObject PlanBackend(JsonNode? capability, JsonNode? options = null) =>
         ReturnType.Record("plan_backend", InvokeBuiltin("plan_backend", 1, [capability, options]));
 
+    /// <summary>Returns AlphaFold's confidence per residue, 0 to 100, from the bfactor column of a structure table of a predicted model: plddt, and band, which is very high (90 and up), confident (70), low (50) or very low. The value is that of the alpha carbon. In an experimental structure the column holds B factors, which say something else.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>plddt(atoms) → Table</c></para>
+    /// <code>
+    /// plddt(read_structure("AF-P69905-F1-model_v6.cif")) |&gt; filter(|r| r.plddt &gt;= 70)
+    /// </code>
+    /// </remarks>
+    /// <param name="atoms">Required.</param>
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Plddt(JsonNode? atoms) =>
+        ReturnType.Table("plddt", InvokeBuiltin("plddt", 1, [atoms]));
+
     /// <summary>plnorm(x, meanlog = 0, sdlog = 1): log-normal cumulative probability.</summary>
     /// <remarks>
     /// <para>BioLang: <c>plnorm(x, meanlog = 0, sdlog = 1) → Float</c></para>
@@ -8743,7 +8928,7 @@ public sealed partial class Session
     public double Plnorm(JsonNode? x, JsonNode? meanlog = null, JsonNode? sdlog = null) =>
         ReturnType.Float("plnorm", InvokeBuiltin("plnorm", 1, [x, meanlog, sdlog]));
 
-    /// <summary>Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, and format "spec" or "data" returns a record instead.</summary>
+    /// <summary>Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, theme "dark" suits a dark page, palette names the colours (okabe_ito, viridis or cividis, all safe for colour blindness), points of a scatter carry their name (`name_col`, or a column such as gene or id) and values when there are up to 1000 (`names` sets another number, true or false), and format "spec" or "data" returns a record instead.</summary>
     /// <remarks>
     /// <para>BioLang: <c>plot(table, opts?) → Str (SVG) | Record</c></para>
     /// </remarks>
@@ -8753,12 +8938,12 @@ public sealed partial class Session
     public JsonNode? Plot(JsonNode? table, JsonNode? opts = null) =>
         InvokeBuiltin("plot", 1, [table, opts]);
 
-    /// <summary>Arranges a List of plots (SVG strings or plot spec Records) into an equal-cell multi-panel figure with panel tags and shared axis labels. Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Arranges a List of plots (SVG strings or plot spec Records) into a multi-panel figure with panel tags and shared axis labels. `widths` and `heights` are weights for the columns and rows; `layout`, such as ["AAB", "CCB"], gives each panel its cells by letter (`.` for none); `legend: "shared"` takes the one legend of groups the panels have and draws it once. Plot spec Records are drawn to the shape of their cell. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>plot_grid(plots, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>plot_grid(plots, {columns, widths, heights, layout, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="plots">Required.</param>
-    /// <param name="options">Optional: a record of options, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}.</param>
+    /// <param name="options">Optional: a record of options, {columns, widths, heights, layout, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? PlotGrid(JsonNode? plots, JsonNode? options = null) =>
         InvokeBuiltin("plot_grid", 1, [plots, options]);
@@ -9690,7 +9875,7 @@ public sealed partial class Session
     public JsonObject Read10xSparse(JsonNode? path, JsonNode? geneColumn = null) =>
         ReturnType.Record("read_10x_sparse", InvokeBuiltin("read_10x_sparse", 1, [path, geneColumn]));
 
-    /// <summary>Reads the one alignment of a Clustal, Stockholm or PHYLIP file, plain or gzipped, as the Record msa() gives: names, sequences (text of equal length, as in the file), n_seqs and length, and the format found. The format is told from the first line; {format: "clustal", "stockholm" or "phylip"} insists on one. Clustal adds conservation, its line of * : and . (nil without one). Stockholm adds annotations (a Table of the #=GF lines: tag, text), sequence_annotations (#=GS: name, tag, text), residue_annotations (#=GR: name, tag, text) and column_annotations (#=GC, a Record by tag). Stockholm's gaps may be - or . and are kept, where Biopython makes them all -. A PHYLIP file does not say how it is laid out: it is tried with names of ten columns and names ended by a space, in blocks and one sequence at a time, and if two of these give different alignments that is an error, which {names: "strict" or "relaxed", layout: "interleaved" or "sequential"} settles. Sequences of unequal length, a wrong letter count and a file cut short are errors, as is more than one alignment; use alignments() for those.</summary>
+    /// <summary>Reads the one alignment of a Clustal, Stockholm, PHYLIP or aligned FASTA file, plain or gzipped, as the Record msa() gives: names, sequences (text of equal length, as in the file), n_seqs and length, and the format found. The format is told from the first line; {format: "clustal", "stockholm", "phylip" or "fasta"} insists on one. FASTA sequences must be of one length, and their name is the first word. Clustal adds conservation, its line of * : and . (nil without one). Stockholm adds annotations (a Table of the #=GF lines: tag, text), sequence_annotations (#=GS: name, tag, text), residue_annotations (#=GR: name, tag, text) and column_annotations (#=GC, a Record by tag). Stockholm's gaps may be - or . and are kept, where Biopython makes them all -. A PHYLIP file does not say how it is laid out: it is tried with names of ten columns and names ended by a space, in blocks and one sequence at a time, and if two of these give different alignments that is an error, which {names: "strict" or "relaxed", layout: "interleaved" or "sequential"} settles. Sequences of unequal length, a wrong letter count and a file cut short are errors, as is more than one alignment; use alignments() for those.</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_alignment(path, {format, names, layout}?) → Record{names, sequences, n_seqs, length, format}</c></para>
     /// <code>
@@ -10047,6 +10232,20 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject ReadStats(JsonNode? fastqPath) =>
         ReturnType.Record("read_stats", InvokeBuiltin("read_stats", 1, [fastqPath]));
+
+    /// <summary>Reads a PDB or mmCIF file, plain or gzipped, into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. The content says which it is, and both give the same rows, but PDB serial numbers also count the ends of chains. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all"); and names for mmCIF: "author" (default) or "archive".</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>read_structure(path, {model, altloc, details, names}?) → Table</c></para>
+    /// <code>
+    /// let atoms = read_structure("4hhb.cif")
+    /// atoms |&gt; filter(|a| a.chain == "A" and a.atom == "CA") |&gt; nrow()
+    /// </code>
+    /// </remarks>
+    /// <param name="path">Required.</param>
+    /// <param name="options">Optional: a record of options, {model, altloc, details, names}.</param>
+    /// <returns>The value (Int), in the wire format.</returns>
+    public JsonNode? ReadStructure(JsonNode? path, JsonNode? options = null) =>
+        InvokeBuiltin("read_structure", 1, [path, options]);
 
     /// <summary>Returns the whole contents of a text file as a string.</summary>
     /// <remarks>
@@ -10517,6 +10716,20 @@ public sealed partial class Session
     public JsonArray Rnorm(JsonNode? n, JsonNode? mean = null, JsonNode? sd = null) =>
         ReturnType.List("rnorm", InvokeBuiltin("rnorm", 1, [n, mean, sd]));
 
+    /// <summary>Distance between two trees with the same tips: the number of groups (splits) in one and not the other. Returns distance, normalized (0 to 1), shared, weighted (sum of the differences in branch length), branch_score (Kuhner-Felsenstein, over all branches; ape's "score" leaves out those to the tips), and only_first and only_second, the groups each has alone. The root is ignored unless {rooted: true}; {shared_tips: true} compares the tips both trees have.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>robinson_foulds(tree_a, tree_b, {rooted, shared_tips}?) → Record</c></para>
+    /// <code>
+    /// robinson_foulds("((a,b),(c,d));", "((a,c),(b,d));").distance  # → 2
+    /// </code>
+    /// </remarks>
+    /// <param name="treeA">Required.</param>
+    /// <param name="treeB">Required.</param>
+    /// <param name="options">Optional: a record of options, {rooted, shared_tips}.</param>
+    /// <returns>The value (Int), in the wire format.</returns>
+    public JsonNode? RobinsonFoulds(JsonNode? treeA, JsonNode? treeB, JsonNode? options = null) =>
+        InvokeBuiltin("robinson_foulds", 2, [treeA, treeB, options]);
+
     /// <summary>Draws a ROC curve with AUC from a Table of score and 0/1 label columns (label &gt;= 1 is positive), or from precomputed fpr and tpr columns. Returns SVG text; format "spec" returns a Record with thresholds and confusion counts.</summary>
     /// <remarks>
     /// <para>BioLang: <c>roc_curve(table, {score, label, show_auc, title, theme, format}?) → Str (SVG) | Record</c></para>
@@ -10666,6 +10879,21 @@ public sealed partial class Session
     public JsonArray Runif(JsonNode? n, JsonNode? min = null, JsonNode? max = null) =>
         ReturnType.List("runif", InvokeBuiltin("runif", 1, [n, min, max]));
 
+    /// <summary>The running sum of one gene set over a ranking, as numbers: es, at (genes passed at its furthest point), leading_edge, ranks of the set's genes and curve, a Table to plot. Options gene_col, score_col, weight and ties as in gsea_multilevel().</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>running_enrichment(ranked, genes, {weight, ties, gene_col, score_col}?) → Record</c></para>
+    /// <code>
+    /// running_enrichment(ranked, sets.HALLMARK_HYPOXIA).leading_edge
+    /// </code>
+    /// </remarks>
+    /// <param name="ranked">Required.</param>
+    /// <param name="genes">Required.</param>
+    /// <param name="options">Optional: a record of options, {weight, ties, gene_col, score_col}.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject RunningEnrichment(JsonNode? ranked, JsonNode? genes, JsonNode? options = null) =>
+        ReturnType.Record("running_enrichment", InvokeBuiltin("running_enrichment", 2, [ranked, genes, options]));
+
     /// <summary>rweibull(n, shape, scale = 1): n Weibull random draws.</summary>
     /// <remarks>
     /// <para>BioLang: <c>rweibull(n, shape, scale = 1) → List[Float]</c></para>
@@ -10760,6 +10988,18 @@ public sealed partial class Session
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? Sashimi(JsonNode? junctionsOrRecord, JsonNode? options = null) =>
         InvokeBuiltin("sashimi", 1, [junctionsOrRecord, options]);
+
+    /// <summary>Writes an SVG string or plot spec Record to a one-page PDF and returns the path. Lines stay lines and text stays text, set in the same fonts as save_png(); the points of a plot drawn as an image stay an image. `width_mm` and `height_mm` set the page: one alone keeps the figure's shape, both fit the figure inside, and neither gives its size at 96 pixels to the inch. Native builds only.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>save_pdf(svg_or_spec, path, {width_mm, height_mm}?) → Str (path)</c></para>
+    /// </remarks>
+    /// <param name="svgOrSpec">Required.</param>
+    /// <param name="path">Required.</param>
+    /// <param name="options">Optional: a record of options, {width_mm, height_mm}.</param>
+    /// <returns>Returns the BioLang Str (Str (path)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string SavePdf(JsonNode? svgOrSpec, JsonNode? path, JsonNode? options = null) =>
+        ReturnType.Str("save_pdf", InvokeBuiltin("save_pdf", 2, [svgOrSpec, path, options]));
 
     /// <summary>Writes an SVG string, or a plot spec Record rendered to SVG, to a file and returns the path; profile "publication" embeds a font profile and width_mm/height_mm set the physical size.</summary>
     /// <remarks>
@@ -11436,6 +11676,20 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray Solve(JsonNode? a, JsonNode? b) =>
         ReturnType.List("solve", InvokeBuiltin("solve", 2, [a, b]));
+
+    /// <summary>Returns the solvent-accessible surface in square Angstrom of each residue of a structure table (Shrake and Rupley's method with Bondi's radii): sasa, and relative, the share of the most that residue can show (Tien 2013; nil for other than the 20 amino acids). Waters, hydrogens and other HETATM atoms are left out. Options: level ("residue" or "atom", which adds sasa to the atoms), probe (1.4), points per atom (960), hetero and hydrogens (true to take them in), radii ({FE: 1.5}) for elements without one. Each model is worked out alone.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>solvent_accessibility(atoms, {level, probe, points, hetero, hydrogens, radii}?) → Table</c></para>
+    /// <code>
+    /// solvent_accessibility(read_structure("1crn.cif")) |&gt; filter(|r| r.relative &lt; 0.2)
+    /// </code>
+    /// </remarks>
+    /// <param name="atoms">Required.</param>
+    /// <param name="options">Optional: a record of options, {level, probe, points, hetero, hydrogens, radii}.</param>
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table SolventAccessibility(JsonNode? atoms, JsonNode? options = null) =>
+        ReturnType.Table("solvent_accessibility", InvokeBuiltin("solvent_accessibility", 1, [atoms, options]));
 
     /// <summary>A sorted copy of a list, smallest first, or ordered by a comparison |a, b| that returns a negative number, zero or a positive number.</summary>
     /// <remarks>
@@ -12575,6 +12829,21 @@ public sealed partial class Session
     public JsonNode? Summary(JsonNode? listOrTable) =>
         InvokeBuiltin("summary", 1, [listOrTable]);
 
+    /// <summary>Moves one set of points onto another as a rigid body so that the root mean square distance is least. Returns rmsd, pairs, rotation (three rows) and translation; transform_coords() applies them. Points are lists of [x, y, z] or structure tables, paired in order; {pair: "residue"} pairs the atoms both tables have by chain, residue number and atom name, and left_out counts the others of each. Never a mirror image.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>superpose(mobile, target, {pair}?) → Record{rmsd, pairs, left_out, rotation, translation}</c></para>
+    /// <code>
+    /// let fit = superpose([[0, 0, 0], [1, 0, 0], [0, 2, 0]], [[5, 5, 5], [5, 6, 5], [3, 5, 5]])
+    /// fit.translation  # → [5, 5, 5]
+    /// </code>
+    /// </remarks>
+    /// <param name="mobile">Required.</param>
+    /// <param name="target">Required.</param>
+    /// <param name="options">Optional: a record of options, {pair}.</param>
+    /// <returns>The value (List), in the wire format.</returns>
+    public JsonNode? Superpose(JsonNode? mobile, JsonNode? target, JsonNode? options = null) =>
+        InvokeBuiltin("superpose", 2, [mobile, target, options]);
+
     /// <summary>Weighted mean with a design-based standard error. Weights only: strata and clusters are not taken into account.</summary>
     /// <remarks>
     /// <para>BioLang: <c>survey_mean(values, weights, conf_level?) → Record</c></para>
@@ -12631,7 +12900,7 @@ public sealed partial class Session
     public JsonNode? SymmetricDifference(JsonNode? set1, JsonNode? set2) =>
         InvokeBuiltin("symmetric_difference", 2, [set1, set2]);
 
-    /// <summary>Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.</summary>
+    /// <summary>Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.</summary>
     /// <remarks>
     /// <para>BioLang: <c>table(records) → Table</c></para>
     /// <code>
@@ -12907,6 +13176,20 @@ public sealed partial class Session
     public double Tm(JsonNode? seq, JsonNode? options = null) =>
         ReturnType.Float("tm", InvokeBuiltin("tm", 1, [seq, options]));
 
+    /// <summary>Trimmed mean of M values scaling factors (Robinson &amp; Oshlack 2010): `factors` multiply the library sizes, and `size_factors` are ready for nb_fit(). Options: reference (a sample), trim_m (0.3), trim_a (0.05), gene_col (the column of genes when it holds numbers).</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>tmm_factors(counts, options?) → Record</c></para>
+    /// <code>
+    /// nb_fit(counts, design, {size_factors: tmm_factors(counts).size_factors})
+    /// </code>
+    /// </remarks>
+    /// <param name="counts">Required.</param>
+    /// <param name="options">Optional.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject TmmFactors(JsonNode? counts, JsonNode? options = null) =>
+        ReturnType.Record("tmm_factors", InvokeBuiltin("tmm_factors", 1, [counts, options]));
+
     /// <summary>Converts a SparseMatrix to a dense Matrix, keeping row and column names.</summary>
     /// <remarks>
     /// <para>BioLang: <c>to_dense(sparse) → Matrix</c></para>
@@ -12945,7 +13228,7 @@ public sealed partial class Session
     public string ToMarkdown(JsonNode? value) =>
         ReturnType.Str("to_markdown", InvokeBuiltin("to_markdown", 1, [value]));
 
-    /// <summary>Returns the Newick text of a neighbor_joining tree, with branch lengths and unnamed inner nodes, ending in a semicolon.</summary>
+    /// <summary>Returns the Newick text of a neighbor_joining tree or of a tree table from nw_parse or the tree_ functions. A table keeps its inner names, and nw_parse() of the text gives the same table back; a name with spaces or punctuation is written in quotes. Branch lengths are left out when all are 0.</summary>
     /// <remarks>
     /// <para>BioLang: <c>to_newick(tree) → Str</c></para>
     /// </remarks>
@@ -12954,6 +13237,20 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public string ToNewick(JsonNode? tree) =>
         ReturnType.Str("to_newick", InvokeBuiltin("to_newick", 1, [tree]));
+
+    /// <summary>Writes Nexus text with a taxa block and a trees block from one tree, a List of trees, a Map of names to trees, or a nexus_trees() result. A tree is an nw_parse table, Newick text or a neighbor_joining result. Options: translate (true; number the tips and list their names once) and rooted (mark the trees [&amp;R] or [&amp;U]; each tree's own mark, or rooted, when not given).</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>to_nexus(trees, {translate, rooted}?) → Str</c></para>
+    /// <code>
+    /// to_nexus({before: "((a,b),c);", after: "(a,(b,c));"})
+    /// </code>
+    /// </remarks>
+    /// <param name="trees">Required.</param>
+    /// <param name="options">Optional: a record of options, {translate, rooted}.</param>
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string ToNexus(JsonNode? trees, JsonNode? options = null) =>
+        ReturnType.Str("to_nexus", InvokeBuiltin("to_nexus", 1, [trees, options]));
 
     /// <summary>The fields of a value as a record: a Variant, Interval, aligned read, Gene, Quality, Matrix and other values with fields, giving what field access gives.</summary>
     /// <remarks>
@@ -13003,7 +13300,7 @@ public sealed partial class Session
     public string ToStringBuiltin(JsonNode? value) =>
         ReturnType.Str("to_string", InvokeBuiltin("to_string", 1, [value]));
 
-    /// <summary>Alias of `table`. Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.</summary>
+    /// <summary>Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.</summary>
     /// <remarks>
     /// <para>BioLang: <c>to_table(records) → Table</c></para>
     /// </remarks>
@@ -13106,6 +13403,19 @@ public sealed partial class Session
     public JsonArray TopologicalSort(JsonNode? graph) =>
         ReturnType.List("topological_sort", InvokeBuiltin("topological_sort", 1, [graph]));
 
+    /// <summary>Returns the torsion angles in degrees of each residue of a structure table: phi, psi, omega (about the bond to the next residue) and chi1 to chi5 of the side chain, with the residue's chain, number and name. NaN where an atom is missing, the residue has no such angle, or the chain has a gap. Give it one alternate location.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>torsion_angles(atoms) → Table</c></para>
+    /// <code>
+    /// torsion_angles(read_structure("1crn.cif")) |&gt; select("resseq", "phi", "psi")
+    /// </code>
+    /// </remarks>
+    /// <param name="atoms">Required.</param>
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table TorsionAngles(JsonNode? atoms) =>
+        ReturnType.Table("torsion_angles", InvokeBuiltin("torsion_angles", 1, [atoms]));
+
     /// <summary>Transcripts per million from read counts and gene lengths in bases: lists of counts and lengths give a list, a counts table and a lengths table give a table with a tpm column.</summary>
     /// <remarks>
     /// <para>BioLang: <c>tpm(counts, lengths) → List|Table</c></para>
@@ -13150,6 +13460,20 @@ public sealed partial class Session
     public Rna Transcribe(JsonNode? dna) =>
         ReturnType.RNA("transcribe", InvokeBuiltin("transcribe", 1, [dna]));
 
+    /// <summary>Turns and shifts points (a list of [x, y, z], or a table, which keeps its other columns) by the rotation and translation of a superpose() result.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>transform_coords(points, transform) → List|Table</c></para>
+    /// <code>
+    /// let mobile = [[0, 0, 0], [1, 0, 0], [0, 2, 0]]
+    /// transform_coords(mobile, superpose(mobile, [[5, 5, 5], [5, 6, 5], [3, 5, 5]]))
+    /// </code>
+    /// </remarks>
+    /// <param name="points">Required.</param>
+    /// <param name="transform">Required.</param>
+    /// <returns>The value (List), in the wire format.</returns>
+    public JsonNode? TransformCoords(JsonNode? points, JsonNode? transform) =>
+        InvokeBuiltin("transform_coords", 2, [points, transform]);
+
     /// <summary>Translate a DNA or RNA coding sequence to protein, three bases per amino acid. It stops at the first stop codon unless {to_stop: false}; {table: n} picks an NCBI genetic code (default 1, the standard code; 2 is vertebrate mitochondrial, 11 bacterial), and {cds: true} checks a whole coding sequence, as Biopython does: a start codon (read as M), whole codons, and one stop at the end.</summary>
     /// <remarks>
     /// <para>BioLang: <c>translate(rna|dna, options?) → Protein</c></para>
@@ -13173,6 +13497,19 @@ public sealed partial class Session
     public JsonNode? Transpose(JsonNode? matrix) =>
         InvokeBuiltin("transpose", 1, [matrix]);
 
+    /// <summary>Orders the branches at each node by the number of tips below them, fewest first ({largest_first: true} for the other way), and returns an nw_parse table.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>tree_ladderize(tree, {largest_first}?) → Table</c></para>
+    /// <code>
+    /// tree_ladderize("(((a,b),c),d);") |&gt; to_newick()  # → (d,(c,(a,b)));
+    /// </code>
+    /// </remarks>
+    /// <param name="tree">Required.</param>
+    /// <param name="options">Optional: a record of options, {largest_first}.</param>
+    /// <returns>The value (Str), in the wire format.</returns>
+    public JsonNode? TreeLadderize(JsonNode? tree, JsonNode? options = null) =>
+        InvokeBuiltin("tree_ladderize", 1, [tree, options]);
+
     /// <summary>Returns the labels of the tips (nodes with no children) of a tree table from nw_parse, in table order.</summary>
     /// <remarks>
     /// <para>BioLang: <c>tree_leaves(tree) → List[Str]</c></para>
@@ -13182,6 +13519,18 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray TreeLeaves(JsonNode? tree) =>
         ReturnType.List("tree_leaves", InvokeBuiltin("tree_leaves", 1, [tree]));
+
+    /// <summary>Puts the root half way between the two tips furthest apart and returns the tree as an nw_parse table. Needs branch lengths, none negative.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>tree_midpoint_root(tree) → Table</c></para>
+    /// <code>
+    /// tree_midpoint_root("(a:1,b:2,(c:1,d:6):1);") |&gt; to_newick()
+    /// </code>
+    /// </remarks>
+    /// <param name="tree">Required.</param>
+    /// <returns>The value (Str), in the wire format.</returns>
+    public JsonNode? TreeMidpointRoot(JsonNode? tree) =>
+        InvokeBuiltin("tree_midpoint_root", 1, [tree]);
 
     /// <summary>Returns the ape/ggtree node number of the most recent common ancestor of two or more tip labels in a tree table from nw_parse (tips are 1..N, internal nodes N+1.. in preorder).</summary>
     /// <remarks>
@@ -13193,6 +13542,34 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public long TreeMrca(JsonNode? tree, JsonNode? tips) =>
         ReturnType.Int("tree_mrca", InvokeBuiltin("tree_mrca", 2, [tree, tips]));
+
+    /// <summary>Removes tips (a name or a List) from a tree, or with {keep: true} all tips but those, and returns an nw_parse table. Nodes left with one child go, and the branch lengths on either side are added.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>tree_prune(tree, tips, {keep}?) → Table</c></para>
+    /// <code>
+    /// tree_prune("((a:1,b:1):1,c:2);", "b") |&gt; to_newick()  # → (a:2,c:2);
+    /// </code>
+    /// </remarks>
+    /// <param name="tree">Required.</param>
+    /// <param name="tips">Required.</param>
+    /// <param name="options">Optional: a record of options, {keep}.</param>
+    /// <returns>The value (Str), in the wire format.</returns>
+    public JsonNode? TreePrune(JsonNode? tree, JsonNode? tips, JsonNode? options = null) =>
+        InvokeBuiltin("tree_prune", 2, [tree, tips, options]);
+
+    /// <summary>Puts the root on the branch between an outgroup (a tip name, or a List of tips that a branch separates from the rest) and the other tips, and returns the tree as an nw_parse table. position is the outgroup's share of that branch (0.5). Inner names that are all numbers are taken for support values and stay with their branches.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>tree_reroot(tree, outgroup, {position}?) → Table</c></para>
+    /// <code>
+    /// tree_reroot("((a:1,b:1):1,(c:1,d:1):1);", "c") |&gt; to_newick()
+    /// </code>
+    /// </remarks>
+    /// <param name="tree">Required.</param>
+    /// <param name="outgroup">Required.</param>
+    /// <param name="options">Optional: a record of options, {position}.</param>
+    /// <returns>The value (Str), in the wire format.</returns>
+    public JsonNode? TreeReroot(JsonNode? tree, JsonNode? outgroup, JsonNode? options = null) =>
+        InvokeBuiltin("tree_reroot", 2, [tree, outgroup, options]);
 
     /// <summary>Returns the string with leading and trailing whitespace removed.</summary>
     /// <remarks>
@@ -13470,12 +13847,12 @@ public sealed partial class Session
     public JsonNode? Umap(JsonNode? data, JsonNode? nComponents, JsonNode? options = null) =>
         InvokeBuiltin("umap", 2, [data, nComponents, options]);
 
-    /// <summary>Draws a 2-D embedding scatter (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Draws a 2-D embedding scatter (the first of x/y, UMAP1/UMAP2, PC1/PC2 and tSNE1/tSNE2 that a Table or List of records has), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. The axes are named by the columns drawn; x and y are named by the title, and stay x and y when that names no embedding. `xlab` and `ylab` name them yourself. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only the labelled ones do, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, format}?) → Str (SVG) | Record | Nil</c></para>
+    /// <para>BioLang: <c>umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, xlab, ylab, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
     /// <param name="points">Required.</param>
-    /// <param name="options">Optional: a record of options, {color, color_col, label_col, feature, point_size, aspect, title, theme, format}.</param>
+    /// <param name="options">Optional: a record of options, {color, color_col, label_col, feature, point_size, aspect, title, xlab, ylab, theme, palette, names, name_col, format}.</param>
     /// <returns>The value (Str (SVG) | Record | Nil), in the wire format.</returns>
     public JsonNode? UmapPlot(JsonNode? points, JsonNode? options = null) =>
         InvokeBuiltin("umap_plot", 1, [points, options]);
@@ -13860,10 +14237,10 @@ public sealed partial class Session
 
     /// <summary>Draws one Gaussian KDE violin per group from long-form data (a Table or List of records with value and group columns, or a List of numbers), trimmed to each group's range. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>violin_plot(data, {value, group, title, theme, legend, width, height, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>violin_plot(data, {value, group, title, theme, palette, legend, width, height, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {value, group, title, theme, legend, width, height, format}.</param>
+    /// <param name="options">Optional: a record of options, {value, group, title, theme, palette, legend, width, height, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? ViolinPlot(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("violin_plot", 1, [data, options]);
@@ -13890,12 +14267,12 @@ public sealed partial class Session
     public Table VjUsage(JsonNode? repertoire, JsonNode? segment = null) =>
         ReturnType.Table("vj_usage", InvokeBuiltin("vj_usage", 1, [repertoire, segment]));
 
-    /// <summary>Draws a volcano plot of log2 fold change (`fc`, default log2fc) against -log10 p (`p`, default pvalue) from a Table with dashed `fc_threshold` (1) and `p_threshold` (0.05) lines. Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Draws a volcano plot of log2 fold change (`fc`, default log2fc) against -log10 p (`p`, default pvalue) from a Table with dashed `fc_threshold` (1) and `p_threshold` (0.05) lines. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which the most significant; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>volcano(table, {fc, p, fc_threshold, p_threshold, title, width, height, format}?) → Str (SVG) | Record</c></para>
+    /// <para>BioLang: <c>volcano(table, {fc, p, fc_threshold, p_threshold, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <param name="options">Optional: a record of options, {fc, p, fc_threshold, p_threshold, title, width, height, format}.</param>
+    /// <param name="options">Optional: a record of options, {fc, p, fc_threshold, p_threshold, title, theme, width, height, names, name_col, format}.</param>
     /// <returns>The value (Str (SVG) | Record), in the wire format.</returns>
     public JsonNode? Volcano(JsonNode? table, JsonNode? options = null) =>
         InvokeBuiltin("volcano", 1, [table, options]);
@@ -13912,15 +14289,28 @@ public sealed partial class Session
     public Table VolcanoData(JsonNode? ttest, JsonNode? fcThreshold = null, JsonNode? pThreshold = null) =>
         ReturnType.Table("volcano_data", InvokeBuiltin("volcano_data", 1, [ttest, fcThreshold, pThreshold]));
 
-    /// <summary>Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past `fc_cutoff` (1) and `p_cutoff` (0.05) and labelling the top 10 genes. Returns SVG text.</summary>
+    /// <summary>Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past `fc_cutoff` (1) and `p_cutoff` (0.05) and labelling the top 10 genes. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which the most significant; `names` sets another number, true for all or false for none. Returns SVG text.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, format}?) → Str (SVG) | Nil</c></para>
+    /// <para>BioLang: <c>volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, names, name_col, format}?) → Str (SVG) | Nil</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {fc_cutoff, p_cutoff, title, width, height, format}.</param>
+    /// <param name="options">Optional: a record of options, {fc_cutoff, p_cutoff, title, width, height, names, name_col, format}.</param>
     /// <returns>The value (Str (SVG) | Nil), in the wire format.</returns>
     public JsonNode? VolcanoPlot(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("volcano_plot", 1, [data, options]);
+
+    /// <summary>Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: "entrez"} names the column of genes when it holds numbers.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>vst(counts_or_fit, options?) → Matrix</c></para>
+    /// <code>
+    /// vst(counts) |&gt; transpose() |&gt; pca(2)
+    /// </code>
+    /// </remarks>
+    /// <param name="countsOrFit">Required.</param>
+    /// <param name="options">Optional.</param>
+    /// <returns>The value (Matrix), in the wire format.</returns>
+    public JsonNode? Vst(JsonNode? countsOrFit, JsonNode? options = null) =>
+        InvokeBuiltin("vst", 1, [countsOrFit, options]);
 
     /// <summary>Returns line, word, character and byte counts for a string, or for the file when the string is an existing file path.</summary>
     /// <remarks>
@@ -14039,7 +14429,7 @@ public sealed partial class Session
     public Table WnnGraph(JsonNode? matrixA, JsonNode? matrixB, JsonNode? k) =>
         ReturnType.Table("wnn_graph", InvokeBuiltin("wnn_graph", 3, [matrixA, matrixB, k]));
 
-    /// <summary>Writes an alignment, or a List of them, to a file as alignment_text gives it, and returns how many. The format is {format: ...}, or else told from the extension: .aln, .clustal and .clw are Clustal, .sto, .stk and .stockholm Stockholm, .phy and .phylip PHYLIP; .gz after it compresses the file.</summary>
+    /// <summary>Writes an alignment, or a List of them, to a file as alignment_text gives it, and returns how many. The format is {format: ...}, or else told from the extension: .aln, .clustal and .clw are Clustal, .sto, .stk and .stockholm Stockholm, .phy and .phylip PHYLIP, .fa, .fasta and .afa FASTA; .gz after it compresses the file.</summary>
     /// <remarks>
     /// <para>BioLang: <c>write_alignment(alignment, path, {format, names, layout}?) → Int</c></para>
     /// <code>

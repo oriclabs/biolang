@@ -48,7 +48,7 @@ current source tree:
 | `proteomics` | Protein abundance and differential analysis | `qpcr` | Ct, delta-Ct, and delta-delta-Ct |
 | `rnaseq` | Bulk RNA-seq count processing | `scref` | Single-cell reference mapping |
 | `singlecell` | Single-cell QC, normalization, and clustering | `spatial` | Spatial transcriptomics analysis |
-| `statistics` | Reusable statistical helpers | `structure` | PDB and protein-structure analysis |
+| `statistics` | Reusable statistical helpers | `structure` | PDB, mmCIF and AlphaFold structure analysis |
 | `survival` | Kaplan-Meier and survival workflows | `variants` | VCF filtering and variant summaries |
 | `velocity` | RNA-velocity workflows | `rstats` | Optional R-style names for statistics |
 
@@ -95,13 +95,23 @@ let counts = rna.from_featurecounts("results/counts.txt")
 rna.library_sizes(counts)
 rna.correlation(counts)
 
-let counts = rna.filter_genes(counts, 10, 3)
-let norm   = rna.normalize_sf(counts)
+# samples.csv: one row per sample, with its name, batch and condition
+let samples = read_csv("data/samples.csv")
+let out = de.rnaseq_de(counts, samples, "~ batch + condition",
+    {factor: "condition", level: "treated"},
+    {reference: {condition: "control"}, shrink: true})
 
-let conditions = ["ctrl", "ctrl", "ctrl", "treated", "treated", "treated"]
-let results = de.de_welch(norm, [0, 1, 2], [3, 4, 5])
-results |> filter(|r| r.padj <= 0.05 && abs(r.log2fc) >= 1.0)
+println(out.method)
+println(out.summary)
+out.results |> filter(|r| r.padj != nil and r.padj <= 0.05)
 ```
+
+`rnaseq_de` takes any design: several factors, interactions (`"~ genotype *
+treatment"`), numeric covariates. `moderated_de` does the same for log values
+such as microarray or protein intensities. Both name their method and options
+in the result. For a first look at two groups of normalised counts there is
+`de.de_welch(norm, ["s1", "s2", "s3"], ["s4", "s5", "s6"])`, Welch's t-test with
+no design and no sharing between genes.
 
 Key functions: `from_salmon`, `from_featurecounts`, `filter_genes`, `normalize_sf`, `library_sizes`, `correlation`
 
@@ -154,8 +164,9 @@ Key functions: `load`, `filter_genes`, `filter_cells`, `normalize`,
 
 ## 3. Phylogenetics
 
-The `phylo` package reads Newick trees, computes patristic distances, and
-reconstructs trees with UPGMA — useful for viral phylodynamics and species
+The `phylo` package reads and writes Newick and Nexus trees, roots, prunes and
+compares them, computes patristic distances, and builds trees with neighbour
+joining and UPGMA — useful for viral phylodynamics and species
 comparisons.
 
 ```biolang
@@ -332,26 +343,29 @@ Key functions: `to_mvalue`, `to_beta`, `find_dmrs`, `diff_cpgs`, `significant_cp
 
 ## 10. Protein Structure
 
-The `structure` package parses PDB files, computes Kabsch-aligned RMSD,
-builds residue contact maps, assigns secondary structure (DSSP-lite), and
-extracts Ramachandran phi/psi angles.
+The `structure` package reads PDB and mmCIF files, superposes structures,
+measures torsion angles and solvent-accessible surface, builds residue contact
+maps and assigns secondary structure from the alpha carbons (not DSSP).
 
 ```biolang
 import "structure" as st
 
-let pred    = st.load("data/alphafold_prediction.pdb")
-let exp     = st.load("data/experimental.pdb")
+let pred = st.load("data/alphafold_prediction.cif")
+let exp  = st.load("data/experimental.pdb")
 
-let pred_ca = st.ca_atoms(pred)
-let exp_ca  = st.ca_atoms(exp)
+# Move the prediction onto the experiment by the residues both have.
+let fit = st.superposed(pred, exp)
+fit.rmsd
+fit.moved
 
-st.rmsd(pred_ca, exp_ca)
-st.ss_composition(pred_ca)
-st.contacts(pred_ca, 8.0)
-st.ramachandran(st.backbone(pred))
+st.confidence(pred)
+st.torsions(pred)
+st.surface(pred)
+st.ss_composition(st.ca_atoms(pred))
+st.contacts(st.ca_atoms(pred), 8.0)
 ```
 
-Key functions: `load`, `ca_atoms`, `backbone`, `chain`, `residues`, `rmsd`, `contacts`, `ss`, `ss_composition`, `ramachandran`
+Key functions: `load`, `ca_atoms`, `backbone`, `chain`, `residues`, `rmsd`, `superposed`, `confidence`, `torsions`, `ramachandran`, `surface`, `contacts`, `ss`, `ss_composition`
 
 ---
 

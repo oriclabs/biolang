@@ -92,7 +92,7 @@ def aligned_read(fields: Any, /) -> Any:
 def alignment_text(alignment: Any, arg2: Any = ..., /) -> Any:
     """alignment_text(alignment, {format, names, layout}?) → Str
 
-    Returns an alignment (a Record with names and sequences, from read_alignment or msa, or a List of them) as the text of a file. The format is {format: ...}, or else the one it was read from, or else Clustal. PHYLIP is written in blocks with names ended by a space, unless layout or names says otherwise. Stockholm's . is written as - in the other two, which have no other gap. Annotations are written where the format has a place for them: conservation in Clustal, and the annotation tables in Stockholm. Sequences of unequal length, names given twice and names the format cannot hold are errors; nothing is cut short to fit.
+    Returns an alignment (a Record with names and sequences, from read_alignment or msa, or a List of them) as the text of a file. The format is {format: ...}, or else the one it was read from, or else Clustal. PHYLIP is written in blocks with names ended by a space, unless layout or names says otherwise. Stockholm's . is written as - in Clustal and PHYLIP, which have no other gap. Annotations are written where the format has a place for them: conservation in Clustal, and the annotation tables in Stockholm. Sequences of unequal length, names given twice and names the format cannot hold are errors; nothing is cut short to fit.
 
     Example (BioLang):
 
@@ -107,7 +107,7 @@ def alignment_view(sequences: Any, arg2: Any = ..., /) -> Any:
 def alignments(path: Any, arg2: Any = ..., /) -> Any:
     """alignments(path, {format, names, layout}?) → Stream[Record{names, sequences, n_seqs, length, format}]
 
-    Streams the alignments of a Clustal, Stockholm or PHYLIP file, plain or gzipped, each as read_alignment gives it. A Stockholm file is read one alignment at a time, so the whole of Pfam or Rfam can be gone through.
+    Streams the alignments of a Clustal, Stockholm, PHYLIP or aligned FASTA file, plain or gzipped, each as read_alignment gives it. A Stockholm file is read one alignment at a time, so the whole of Pfam or Rfam can be gone through.
 
     Example (BioLang):
 
@@ -335,7 +335,7 @@ def back_calculate(fit: Any, responses: Any, options: Any = ..., /) -> Any:
 def backbone_angles(atoms: Any, /) -> Any:
     """backbone_angles(atoms) → Table
 
-    Returns the phi and psi backbone dihedral angles in degrees for each residue of a pdb_parse atom table, as chain, resseq, phi, psi; NaN at chain ends."""
+    Returns the phi and psi backbone dihedral angles in degrees for each residue of a structure table (read_structure, pdb_parse), as chain, resseq, phi, psi; NaN at chain ends and at gaps. torsion_angles() adds omega and the side chains."""
 
 def bam(path: Any, region_or_options: Any = ..., /) -> Any:
     """bam(path, region_or_options?) → Stream|Table
@@ -787,9 +787,9 @@ def clump(sumstats: Any, p_threshold: Any = ..., window_kb: Any = ..., /) -> Any
     Clumps by distance: takes the most significant SNP at or below p_threshold, drops other SNPs on its chromosome within window_kb kb, and repeats; returns the index SNP rows (needs chrom, pos, pval)."""
 
 def clustered_heatmap(data: Any, arg2: Any = ..., /) -> Any:
-    """clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, format}?) → Str (SVG) | Record | Nil
+    """clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil
 
-    Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Returns SVG text; format "spec" returns a Record."""
+    Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. Returns SVG text; format "spec" returns a Record."""
 
 def cmdscale(distances: Any, k: Any = ..., /) -> Any:
     """cmdscale(distances, k = 2) → Record{points, eigenvalues, fit}
@@ -949,7 +949,7 @@ def consensus_peaks(peak_tables: Any, min_samples: Any = ..., /) -> Any:
 def conservation_scores(alignment: Any, /) -> Any:
     """conservation_scores(alignment) → List[Float]
 
-    Returns one conservation score per column of an alignment (msa or read_alignment result, or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps (- and .) ignored, 1.0 for a single residue and 0.0 for an all-gap column."""
+    Returns one conservation score per column of an alignment (msa or read_alignment result, read_fasta table, or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps (- and .) ignored, 1.0 for a single residue and 0.0 for an all-gap column."""
 
 def contact_map(coords: Any, cutoff: Any = ..., /) -> Any:
     """contact_map(coords, cutoff=8.0) → Table
@@ -1285,7 +1285,7 @@ def delta_delta_ct(sample_delta_ct: Any, control_delta_ct: Any, /) -> Any:
     Returns the 2^-ddCt fold change, 2^-(sample_delta_ct - control_delta_ct), for two numbers or element-wise for two equal-length lists."""
 
 def density(data: Any, arg2: Any = ..., /) -> Any:
-    """density(data, {bandwidth, title, xlab, ylab, width, height, theme, format}?) → Str (SVG) | Nil
+    """density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil
 
     Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text."""
 
@@ -1388,6 +1388,15 @@ def diffusion_pseudotime(embedding: Any, knn_edges: Any, start_cell: Any, /) -> 
 
     Returns each cell's shortest-path distance from start_cell along a kNN edge list (records with source, target, distance, treated as undirected), or -1 for unreachable cells; the embedding only sets the number of cells."""
 
+def dihedral(a: Any, b: Any, c: Any, d: Any, /) -> Any:
+    """dihedral(a, b, c, d) → Float
+
+    Returns the dihedral angle in degrees, from -180 to 180, of four points [x, y, z]: positive when, seen along the middle pair, the last is turned clockwise from the first. NaN when three of them are on a line.
+
+    Example (BioLang):
+
+        dihedral([1, 0, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1])  # → 90"""
+
 def dim(matrix: Any, /) -> Any:
     """dim(matrix) → List[Int]
 
@@ -1416,7 +1425,7 @@ def distance_decay(contacts: Any, /) -> Any:
 def distance_matrix(alignment: Any, arg2: Any = ..., /) -> Any:
     """distance_matrix(alignment, {model}?) → Matrix
 
-    Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence; model is p_distance (default), hamming or jc (Jukes-Cantor)."""
+    Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, read_fasta table, or list) over the columns where neither has a gap (- or .), named by sequence. model: "p_distance" (default), "hamming", "jc" (Jukes-Cantor), "k80" (Kimura two-parameter) or "tn93" (Tamura-Nei, with the base frequencies of all the sequences) for DNA; "poisson" or "kimura_protein" for protein. Sequences too different for the model are at distance infinity."""
 
 def distinct(table: Any, col: Any = ..., /) -> Any:
     """distinct(table, col?) → Table
@@ -1472,7 +1481,7 @@ def dot(a: Any, b: Any, /) -> Any:
         dot(matrix([[1,0],[0,1]]), matrix([[5],[6]]))  # → matmul"""
 
 def dot_plot(matrix: Any, clusters: Any, arg3: Any = ..., /) -> Any:
-    """dot_plot(matrix, clusters, {genes, features, title, width, height, theme, format}?) → Str (SVG) | Record
+    """dot_plot(matrix, clusters, {genes, features, title, width, height, theme, palette, format}?) → Str (SVG) | Record
 
     Draws a single-cell marker dot plot from a cells x genes matrix and one cluster label per cell: dot size is the fraction of cells expressing (> 0), colour the per-gene z-scored cluster mean. Returns SVG text; format "spec" returns a Record."""
 
@@ -1783,9 +1792,9 @@ def feature_group(features: Any, mz_tol_ppm: Any = ..., rt_tol: Any = ..., /) ->
     Groups LC-MS features whose mz agree within mz_tol_ppm (default 5 ppm) and rt within rt_tol (default 0.1), transitively, and returns the table with an added 0-based group_id column."""
 
 def feature_plot(points: Any, arg2: Any = ..., /) -> Any:
-    """feature_plot(points, {feature, color, label_col, point_size, title, theme, format}?) → Str (SVG) | Record | Nil
+    """feature_plot(points, {feature, color, label_col, point_size, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil
 
-    Draws a 2-D embedding (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 columns of a Table or List of records) coloured by the continuous `feature` column, or by a cluster column when none is given. Returns SVG text; format "spec" returns a Record."""
+    Draws a 2-D embedding (the first of x/y, UMAP1/UMAP2, PC1/PC2 and tSNE1/tSNE2 that a Table or List of records has) coloured by the continuous `feature` column, or by a cluster column when none is given. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only those with the highest values do, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record."""
 
 def feature_seq(record: Any, feature: Any, arg3: Any = ..., /) -> Any:
     """feature_seq(record, feature, {references}?) → DNA|RNA|Protein
@@ -1946,9 +1955,9 @@ def floor(x: Any, /) -> Any:
     Returns the largest Int less than or equal to x."""
 
 def forest_plot(table: Any, arg2: Any = ..., /) -> Any:
-    """forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, format}?) → Str (SVG) | Record
+    """forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, names, format}?) → Str (SVG) | Record
 
-    Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log `scale` with a reference line (0, or 1 on log). Returns SVG text; format "spec" returns a Record."""
+    Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log `scale` with a reference line (0, or 1 on log). Each row carries its label and interval, shown when the pointer rests on it (`names: false` for none). Returns SVG text; format "spec" returns a Record."""
 
 def format(template: Any, /, *rest: Any) -> Any:
     """format(template, values...) → Str
@@ -2132,6 +2141,24 @@ def gene_id_map(annotation: Any, /) -> Any:
 
     Returns a gene_id, gene_name table with one row per distinct gene_id (the first name seen), sorted by gene_id."""
 
+def gene_lm_fit(log_expr: Any, design: Any, options: Any = ..., /) -> Any:
+    """gene_lm_fit(log_expr, design, options?) → Record
+
+    Linear model of log expression, gene by gene, for a design matrix from model_matrix(), with each gene's variance moderated towards a common value by empirical Bayes (Smyth 2004, the method of limma's eBayes). Test the result with gene_lm_test(). Option: gene_col (the column of genes when it holds numbers).
+
+    Example (BioLang):
+
+        let fit = gene_lm_fit(log_expr, model_matrix(samples, "~ group"))"""
+
+def gene_lm_test(fit: Any, contrast: Any, /) -> Any:
+    """gene_lm_test(fit, contrast) → Record
+
+    Moderated t tests of a contrast of a gene_lm_fit(), written as for nb_test(), or a moderated F test of several when given a list of them. `results` has log2fc, se, stat, pvalue and padj for each gene.
+
+    Example (BioLang):
+
+        gene_lm_test(fit, ["groupb", "groupc"])  # F test of both"""
+
 def gene_qc(matrix: Any, gene_names: Any = ..., /) -> Any:
     """gene_qc(matrix, gene_names?) → Table
 
@@ -2204,7 +2231,7 @@ def glimpse(table: Any, /) -> Any:
 def glm(formula: Any, table: Any, family_or_options: Any = ..., /) -> Any:
     """glm(formula, table, family_or_options?) → Record
 
-    Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals."""
+    Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals."""
 
 def glmer(formula: Any, table: Any, family_or_options: Any = ..., /) -> Any:
     """glmer(formula, table, family_or_options?) → Record
@@ -2331,7 +2358,25 @@ def grouped_density_plot(values: Any, groups: Any, options: Any = ..., /) -> Any
 def gsea(ranked: Any, sets: Any, seed: Any = ..., /) -> Any:
     """gsea(ranked, sets, seed?) → Table
 
-    Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes)."""
+    Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits."""
+
+def gsea_multilevel(ranked: Any, sets: Any, arg3: Any = ..., /) -> Any:
+    """gsea_multilevel(ranked, sets, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}?) → Record
+
+    Preranked GSEA whose small p-values are estimated, not cut off at one in the number of permutations: the adaptive multilevel split of fgsea (Korotkevich et al.). The ranking is a Table with gene and score columns (gene_col and score_col name others, such as score_col: "stat" for an nb_test result); the sets are a Map or a List of {name, genes}. `results` has term, size, es, nes, p_value, fdr, log2_error (standard error of log2 p) and leading_edge; `left_out` lists sets outside min_size (15) and max_size (500). Options also: weight (1; 0 for an unweighted walk), ties ("together" takes genes of equal score as one step, so their order does not matter; "in_order"), seed, permutations (1000), sample_size (101, higher for a smaller error), smallest_p (1e-50).
+
+    Example (BioLang):
+
+        gsea_multilevel(test.results, sets, {score_col: "stat", min_size: 15}).results"""
+
+def gsea_plot(ranked: Any, genes: Any, arg3: Any = ..., /) -> Any:
+    """gsea_plot(ranked, genes, {title, weight, ties, gene_col, score_col, width, height, theme, format}?) → Str (SVG)
+
+    Draws the running enrichment sum of one gene set, with the places of its genes and the scores of the ranking below it. Returns SVG text. Options gene_col, score_col, weight and ties as in gsea_multilevel(), and title, subtitle, caption, width, height, theme, palette, names, format (svg, html or ascii).
+
+    Example (BioLang):
+
+        gsea_plot(ranked, sets.HALLMARK_HYPOXIA, {title: "Hypoxia"})"""
 
 def gsea_score(ranked_genes: Any, gene_set: Any, /) -> Any:
     """gsea_score(ranked_genes, gene_set) → Float
@@ -2419,9 +2464,9 @@ def head(list: Any, n: Any = ..., /) -> Any:
     The first n elements of a list, or rows of a table; 5 when n is left out."""
 
 def heatmap(data: Any, arg2: Any = ..., /) -> Any:
-    """heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, legend_title, format}?) → Str (SVG) | Record
+    """heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, names, format}?) → Str (SVG) | Record
 
-    Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Returns SVG text; format "spec" returns a Record freezing order and colour domain."""
+    Draws a colour-scaled heatmap of a Table, Matrix, List of Lists or List of records (viridis by default). Cells carry their row, column and value, shown when the pointer rests on them: up to 1000, after which the largest values; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record freezing order and colour domain."""
 
 def heatmap_ascii(data: Any, arg2: Any = ..., /) -> Any:
     """heatmap_ascii(data, {chars, label, format}?) → Nil
@@ -2938,12 +2983,12 @@ def json_pretty(value: Any, /) -> Any:
 def json_stringify(value: Any, /) -> Any:
     """json_stringify(value) → Str
 
-    Serializes a value to JSON text, indented over several lines; tables become arrays of row objects and sequences strings."""
+    Serializes a value to JSON text, indented over several lines; tables become arrays of row objects, matrices arrays of rows without their names, and sequences strings."""
 
 def kaplan_meier(times_or_table: Any, events_or_options: Any = ..., options: Any = ..., /) -> Any:
     """kaplan_meier(times_or_table, events_or_options?, options?) → Record{times, survival, ci_lower, ci_upper, at_risk, interval}|Str (SVG)
 
-    With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (`interval`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot."""
+    With lists of times and events, returns Kaplan-Meier survival at each event time with Greenwood bounds (`interval`: plain or log); with a table (columns time, event, optional group) returns an SVG survival plot whose steps carry their group, time, survival and numbers, shown when the pointer rests on them (`names: false` for none)."""
 
 def kb(n: Any, /) -> Any:
     """kb(n) → Int
@@ -3088,7 +3133,7 @@ def last(collection: Any, /) -> Any:
 def layered_plot(table: Any, opts: Any = ..., /) -> Any:
     """layered_plot(table, opts?) -> Str (SVG) | Record
 
-    Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes, legends and facets.
+    Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
 
     Example (BioLang):
 
@@ -3203,10 +3248,10 @@ def llm_models() -> Any:
 
     Returns the LLM setup detected from environment variables: configured, provider, model, base_url and the env_vars that select one; provider and model are nil and base_url absent when none is set."""
 
-def lm(x_or_formula: Any, y_or_table: Any, /) -> Any:
-    """lm(x_or_formula, y_or_table) → Record
+def lm(x_or_formula: Any, y_or_table: Any, options: Any = ..., /) -> Any:
+    """lm(x_or_formula, y_or_table, options?) → Record
 
-    Fits ordinary least squares, lm(x, y) on numeric lists or lm("y ~ x1 + x2", table): one predictor gives slope, intercept, r_squared, p_value, std_error; several give coefficients, std_errors, p_values, adj_r_squared.
+    Ordinary least squares: lm(x, y) on numeric lists or lm("y ~ x1 + x2", table). One number as predictor gives slope, intercept, r_squared, p_value, std_error; any other formula gives terms, coefficients, std_errors, t_values, p_values, r_squared, adj_r_squared, f_statistic and the references. In a formula a text column is categories and factor(x) makes a coded one so, a:b is an interaction, a * b both and their interaction, and - 1 leaves out the intercept, all coded as R codes them. Each category is compared with the first unless {reference: {col: level}} names another. A term that cannot be fitted is an error.
 
     Example (BioLang):
 
@@ -3282,7 +3327,7 @@ def loh_detect(vafs: Any, /) -> Any:
     Summarises loss of heterozygosity from heterozygous-SNP allele frequencies: counts SNPs with |VAF - 0.5| above 0.2 and returns n_snps, n_loh_snps, loh_fraction, mean_vaf and the median deviation from 0.5."""
 
 def lollipop(table: Any, arg2: Any = ..., /) -> Any:
-    """lollipop(table, {pos, label, length, max_labels, title, theme, format}?) → Str (SVG) | Record
+    """lollipop(table, {pos, label, length, max_labels, title, theme, palette, format}?) → Str (SVG) | Record
 
     Draws a lollipop plot of mutations along a protein or sequence from a Table with position, count/height and optional label columns; `length` fixes the full sequence domain. Returns SVG text; format "spec" returns the plot spec Record."""
 
@@ -3312,9 +3357,9 @@ def lr_score(matrix: Any, cell_labels: Any, lr_pairs: Any, /) -> Any:
     Scores ligand-receptor signalling between labelled cell groups of a cells x genes matrix as mean ligand expression in the sender times mean receptor expression in the receiver for each [ligand_idx, receptor_idx] pair; returns sender, receiver, ligand_idx, receptor_idx, score rows above 0, highest first."""
 
 def ma_plot(table: Any, arg2: Any = ..., /) -> Any:
-    """ma_plot(table, {a, m, title, width, height, format}?) → Str (SVG) | Record
+    """ma_plot(table, {a, m, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record
 
-    Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| > 1. Returns SVG text; format "spec" returns a Record."""
+    Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| > 1. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record."""
 
 def mad(x: Any, constant: Any = ..., /) -> Any:
     """mad(x, constant = 1.4826) → Float
@@ -3337,9 +3382,9 @@ def mahalanobis(points: Any, center: Any = ..., cov: Any = ..., /) -> Any:
     mahalanobis(points, center?, cov?): squared Mahalanobis distance of each row; the centre and covariance default to those of the points."""
 
 def manhattan(table: Any, arg2: Any = ..., /) -> Any:
-    """manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, format}?) → Str (SVG) | Record
+    """manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record
 
-    Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Returns SVG text; format "spec" returns the plot spec Record."""
+    Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Points carry the variant, taken from `name_col` or a column such as snp, rsid or id, and its values, shown when the pointer rests on them: up to 1000, after which the highlighted and most significant; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns the plot spec Record."""
 
 def manhattan_data(sumstats: Any, /) -> Any:
     """manhattan_data(sumstats) → Table
@@ -3422,7 +3467,7 @@ def matrix_from_table(table: Any, columns: Any, /) -> Any:
 def matrix_to_table(matrix: Any, /) -> Any:
     """matrix_to_table(matrix) → Table
 
-    Converts a Matrix to a table of floats with its column names, or V1, V2, ... when it has none."""
+    Converts a Matrix to a table of floats with its column names, or V1, V2, ... when it has none. to_table() keeps the row names too."""
 
 def max(arg1: Any, /, *rest: Any) -> Any:
     """max(values...) → Value
@@ -3531,10 +3576,24 @@ def mkdir(path: Any, /) -> Any:
 
     Creates a directory and any missing parent directories, and returns nil; does nothing if it already exists."""
 
+def mmcif_parse(cif_text: Any, arg2: Any = ..., /) -> Any:
+    """mmcif_parse(cif_text, {model, altloc, details, names}?) → Table
+
+    Parses the atoms of mmCIF text (not a path; see read_structure) into the table pdb_parse gives. names says whose chains, residue numbers and names to use: "author" (default, as in PDB files) or "archive" (label_). Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all")."""
+
 def mode(x: Any, /) -> Any:
     """mode(x) → Float
 
     The most frequent value."""
+
+def model_matrix(table: Any, formula: Any, options: Any = ..., /) -> Any:
+    """model_matrix(table, formula, options?) → Matrix
+
+    The design matrix of a formula of predictors such as "~ batch + group", with a row for each row of the table and columns named and coded as R's model.matrix names and codes them: text, nominal columns and factor(x) as categories compared with the first (or with {reference: {col: level}}), a:b and a * b as interactions, 0 + for no intercept. {rows: "sample"} names the rows from a column. The design keeps the categories of each column, so a contrast can name the reference. A missing value in a column used is an error.
+
+    Example (BioLang):
+
+        model_matrix(samples, "~ batch + group")  # columns (Intercept), batchb, grouptreated"""
 
 def module_score(matrix: Any, gene_indices: Any, /) -> Any:
     """module_score(matrix, gene_indices) → List[Float]
@@ -3631,6 +3690,33 @@ def n50(lengths: Any, /) -> Any:
 
     Returns the N50 of a list of read or contig lengths: the length at which the longest sequences first cover half of the total bases (0 for an empty list)."""
 
+def nb_fit(counts: Any, design: Any, options: Any = ..., /) -> Any:
+    """nb_fit(counts, design, options?) → Record
+
+    Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
+
+    Example (BioLang):
+
+        let fit = nb_fit(counts, model_matrix(samples, "~ batch + group", {rows: "sample"}))"""
+
+def nb_shrink(fit: Any, coefficient: Any, options: Any = ..., /) -> Any:
+    """nb_shrink(fit, coefficient, options?) → Record
+
+    Shrunken log2 fold changes of one coefficient of an nb_fit(), for ranking and plotting: the posterior mode with a Cauchy prior scaled to all genes (Zhu, Ibrahim & Love 2018), with its standard deviation, the local false sign rate and the s-value. {prior: "normal"} is the prior of the 2014 paper; {scale: ...} sets the width.
+
+    Example (BioLang):
+
+        nb_shrink(fit, "grouptreated").results  # log2fc, posterior_sd, lfsr"""
+
+def nb_test(fit: Any, contrast: Any, options: Any = ..., /) -> Any:
+    """nb_test(fit, contrast, options?) → Record
+
+    Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "control"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.
+
+    Example (BioLang):
+
+        nb_test(fit, {factor: "group", level: "treated"}).results  # gene, log2fc, pvalue, padj"""
+
 def ncbi_fetch(ids: Any, db: Any, rettype: Any = ..., /) -> Any:
     """ncbi_fetch(ids, db, rettype?) → Str
 
@@ -3679,10 +3765,10 @@ def ncols(table: Any, /) -> Any:
 
     Alias of `ncol`. Number of columns."""
 
-def neighbor_joining(distances: Any, /) -> Any:
-    """neighbor_joining(distances) → List[Record{name, distance, children}]
+def neighbor_joining(alignment_or_distances: Any, arg2: Any = ..., /) -> Any:
+    """neighbor_joining(alignment_or_distances, {model}?) → List[Record{name, distance, children}]
 
-    Builds a neighbor-joining tree from a distance Matrix or list of lists and returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the matrix row names or node_i."""
+    Builds a neighbor-joining tree from an alignment (msa or read_alignment result, a read_fasta table, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0."""
 
 def neighbors(graph: Any, id: Any, /) -> Any:
     """neighbors(graph, id) → List[Str]
@@ -3702,7 +3788,16 @@ def next(stream: Any, /) -> Any:
 def nexus_tree(nexus_text: Any, /) -> Any:
     """nexus_tree(nexus_text) → Str
 
-    Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip numbers replaced by names and [&...] annotations removed."""
+    Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip keys replaced by names and [&...] annotations removed. nexus_trees() gives all of them."""
+
+def nexus_trees(text: Any, /) -> Any:
+    """nexus_trees(text) → List[Record{name, rooted, newick}]
+
+    Returns every tree in the text of a Nexus file as {name, rooted, newick}, with Translate-table keys replaced by names and comments removed. rooted is true for [&R], false for [&U] or utree, nil when the file does not say.
+
+    Example (BioLang):
+
+        nexus_trees(to_nexus("((a,b),c);"))[0].newick  # → ((a,b),c);"""
 
 def nf_parse(path: Any, /) -> Any:
     """nf_parse(path) → Record{dsl, params, processes, includes, workflow}
@@ -3874,7 +3969,7 @@ def nw_parse(newick: Any, /) -> Any:
 def nw_to_distance_matrix(tree: Any, /) -> Any:
     """nw_to_distance_matrix(tree) → Table
 
-    Returns the tip-to-tip patristic distance matrix of a tree table from nw_parse, one column per labelled tip in the same order as the rows."""
+    Returns the tip-to-tip (patristic) distance matrix of a tree (nw_parse table, Newick text or neighbor_joining result), one column per labelled tip in the same order as the rows."""
 
 def odds_ratio(a: Any, b: Any, c: Any, d: Any, conf_level: Any = ..., /) -> Any:
     """odds_ratio(a, b, c, d, conf_level?) → Record
@@ -3982,7 +4077,7 @@ def par_map(list: Any, fn: Any, /) -> Any:
 def parse_alignment(text: Any, arg2: Any = ..., /) -> Any:
     """parse_alignment(text, {format, names, layout}?) → Record{names, sequences, n_seqs, length, format}
 
-    Reads the one alignment in a Clustal, Stockholm or PHYLIP string, as read_alignment does for a file.
+    Reads the one alignment in a Clustal, Stockholm, PHYLIP or aligned FASTA string, as read_alignment does for a file.
 
     Example (BioLang):
 
@@ -3992,7 +4087,7 @@ def parse_alignment(text: Any, arg2: Any = ..., /) -> Any:
 def parse_alignments(text: Any, arg2: Any = ..., /) -> Any:
     """parse_alignments(text, {format, names, layout}?) → List[Record]
 
-    Reads every alignment in a Clustal, Stockholm or PHYLIP string and returns the list of them, each as read_alignment gives it; empty text gives an empty list.
+    Reads every alignment in a Clustal, Stockholm, PHYLIP or aligned FASTA string and returns the list of them, each as read_alignment gives it; empty text gives an empty list.
 
     Example (BioLang):
 
@@ -4026,6 +4121,15 @@ def parse_genbank(text: Any, /) -> Any:
     Example (BioLang):
 
         parse_genbank(read_text("plasmid.gb"))[0].organism"""
+
+def parse_gmt(text: Any, /) -> Any:
+    """parse_gmt(text) → Map
+
+    Reads gene sets from GMT text, as read_gmt() does from a file: a Map of set name to genes.
+
+    Example (BioLang):
+
+        parse_gmt("SET_A\\tnote\\tTP53\\tMYC\\n")  # → {SET_A: ["TP53", "MYC"]}"""
 
 def parse_gtf(text: Any, /) -> Any:
     """parse_gtf(text) → Table
@@ -4099,7 +4203,7 @@ def pathway_enrichment(metabolites: Any, pathway_db: Any, /) -> Any:
 def patristic_distance(tree: Any, label_a: Any, label_b: Any, /) -> Any:
     """patristic_distance(tree, label_a, label_b) → Float
 
-    Returns the sum of branch lengths on the path between two labelled nodes of a tree table from nw_parse."""
+    Returns the sum of branch lengths on the path between two labelled nodes of a tree (nw_parse table, Newick text or neighbor_joining result)."""
 
 def pbeta(x: Any, a: Any, b: Any, /) -> Any:
     """pbeta(x, a, b) → Float
@@ -4121,9 +4225,9 @@ def pca(data: Any, n_components: Any = ..., /) -> Any:
         pca(matrix([[1,2],[3,4],[5,6]]), 2)  # → PCA result"""
 
 def pca_plot(data: Any, arg2: Any = ..., /) -> Any:
-    """pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, format}?) → Str (SVG) | Record | Nil
+    """pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil
 
-    Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Returns SVG text; format "spec" returns a Record."""
+    Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record."""
 
 def pchisq(x: Any, df: Any, /) -> Any:
     """pchisq(x, df) → Float
@@ -4154,10 +4258,10 @@ def pdb_entry(pdb_id: Any, /) -> Any:
 
         pdb_entry("6LU7")  # → structure info"""
 
-def pdb_parse(pdb_text: Any, /) -> Any:
-    """pdb_parse(pdb_text) → Table
+def pdb_parse(pdb_text: Any, arg2: Any = ..., /) -> Any:
+    """pdb_parse(pdb_text, {model, altloc, details}?) → Table
 
-    Parses ATOM and HETATM lines of PDB text (not a path; first model, altloc A only) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element."""
+    Parses the ATOM and HETATM lines of PDB text (not a path; see read_structure) into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all")."""
 
 def pdb_search(query: Any, /) -> Any:
     """pdb_search(query) → List[Str]
@@ -4231,7 +4335,7 @@ def pgeom(k: Any, prob: Any, /) -> Any:
 def phylo_tree(tree: Any, arg2: Any = ..., /) -> Any:
     """phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil
 
-    Draws a phylogenetic tree from a Newick Str, a List of Newick strings (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text."""
+    Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text."""
 
 def phyper(x: Any, m: Any, n: Any, k: Any, /) -> Any:
     """phyper(x, m, n, k) → Float
@@ -4268,6 +4372,15 @@ def plan_backend(capability: Any, arg2: Any = ..., /) -> Any:
 
     Chooses a backend (native, tool, python or container) for a named capability such as cluster_leiden, prints a one-line note, appends it to .biolang/provenance.json, and returns the decision."""
 
+def plddt(atoms: Any, /) -> Any:
+    """plddt(atoms) → Table
+
+    Returns AlphaFold's confidence per residue, 0 to 100, from the bfactor column of a structure table of a predicted model: plddt, and band, which is very high (90 and up), confident (70), low (50) or very low. The value is that of the alpha carbon. In an experimental structure the column holds B factors, which say something else.
+
+    Example (BioLang):
+
+        plddt(read_structure("AF-P69905-F1-model_v6.cif")) |> filter(|r| r.plddt >= 70)"""
+
 def plnorm(x: Any, meanlog: Any = ..., sdlog: Any = ..., /) -> Any:
     """plnorm(x, meanlog = 0, sdlog = 1) → Float
 
@@ -4276,12 +4389,12 @@ def plnorm(x: Any, meanlog: Any = ..., sdlog: Any = ..., /) -> Any:
 def plot(table: Any, opts: Any = ..., /) -> Any:
     """plot(table, opts?) → Str (SVG) | Record
 
-    Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, and format "spec" or "data" returns a record instead."""
+    Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, theme "dark" suits a dark page, palette names the colours (okabe_ito, viridis or cividis, all safe for colour blindness), points of a scatter carry their name (`name_col`, or a column such as gene or id) and values when there are up to 1000 (`names` sets another number, true or false), and format "spec" or "data" returns a record instead."""
 
 def plot_grid(plots: Any, arg2: Any = ..., /) -> Any:
-    """plot_grid(plots, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record
+    """plot_grid(plots, {columns, widths, heights, layout, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record
 
-    Arranges a List of plots (SVG strings or plot spec Records) into an equal-cell multi-panel figure with panel tags and shared axis labels. Returns SVG text; format "spec" returns a Record."""
+    Arranges a List of plots (SVG strings or plot spec Records) into a multi-panel figure with panel tags and shared axis labels. `widths` and `heights` are weights for the columns and rows; `layout`, such as ["AAB", "CCB"], gives each panel its cells by letter (`.` for none); `legend: "shared"` takes the one legend of groups the panels have and draws it once. Plot spec Records are drawn to the shape of their cell. Returns SVG text; format "spec" returns a Record."""
 
 def plot_spec(table: Any, arg2: Any = ..., /) -> Any:
     """plot_spec(table, {type, x, y, title, subtitle, caption, width, height, theme}?) → Record
@@ -4713,7 +4826,7 @@ def read_10x_sparse(path: Any, gene_column: Any = ..., /) -> Any:
 def read_alignment(path: Any, arg2: Any = ..., /) -> Any:
     """read_alignment(path, {format, names, layout}?) → Record{names, sequences, n_seqs, length, format}
 
-    Reads the one alignment of a Clustal, Stockholm or PHYLIP file, plain or gzipped, as the Record msa() gives: names, sequences (text of equal length, as in the file), n_seqs and length, and the format found. The format is told from the first line; {format: "clustal", "stockholm" or "phylip"} insists on one. Clustal adds conservation, its line of * : and . (nil without one). Stockholm adds annotations (a Table of the #=GF lines: tag, text), sequence_annotations (#=GS: name, tag, text), residue_annotations (#=GR: name, tag, text) and column_annotations (#=GC, a Record by tag). Stockholm's gaps may be - or . and are kept, where Biopython makes them all -. A PHYLIP file does not say how it is laid out: it is tried with names of ten columns and names ended by a space, in blocks and one sequence at a time, and if two of these give different alignments that is an error, which {names: "strict" or "relaxed", layout: "interleaved" or "sequential"} settles. Sequences of unequal length, a wrong letter count and a file cut short are errors, as is more than one alignment; use alignments() for those.
+    Reads the one alignment of a Clustal, Stockholm, PHYLIP or aligned FASTA file, plain or gzipped, as the Record msa() gives: names, sequences (text of equal length, as in the file), n_seqs and length, and the format found. The format is told from the first line; {format: "clustal", "stockholm", "phylip" or "fasta"} insists on one. FASTA sequences must be of one length, and their name is the first word. Clustal adds conservation, its line of * : and . (nil without one). Stockholm adds annotations (a Table of the #=GF lines: tag, text), sequence_annotations (#=GS: name, tag, text), residue_annotations (#=GR: name, tag, text) and column_annotations (#=GC, a Record by tag). Stockholm's gaps may be - or . and are kept, where Biopython makes them all -. A PHYLIP file does not say how it is laid out: it is tried with names of ten columns and names ended by a space, in blocks and one sequence at a time, and if two of these give different alignments that is an error, which {names: "strict" or "relaxed", layout: "interleaved" or "sequential"} settles. Sequences of unequal length, a wrong letter count and a file cut short are errors, as is more than one alignment; use alignments() for those.
 
     Example (BioLang):
 
@@ -4903,6 +5016,16 @@ def read_stats(fastq_path: Any, /) -> Any:
     """read_stats(fastq_path) → Record{total_reads, total_bases, length, quality, gc_content, n_content, adapters, duplication_rate}
 
     Returns FASTQ QC: read and base totals, length stats (min, max, mean, median, n50), Phred stats (mean, q20_pct, q30_pct, per_position), GC fraction, per-position N fraction, adapter hits and duplication rate."""
+
+def read_structure(path: Any, arg2: Any = ..., /) -> Any:
+    """read_structure(path, {model, altloc, details, names}?) → Table
+
+    Reads a PDB or mmCIF file, plain or gzipped, into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. The content says which it is, and both give the same rows, but PDB serial numbers also count the ends of chains. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all"); and names for mmCIF: "author" (default) or "archive".
+
+    Example (BioLang):
+
+        let atoms = read_structure("4hhb.cif")
+        atoms |> filter(|a| a.chain == "A" and a.atom == "CA") |> nrow()"""
 
 def read_text(path: Any, /) -> Any:
     """read_text(path) → Str
@@ -5130,6 +5253,15 @@ def rnorm(n: Any, mean: Any = ..., sd: Any = ..., /) -> Any:
 
     n normal random draws. Seed with set_seed."""
 
+def robinson_foulds(tree_a: Any, tree_b: Any, arg3: Any = ..., /) -> Any:
+    """robinson_foulds(tree_a, tree_b, {rooted, shared_tips}?) → Record
+
+    Distance between two trees with the same tips: the number of groups (splits) in one and not the other. Returns distance, normalized (0 to 1), shared, weighted (sum of the differences in branch length), branch_score (Kuhner-Felsenstein, over all branches; ape's "score" leaves out those to the tips), and only_first and only_second, the groups each has alone. The root is ignored unless {rooted: true}; {shared_tips: true} compares the tips both trees have.
+
+    Example (BioLang):
+
+        robinson_foulds("((a,b),(c,d));", "((a,c),(b,d));").distance  # → 2"""
+
 def roc_curve(table: Any, arg2: Any = ..., /) -> Any:
     """roc_curve(table, {score, label, show_auc, title, theme, format}?) → Str (SVG) | Record
 
@@ -5200,6 +5332,15 @@ def runif(n: Any, min: Any = ..., max: Any = ..., /) -> Any:
 
     runif(n, min = 0, max = 1): n uniform random draws. Seed with set_seed."""
 
+def running_enrichment(ranked: Any, genes: Any, arg3: Any = ..., /) -> Any:
+    """running_enrichment(ranked, genes, {weight, ties, gene_col, score_col}?) → Record
+
+    The running sum of one gene set over a ranking, as numbers: es, at (genes passed at its furthest point), leading_edge, ranks of the set's genes and curve, a Table to plot. Options gene_col, score_col, weight and ties as in gsea_multilevel().
+
+    Example (BioLang):
+
+        running_enrichment(ranked, sets.HALLMARK_HYPOXIA).leading_edge"""
+
 def rweibull(n: Any, shape: Any, scale: Any = ..., /) -> Any:
     """rweibull(n, shape, scale = 1) → List[Float]
 
@@ -5244,6 +5385,11 @@ def sashimi(junctions_or_record: Any, arg2: Any = ..., /) -> Any:
     """sashimi(junctions_or_record, {chromosome, region_start, region_end, max_labels, title, theme, format}?) → Str (SVG) | Record
 
     Draws a sashimi plot of splice junction arcs labelled with read counts from a Table of start, end and count (optional chrom, strand), or a Record {junctions, coverage?} that adds a coverage track. Returns SVG text; format "spec" returns a Record."""
+
+def save_pdf(svg_or_spec: Any, path: Any, arg3: Any = ..., /) -> Any:
+    """save_pdf(svg_or_spec, path, {width_mm, height_mm}?) → Str (path)
+
+    Writes an SVG string or plot spec Record to a one-page PDF and returns the path. Lines stay lines and text stays text, set in the same fonts as save_png(); the points of a plot drawn as an image stay an image. `width_mm` and `height_mm` set the page: one alone keeps the figure's shape, both fit the figure inside, and neither gives its size at 96 pixels to the inch. Native builds only."""
 
 def save_plot(svg_or_spec: Any, path: Any, arg3: Any = ..., /) -> Any:
     """save_plot(svg_or_spec, path, {profile, width_mm, height_mm, font}?) → Str (path)
@@ -5565,6 +5711,15 @@ def solve(a: Any, b: Any, /) -> Any:
     """solve(a, b) → List[Float]
 
     Solves the linear system a x = b for a square Matrix a and a list of numbers b, returning x."""
+
+def solvent_accessibility(atoms: Any, arg2: Any = ..., /) -> Any:
+    """solvent_accessibility(atoms, {level, probe, points, hetero, hydrogens, radii}?) → Table
+
+    Returns the solvent-accessible surface in square Angstrom of each residue of a structure table (Shrake and Rupley's method with Bondi's radii): sasa, and relative, the share of the most that residue can show (Tien 2013; nil for other than the 20 amino acids). Waters, hydrogens and other HETATM atoms are left out. Options: level ("residue" or "atom", which adds sasa to the atoms), probe (1.4), points per atom (960), hetero and hydrogens (true to take them in), radii ({FE: 1.5}) for elements without one. Each model is worked out alone.
+
+    Example (BioLang):
+
+        solvent_accessibility(read_structure("1crn.cif")) |> filter(|r| r.relative < 0.2)"""
 
 def sort(list: Any, cmp_fn: Any = ..., /) -> Any:
     """sort(list, cmp_fn?) → List
@@ -6209,6 +6364,16 @@ def summary(list_or_table: Any, /) -> Any:
 
         [1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}"""
 
+def superpose(mobile: Any, target: Any, arg3: Any = ..., /) -> Any:
+    """superpose(mobile, target, {pair}?) → Record{rmsd, pairs, left_out, rotation, translation}
+
+    Moves one set of points onto another as a rigid body so that the root mean square distance is least. Returns rmsd, pairs, rotation (three rows) and translation; transform_coords() applies them. Points are lists of [x, y, z] or structure tables, paired in order; {pair: "residue"} pairs the atoms both tables have by chain, residue number and atom name, and left_out counts the others of each. Never a mirror image.
+
+    Example (BioLang):
+
+        let fit = superpose([[0, 0, 0], [1, 0, 0], [0, 2, 0]], [[5, 5, 5], [5, 6, 5], [3, 5, 5]])
+        fit.translation  # → [5, 5, 5]"""
+
 def survey_mean(values: Any, weights: Any, conf_level: Any = ..., /) -> Any:
     """survey_mean(values, weights, conf_level?) → Record
 
@@ -6237,7 +6402,7 @@ def symmetric_difference(set1: Any, set2: Any, /) -> Any:
 def table(records: Any, /) -> Any:
     """table(records) → Table
 
-    Make a table from a list of records, or from a record of columns. Columns keep the order they were written in.
+    Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
 
     Example (BioLang):
 
@@ -6373,6 +6538,15 @@ def tm(seq: Any, arg2: Any = ..., /) -> Any:
         tm(dna"GATTACA")  # → 18.0
         tm(dna"CGTTCCAAAGATGTGGGCATGAGCTTAC", {method: "nn"}) |> round(2)  # → 60.32"""
 
+def tmm_factors(counts: Any, options: Any = ..., /) -> Any:
+    """tmm_factors(counts, options?) → Record
+
+    Trimmed mean of M values scaling factors (Robinson & Oshlack 2010): `factors` multiply the library sizes, and `size_factors` are ready for nb_fit(). Options: reference (a sample), trim_m (0.3), trim_a (0.05), gene_col (the column of genes when it holds numbers).
+
+    Example (BioLang):
+
+        nb_fit(counts, design, {size_factors: tmm_factors(counts).size_factors})"""
+
 def to_dense(sparse: Any, /) -> Any:
     """to_dense(sparse) → Matrix
 
@@ -6396,7 +6570,16 @@ def to_markdown(value: Any, /) -> Any:
 def to_newick(tree: Any, /) -> Any:
     """to_newick(tree) → Str
 
-    Returns the Newick text of a neighbor_joining tree, with branch lengths and unnamed inner nodes, ending in a semicolon."""
+    Returns the Newick text of a neighbor_joining tree or of a tree table from nw_parse or the tree_ functions. A table keeps its inner names, and nw_parse() of the text gives the same table back; a name with spaces or punctuation is written in quotes. Branch lengths are left out when all are 0."""
+
+def to_nexus(trees: Any, arg2: Any = ..., /) -> Any:
+    """to_nexus(trees, {translate, rooted}?) → Str
+
+    Writes Nexus text with a taxa block and a trees block from one tree, a List of trees, a Map of names to trees, or a nexus_trees() result. A tree is an nw_parse table, Newick text or a neighbor_joining result. Options: translate (true; number the tips and list their names once) and rooted (mark the trees [&R] or [&U]; each tree's own mark, or rooted, when not given).
+
+    Example (BioLang):
+
+        to_nexus({before: "((a,b),c);", after: "(a,(b,c));"})"""
 
 def to_record(value: Any, /) -> Any:
     """to_record(value) → Record
@@ -6426,7 +6609,7 @@ def to_string(value: Any, /) -> Any:
 def to_table(records: Any, /) -> Any:
     """to_table(records) → Table
 
-    Alias of `table`. Make a table from a list of records, or from a record of columns. Columns keep the order they were written in."""
+    Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in."""
 
 def tool(name: Any, cmd: Any, arg3: Any = ..., /) -> Any:
     """tool(name, cmd, {mount, workdir, env}?) → Record{stdout, stderr, exit_code}
@@ -6473,6 +6656,15 @@ def topological_sort(graph: Any, /) -> Any:
 
     Returns node ids in topological order (Kahn's algorithm, ties broken alphabetically), treating edges as directed; returns an empty list when the graph has a cycle."""
 
+def torsion_angles(atoms: Any, /) -> Any:
+    """torsion_angles(atoms) → Table
+
+    Returns the torsion angles in degrees of each residue of a structure table: phi, psi, omega (about the bond to the next residue) and chi1 to chi5 of the side chain, with the residue's chain, number and name. NaN where an atom is missing, the residue has no such angle, or the chain has a gap. Give it one alternate location.
+
+    Example (BioLang):
+
+        torsion_angles(read_structure("1crn.cif")) |> select("resseq", "phi", "psi")"""
+
 def tpm(counts: Any, lengths: Any, /) -> Any:
     """tpm(counts, lengths) → List|Table
 
@@ -6497,6 +6689,16 @@ def transcribe(dna: Any, /) -> Any:
 
         dna"ATCG" |> transcribe()  # → RNA(AUCG)"""
 
+def transform_coords(points: Any, transform: Any, /) -> Any:
+    """transform_coords(points, transform) → List|Table
+
+    Turns and shifts points (a list of [x, y, z], or a table, which keeps its other columns) by the rotation and translation of a superpose() result.
+
+    Example (BioLang):
+
+        let mobile = [[0, 0, 0], [1, 0, 0], [0, 2, 0]]
+        transform_coords(mobile, superpose(mobile, [[5, 5, 5], [5, 6, 5], [3, 5, 5]]))"""
+
 def translate(arg1: Any, options: Any = ..., /) -> Any:
     """translate(rna|dna, options?) → Protein
 
@@ -6511,15 +6713,51 @@ def transpose(matrix: Any, /) -> Any:
 
     Returns the transpose of a Matrix."""
 
+def tree_ladderize(tree: Any, arg2: Any = ..., /) -> Any:
+    """tree_ladderize(tree, {largest_first}?) → Table
+
+    Orders the branches at each node by the number of tips below them, fewest first ({largest_first: true} for the other way), and returns an nw_parse table.
+
+    Example (BioLang):
+
+        tree_ladderize("(((a,b),c),d);") |> to_newick()  # → (d,(c,(a,b)));"""
+
 def tree_leaves(tree: Any, /) -> Any:
     """tree_leaves(tree) → List[Str]
 
     Returns the labels of the tips (nodes with no children) of a tree table from nw_parse, in table order."""
 
+def tree_midpoint_root(tree: Any, /) -> Any:
+    """tree_midpoint_root(tree) → Table
+
+    Puts the root half way between the two tips furthest apart and returns the tree as an nw_parse table. Needs branch lengths, none negative.
+
+    Example (BioLang):
+
+        tree_midpoint_root("(a:1,b:2,(c:1,d:6):1);") |> to_newick()"""
+
 def tree_mrca(tree: Any, tips: Any, /) -> Any:
     """tree_mrca(tree, tips) → Int
 
     Returns the ape/ggtree node number of the most recent common ancestor of two or more tip labels in a tree table from nw_parse (tips are 1..N, internal nodes N+1.. in preorder)."""
+
+def tree_prune(tree: Any, tips: Any, arg3: Any = ..., /) -> Any:
+    """tree_prune(tree, tips, {keep}?) → Table
+
+    Removes tips (a name or a List) from a tree, or with {keep: true} all tips but those, and returns an nw_parse table. Nodes left with one child go, and the branch lengths on either side are added.
+
+    Example (BioLang):
+
+        tree_prune("((a:1,b:1):1,c:2);", "b") |> to_newick()  # → (a:2,c:2);"""
+
+def tree_reroot(tree: Any, outgroup: Any, arg3: Any = ..., /) -> Any:
+    """tree_reroot(tree, outgroup, {position}?) → Table
+
+    Puts the root on the branch between an outgroup (a tip name, or a List of tips that a branch separates from the rest) and the other tips, and returns the tree as an nw_parse table. position is the outgroup's share of that branch (0.5). Inner names that are all numbers are taken for support values and stay with their branches.
+
+    Example (BioLang):
+
+        tree_reroot("((a:1,b:1):1,(c:1,d:1):1);", "c") |> to_newick()"""
 
 def trim(str: Any, /) -> Any:
     """trim(str) → Str
@@ -6662,9 +6900,9 @@ def umap(data: Any, n_components: Any, arg3: Any = ..., /) -> Any:
     Embeds the rows of a Matrix or list of lists with UMAP (defaults 15 neighbors, 200 epochs, min_dist 0.1, seed 42, euclidean) and returns an n_rows x n_components Matrix."""
 
 def umap_plot(points: Any, arg2: Any = ..., /) -> Any:
-    """umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, format}?) → Str (SVG) | Record | Nil
+    """umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, xlab, ylab, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil
 
-    Draws a 2-D embedding scatter (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. Returns SVG text; format "spec" returns a Record."""
+    Draws a 2-D embedding scatter (the first of x/y, UMAP1/UMAP2, PC1/PC2 and tSNE1/tSNE2 that a Table or List of records has), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. The axes are named by the columns drawn; x and y are named by the title, and stay x and y when that names no embedding. `xlab` and `ylab` name them yourself. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only the labelled ones do, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record."""
 
 def union(set1: Any, set2: Any, /) -> Any:
     """union(set1, set2) → Set
@@ -6861,7 +7099,7 @@ def violin_data(values: Any, arg2: Any = ..., /) -> Any:
     Computes a Gaussian KDE for a List of numbers (bw.nrd0 bandwidth times `adjust`) and returns violin geometry: a data Table of x, density and scaled density at `points` grid points."""
 
 def violin_plot(data: Any, arg2: Any = ..., /) -> Any:
-    """violin_plot(data, {value, group, title, theme, legend, width, height, format}?) → Str (SVG) | Record
+    """violin_plot(data, {value, group, title, theme, palette, legend, width, height, format}?) → Str (SVG) | Record
 
     Draws one Gaussian KDE violin per group from long-form data (a Table or List of records with value and group columns, or a List of numbers), trimmed to each group's range. Returns SVG text; format "spec" returns a Record."""
 
@@ -6876,9 +7114,9 @@ def vj_usage(repertoire: Any, segment: Any = ..., /) -> Any:
     Returns gene usage for one segment column (v, d, j or c; default v) as gene, count and fraction, sorted by count descending."""
 
 def volcano(table: Any, arg2: Any = ..., /) -> Any:
-    """volcano(table, {fc, p, fc_threshold, p_threshold, title, width, height, format}?) → Str (SVG) | Record
+    """volcano(table, {fc, p, fc_threshold, p_threshold, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record
 
-    Draws a volcano plot of log2 fold change (`fc`, default log2fc) against -log10 p (`p`, default pvalue) from a Table with dashed `fc_threshold` (1) and `p_threshold` (0.05) lines. Returns SVG text; format "spec" returns a Record."""
+    Draws a volcano plot of log2 fold change (`fc`, default log2fc) against -log10 p (`p`, default pvalue) from a Table with dashed `fc_threshold` (1) and `p_threshold` (0.05) lines. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which the most significant; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record."""
 
 def volcano_data(ttest: Any, fc_threshold: Any = ..., p_threshold: Any = ..., /) -> Any:
     """volcano_data(ttest, fc_threshold=1.0, p_threshold=0.05) → Table
@@ -6886,9 +7124,18 @@ def volcano_data(ttest: Any, fc_threshold: Any = ..., p_threshold: Any = ..., /)
     Returns a protein_ttest table with an added regulation column: up when p_value < p_threshold and log2fc > fc_threshold, down when log2fc < -fc_threshold, otherwise ns."""
 
 def volcano_plot(data: Any, arg2: Any = ..., /) -> Any:
-    """volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, format}?) → Str (SVG) | Nil
+    """volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, names, name_col, format}?) → Str (SVG) | Nil
 
-    Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past `fc_cutoff` (1) and `p_cutoff` (0.05) and labelling the top 10 genes. Returns SVG text."""
+    Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past `fc_cutoff` (1) and `p_cutoff` (0.05) and labelling the top 10 genes. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which the most significant; `names` sets another number, true for all or false for none. Returns SVG text."""
+
+def vst(counts_or_fit: Any, options: Any = ..., /) -> Any:
+    """vst(counts_or_fit, options?) → Matrix
+
+    Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: "entrez"} names the column of genes when it holds numbers.
+
+    Example (BioLang):
+
+        vst(counts) |> transpose() |> pca(2)"""
 
 def wc(input: Any, /) -> Any:
     """wc(input) → Record{lines, words, chars, bytes}
@@ -6951,7 +7198,7 @@ def wnn_graph(matrix_a: Any, matrix_b: Any, k: Any, /) -> Any:
 def write_alignment(alignment: Any, path: Any, arg3: Any = ..., /) -> Any:
     """write_alignment(alignment, path, {format, names, layout}?) → Int
 
-    Writes an alignment, or a List of them, to a file as alignment_text gives it, and returns how many. The format is {format: ...}, or else told from the extension: .aln, .clustal and .clw are Clustal, .sto, .stk and .stockholm Stockholm, .phy and .phylip PHYLIP; .gz after it compresses the file.
+    Writes an alignment, or a List of them, to a file as alignment_text gives it, and returns how many. The format is {format: ...}, or else told from the extension: .aln, .clustal and .clw are Clustal, .sto, .stk and .stockholm Stockholm, .phy and .phylip PHYLIP, .fa, .fasta and .afa FASTA; .gz after it compresses the file.
 
     Example (BioLang):
 

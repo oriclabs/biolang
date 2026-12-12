@@ -875,7 +875,7 @@
           "returnType": "Float",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 35
+          "line": 50
         },
         {
           "name": "de_moderated",
@@ -888,7 +888,7 @@
             "s2_prior"
           ],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 27
+          "line": 42
         },
         {
           "name": "de_wald",
@@ -897,7 +897,7 @@
           "returnType": "List<Record>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 22
+          "line": 27
         },
         {
           "name": "de_welch",
@@ -906,7 +906,7 @@
           "returnType": "List<Record>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 20
+          "line": 25
         },
         {
           "name": "de_wilcoxon",
@@ -915,7 +915,7 @@
           "returnType": "List<Record>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 32
+          "line": 47
         },
         {
           "name": "deseq2_norm",
@@ -924,7 +924,7 @@
           "returnType": "List<Record>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 18
+          "line": 23
         },
         {
           "name": "digamma",
@@ -932,7 +932,7 @@
           "summary": "BioLang package function digamma.",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 28
+          "line": 43
         },
         {
           "name": "marker_genes",
@@ -941,7 +941,16 @@
           "returnType": "List<Record>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 36
+          "line": 51
+        },
+        {
+          "name": "moderated_de",
+          "signature": "moderated_de(log_expr, samples, formula, contrast, options = {}) -> Record",
+          "summary": "BioLang package function moderated_de.",
+          "returnType": "Record",
+          "fields": [],
+          "sourcePath": "packages/differential/src/mod.bl",
+          "line": 35
         },
         {
           "name": "pseudo_bulk",
@@ -950,7 +959,7 @@
           "returnType": "List<Record>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 19
+          "line": 24
         },
         {
           "name": "pseudobulk_de",
@@ -958,7 +967,16 @@
           "summary": "BioLang package function pseudobulk_de.",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 48
+          "line": 63
+        },
+        {
+          "name": "rnaseq_de",
+          "signature": "rnaseq_de(counts, samples, formula, contrast, options = {}) -> Record",
+          "summary": "BioLang package function rnaseq_de.",
+          "returnType": "Record",
+          "fields": [],
+          "sourcePath": "packages/differential/src/mod.bl",
+          "line": 32
         },
         {
           "name": "size_factors",
@@ -967,7 +985,7 @@
           "returnType": "List<Float>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 17
+          "line": 22
         },
         {
           "name": "trigamma",
@@ -975,7 +993,7 @@
           "summary": "BioLang package function trigamma.",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 29
+          "line": 44
         },
         {
           "name": "trigamma_inverse",
@@ -984,7 +1002,7 @@
           "returnType": "Float",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 30
+          "line": 45
         }
       ]
     },
@@ -1902,12 +1920,28 @@
       "description": "Phylogenetics: Newick tree parsing, pairwise distances, UPGMA tree building",
       "exports": [
         {
+          "name": "build_nj",
+          "signature": "build_nj(alignment, model = \"p_distance\")",
+          "summary": "BioLang package function build_nj.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 40
+        },
+        {
           "name": "build_upgma",
           "signature": "build_upgma(labels, dmat)",
           "summary": "BioLang package function build_upgma.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 36
+          "line": 37
+        },
+        {
+          "name": "compare",
+          "signature": "compare(a, b, options = {})",
+          "summary": "BioLang package function compare.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 48
         },
         {
           "name": "distance",
@@ -1915,7 +1949,7 @@
           "summary": "BioLang package function distance.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 31
+          "line": 32
         },
         {
           "name": "distance_matrix",
@@ -1923,7 +1957,7 @@
           "summary": "BioLang package function distance_matrix.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 33
+          "line": 34
         },
         {
           "name": "faith_pd",
@@ -1931,7 +1965,7 @@
           "summary": "BioLang package function faith_pd.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 37
+          "line": 53
         },
         {
           "name": "from_nexus",
@@ -1939,7 +1973,7 @@
           "summary": "BioLang package function from_nexus.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 23
+          "line": 24
         },
         {
           "name": "from_string",
@@ -1947,7 +1981,23 @@
           "summary": "BioLang package function from_string.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 22
+          "line": 23
+        },
+        {
+          "name": "keep_tips",
+          "signature": "keep_tips(t, tips)",
+          "summary": "BioLang package function keep_tips.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 45
+        },
+        {
+          "name": "ladderize",
+          "signature": "ladderize(t)",
+          "summary": "BioLang package function ladderize.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 46
         },
         {
           "name": "leaves",
@@ -1955,7 +2005,7 @@
           "summary": "BioLang package function leaves.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 24
+          "line": 25
         },
         {
           "name": "load",
@@ -1963,7 +2013,15 @@
           "summary": "BioLang package function load.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 21
+          "line": 22
+        },
+        {
+          "name": "load_nexus",
+          "signature": "load_nexus(path)",
+          "summary": "BioLang package function load_nexus.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 50
         },
         {
           "name": "mean_pairwise_distance",
@@ -1971,7 +2029,15 @@
           "summary": "BioLang package function mean_pairwise_distance.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 38
+          "line": 54
+        },
+        {
+          "name": "midpoint_root",
+          "signature": "midpoint_root(t)",
+          "summary": "BioLang package function midpoint_root.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 43
         },
         {
           "name": "mrca",
@@ -1979,7 +2045,7 @@
           "summary": "BioLang package function mrca.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 29
+          "line": 30
         },
         {
           "name": "n_leaves",
@@ -1987,7 +2053,7 @@
           "summary": "BioLang package function n_leaves.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 25
+          "line": 26
         },
         {
           "name": "nearest_taxon_distance",
@@ -1995,7 +2061,39 @@
           "summary": "BioLang package function nearest_taxon_distance.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 39
+          "line": 55
+        },
+        {
+          "name": "prune",
+          "signature": "prune(t, tips)",
+          "summary": "BioLang package function prune.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 44
+        },
+        {
+          "name": "reroot",
+          "signature": "reroot(t, outgroup)",
+          "summary": "BioLang package function reroot.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 42
+        },
+        {
+          "name": "save",
+          "signature": "save(t, path)",
+          "summary": "BioLang package function save.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 51
+        },
+        {
+          "name": "save_nexus",
+          "signature": "save_nexus(trees, path)",
+          "summary": "BioLang package function save_nexus.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 52
         }
       ]
     },
@@ -3459,7 +3557,7 @@
     {
       "name": "structure",
       "version": "0.1.0",
-      "description": "Protein structure analysis: PDB parsing, RMSD, contact maps, secondary structure, Ramachandran angles",
+      "description": "Protein structure analysis: PDB and mmCIF files, RMSD and superposition, contact maps, secondary structure, torsion angles, solvent-accessible surface, AlphaFold confidence",
       "exports": [
         {
           "name": "backbone",
@@ -3467,7 +3565,7 @@
           "summary": "BioLang package function backbone.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 20
+          "line": 24
         },
         {
           "name": "ca_atoms",
@@ -3475,7 +3573,7 @@
           "summary": "BioLang package function ca_atoms.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 19
+          "line": 23
         },
         {
           "name": "chain",
@@ -3483,7 +3581,15 @@
           "summary": "BioLang package function chain.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 21
+          "line": 25
+        },
+        {
+          "name": "confidence",
+          "signature": "confidence(pdb_table)",
+          "summary": "BioLang package function confidence.",
+          "fields": [],
+          "sourcePath": "packages/structure/src/mod.bl",
+          "line": 35
         },
         {
           "name": "contacts",
@@ -3491,7 +3597,7 @@
           "summary": "BioLang package function contacts.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 25
+          "line": 29
         },
         {
           "name": "coords",
@@ -3499,15 +3605,15 @@
           "summary": "BioLang package function coords.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 23
+          "line": 27
         },
         {
           "name": "load",
-          "signature": "load(path)",
+          "signature": "load(path, options={})",
           "summary": "BioLang package function load.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 18
+          "line": 22
         },
         {
           "name": "ramachandran",
@@ -3515,7 +3621,7 @@
           "summary": "BioLang package function ramachandran.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 28
+          "line": 32
         },
         {
           "name": "residues",
@@ -3523,7 +3629,7 @@
           "summary": "BioLang package function residues.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 22
+          "line": 26
         },
         {
           "name": "rmsd",
@@ -3531,7 +3637,7 @@
           "summary": "BioLang package function rmsd.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 24
+          "line": 28
         },
         {
           "name": "ss",
@@ -3539,7 +3645,7 @@
           "summary": "BioLang package function ss.",
           "fields": [],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 26
+          "line": 30
         },
         {
           "name": "ss_composition",
@@ -3552,7 +3658,34 @@
             "n_residues"
           ],
           "sourcePath": "packages/structure/src/mod.bl",
-          "line": 27
+          "line": 31
+        },
+        {
+          "name": "superposed",
+          "signature": "superposed(mobile, target)",
+          "summary": "BioLang package function superposed.",
+          "fields": [
+            "rmsd",
+            "translation"
+          ],
+          "sourcePath": "packages/structure/src/mod.bl",
+          "line": 36
+        },
+        {
+          "name": "surface",
+          "signature": "surface(pdb_table, options={})",
+          "summary": "BioLang package function surface.",
+          "fields": [],
+          "sourcePath": "packages/structure/src/mod.bl",
+          "line": 34
+        },
+        {
+          "name": "torsions",
+          "signature": "torsions(pdb_table)",
+          "summary": "BioLang package function torsions.",
+          "fields": [],
+          "sourcePath": "packages/structure/src/mod.bl",
+          "line": 33
         }
       ]
     },

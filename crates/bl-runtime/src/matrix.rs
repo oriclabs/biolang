@@ -368,6 +368,31 @@ fn builtin_matrix_from_table(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Matrix(m.into()))
 }
 
+/// A matrix as a table: a column `name` with its row names when it has them,
+/// then its columns, V1, V2, ... when they have no names.
+pub(crate) fn named_table(m: &Matrix) -> Value {
+    let mut columns: Vec<String> = Vec::with_capacity(m.ncol + 1);
+    if m.row_names.is_some() {
+        let taken = |name: &str| m.col_names.iter().flatten().any(|c| c == name);
+        let free = ["name", "row", "row_name"].into_iter().find(|n| !taken(n));
+        columns.push(free.unwrap_or("row_names").to_string());
+    }
+    match &m.col_names {
+        Some(names) => columns.extend(names.iter().cloned()),
+        None => columns.extend((1..=m.ncol).map(|i| format!("V{i}"))),
+    }
+    let rows = (0..m.nrow)
+        .map(|i| {
+            let name = m.row_names.as_ref().and_then(|names| names.get(i));
+            name.map(|n| Value::Str(n.clone()))
+                .into_iter()
+                .chain(m.row(i).into_iter().map(Value::Float))
+                .collect()
+        })
+        .collect();
+    Value::Table(Table::new(columns, rows))
+}
+
 fn builtin_matrix_to_table(args: Vec<Value>) -> Result<Value> {
     let m = require_matrix(&args[0], "matrix_to_table")?;
     let columns: Vec<String> = if let Some(ref names) = m.col_names {

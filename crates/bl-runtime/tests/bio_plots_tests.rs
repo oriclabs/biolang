@@ -667,6 +667,7 @@ fn test_clustered_heatmap_ascii() {
             ncol: 3,
             row_names: Some(vec!["r1".into(), "r2".into()]),
             col_names: Some(vec!["c1".into(), "c2".into(), "c3".into()]),
+            levels: None,
         }
         .into(),
     );
@@ -683,6 +684,7 @@ fn test_clustered_heatmap_svg() {
             ncol: 3,
             row_names: Some(vec!["r1".into(), "r2".into()]),
             col_names: Some(vec!["c1".into(), "c2".into(), "c3".into()]),
+            levels: None,
         }
         .into(),
     );
@@ -705,6 +707,7 @@ fn clustered_heatmap_freezes_nearest_neighbour_row_and_column_order() {
             ncol: 3,
             row_names: Some(vec!["r0".into(), "r1".into(), "r2".into()]),
             col_names: Some(vec!["c0".into(), "c1".into(), "c2".into()]),
+            levels: None,
         }
         .into(),
     );
@@ -737,6 +740,7 @@ fn hierarchical_heatmap_matches_base_r_hclust_leaf_order_and_heights() {
                 ncol: 3,
                 row_names: Some((0..5).map(|index| format!("r{index}")).collect()),
                 col_names: Some((0..3).map(|index| format!("c{index}")).collect()),
+                levels: None,
             }
             .into(),
         )
@@ -795,6 +799,7 @@ fn hierarchical_heatmap_validates_options_and_ward_distance() {
                 ncol: 2,
                 row_names: None,
                 col_names: None,
+                levels: None,
             }
             .into(),
         )
@@ -829,6 +834,7 @@ fn hierarchical_heatmap_supports_pearson_distance_for_expression_profiles() {
             ncol: 3,
             row_names: Some(vec!["same-a".into(), "same-b".into(), "opposite".into()]),
             col_names: Some(vec!["s1".into(), "s2".into(), "s3".into()]),
+            levels: None,
         }
         .into(),
     );
@@ -860,6 +866,7 @@ fn hierarchical_heatmap_can_pin_leaf_orientation_and_annotate_columns() {
                 "sample-b".into(),
                 "sample-c".into(),
             ]),
+            levels: None,
         }
         .into(),
     );
@@ -951,6 +958,7 @@ fn hierarchical_heatmap_survives_notebook_and_journal_widths() {
                 ncol: 3,
                 row_names: Some(vec!["TP53".into(), "BRCA1".into(), "EGFR".into()]),
                 col_names: Some(vec!["control".into(), "treated".into(), "recovery".into()]),
+                levels: None,
             }
             .into(),
         );
@@ -986,6 +994,7 @@ fn publication_clustered_heatmap_survives_notebook_and_journal_widths() {
                 ncol: 3,
                 row_names: Some(vec!["TP53".into(), "BRCA1".into(), "EGFR".into()]),
                 col_names: Some(vec!["control".into(), "treated".into(), "recovery".into()]),
+                levels: None,
             }
             .into(),
         )
@@ -1771,6 +1780,7 @@ fn test_hic_map_ascii() {
             ncol: 3,
             row_names: Some(vec!["bin1".into(), "bin2".into(), "bin3".into()]),
             col_names: Some(vec!["bin1".into(), "bin2".into(), "bin3".into()]),
+            levels: None,
         }
         .into(),
     );
@@ -1787,6 +1797,7 @@ fn test_hic_map_svg() {
             ncol: 2,
             row_names: None,
             col_names: None,
+            levels: None,
         }
         .into(),
     );

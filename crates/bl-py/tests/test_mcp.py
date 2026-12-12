@@ -27,6 +27,14 @@ def parsed(result):
     return json.loads(result.text)
 
 
+class Matrices(unittest.TestCase):
+    def test_a_matrix_keeps_its_numbers(self):
+        result = tools(bl.Session()).call("eval", {"code": "matrix([[1 / 3, 2], [3, 4]])"})
+        self.assertEqual(parsed(result)["value"], {
+            "nrow": 2, "ncol": 2, "row_names": None, "col_names": None,
+            "rows": [[1 / 3, 2.0], [3.0, 4.0]], "truncated": False})
+
+
 class Definitions(unittest.TestCase):
     def test_the_tools_are_those_of_bl_mcp(self):
         kit = tools(bl.Session())

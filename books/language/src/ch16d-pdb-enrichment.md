@@ -143,6 +143,30 @@ results
 
 Output columns: `term`, `es` (enrichment score), `nes` (normalized ES), `p_value`, `fdr`, `leading_edge`
 
+`gsea` counts among 1000 random sets, so no p-value is below 0.001 and the
+strongest pathways all look alike. `gsea_multilevel` estimates small p-values
+with the adaptive multilevel split of fgsea:
+
+```biolang
+let out = gsea_multilevel(ranked, gene_sets, {min_size: 15, max_size: 500})
+println(out.method)
+println(out.left_out |> head(5))       # sets too small or too large, and why
+println(out.notes)                     # ties, missing scores, limits reached
+
+gsea_plot(ranked, gene_sets.KEGG_CELL_CYCLE, {title: "Cell cycle"})
+```
+
+The columns of `out.results` are those of `gsea` with `size` and `log2_error`,
+the standard error of the base-2 logarithm of the p-value: 0.5 means the
+p-value is likely within a factor of 1.4 of the exact one. `{sample_size: 1001}` makes
+it about three times smaller. A p-value says how often a random set of the
+same size scores as much, among those that score on the same side.
+
+Genes with equal scores have no order. `gsea_multilevel` takes them as one step
+of the walk, so the results do not depend on how the table was sorted;
+`{ties: "in_order"}` keeps the order of the table, as fgsea does. The results
+of `nb_test` go in directly with `{score_col: "stat"}`.
+
 ### GMT File Format
 
 The GMT (Gene Matrix Transposed) format is tab-delimited:
@@ -217,3 +241,7 @@ k_results |> filter(|r| r.fdr < 0.05) |> each(|r|
 | `enrich(genes, sets, bg)` | List, Map, Int | Table | ORA with hypergeometric test + BH FDR |
 | `ora(genes, sets, bg)` | List, Map, Int | Table | Alias for `enrich()` |
 | `gsea(ranked, sets, seed?)` | Table, Map, Int | Table | GSEA with permutation test + BH FDR; fixed default seed, pass `seed:` to vary |
+| `gsea_multilevel(ranked, sets, options?)` | Table, Map, Record | Record | GSEA with accurate small p-values, set size limits and tie handling |
+| `running_enrichment(ranked, genes, options?)` | Table, List, Record | Record | Running sum of one set as numbers |
+| `gsea_plot(ranked, genes, options?)` | Table, List, Record | Str (SVG) | Figure of the running sum |
+| `parse_gmt(text)` | Str | Map{name -> List[Str]} | `read_gmt` for text |

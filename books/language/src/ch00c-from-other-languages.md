@@ -151,6 +151,31 @@ Ctrl-C stops a long call, and the session stays usable. What a script prints
 goes where Python's or R's own printing goes, so it shows in Jupyter and
 RStudio.
 
+## BioLang cells in Jupyter
+
+In a notebook with a Python kernel, load the extension once:
+
+```text
+%load_ext biolang
+```
+
+A cell that starts with `%%biolang` is then BioLang. `-i` gives it Python
+variables and `-o` makes its variables Python ones:
+
+```text
+%%biolang -i counts -o changed
+let changed = counts
+    |> mutate("fold", |r| r.treated / r.control)
+    |> filter(|r| r.fold >= 2.0 or r.fold <= 0.5)
+plot(changed, {type: "bar", x: "gene", y: "fold"})
+```
+
+The value of the last expression is the cell's output: a plot is a picture and
+a table is a table. Here `changed.to_pandas()` in the next Python cell gives a
+DataFrame. The cells share one session, so a function defined in one can be
+used in the next; `%%biolang --reset` starts with an empty one. On one line,
+`n = %biolang nrow(changed)` gives the value to Python.
+
 ## Other languages
 
 - **Go**, **.NET** and **Dart/Flutter** have packages of their own, with

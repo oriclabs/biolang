@@ -369,7 +369,7 @@ const bl = await BioLang.create({
 | `type` | BioLang runtime type |
 | `output` | Text written by `print` and `println` |
 | `structured` | Structured table or plot result |
-| `results` | All displayed structured values |
+| `results` | All displayed structured values, including those from before an error |
 | `trace` | Source line associated with each display |
 | `error` | Error message when execution failed |
 

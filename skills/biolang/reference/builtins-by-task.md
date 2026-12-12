@@ -60,7 +60,7 @@ Stream that reads one record at a time. `.gz` files are recognised by their exte
 | `read_genbank(path) → List[Record]` | GenBank or EMBL: `id`, `seq`, `organism`, ..., and `features` with `type`, `location`, `start`/`end` (1-based inclusive) and `qualifiers` (a list per name). `feature_seq(rec, f)`, `feature_translate(rec, f)`; `write_genbank(records, path)`. |
 | `read_blast(path, {columns, no_hits}?) → Table` | BLAST `-outfmt 6`, `7` or XML: `qseqid`, `sseqid`, `pident`, `length`, ..., `evalue`, `bitscore`, a row per HSP. |
 | `read_hmmer(path) → Table` | HMMER3 `--tblout` or `--domtblout`: `target`, `query`, `evalue`, `bitscore`, ...; domain tables add `i_evalue`, `env_start`, `env_end`. |
-| `read_alignment(path, {format, names, layout}?) → Record` | Clustal, Stockholm or PHYLIP, as `msa()` returns it: `names`, `sequences`, `n_seqs`, `length`. Goes to `consensus`, `distance_matrix`, `conservation_scores`, `alignment_view`. `alignments(path)` streams many; `write_alignment(aln, path)`. |
+| `read_alignment(path, {format, names, layout}?) → Record` | Clustal, Stockholm, PHYLIP or aligned FASTA, as `msa()` returns it: `names`, `sequences`, `n_seqs`, `length`. Goes to `consensus`, `distance_matrix`, `conservation_scores`, `alignment_view`. `alignments(path)` streams many; `write_alignment(aln, path)`. |
 | `read_gff(path) → Table` | `seqid`, `source`, `type`, `start` (1-based), `end`, `score`, `strand`, `phase`, `attributes`. |
 | `read_sam(path)` †, `read_bam(path)` † | Alignments as a table: `qname`, `flag`, `rname`, `pos`, `mapq`, `cigar`, ... |
 | `read_csv(path, {sep, header, stream}?) → Table\|Stream` | Column names from the first row; `stream: true` reads row by row. |
@@ -244,6 +244,14 @@ println(fasta("examples/sample-data/contigs.fa") |> stream_skip(3) |> count())  
 | `fisher_exact(a,b,c,d)` | 2x2 table; `p_value`, `odds_ratio`. |
 | `chi_square(obs, exp) → Record{chi2,p_value,df}` | Goodness of fit. |
 | `lm(x, y) → Record{slope,intercept,r_squared,p_value,std_error}` | Simple linear regression. |
+| `lm("y ~ x + group", table, options?)`, `glm(formula, table, family_or_options?)` | Formulas as in R: text columns and `factor(x)` are categories, `a:b`, `a * b`, `- 1`; `{reference: {group: "control"}}`. `terms` names the coefficients. |
+| `neighbor_joining(alignment, {model})`, `tree_reroot(tree, outgroup)`, `robinson_foulds(a, b)`, `to_newick(tree)` | Build, root, compare and write trees. A tree is an `nw_parse` table, Newick text or the `neighbor_joining` result. |
+| `read_structure(path, {model, altloc})`, `torsion_angles(atoms)`, `solvent_accessibility(atoms)`, `plddt(atoms)`, `superpose(mobile, target, {pair: "residue"})` | PDB and mmCIF structures as a table of atoms, and what to work out from it. `transform_coords(atoms, fit)` moves one onto another. |
+| `gsea_multilevel(ranked, sets, {min_size, max_size})`, `gsea_plot(ranked, genes)` | Preranked GSEA with accurate small p-values (fgsea's method), and its figure. `ranked` is a table with `gene` and `score`. |
+| `nb_fit(counts, design)`, `nb_test(fit, contrast)`, `nb_shrink(fit, coefficient)` | RNA-seq counts for any design (DESeq2's method). `import "differential" as de; de.rnaseq_de(counts, samples, "~ batch + group", {factor: "group", level: "treated"})` does all steps. |
+| `gene_lm_fit(log_expr, design)`, `gene_lm_test(fit, contrast)` | Log values with moderated variances (limma's method); a list of contrasts is an F test. |
+| `vst(counts)`, `tmm_factors(counts)` | Counts for PCA and heatmaps; TMM factors. |
+| `model_matrix(table, "~ batch + group")` | The design matrix, coded as R codes it. |
 | `p_adjust(pvals, method) → List` | Method `bh`, `by`, `bonferroni`, `holm`, `hochberg` or `hommel`. |
 | `log2(n)`, `log10(n)`, `log(n)`, `abs(n)`, `sqrt(n)`, `round(n, digits?)`, `floor(n)`, `ceil(n)`, `idiv(a, b)` | Arithmetic. |
 
@@ -273,6 +281,7 @@ Plot builtins return SVG text (a Str); `save_svg` writes it. `boxplot`, `bar_cha
 | `volcano(table, opts?) → SVG/PlotSpec` | A table with `log2fc` and `pvalue` columns. |
 | `heatmap(table, opts?) → SVG/PlotSpec`, `violin_plot(data, opts?)`, `density_plot(list, opts?)` | |
 | `save_svg(svg_or_spec, path, {profile, width_mm?, height_mm?, font?}?) -> Str` | Write SVG; returns the path. |
+| `save_pdf(svg_or_spec, path, {width_mm?, height_mm?}) -> Str (path)` | Write PDF; text stays text. |
 | `save_png(svg_or_spec, path, {scale?\|dpi?}) -> Str (path)` | Write PNG. |
 
 ```biolang

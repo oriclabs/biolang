@@ -286,7 +286,7 @@ jobs:
         run: |
           python -m venv .venv
           . .venv/bin/activate
-          pip install "maturin>=1.7,<2" numpy pandas
+          pip install "maturin>=1.7,<2" numpy pandas ipython
           maturin develop
           python -m unittest discover -s tests -v
       - uses: r-lib/actions/setup-r@v2

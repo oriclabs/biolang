@@ -5833,7 +5833,7 @@ fn grouped_relationship_diagnostic_plot(
                 None,
             ))
         }
-        None => crate::plot::hue_palette(fitted.len()),
+        None => theme.group_colours(fitted.len()),
     };
     // ggplot2's `geom_point()` is opaque by default; `alpha` restores the
     // translucency that helps when a dense cloud overplots itself.
@@ -6880,7 +6880,7 @@ fn group_diagnostic_plot(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let group_fills = fill_by_group.then(|| crate::plot::hue_palette(groups.len()));
+    let group_fills = fill_by_group.then(|| theme.group_colours(groups.len()));
     let show_box = match opts.get("box") {
         None | Some(Value::Bool(true)) => true,
         Some(Value::Bool(false)) => false,
@@ -8170,6 +8170,12 @@ fn association_record(table: &Table, opts: &RecordMap) -> Value {
 fn association_screen(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "stats_associations")?;
     let opts = options(&args, 1, "stats_associations")?;
+    check_named_columns(
+        table,
+        &opts,
+        &["subject_column", "exclude_columns", "categorical_columns"],
+        "stats_associations",
+    )?;
     Ok(association_record(table, &opts))
 }
 
@@ -8315,6 +8321,12 @@ fn scan_table(args: Vec<Value>) -> Result<Value> {
     let opts = options(&args, 1, "stats_scan")?;
     let options_value = Value::Record(opts.clone().into());
     let profile = profile_table(vec![args[0].clone(), options_value])?;
+    check_named_columns(
+        table,
+        &opts,
+        &["subject_column", "exclude_columns", "categorical_columns"],
+        "stats_scan",
+    )?;
     let associations = association_record(table, &opts);
     let max_details = opts
         .get("max_detail_columns")
@@ -9075,7 +9087,7 @@ fn linear_diagnostic_plot(args: Vec<Value>) -> Result<Value> {
         let mut levels = kept.iter().filter_map(category_label).collect::<Vec<_>>();
         levels.sort();
         levels.dedup();
-        let palette = crate::plot::hue_palette(levels.len());
+        let palette = crate::plot::stats_plot_theme(&opts).group_colours(levels.len());
         colour_of = Some(
             kept.iter()
                 .map(|item| {
@@ -9217,7 +9229,7 @@ fn linear_diagnostic_plot(args: Vec<Value>) -> Result<Value> {
             "start",
             theme.legend_size,
         );
-        let palette = crate::plot::hue_palette(levels.len());
+        let palette = theme.group_colours(levels.len());
         for (index, level) in levels.iter().enumerate() {
             let y = canvas.margin.top + 28.0 + 22.0 * index as f64;
             canvas.add_circle_with_opacity(legend_x + 5.0, y - 3.0, 3.5, &palette[index], 1.0);
@@ -9888,6 +9900,31 @@ fn option_string_list(opts: &RecordMap, name: &str, function: &str) -> Result<Ve
     }
 }
 
+/// Check that the columns these options name are in the table. A name that
+/// is not there would otherwise do nothing: a misspelled `exclude_columns`
+/// leaves the column in the model.
+fn check_named_columns(
+    table: &Table,
+    opts: &RecordMap,
+    names: &[&str],
+    function: &str,
+) -> Result<()> {
+    for option in names {
+        let named = match opts.get(*option) {
+            Some(Value::Str(column)) => vec![column.to_string()],
+            _ => option_string_list(opts, option, function)?,
+        };
+        if let Some(column) = named.iter().find(|name| table.col_index(name).is_none()) {
+            return Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                format!("{function}() option '{option}' names column '{column}', which is not in the table"),
+                None,
+            ));
+        }
+    }
+    Ok(())
+}
+
 enum PredictorEncoding {
     Numeric,
     Categorical(Vec<String>),
@@ -9928,6 +9965,12 @@ fn prepare_model(
             None,
         ));
     }
+    check_named_columns(
+        predictors,
+        opts,
+        &["exclude_columns", "categorical_columns"],
+        function,
+    )?;
     let mut excluded_names = option_string_list(opts, "exclude_columns", function)?
         .into_iter()
         .collect::<HashSet<_>>();
@@ -10004,6 +10047,12 @@ fn prepare_model(
                     ));
                 }
                 if levels.len() < 2 {
+                    // One category cannot be told from the intercept.
+                    encodings.push(record([
+                        ("column", text(name)),
+                        ("encoding", text("left_out_one_category")),
+                        ("features", list(Vec::new())),
+                    ]));
                     continue;
                 }
                 let reference = levels[0].clone();

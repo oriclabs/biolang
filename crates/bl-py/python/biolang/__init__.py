@@ -19,6 +19,9 @@ Those calls share one session. For your own variables and functions, open a
 
 Errors raise ``BioLangError``; ``.kind`` names the error. Ctrl-C stops a
 running call. What BioLang prints goes to ``sys.stdout`` as it is printed.
+
+In Jupyter, ``%load_ext biolang`` adds ``%%biolang`` cells; see
+``biolang.jupyter``.
 """
 
 from __future__ import annotations
@@ -72,6 +75,20 @@ def _builtin(name: str) -> Optional[Callable[..., Any]]:
     function.__qualname__ = name
     function.__doc__ = f"BioLang's {name}(); see https://biolang.dev for what it takes."
     return function
+
+
+def load_ipython_extension(ipython: Any) -> None:
+    """What ``%load_ext biolang`` calls: adds ``%%biolang`` cells to a notebook."""
+    from .jupyter import load_ipython_extension as load
+
+    load(ipython)
+
+
+def unload_ipython_extension(ipython: Any) -> None:
+    """What ``%unload_ext biolang`` calls."""
+    from .jupyter import unload_ipython_extension as unload
+
+    unload(ipython)
 
 
 def __getattr__(name: str) -> Callable[..., Any]:

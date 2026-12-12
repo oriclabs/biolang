@@ -165,6 +165,88 @@
         {"eval": "alignment_text({names: [\"a\", \"b\"], sequences: [\"AC.T\", \"ACGT\"]}, {format: \"phylip\"})", "expect": {"ok": true, "value": " 2 4\na         AC-T\nb         ACGT\n"}},
         {"call": "parse_alignment", "args": ["CLUSTAL W\n\na ACGT\nb ACG\n"], "expect": {"ok": false, "error_kind": "IOError", "error_contains": "line 4"}}
       ]
+    },
+    {
+      "name": "plots take a palette by name and a dark theme",
+      "steps": [
+        {"eval": "contains(plot(to_table([{x: 1, a: 2, b: 3}, {x: 2, a: 4, b: 5}]), {type: \"line\", y: [\"a\", \"b\"], palette: \"okabe_ito\"}), \"#e69f00\")", "expect": {"ok": true, "value": true}},
+        {"eval": "contains(heatmap([[0.0, 0.5], [0.75, 1.0]], {palette: \"cividis\", theme: \"dark\"}), \"#fee838\")", "expect": {"ok": true, "value": true}},
+        {"eval": "layered_plot(to_table([{x: 1.0, y: 2.0}]), {palette: \"rainbow\"})", "expect": {"ok": false, "error_contains": "okabe_ito"}}
+      ]
+    },
+    {
+      "name": "the marks of a plot carry their names",
+      "steps": [
+        {"eval": "contains(volcano(to_table([{gene: \"TP53\", log2fc: 2.5, pvalue: 0.001}, {gene: \"ACTB\", log2fc: 0.1, pvalue: 0.9}])), \"<title>TP53: log2fc 2.5, pvalue 0.001</title>\")", "expect": {"ok": true, "value": true}},
+        {"eval": "contains(volcano(to_table([{gene: \"TP53\", log2fc: 2.5, pvalue: 0.001}, {gene: \"ACTB\", log2fc: 0.1, pvalue: 0.9}]), {names: false}), \"data-label\")", "expect": {"ok": true, "value": false}},
+        {"eval": "volcano(to_table([{gene: \"TP53\", log2fc: 2.5, pvalue: 0.001}, {gene: \"ACTB\", log2fc: 0.1, pvalue: 0.9}]), {name_col: \"symbol\"})", "expect": {"ok": false, "error_contains": "column 'symbol' not found"}}
+      ]
+    },
+    {
+      "name": "plot_grid shares out its cells",
+      "steps": [
+        {"eval": "let p = plot([{x: 1, a: 2}, {x: 2, a: 4}] |> to_table())\nplot_grid([p, p, p], {layout: [\"AAB\", \"CCB\"], widths: [1, 1, 2], format: \"spec\"}).panels.width", "expect": {"ok": true, "value": [648.0, 630.0, 648.0]}},
+        {"eval": "let p = plot([{x: 1, a: 2}, {x: 2, a: 4}] |> to_table())\nplot_grid([p, p], {layout: [\"AAB\", \"BAA\"]})", "expect": {"ok": false, "error_contains": "not a rectangle"}}
+      ]
+    },
+    {
+      "name": "a formula fits every term or says why not",
+      "steps": [
+        {"eval": "let t = table({y: [1.0, 2.0, 4.0, 7.0, 3.0, 5.0], g: [\"a\", \"b\", \"a\", \"b\", \"a\", \"b\"], n: [1, 1, 2, 2, 3, 3]})\nlm(\"y ~ g * factor(n)\", table({y: [1.0, 2.0, 4.0, 7.0, 3.0, 5.0, 1.5], g: [\"a\", \"b\", \"a\", \"b\", \"a\", \"b\", \"a\"], n: [1, 1, 2, 2, 3, 3, 1]})).terms", "expect": {"ok": true, "value": ["(Intercept)", "gb", "factor(n)2", "factor(n)3", "gb:factor(n)2", "gb:factor(n)3"]}},
+        {"eval": "let t = table({y: [1.0, 2.0, 4.0, 7.0, 3.0, 5.0], g: [\"a\", \"b\", \"a\", \"b\", \"a\", \"b\"], n: [1, 1, 2, 2, 3, 3]})\nlen(lm(~y ~ g + factor(n), t).coefficients)", "expect": {"ok": true, "value": 4}},
+        {"eval": "let t = table({y: [1.0, 2.0, 4.0, 7.0, 3.0, 5.0], g: [\"a\", \"b\", \"a\", \"b\", \"a\", \"b\"], n: [1, 1, 2, 2, 3, 3]})\nlm(~y ~ log(n) + g, t)", "expect": {"ok": false, "error_contains": "log(n)"}},
+        {"eval": "let t = table({y: [1.0, 2.0, 4.0, 7.0, 3.0, 5.0], g: [\"a\", \"b\", \"a\", \"b\", \"a\", \"b\"], n: [1, 1, 2, 2, 3, 3]})\nrow_sums(model_matrix(t, \"~ g:n\"))", "expect": {"ok": true, "value": [2.0, 2.0, 3.0, 3.0, 4.0, 4.0]}}
+      ]
+    },
+    {
+      "name": "gene expression models",
+      "steps": [
+        {"eval": "let s = table({sample: [\"s1\", \"s2\", \"s3\", \"s4\", \"s5\", \"s6\"], g: [\"a\", \"a\", \"a\", \"b\", \"b\", \"b\"]})\nlet k = table({gene: [\"A\", \"B\", \"C\", \"D\"], s1: [52, 110, 300, 18], s2: [47, 98, 341, 25], s3: [61, 121, 288, 12], s4: [210, 105, 310, 20], s5: [188, 117, 295, 15], s6: [240, 99, 322, 27]})\nlet d = model_matrix(s, \"~ g\", {rows: \"sample\"})\nlet r = nb_test(nb_fit(k, d, {trend: \"mean\"}), {factor: \"g\", level: \"b\"}).results\n[r.gene[0], r.status[0], str(round(r.log2fc[0], 1)), str(r.padj[0] < 0.001), str(r.padj[2] < 0.05)]", "expect": {"ok": true, "value": ["A", "tested", "1.7", "true", "false"]}},
+        {"eval": "let s = table({sample: [\"s1\", \"s2\", \"s3\", \"s4\", \"s5\", \"s6\"], g: [\"a\", \"a\", \"a\", \"b\", \"b\", \"b\"]})\nlet k = table({gene: [\"A\", \"B\", \"C\", \"D\"], s1: [52, 110, 300, 18], s2: [47, 98, 341, 25], s3: [61, 121, 288, 12], s4: [210, 105, 310, 20], s5: [188, 117, 295, 15], s6: [240, 99, 322, 27]})\nlet d = model_matrix(s, \"~ g\", {rows: \"sample\"})\nnb_test(nb_fit(k, d, {trend: \"mean\"}), \"gc\")", "expect": {"ok": false, "error_contains": "the coefficients are (Intercept), gb"}},
+        {"eval": "let s = table({sample: [\"s1\", \"s2\", \"s3\", \"s4\", \"s5\", \"s6\"], g: [\"a\", \"a\", \"a\", \"b\", \"b\", \"b\"]})\nlet k = table({gene: [\"A\", \"B\", \"C\", \"D\"], s1: [52, 110, 300, 18], s2: [47, 98, 341, 25], s3: [61, 121, 288, 12], s4: [210, 105, 310, 20], s5: [188, 117, 295, 15], s6: [240, 99, 322, 27]})\nlet d = model_matrix(s, \"~ g\", {rows: \"sample\"})\ntmm_factors(k).reference", "expect": {"ok": true, "value": "s5"}}
+      ]
+    },
+    {
+      "name": "gene set enrichment with small p-values",
+      "steps": [
+        {"eval": "let t = table({gene: range(0, 200) |> map(|i| f\"g{i}\"), score: range(0, 200) |> map(|i| 100.0 - i)})\nlet sets = parse_gmt(\"TOP\\tnote\\tg0\\tg1\\tg2\\tg3\\tg4\\tg5\\tg6\\tg7\\tg8\\tg9\\tg10\\tg11\\tg12\\tg13\\tg14\\nFEW\\tnote\\tg1\\tg2\\n\")\nlet r = gsea_multilevel(t, sets)\n[r.results.term[0], str(r.results.p_value[0] < 0.000000000001), r.left_out.term[0], r.left_out.reason[0]]", "expect": {"ok": true, "value": ["TOP", "true", "FEW", "fewer than 15 genes in the ranking"]}},
+        {"eval": "let t = table({gene: range(0, 200) |> map(|i| f\"g{i}\"), score: range(0, 200) |> map(|i| 100.0 - i)})\nlet sets = parse_gmt(\"TOP\\tnote\\tg0\\tg1\\tg2\\tg3\\tg4\\tg5\\tg6\\tg7\\tg8\\tg9\\tg10\\tg11\\tg12\\tg13\\tg14\\nFEW\\tnote\\tg1\\tg2\\n\")\nrunning_enrichment(t, sets.TOP).es", "expect": {"ok": true, "value": 1.0}},
+        {"eval": "let t = table({gene: range(0, 200) |> map(|i| f\"g{i}\"), score: range(0, 200) |> map(|i| 100.0 - i)})\nlet sets = parse_gmt(\"TOP\\tnote\\tg0\\tg1\\tg2\\tg3\\tg4\\tg5\\tg6\\tg7\\tg8\\tg9\\tg10\\tg11\\tg12\\tg13\\tg14\\nFEW\\tnote\\tg1\\tg2\\n\")\nrunning_enrichment(t, [\"nope\"])", "expect": {"ok": false, "error_contains": "none of the set's genes"}}
+      ]
+    },
+    {
+      "name": "rooting, pruning and comparing trees",
+      "steps": [
+        {"eval": "[to_newick(tree_reroot(\"((a:1,b:1):1,(c:1,d:1):1);\", \"c\")), to_newick(tree_prune(\"((a:1,b:1):1,c:2);\", \"b\")), to_newick(tree_ladderize(\"(((a,b),c),d);\")), nexus_trees(to_nexus(\"((a,'b c'),d);\"))[0].newick]", "expect": {"ok": true, "value": ["(c:0.5,(d:1,(a:1,b:1):2):0.5);", "(a:2,c:2);", "(d,(c,(a,b)));", "((a,'b c'),d);"]}},
+        {"eval": "let d = robinson_foulds(\"((a,b),(c,d));\", \"((a,c),(b,d));\")\n[d.distance, d.shared, d.tips]", "expect": {"ok": true, "value": [2, 0, 4]}},
+        {"eval": "tree_reroot(\"((a,b),(c,d));\", [\"a\", \"c\"])", "expect": {"ok": false, "error_contains": "no branch separates the outgroup"}}
+      ]
+    },
+    {
+      "name": "structures and their geometry",
+      "steps": [
+        {"eval": "let a = pdb_parse(\"ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00 91.50           N\\nATOM      2  CA  ALA A   1       1.458   0.000   0.000  1.00 91.50           C\\nATOM      3  C   ALA A   1       2.009   1.420   0.000  1.00 91.50           C\\nATOM      4  N   GLY A   2       3.332   1.536   0.000  1.00 62.25           N\\nATOM      5  CA  GLY A   2       3.988   2.839   0.000  1.00 62.25           C\\nATOM      6  C   GLY A   2       5.498   2.672   0.300  1.00 62.25           C\")\nlet t = torsion_angles(a)\n[round(t[1].phi, 3), plddt(a)[0].plddt]", "expect": {"ok": true, "value": [168.102, 91.5]}},
+        {"eval": "let a = pdb_parse(\"ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00 91.50           N\\nATOM      2  CA  ALA A   1       1.458   0.000   0.000  1.00 91.50           C\\nATOM      3  C   ALA A   1       2.009   1.420   0.000  1.00 91.50           C\\nATOM      4  N   GLY A   2       3.332   1.536   0.000  1.00 62.25           N\\nATOM      5  CA  GLY A   2       3.988   2.839   0.000  1.00 62.25           C\\nATOM      6  C   GLY A   2       5.498   2.672   0.300  1.00 62.25           C\")\nsolvent_accessibility(a).resname", "expect": {"ok": true, "value": ["ALA", "GLY"]}},
+        {"eval": "let a = mmcif_parse(\"data_x\\nloop_\\n_atom_site.group_PDB\\n_atom_site.label_atom_id\\n_atom_site.label_comp_id\\n_atom_site.label_asym_id\\n_atom_site.auth_asym_id\\n_atom_site.Cartn_x\\n_atom_site.Cartn_y\\n_atom_site.Cartn_z\\nATOM CA ALA A H 1.5 2.5 3.5\\n\")\n[a[0].chain, mmcif_parse(\"data_x\\nloop_\\n_atom_site.group_PDB\\n_atom_site.label_atom_id\\n_atom_site.label_comp_id\\n_atom_site.label_asym_id\\n_atom_site.auth_asym_id\\n_atom_site.Cartn_x\\n_atom_site.Cartn_y\\n_atom_site.Cartn_z\\nATOM CA ALA A H 1.5 2.5 3.5\\n\", {names: \"archive\"})[0].chain]", "expect": {"ok": true, "value": ["H", "A"]}},
+        {"eval": "superpose([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 2.0, 0.0]], [[5.0, 5.0, 5.0], [5.0, 6.0, 5.0], [3.0, 5.0, 5.0]]).translation |> map(|x| round(x, 6))", "expect": {"ok": true, "value": [5.0, 5.0, 5.0]}},
+        {"eval": "mmcif_parse(\"data_x\\n_entry.id x\\n\")", "expect": {"ok": false, "error_contains": "no _atom_site table"}}
+      ]
+    },
+    {
+      "name": "aligned FASTA, and a matrix as a table and as JSON",
+      "steps": [
+        {"eval": "let fasta = \">a first\\nACGT\\nACGT\\n>b\\nACGA\\nAC-T\\n>c\\nTCGA\\nACGT\\n\"\nlet a = parse_alignment(fasta)\n{names: a.names, sequences: a.sequences, format: a.format}", "expect": {"ok": true, "value": {"format": "fasta", "names": ["a", "b", "c"], "sequences": ["ACGTACGT", "ACGAAC-T", "TCGAACGT"]}}},
+        {"eval": "colnames(to_table(distance_matrix(parse_alignment(\">a\\nACGT\\n>b\\nACGA\\n>c\\nTCGA\\n\"))))", "expect": {"ok": true, "value": ["name", "a", "b", "c"]}},
+        {"eval": "json_parse(json_stringify(matrix([[0.123456789, 1.5], [2.5, 3.5]])))", "expect": {"ok": true, "value": [[0.123456789, 1.5], [2.5, 3.5]]}},
+        {"eval": "parse_alignment(\">a\\nACGT\\n>b\\nACG\\n\")", "expect": {"ok": false, "error_contains": "are not aligned"}}
+      ]
+    },
+    {
+      "name": "options must be a record, and a contrast may name the reference",
+      "steps": [
+        {"eval": "distance_matrix([\"ACGT\", \"ACGA\"], \"k80\")", "expect": {"ok": false, "error_contains": "options must be a Record such as {model: \"k80\"}, got Str"}},
+        {"eval": "let s = table([{sample: \"s1\", group: \"a\"}, {sample: \"s2\", group: \"a\"}, {sample: \"s3\", group: \"b\"}, {sample: \"s4\", group: \"b\"}])\nlet x = table([{gene: \"g1\", s1: 1.0, s2: 1.5, s3: 3.0, s4: 3.5}, {gene: \"g2\", s1: 2.0, s2: 2.5, s3: 2.0, s4: 3.5}])\nlet f = gene_lm_fit(x, model_matrix(s, \"~ group\", {rows: \"sample\"}))\ngene_lm_test(f, {factor: \"group\", level: \"a\", versus: \"b\"}).results.log2fc |> map(|v| round(v, 6))", "expect": {"ok": true, "value": [-2.0, -0.5]}}
+      ]
     }
   ]
 }

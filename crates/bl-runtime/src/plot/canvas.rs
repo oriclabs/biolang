@@ -159,6 +159,19 @@ impl SvgCanvas {
         Self::with_theme(width, height, PlotTheme::from_name("biolang"))
     }
 
+    /// The canvas of a plot that has one look but for a dark page: every other
+    /// theme leaves it as it was.
+    pub(crate) fn for_options(width: f64, height: f64, opts: &RecordMap) -> Self {
+        let mut theme = plot_theme(opts);
+        if !theme.is_dark() {
+            theme = PlotTheme {
+                palette: theme.palette,
+                ..PlotTheme::from_name("biolang")
+            };
+        }
+        Self::with_theme(width, height, theme)
+    }
+
     pub(crate) fn with_theme(width: f64, height: f64, theme: PlotTheme) -> Self {
         Self {
             width,
@@ -406,9 +419,8 @@ impl SvgCanvas {
     ///
     /// The choice is the caller's; this exists so every plot makes it the same
     /// way and so the two paths cannot drift apart in appearance. Colours stay
-    /// strings on the vector path -- converting them to bytes and back would
-    /// silently blacken any named colour, since `hex_to_rgba` only understands
-    /// hex.
+    /// strings on the vector path, for the viewer to read; `colour_to_rgba`
+    /// reads the same forms for the raster.
     pub(crate) fn add_scatter<S: AsRef<str>>(
         &mut self,
         points: &[(f64, f64, S)],
@@ -419,7 +431,10 @@ impl SvgCanvas {
         if choice.enabled {
             let dots: Vec<(f64, f64, [u8; 4])> = points
                 .iter()
-                .map(|(x, y, fill)| (*x, *y, hex_to_rgba(fill.as_ref(), POINT_ALPHA)))
+                .map(|(x, y, fill)| {
+                    let fill = self.theme.ink(fill.as_ref(), true);
+                    (*x, *y, colour_to_rgba(fill, POINT_ALPHA))
+                })
                 .collect();
             self.add_point_raster(&dots, radius, area, choice.scale);
             return;
@@ -1073,7 +1088,11 @@ impl SvgCanvas {
             self.width, self.height, self.theme.background_colour
         ));
         for el in &self.elements {
-            svg.push_str(el);
+            if self.theme.is_dark() {
+                svg.push_str(&self.theme.on_background(el));
+            } else {
+                svg.push_str(el);
+            }
         }
         svg.push_str("</svg>");
         svg
@@ -1086,12 +1105,13 @@ impl SvgCanvas {
 ///
 /// Only when there is more than one: a legend for a single series is a caption
 /// repeating the axis label.
-pub(super) fn draw_legend(canvas: &mut SvgCanvas, names: &[String]) {
+pub(super) fn draw_legend(canvas: &mut SvgCanvas, names: &[String], colours: &[String]) {
     if names.len() < 2 {
         return;
     }
     let panel_right = canvas.margin.left + canvas.plot_width();
     let outside = canvas.theme.is_adaptive();
+    let start = canvas.elements.len();
     for (index, name) in names.iter().enumerate() {
         let y = canvas.margin.top + 14.0 + 18.0 * index as f64;
         let swatch_start = if outside {
@@ -1100,14 +1120,7 @@ pub(super) fn draw_legend(canvas: &mut SvgCanvas, names: &[String]) {
             panel_right - 30.0
         };
         let swatch_end = swatch_start + 22.0;
-        canvas.add_line(
-            swatch_start,
-            y,
-            swatch_end,
-            y,
-            PALETTE[index % PALETTE.len()],
-            3.0,
-        );
+        canvas.add_line(swatch_start, y, swatch_end, y, &colours[index], 3.0);
         canvas.add_text(
             if outside {
                 swatch_end + 6.0
@@ -1120,6 +1133,15 @@ pub(super) fn draw_legend(canvas: &mut SvgCanvas, names: &[String]) {
             canvas.theme.legend_size,
         );
     }
+    canvas.legend_group(
+        start,
+        "",
+        names
+            .iter()
+            .map(String::as_str)
+            .zip(colours.iter().map(String::as_str)),
+        outside.then_some(panel_right + 8.0),
+    );
 }
 
 pub(super) fn legend_reserve_width(theme: PlotTheme, names: &[String]) -> f64 {

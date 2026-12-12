@@ -727,7 +727,7 @@ pub(super) fn builtin_lollipop_legacy(args: Vec<Value>) -> Result<Value> {
     if fmt == "svg" {
         let w = get_opt_f64(&opts, "width", 800.0);
         let h = get_opt_f64(&opts, "height", 300.0);
-        let mut c = SvgCanvas::new(w, h);
+        let mut c = SvgCanvas::for_options(w, h, &opts);
         let xs = Scale {
             domain: xr,
             range: (c.margin.left, c.margin.left + c.plot_width()),
@@ -744,7 +744,10 @@ pub(super) fn builtin_lollipop_legacy(args: Vec<Value>) -> Result<Value> {
             let height_val = heights.as_ref().map(|h| h[i]).unwrap_or(1.0);
             let y = y_scale.map(height_val);
             c.add_line(x, bar_y, x, y, "#333", 1.5);
-            c.add_circle(x, y, 5.0, PALETTE[i % PALETTE.len()]);
+            let colour = c
+                .theme
+                .category(i, positions.len(), PALETTE[i % PALETTE.len()]);
+            c.add_circle(x, y, 5.0, colour);
             if let Some(ref lbls) = labels {
                 c.add_text(x, y - 8.0, &lbls[i], "middle", 8.0);
             }
@@ -1336,7 +1339,7 @@ pub(super) fn builtin_hic_map(args: Vec<Value>) -> Result<Value> {
                 } else {
                     ((v - vmin) / (vmax - vmin)).clamp(0.0, 1.0)
                 };
-                let color = sequential_color(t);
+                let color = c.theme.ramp(t).unwrap_or_else(|| sequential_color(t));
                 c.add_rect(
                     c.margin.left + col as f64 * cell,
                     c.margin.top + r as f64 * cell,
@@ -2365,7 +2368,7 @@ pub(super) fn builtin_sashimi_legacy(args: Vec<Value>) -> Result<Value> {
     if fmt == "svg" {
         let w = get_opt_f64(&opts, "width", 800.0);
         let h = get_opt_f64(&opts, "height", 300.0);
-        let mut c = SvgCanvas::new(w, h);
+        let mut c = SvgCanvas::for_options(w, h, &opts);
         let xs = Scale {
             domain: xr,
             range: (c.margin.left, c.margin.left + c.plot_width()),
@@ -2648,7 +2651,7 @@ pub(super) fn builtin_alignment_view(args: Vec<Value>) -> Result<Value> {
         let h_auto = pos_h + (sequences.len() + 1) as f64 * cell_h + cons_h + 60.0;
         let w = get_opt_f64(&opts, "width", w_auto.min(1200.0));
         let h = get_opt_f64(&opts, "height", h_auto.min(800.0));
-        let mut c = SvgCanvas::new(w, h);
+        let mut c = SvgCanvas::for_options(w, h, &opts);
         c.margin.left = label_w;
         c.margin.top = 50.0;
 

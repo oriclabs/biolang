@@ -1,12 +1,17 @@
 import "structure" as st
 
-let pred = st.load("data/alphafold_prediction.pdb")
-let exp  = st.load("data/experimental.pdb")
+let pred = st.load("data/alphafold_prediction.cif")
+let exp  = st.load("data/experimental.cif")
 
-let pred_ca = st.ca_atoms(pred)
-let exp_ca  = st.ca_atoms(exp)
+# How sure the prediction is, residue by residue.
+let sure = st.confidence(pred)
+println(sure |> filter(|r| r.plddt >= 70.0) |> nrow)
 
-println(st.rmsd(pred_ca, exp_ca))
-println(st.ss_composition(pred_ca))
-println(st.contacts(pred_ca, 8.0))
-println(st.ramachandran(st.backbone(st.chain(pred, "A"))))
+# Move it onto the experiment by the alpha carbons of the residues both have.
+let fit = st.superposed(pred, exp)
+println(fit.rmsd, " over ", fit.pairs, " residues")
+let moved = fit.moved
+
+println(st.ss_composition(st.ca_atoms(pred)))
+println(st.torsions(st.chain(pred, "A")))
+println(st.surface(pred) |> filter(|r| r.relative != nil and r.relative < 0.2))

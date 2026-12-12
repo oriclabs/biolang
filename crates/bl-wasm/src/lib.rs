@@ -400,7 +400,9 @@ fn field_value_in(
 ///
 /// This state is shared by every caller of the module-level API. Concurrent or
 /// security-sensitive embedders should construct `WasmSession` instead.
-/// Returns JSON: `{ok, value, type, output, error}`.
+/// Returns JSON: `{ok, value, type, structured, results, trace, output}`, or,
+/// for a failed run, `{ok, error, results, trace, output}` with what it
+/// displayed and printed before the error.
 ///
 /// @deprecated Use `WasmSession.evaluate` for isolated state.
 #[wasm_bindgen]
@@ -529,10 +531,13 @@ fn evaluate_in(cell: &RefCell<Option<Interpreter>>, source: &str) -> String {
                     "output": drain_output(&buf),
                 })
             }
+            // What the run displayed before it failed is still the caller's.
             Err(e) => {
                 serde_json::json!({
                     "ok": false,
                     "error": e.message,
+                    "results": displayed.lock().map(|seen| seen.clone()).unwrap_or_default(),
+                    "trace": traced.lock().map(|trace| trace.clone()).unwrap_or_default(),
                     "output": drain_output(&buf),
                 })
             }
@@ -2052,5 +2057,36 @@ mod keyword_list_tests {
         let listed: Vec<String> = serde_json::from_str(&super::list_keywords()).unwrap();
         assert!(listed.iter().any(|word| word == "unless"));
         assert_eq!(listed.len(), bl_lexer::TokenKind::KEYWORDS.len());
+    }
+}
+
+#[cfg(test)]
+mod failed_run_tests {
+    use super::evaluate_in;
+
+    #[test]
+    fn a_failed_run_returns_what_it_displayed_before_the_error() {
+        let cell = std::cell::RefCell::new(None);
+        let run = |source: &str| -> serde_json::Value {
+            serde_json::from_str(&evaluate_in(&cell, source)).unwrap()
+        };
+        let got = run("let t = [{x: 1, y: 2}, {x: 2, y: 4}] |> to_table()\n\
+             println(plot(t))\n\
+             println(t)\n\
+             missing_name");
+        assert_eq!(got["ok"], false);
+        assert!(got["error"].as_str().unwrap().contains("missing_name"));
+        assert!(got["output"].as_str().unwrap().contains("<svg"));
+        let results = got["results"].as_array().unwrap();
+        assert_eq!(results.len(), 2, "{results:?}");
+        assert_eq!(results[0]["kind"], "plot");
+        assert!(results[0]["data"].as_str().unwrap().contains("<svg"));
+        assert_eq!(got["trace"][0]["line"], 2);
+        assert_eq!(got["trace"][1]["line"], 3);
+        assert!(got.get("value").is_none() && got.get("structured").is_none());
+
+        // Nothing of it stays for the next run.
+        assert_eq!(run("1 / 0")["results"], serde_json::json!([]));
+        assert_eq!(run("3")["results"], serde_json::json!([]));
     }
 }

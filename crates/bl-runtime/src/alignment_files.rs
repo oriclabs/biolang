@@ -1,4 +1,4 @@
-//! Clustal, Stockholm and PHYLIP files: `alignments`, `read_alignment`,
+//! Clustal, Stockholm, PHYLIP and aligned FASTA files: `alignments`, `read_alignment`,
 //! `parse_alignment`, `parse_alignments`, `alignment_text` and
 //! `write_alignment`.
 //!
@@ -8,8 +8,8 @@
 use std::collections::VecDeque;
 
 use bl_core::bio_core::alignment_files::{
-    read_clustal, read_phylip, write_clustal, write_phylip, write_stockholm, Alignment, Format,
-    Layout, Names, StockholmReader,
+    read_aligned_fasta, read_clustal, read_phylip, write_aligned_fasta, write_clustal,
+    write_phylip, write_stockholm, Alignment, Format, Layout, Names, StockholmReader,
 };
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::{Arity, RecordMap, StreamFailure, StreamValue, Table, Value};
@@ -96,7 +96,12 @@ impl Choice {
             crate::options::one_of(func, key, given, accepted)?;
             Ok(accepted.iter().position(|a| *a == given))
         };
-        let formats = [Format::Clustal, Format::Stockholm, Format::Phylip];
+        let formats = [
+            Format::Clustal,
+            Format::Stockholm,
+            Format::Phylip,
+            Format::Fasta,
+        ];
         let format = one_of("format", &formats.map(Format::name))?.map(|i| formats[i]);
         let names = one_of("names", &["strict", "relaxed"])?;
         let layout = one_of("layout", &["interleaved", "sequential"])?;
@@ -176,14 +181,9 @@ impl Alignments {
         out.format = match choice.format.or_else(|| Format::of_first_line(&first)) {
             Some(format) => format,
             None => {
-                let hint = if first.starts_with('>') {
-                    "; this looks like FASTA, which read_fasta() reads"
-                } else {
-                    ""
-                };
                 return Err(out.bad(format!(
-                    "line {number}: this starts neither a Clustal, a Stockholm nor a PHYLIP \
-                     file{hint}"
+                    "line {number}: this starts neither a Clustal, a Stockholm, a PHYLIP nor a \
+                     FASTA file"
                 )));
             }
         };
@@ -198,6 +198,7 @@ impl Alignments {
         }
         let read = match out.format {
             Format::Phylip => read_phylip(&all, choice.names, choice.layout),
+            Format::Fasta => read_aligned_fasta(&all),
             _ => read_clustal(&all),
         };
         out.ready = read.map_err(|e| out.bad(e))?.into();
@@ -359,13 +360,14 @@ fn texts(
             None if !path.is_empty() => format_of_path(path).ok_or_else(|| {
                 let message = format!(
                     "cannot tell the format from the name {path:?}; say which with \
-                     {{format: \"clustal\"}}, \"stockholm\" or \"phylip\""
+                     {{format: \"clustal\"}}, \"stockholm\", \"phylip\" or \"fasta\""
                 );
                 type_error(func, message)
             })?,
             None => match map.get("format") {
                 Some(Value::Str(s)) if s == "stockholm" => Format::Stockholm,
                 Some(Value::Str(s)) if s == "phylip" => Format::Phylip,
+                Some(Value::Str(s)) if s == "fasta" => Format::Fasta,
                 _ => Format::Clustal,
             },
         };
@@ -373,6 +375,7 @@ fn texts(
         let written = alignment_of(map).and_then(|a| match format {
             Format::Clustal => write_clustal(&a),
             Format::Stockholm => write_stockholm(&a),
+            Format::Fasta => write_aligned_fasta(&a),
             Format::Phylip => write_phylip(
                 &a,
                 choice.names.unwrap_or(Names::Relaxed),
@@ -401,6 +404,7 @@ fn format_of_path(path: &str) -> Option<Format> {
         "aln" | "clustal" | "clustalw" | "clw" => Some(Format::Clustal),
         "sto" | "stk" | "sth" | "stockholm" => Some(Format::Stockholm),
         "phy" | "phylip" | "ph" => Some(Format::Phylip),
+        "fa" | "fasta" | "afa" | "fas" | "mfa" => Some(Format::Fasta),
         _ => None,
     }
 }

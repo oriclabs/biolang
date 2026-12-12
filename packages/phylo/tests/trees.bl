@@ -95,3 +95,29 @@ fn test_nexus_tree_with_a_translate_block() {
     assert near(ph.distance(parsed, "Human", "Chimp"), 0.3, 0.0000001)
     assert near(ph.distance(parsed, "Human", "Gorilla"), 0.9, 0.0000001)
 }
+
+fn test_rooting_pruning_and_writing() {
+    # The root goes on the branch to A, half way: 0.5 on either side.
+    let rooted = ph.reroot(tree, "A")
+    assert ph.leaves(rooted) |> sort == ["A", "B", "C", "D"]
+    assert near(ph.distance(rooted, "A", "D"), 15.0, 0.0000001)
+    assert near(filter(rooted, |r| r.label == "A")[0].branch_length, 0.5, 0.0000001)
+    # The longest path is B to D, 16 long, so the root is 8 from both.
+    let middle = ph.midpoint_root(tree)
+    assert near(ph.distance(middle, "B", "D"), 16.0, 0.0000001)
+    # Without B, A hangs on the root by 1 + 3.
+    assert to_newick(ph.prune(tree, "B")) == "(A:4,(C:4,D:5):6);"
+    assert to_newick(ph.keep_tips(tree, ["C", "D"])) == "(C:4,D:5);"
+}
+
+fn test_comparing_trees() {
+    let other = ph.from_string("((A:1,C:2):3,(B:4,D:5):6);")
+    assert ph.compare(tree, tree).distance == 0
+    assert ph.compare(tree, other).distance == 2
+    assert ph.compare(tree, other, {rooted: true}).distance == 4
+}
+
+fn test_neighbor_joining_of_an_alignment() {
+    let nj = ph.build_nj({names: ["w", "x", "y", "z"], sequences: ["AAAAAAAAAA", "AAAAAAAAAT", "CCCAAAAAAA", "CCCCAAAAAA"]})
+    assert ph.compare(nj, "((w,x),(y,z));").distance == 0
+}

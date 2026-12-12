@@ -260,9 +260,48 @@ fn extract_aligned_sequences(val: &Value, func: &str) -> Result<Vec<(String, Str
             }
             Ok(result)
         }
+        // What read_fasta gives.
+        Value::Table(table) => {
+            let at = |names: [&str; 2]| names.iter().find_map(|n| table.col_index(n));
+            let Some(column) = at(["seq", "sequence"]) else {
+                return Err(BioLangError::type_error(
+                    format!("{func}() requires a Table with a column seq, as read_fasta() gives"),
+                    None,
+                ));
+            };
+            let names = at(["id", "name"]);
+            let mut result: Vec<(String, String)> = Vec::with_capacity(table.num_rows());
+            for (i, row) in table.rows.iter().enumerate() {
+                let name = match names.map(|n| &row[n]) {
+                    Some(Value::Str(name)) => name.clone(),
+                    _ => format!("seq{}", i + 1),
+                };
+                let sequence = get_seq_str(&row[column], func)?;
+                if let Some((first, other)) = result.first() {
+                    if other.len() != sequence.len() {
+                        return Err(BioLangError::type_error(
+                            format!(
+                                "{func}(): {name:?} has {} letters and {first:?} has {}, so these sequences are not aligned; msa() aligns them",
+                                sequence.len(),
+                                other.len()
+                            ),
+                            None,
+                        ));
+                    }
+                }
+                result.push((name, sequence));
+            }
+            if result.len() < 2 {
+                return Err(BioLangError::type_error(
+                    format!("{func}() requires at least 2 sequences"),
+                    None,
+                ));
+            }
+            Ok(result)
+        }
         _ => Err(BioLangError::type_error(
             format!(
-                "{func}() requires a List or MSA Record, got {}",
+                "{func}() requires a List, an alignment Record or a read_fasta() Table, got {}",
                 val.type_of()
             ),
             None,
@@ -525,26 +564,39 @@ fn transfer_gaps(original: &str, consensus_aligned: &[u8]) -> String {
 fn builtin_distance_matrix(args: Vec<Value>) -> Result<Value> {
     let seqs = extract_aligned_sequences(&args[0], "distance_matrix")?;
 
-    // Parse optional opts
-    let model = if args.len() > 1 {
-        if let Value::Record(opts) = &args[1] {
-            match opts.get("model") {
-                Some(Value::Str(m)) => m.clone(),
-                _ => "p_distance".to_string(),
+    let model = match args.get(1) {
+        None | Some(Value::Nil) => "p_distance",
+        Some(Value::Record(opts) | Value::Map(opts)) => match opts.get("model") {
+            None | Some(Value::Nil) => "p_distance",
+            Some(Value::Str(m)) => m.as_str(),
+            Some(other) => {
+                return Err(BioLangError::type_error(
+                    format!(
+                        "distance_matrix() model must be Str, got {}",
+                        other.type_of()
+                    ),
+                    None,
+                ))
             }
-        } else {
-            "p_distance".to_string()
+        },
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                "distance_matrix(): options must be a Record such as {{model: \"k80\"}}, got {}",
+                other.type_of()
+            ),
+                None,
+            ))
         }
-    } else {
-        "p_distance".to_string()
     };
+    let bases = base_frequencies(&seqs);
 
     let n = seqs.len();
     let mut data = vec![0.0f64; n * n];
 
     for i in 0..n {
         for j in (i + 1)..n {
-            let dist = pairwise_distance(&seqs[i].1, &seqs[j].1, &model)?;
+            let dist = pairwise_distance(&seqs[i].1, &seqs[j].1, model, bases)?;
             data[i * n + j] = dist;
             data[j * n + i] = dist;
         }
@@ -559,50 +611,129 @@ fn builtin_distance_matrix(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Matrix(m.into()))
 }
 
-/// Compute pairwise distance between two aligned sequences.
-fn pairwise_distance(seq1: &str, seq2: &str, model: &str) -> Result<f64> {
-    let a = seq1.as_bytes();
-    let b = seq2.as_bytes();
-    let len = a.len().min(b.len());
+/// The place of a base in `ACGT`; nothing for a gap or an ambiguous letter.
+fn base_index(b: u8) -> Option<usize> {
+    match b.to_ascii_uppercase() {
+        b'A' => Some(0),
+        b'C' => Some(1),
+        b'G' => Some(2),
+        b'T' | b'U' => Some(3),
+        _ => None,
+    }
+}
 
-    let mut diffs = 0usize;
-    let mut compared = 0usize;
-
-    for i in 0..len {
-        // Skip positions where either has a gap
-        if matches!(a[i], b'-' | b'.') || matches!(b[i], b'-' | b'.') {
-            continue;
+/// The share of A, C, G and T in all the sequences together.
+fn base_frequencies(seqs: &[(String, String)]) -> [f64; 4] {
+    let mut counts = [0.0; 4];
+    for (_, seq) in seqs {
+        for i in seq.bytes().filter_map(base_index) {
+            counts[i] += 1.0;
         }
+    }
+    let all: f64 = counts.iter().sum();
+    counts.map(|c| c / all.max(1.0))
+}
+
+/// Compute pairwise distance between two aligned sequences. `bases` are the
+/// base frequencies the TN93 model takes.
+fn pairwise_distance(seq1: &str, seq2: &str, model: &str, bases: [f64; 4]) -> Result<f64> {
+    let pairs = || {
+        seq1.bytes()
+            .zip(seq2.bytes())
+            .filter(|(a, b)| !matches!(a, b'-' | b'.') && !matches!(b, b'-' | b'.'))
+    };
+    if matches!(model, "k80" | "tn93") {
+        return nucleotide_distance(pairs(), model, bases);
+    }
+    let (mut diffs, mut compared) = (0usize, 0usize);
+    for (a, b) in pairs() {
         compared += 1;
-        if !a[i].eq_ignore_ascii_case(&b[i]) {
+        if !a.eq_ignore_ascii_case(&b) {
             diffs += 1;
         }
     }
-
-    if compared == 0 {
-        return Ok(1.0); // no comparable positions
-    }
-
-    match model {
-        "hamming" => Ok(diffs as f64),
-        "p_distance" => Ok(diffs as f64 / compared as f64),
-        "jc" => {
-            let p = diffs as f64 / compared as f64;
-            let inner = 1.0 - (4.0 / 3.0) * p;
-            if inner <= 0.0 {
-                // Saturation — return a large distance
-                Ok(f64::INFINITY)
-            } else {
-                Ok(-0.75 * inner.ln())
-            }
+    let p = diffs as f64 / compared.max(1) as f64;
+    // Nothing is left of the logarithm when the sequences have changed so
+    // much that the model cannot tell how much.
+    let log = |share: f64| {
+        if share <= 0.0 {
+            f64::INFINITY
+        } else {
+            -share.ln()
         }
-        _ => Err(BioLangError::type_error(
-            format!(
-                "distance_matrix() unknown model '{model}', expected 'hamming', 'p_distance', or 'jc'"
-            ),
-            None,
-        )),
+    };
+    let distance = match model {
+        "hamming" => diffs as f64,
+        "p_distance" => p,
+        "jc" => 0.75 * log(1.0 - 4.0 / 3.0 * p),
+        "poisson" => log(1.0 - p),
+        // Kimura 1983: his approximation to the PAM distance.
+        "kimura_protein" => log(1.0 - p - 0.2 * p * p),
+        _ => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "distance_matrix() unknown model \"{model}\"; use one of \"p_distance\", \"hamming\", \"jc\", \"k80\" or \"tn93\" for DNA, \"poisson\" or \"kimura_protein\" for protein"
+                ),
+                None,
+            ))
+        }
+    };
+    // Sequences with no column in common are as far apart as can be.
+    Ok(if compared == 0 { 1.0 } else { distance })
+}
+
+/// Distances that tell transitions (A-G, C-T) from transversions, over the
+/// columns where both have one of the four bases: K80 (Kimura 1980) and TN93
+/// (Tamura & Nei 1993).
+fn nucleotide_distance(
+    pairs: impl Iterator<Item = (u8, u8)>,
+    model: &str,
+    [a, c, g, t]: [f64; 4],
+) -> Result<f64> {
+    let mut seen = [[0.0f64; 4]; 4];
+    let mut compared = 0.0;
+    for (x, y) in pairs {
+        if let (Some(i), Some(j)) = (base_index(x), base_index(y)) {
+            seen[i][j] += 1.0;
+            compared += 1.0;
+        }
     }
+    if compared == 0.0 {
+        return Ok(1.0);
+    }
+    let purines = (seen[0][2] + seen[2][0]) / compared;
+    let pyrimidines = (seen[1][3] + seen[3][1]) / compared;
+    let same: f64 = (0..4).map(|i| seen[i][i]).sum::<f64>() / compared;
+    let across = 1.0 - same - purines - pyrimidines;
+    // `rate` times the logarithm of `share`, which is nothing at all when the
+    // bases it is about do not occur.
+    let term = |rate: f64, share: f64| {
+        if rate == 0.0 {
+            0.0
+        } else if share <= 0.0 {
+            f64::INFINITY
+        } else {
+            -rate * share.ln()
+        }
+    };
+    let across = if across.abs() < 1e-15 { 0.0 } else { across };
+    if model == "k80" {
+        let transitions = purines + pyrimidines;
+        return Ok(term(0.5, 1.0 - 2.0 * transitions - across) + term(0.25, 1.0 - 2.0 * across));
+    }
+    let (r, y) = (a + g, c + t);
+    if r == 0.0 || y == 0.0 {
+        return Err(BioLangError::type_error(
+            "distance_matrix() model \"tn93\" needs both purines and pyrimidines in the sequences",
+            None,
+        ));
+    }
+    let (k1, k2) = (2.0 * a * g / r, 2.0 * t * c / y);
+    let k3 = 2.0 * (r * y - a * g * y / r - t * c * r / y);
+    let less = |changed: f64, rate: f64| if changed == 0.0 { 0.0 } else { changed / rate };
+    Ok(term(k1, 1.0 - less(purines, k1) - across / (2.0 * r))
+        + term(k2, 1.0 - less(pyrimidines, k2) - across / (2.0 * y))
+        + term(k3, 1.0 - across / (2.0 * r * y)))
 }
 
 // ── Conservation Scores ────────────────────────────────────────────

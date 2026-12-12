@@ -48,8 +48,8 @@ Options:
   `y_breaks`, `x_minor_breaks`, `y_minor_breaks`. Category axes use 0.6-unit
   expansion. `x_levels`, `color_levels`, `shape_levels`, and `facet_levels`
   explicitly order categories and must include all observed categories.
-- Aesthetics: `palette` (a list with at least one colour per mapped category;
-  default hue palette), `color_type: "categorical"` for numeric category codes,
+- Aesthetics: `palette` (a list with at least one colour per mapped category,
+  or `"okabe_ito"`, `"viridis"` or `"cividis"`; default hue palette), `color_type: "categorical"` for numeric category codes,
   `color_breaks` for the continuous blue CIELAB scale, `shapes` (circle, triangle,
   square), `alpha` (0–1), and point `size` (radius in pixels).
 - Jitter: `jitter_width` (default 0.4 x units), `jitter_height` (default 0),
@@ -65,7 +65,7 @@ Options:
   `facet_by`, `facet_columns`, `facet_gap` (31), `strip_height` (24),
   `label_wrap` (character width, 0 disables wrapping). Facets share scales and
   compute summaries independently; geometry is clipped to each panel.
-- Styling: `theme` (`grey` or `bw`), `vertical_grid`, `horizontal_grid`,
+- Styling: `theme` (`grey`, `bw` or `dark`), `vertical_grid`, `horizontal_grid`,
   `legend`, `legend_width` (reserved space; set 0 when disabling a previously
   explicitly sized legend), `legend_y`, `title`, `subtitle`, `xlabel`, `ylabel`,
   `axis_size`, `title_size`, and `title_bold`.
@@ -79,6 +79,118 @@ and a density table). This is the same computed geometry used for rendering.
 and native `save_png`. SVG is the default; `html`/`canvas` provide the existing
 standalone SVG/canvas export wrapper. Browser figures also use Studio's export
 controls. ASCII rendering is not supported for this plot kind.
+
+## Plot themes and palettes
+
+`{theme: "..."}` sets the look of a plot: `publication`, `minimal`, `ggplot`,
+`classic` or `dark`. `dark` works on every plot and suits a dark page or slide;
+the others apply to the plots that list `theme` in their signature.
+
+`{palette: "..."}` sets the colours of groups and values on the plots that list
+`palette`:
+
+| Palette | For |
+|---|---|
+| `"okabe_ito"` | Up to eight groups. Values drawn under it take viridis |
+| `"viridis"` | Ordered groups, and values from low to high |
+| `"cividis"` | The same; it looks much alike with and without red-green colour blindness |
+
+All three can be told apart with the common forms of colour blindness. Options that take a colour accept any CSS
+colour: a name such as `steelblue`, `#rgb`, `#rrggbb`, `rgb(...)` or `hsl(...)`.
+
+On the dark theme the marks stand out at least 3 to 1 from the page (the ratio
+WCAG 2 asks of graphics). Colours that fall short there, such as the usual blue,
+are drawn lighter, also when you name one of them yourself. Values drawn as
+points or bars under viridis and cividis start at the first colour that stands
+out. The cells of a heatmap, which are read against each other, start a fifth of
+the way up.
+
+```text
+umap_plot(cells, {color: "cluster", palette: "okabe_ito", theme: "dark"})
+heatmap(matrix, {palette: "cividis"})
+```
+
+## Names on plots
+
+The marks of a plot carry what they stand for: the gene, variant, sample or cell
+and the values it was drawn from. A browser, Studio and most SVG viewers show it
+when the pointer rests on a mark, and nothing that is drawn changes. A page can
+read the same from the mark's `data-label` and `data-value` attributes.
+
+| Plots | What a mark carries |
+|---|---|
+| `volcano`, `volcano_plot`, `ma_plot` | The gene, its fold change and p-value or mean |
+| `manhattan` | The variant, its position and p-value |
+| `pca_plot`, `umap_plot`, `feature_plot` | The sample or cell, its position, group and value |
+| `plot` (scatter and error bars), `layered_plot` | The row, and the columns plotted |
+| `heatmap`, `clustered_heatmap` | The row, the column and the value |
+| `forest_plot` | The study, the estimate and its interval |
+| `kaplan_meier` | For each step: the group, time, survival, number at risk and events |
+
+Names come from the first of the columns `gene`, `name`, `id`, or a text column
+called `symbol`, `gene_name`, `gene_id`, `snp`, `rsid`, `variant`, `sample`,
+`sample_id`, `cell`, `cell_id` or `barcode`. `{name_col: "..."}` chooses another.
+
+Each name adds some 150 bytes, so a plot names up to 1,000 marks. Past that it
+names the 1,000 that rank highest: the smallest p-values (in a Manhattan plot,
+highlighted variants first), the largest changes in an MA plot, the largest
+values in a heatmap or a plot coloured by a `feature`. Where nothing ranks the
+points, as in a scatter or a PCA, a larger plot names none, or in `umap_plot`
+only the labelled ones. `{names: 200}` sets another number, `{names: true}` names
+every mark and `{names: false}` none. When the points are drawn as one image,
+the named ones still answer the pointer.
+
+```text
+volcano(results, {names: 200, name_col: "symbol"})
+```
+
+## Figures of several panels
+
+`plot_grid(plots, options)` puts plots side by side, as SVG text or as
+specifications (`format: "spec"`), with a letter on each.
+
+| Option | Meaning |
+|---|---|
+| `columns` | Panels in a row |
+| `widths`, `heights` | Weights for the columns and the rows: `widths: [2, 1]` makes the first twice as wide. The figure keeps its size |
+| `layout` | Which cells each panel takes, one text for each row: A is the first panel, B the second, `.` an empty cell |
+| `panel_width`, `panel_height`, `gap` | The mean size of a cell, and the space between two |
+| `panel_labels` | Labels in place of A, B, C |
+| `shared_xlabel`, `shared_ylabel` | One axis label for all, in place of each panel's own |
+| `legend` | `"shared"`, or a table with `label` and `color` |
+
+A specification is drawn to the shape of its cell, at one scale, so that text has
+the same size in every panel. A finished SVG keeps its shape inside the cell.
+
+`legend: "shared"` takes the legend of groups from the panels and draws it once, at
+the right. The panels that have one must have the same: the same names in the same
+order with the same colours. Where only some write a title over it, that one is
+used. Colour bars stay where they are.
+
+```text
+let volcano = volcano(results, {format: "spec"})
+let ma = ma_plot(results, {format: "spec"})
+let pca = pca_plot(samples, {group_col: "condition", format: "spec"})
+plot_grid([volcano, ma, pca], {layout: ["AAB", "AAC"]})
+```
+
+## Saving a figure
+
+| Builtin | Writes |
+|---|---|
+| `save_svg(plot, path, {width_mm?, height_mm?, profile?, font?}?)` | SVG, for the web or a drawing program |
+| `save_pdf(plot, path, {width_mm?, height_mm?}?)` | A PDF of one page, for a paper or print |
+| `save_png(plot, path, {scale?\|dpi?}?)` | PNG, for a slide or a page that takes only images |
+
+Each takes SVG text or a plot specification. In the PDF, lines are lines and text
+is text: it can be searched, copied and edited. The points of a large scatter that
+the plot drew as one image are an image in the PDF too. `width_mm: 85` alone is a
+journal column, with the height the figure's shape gives; with both sides the figure
+is fitted inside the page. The PDF and the PNG are not available in the browser.
+
+```text
+volcano(results) |> save_pdf("volcano.pdf", {width_mm: 85})
+```
 
 ## Sequence Operations
 
@@ -236,7 +348,7 @@ sample sheets, variant tables, and expression matrices.
 
 | Builtin | Description |
 |---|---|
-| `table(data) -> Table` | Create a table from a list of records, or from a record of columns. Columns keep the order they were written in |
+| `table(data) -> Table` | Create a table from a list of records, from a record of columns, or from a Matrix, whose row names become a first column `name`. Columns keep the order they were written in |
 | `select(tbl, ...cols) -> Table` | Pick columns by name |
 | `mutate(tbl, name, fn) -> Table` | Add or transform a column |
 | `summarize(grouped, \|key, rows\| {...}) -> Table` | Aggregate grouped data via closure |
@@ -289,8 +401,8 @@ or `.bgz` write BGZF-compressed output.
 | `feature_translate(record, feature, options?) -> Protein` | The protein of a GenBank CDS, by its own `/transl_table` and `/codon_start` |
 | `read_blast(path, {columns, no_hits}?) -> Table` | BLAST results, `-outfmt 6`, `7` or XML, one row per alignment under BLAST's column names; `parse_blast(text)` takes text |
 | `read_hmmer(path) -> Table` | HMMER3 `--tblout` or `--domtblout`; `parse_hmmer(text)` takes text |
-| `read_alignment(path, {format, names, layout}?) -> Record` | A Clustal, Stockholm or PHYLIP alignment: `names`, `sequences`, `n_seqs`, `length`, and Stockholm's annotations; `alignments(path)` streams a file of many, `parse_alignment(text)` and `parse_alignments(text)` take text |
-| `write_alignment(alignment, path, {format, names, layout}?) -> Int` | Write Clustal, Stockholm or PHYLIP, by the extension or `format`; `alignment_text(alignment)` returns the text |
+| `read_alignment(path, {format, names, layout}?) -> Record` | A Clustal, Stockholm, PHYLIP or aligned FASTA alignment: `names`, `sequences`, `n_seqs`, `length`, and Stockholm's annotations; `alignments(path)` streams a file of many, `parse_alignment(text)` and `parse_alignments(text)` take text |
+| `write_alignment(alignment, path, {format, names, layout}?) -> Int` | Write Clustal, Stockholm, PHYLIP or FASTA, by the extension or `format`; `alignment_text(alignment)` returns the text |
 | `read_gff(path, region?) -> Table` | Parse GFF/GTF; columns include `seqid`, `type`, `start`, `end`, and raw `attributes` text |
 | `read_bam(path, region?) -> Table` | Parse BAM; with a region, only the reads overlapping it (needs an index). The columns are the eleven SAM fields (`qname`, `flag`, `rname`, `pos`, `mapq`, `cigar`, `rnext`, `pnext`, `tlen`, `seq`, `qual`) and what `aligned_read()` computes from them: `is_paired`, `is_proper_pair`, `is_mapped`, `is_unmapped`, `is_reverse`, `is_mate_unmapped`, `is_mate_reverse`, `is_read1`, `is_read2`, `is_secondary`, `is_qc_fail`, `is_duplicate`, `is_supplementary`, `is_primary`, `aligned_length`, `query_length`, `end_pos` and `interval`. `read_sam`, `bam()`, `sam()` and `read_cram` give the same fields; `read_sam` on a BAM file says to use `read_bam` |
 | `read_cram(path, region?)`, `read_cram(path, {reference, region}) -> Table` | Parse CRAM 3.0/3.1 into `read_bam`'s columns. `reference` is the FASTA (with `.fai`) the file was compressed against, not needed when it carries its own bases; a region reads only the containers the `.crai` points to |
@@ -492,7 +604,7 @@ hypothesis testing.
 | `pairwise_ttest(groups, options?) -> Record` | Explicit pairwise t-tests; defaults to Welch with Holm correction. Supports `variance: "welch"|"pooled"` and `adjust: "holm"|"bonferroni"|"bh"|"none"`. |
 | `fisher_exact(a, b, c, d, options?) -> Record` | Fisher's exact test on a 2x2 table; labels its sample cross-product odds ratio and Wald log-odds confidence interval. |
 | `p_adjust(pvals, method?) -> List[Float]` | Multiple testing correction (default: Benjamini-Hochberg) |
-| `lm(xs, ys) -> Record` | Simple linear regression; returns `{slope, intercept, r_squared}` |
+| `lm(xs, ys) -> Record` | Simple linear regression; returns `{slope, intercept, r_squared}`. `lm("y ~ x1 + x2", table)` takes several predictors: see [model formulas](#model-formulas) |
 | `ks_test(xs, ys) -> Record` | Kolmogorov-Smirnov test |
 | `mean_phred(quals) -> Float` | Mean Phred quality score from a quality string |
 
@@ -854,7 +966,7 @@ serialization.
 | `kb(n) -> Int` | Convert kilobases to base pairs (`n * 1000`) |
 | `mb(n) -> Int` | Convert megabases to base pairs (`n * 1_000_000`) |
 | `gb(n) -> Int` | Convert gigabases to base pairs (`n * 1_000_000_000`) |
-| `json_stringify(val) -> Str` | Serialize any value to a JSON string |
+| `json_stringify(val) -> Str` | Serialize any value to a JSON string; a Matrix becomes a list of its rows |
 | `json_parse(s) -> Any` | Parse a JSON string into a BioLang value |
 | `env(name) -> Str \| Nil` | Read an environment variable |
 | `exit(code?) -> Never` | Terminate the process with an exit code (default: 0) |
@@ -975,19 +1087,130 @@ let results = de.de_welch(norm, [0, 1, 2], [3, 4, 5])
 results |> filter(|r| r.padj <= 0.05 && abs(r.log2fc) >= 1.0)
 ```
 
+### Differential expression
+
+`nb_fit` models raw counts with a negative binomial distribution for any
+design `model_matrix` can write, sharing information between genes as Love,
+Huber & Anders (2014) describe. `gene_lm_fit` does the same for log values
+with the moderated variances of Smyth (2004). The `differential` package puts
+the steps together in `rnaseq_de` and `moderated_de`.
+
+| Builtin | Arity | Description |
+|---|---|---|
+| `nb_fit(counts, design, options?)` | 2-3 | Fit every gene: `genes` (mean, dispersions, outliers), `coefficients`, `standard_errors`, `size_factors`, `trend`. Options `size_factors`, `trend` (`"parametric"`, `"mean"`), `dispersions`, `replace_outliers`, `gene_col` |
+| `nb_test(fit, contrast, options?)` | 2-3 | Wald test: `results` with `log2fc`, `se`, `stat`, `pvalue`, `padj`, `status`. Options `threshold`, `alternative`, `alpha`, `filter`, `cooks` |
+| `nb_shrink(fit, coefficient, options?)` | 2-3 | Shrunken fold changes with `posterior_sd`, `lfsr`, `svalue`. Options `prior` (`"cauchy"`, `"normal"`), `scale` |
+| `vst(counts_or_fit, options?)` | 1-2 | Variance-stabilised log2 counts for PCA and heatmaps |
+| `tmm_factors(counts, options?)` | 1-2 | TMM scaling factors (Robinson & Oshlack 2010) |
+| `gene_lm_fit(log_expr, design, options?)` | 2-3 | Linear model of every gene with moderated variances. Option `gene_col` |
+| `gene_lm_test(fit, contrast)` | 2 | Moderated t test; a list of contrasts gives an F test |
+
+A contrast is the name of a coefficient, `{factor: "group", level: "b",
+versus: "a"}` for one category against another (the reference, when `versus` is
+left out), weights `{coefficient: weight}`, or a list of weights. `"~ group"`
+and `"~ 0 + group"` give the same comparison. When the factor interacts with
+another variable, the comparison holds where that variable is at its reference,
+or 0, and the result's `contrast` says so. `nb_shrink` needs a design with an
+intercept, where differences from the reference are coefficients.
+
+The genes of a table are named by its one column of text. When they are
+numbers, such as Entrez identifiers, name the column: `{gene_col: "entrez"}`. A
+column of whole numbers with a name like an identifier's is refused otherwise,
+as it would be taken for a sample.
+
+With two or three samples a group, the share of false discoveries runs above
+the one asked for, as it does with DESeq2: there is little to judge a gene's
+spread by. Five or more samples a group bring it to about what was asked, and a
+`threshold` on the fold change leaves out most of the doubtful genes.
+
+```biolang
+let samples = table({
+  sample: ["s1", "s2", "s3", "s4", "s5", "s6"],
+  group: ["control", "control", "control", "treated", "treated", "treated"]
+})
+let counts = table({
+  gene: ["A", "B", "C", "D", "E", "F"],
+  s1: [52, 110, 300, 18, 75, 940], s2: [47, 98, 341, 25, 66, 1010], s3: [61, 121, 288, 12, 81, 890],
+  s4: [210, 105, 310, 20, 70, 1005], s5: [188, 117, 295, 15, 88, 930], s6: [240, 99, 322, 27, 69, 980]
+})
+let fit = nb_fit(counts, model_matrix(samples, "~ group", {rows: "sample"}), {trend: "mean"})
+let test = nb_test(fit, "grouptreated")
+println(test.results.gene[0], round(test.results.log2fc[0], 1))
+println(test.summary.significant)
+```
+
+Where this differs from the packages:
+
+- Dispersions are the peak of the published likelihood found from the
+  published starting value. DESeq2's own search stops earlier for many genes,
+  so its dispersions, trend and p-values differ a little from these. Given the
+  same dispersions, fold changes, standard errors, p-values, the filter and
+  the adjusted p-values are the same.
+- Genes with an outlying count are nearly always the ones DESeq2 finds. The
+  paper does not say how the dispersion behind Cook's distances is kept from
+  being inflated by the outlier itself, so that was worked out from the
+  distances DESeq2 gives: the largest trimmed variance of the groups, and a
+  dispersion of at least 0.04. In 16 simulated designs (groups of 3, 4, 5 and
+  8, two or three groups, with and without a batch) 982 of the 984 genes
+  DESeq2 left without a p-value were left without one here, and no others;
+  the two were within 0.3% of the cut-off.
+- In a design with more terms than the compared factor, a gene with no counts
+  in either of the two compared groups has a small fold change with a very
+  large standard error, where DESeq2 gives exactly 0 and p = 1.
+- Outliers are looked for in groups of three or more samples with the same row
+  of the design, so never with a numeric covariate that differs between all
+  samples.
+- `regularised log`, likelihood-ratio tests and `voom` weights are not here.
+
 ---
 
 ## Phylogenetics
 
-Builtins for Newick tree parsing and distance-based phylogenetics.
+Builtins for reading, changing, comparing and building trees. A tree is the
+table of `nw_parse`; every function below also takes Newick text or the result
+of `neighbor_joining`, except `tree_leaves` and `tree_mrca`, which take the
+table.
 
 | Builtin | Arity | Description |
 |---|---|---|
-| `nw_parse(newick_str)` | 1 | Parse a Newick string into a tree record |
+| `nw_parse(newick)` | 1 | Tree table of Newick text: node, parent, label, branch_length |
+| `to_newick(tree)` | 1 | Newick text of a tree |
+| `nexus_trees(text)` | 1 | Every tree of a Nexus file: name, rooted, newick |
+| `nexus_tree(text)` | 1 | The first of them, as Newick text |
+| `to_nexus(trees, options?)` | 1-2 | Nexus text of one or more trees |
 | `tree_leaves(tree)` | 1 | List all leaf names in the tree |
-| `patristic_distance(tree, leaf_a, leaf_b)` | 3 | Sum of branch lengths between two leaves |
+| `tree_mrca(tree, tips)` | 2 | Node number of the most recent common ancestor, as in ape |
+| `tree_reroot(tree, outgroup, options?)` | 2-3 | Root between the outgroup and the other tips |
+| `tree_midpoint_root(tree)` | 1 | Root half way between the two tips furthest apart |
+| `tree_prune(tree, tips, options?)` | 2-3 | Remove tips, or `{keep: true}` keep only them |
+| `tree_ladderize(tree, options?)` | 1-2 | Order branches by the number of tips |
+| `robinson_foulds(a, b, options?)` | 2-3 | Distance between two trees |
+| `patristic_distance(tree, a, b)` | 3 | Sum of branch lengths between two tips |
 | `nw_to_distance_matrix(tree)` | 1 | All-pairs patristic distance matrix |
+| `distance_matrix(alignment, {model}?)` | 1-2 | Distances between aligned sequences |
+| `neighbor_joining(alignment, {model}?)` | 1-2 | Tree of an alignment, or of a distance matrix |
 | `upgma(leaves, dist_matrix)` | 2 | UPGMA tree reconstruction from a distance matrix |
+
+From an alignment to a rooted tree:
+
+```biolang
+let alignment = {
+  names: ["human", "chimp", "gorilla", "mouse"],
+  sequences: ["ACGTACGTACGTACGTACGT", "ACGTACGTACGTACGTACGA",
+              "ACGTACGTACGAACGTACCA", "TCGAACGTTCGAACTTACCA"]
+}
+let tree = neighbor_joining(alignment, {model: "k80"}) |> tree_reroot("mouse") |> tree_ladderize()
+println(to_newick(tree))
+let other = "((human,gorilla),chimp,mouse);"
+let apart = robinson_foulds(tree, other)
+println(apart.distance, apart.only_first)
+```
+
+Inner names that are all numbers are taken for support values, which belong to
+branches: when the root moves they stay with the groups they support. A
+negative branch that neighbour joining finds is set to 0. Rooting, pruning and
+tree distances were compared with ape and phangorn on trees of 5 to 65 tips,
+and distances and trees from an alignment with ape's.
 
 ```biolang
 import "phylo" as ph
@@ -1071,6 +1294,43 @@ defaults.
 | `bootstrap_ci(values, n, conf)` | 3 | Percentile bootstrap CI; returns `{mean, lower, upper, std_err}` |
 | `genomic_inflation(p_values)` | 1 | Genomic inflation factor λ from GWAS p-values |
 | `pearson_correlation(x, y)` | 2 | Pearson r; NaN when either input does not vary |
+
+### Model formulas
+
+`lm`, `glm` and `model_matrix` read a formula the way R does, as text
+(`"y ~ x + group"`) or as a literal (`~y ~ x + group`). The two forms take the
+same things.
+
+| Term | Meaning |
+|---|---|
+| `x` | A numeric column as it is. A text column, or one declared with `set_measure(t, col, "nominal")`, is categories: one coefficient for each but the first, which is the reference |
+| `factor(x)` | A column of codes as categories |
+| `a:b` | The interaction of two columns |
+| `a * b` | `a + b + a:b` |
+| `a / b` | `a + a:b` |
+| `- 1` or `0 +` | No intercept |
+| `.` | Every column but the outcome (text form) |
+
+`{reference: {group: "control"}}` names the category the others are compared
+with. Anything else, such as `log(x)`, is an error: add the values as a column
+and name the column. A term is never left out of the model without saying so.
+
+| Builtin | Arity | Description |
+|---|---|---|
+| `lm(formula, table, options?)` | 2-3 | Least squares: `terms`, `coefficients`, `std_errors`, `t_values`, `p_values`, `r_squared`, `adj_r_squared`, `f_statistic`, `f_p_value` and `references` |
+| `glm(formula, table, family_or_options?)` | 2-3 | Generalised linear model: `binomial`, `gaussian`, `poisson`, `quasipoisson` or `negative_binomial` |
+| `model_matrix(table, formula, options?)` | 2-3 | The design matrix of `"~ batch + group"`, columns named as R names them. `{rows: "sample"}` names the rows |
+
+```biolang
+let plants = table({
+  height: [20.1, 22.4, 25.3, 27.9, 19.2, 24.8],
+  light: ["low", "low", "high", "high", "low", "high"],
+  water: [1, 2, 1, 2, 1, 2]
+})
+let fit = lm("height ~ light + factor(water)", plants, {reference: {light: "low"}})
+println(fit.terms)         # [(Intercept), lighthigh, factor(water)2]
+println(fit.references)    # {light: low, factor(water): 1}
+```
 
 ### Mixed-effects models
 
@@ -1334,16 +1594,57 @@ meth.density(positions, 200)
 
 ## Protein Structure
 
-Builtins for PDB parsing, structural alignment (Kabsch RMSD), contact maps,
-and secondary structure assignment.
+Builtins that read PDB and mmCIF files, superpose structures, measure torsion
+angles and solvent-accessible surface, and find contacts and secondary structure.
 
 | Builtin | Arity | Description |
 |---|---|---|
-| `pdb_parse(text)` | 1 | Parse PDB ATOM records into a table with chain/residue/coordinate fields. First model and first alternate location only; `serial` and `resseq` are Int |
+| `read_structure(path, options?)` | 1-2 | A PDB or mmCIF file, plain or gzipped, as a table of atoms: `record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element` |
+| `pdb_parse(text, options?)` | 1-2 | The same from PDB text |
+| `mmcif_parse(text, options?)` | 1-2 | The same from mmCIF text |
+| `torsion_angles(atoms)` | 1 | `phi`, `psi`, `omega` and `chi1` to `chi5` in degrees per residue |
+| `dihedral(a, b, c, d)` | 4 | The dihedral angle of four points, in degrees |
+| `solvent_accessibility(atoms, options?)` | 1-2 | Solvent-accessible surface per residue or atom: `sasa` in Å², and `relative` |
+| `plddt(atoms)` | 1 | AlphaFold's confidence per residue, with its band |
+| `superpose(mobile, target, {pair}?)` | 2-3 | The rotation and translation that bring one set of points nearest to another, and the RMSD left |
+| `transform_coords(points, transform)` | 2 | Points or a structure table moved by such a result |
 | `rmsd(coords_a, coords_b)` | 2 | Optimal Kabsch RMSD between two Cα coordinate sets |
-| `contact_map(coords, dist)` | 2 | Boolean contact matrix at `dist` Å cutoff |
+| `contact_map(coords, dist)` | 2 | Table `i, j, distance` of the pairs of points within `dist` Å |
 | `secondary_structure(coords)` | 1 | H (helix), E (strand) or C (coil) per residue, from CA–CA distances to residues i+2, i+3 and i+4. An approximation, not DSSP |
-| `backbone_angles(coords)` | 1 | Phi/psi dihedral angles for Ramachandran analysis: table `chain, resseq, phi, psi` in file order |
+| `backbone_angles(atoms)` | 1 | `chain, resseq, phi, psi` in file order, NaN at chain ends and gaps |
+
+A file may hold an atom more than once. The options of the readers say what to
+keep:
+
+| Option | Values |
+|---|---|
+| `model` | A model's number, or `"all"`. The first when not given |
+| `altloc` | `"first"` (the default): location A of a residue, or its first without an A. `"highest"`: the one with the most occupancy. A letter, or `"all"` |
+| `details` | `true` adds the columns `icode`, `altloc`, `occupancy` and `model`. On when `model` or `altloc` is `"all"` |
+| `names` | For mmCIF: `"author"` (the default) has the chains, numbers and names of the PDB file, `"archive"` those of the archive (`label_`) |
+
+A residue keeps to one location, as two can be two kinds of residue.
+
+`solvent_accessibility` rolls a probe of 1.4 Å over the atoms (Shrake and Rupley
+1973) with Bondi's radii. It leaves out water, hydrogens and the other HETATM
+atoms unless `hetero` or `hydrogens` is true. `relative` is the share of the most
+surface that residue shows in a Gly-X-Gly peptide (Tien and others 2013). An
+element without a radius, such as iron, needs one in `{radii: {FE: 1.5}}`.
+Against Biopython 1.87 with the same number of test points, the atoms of five
+structures were within 0.04 Å², one test point.
+
+The B-factor column of an AlphaFold model holds its confidence (pLDDT), from 0 to
+100, where more is better. `plddt` reads it. In an experimental structure the
+column holds B factors, where less is better.
+
+```text
+let model = read_structure("AF-P69905-F1-model_v6.cif")
+let found = read_structure("4hhb.cif") |> filter(|a| a.chain == "A")
+let sure = plddt(model) |> filter(|r| r.plddt >= 70)
+let fit = superpose(model, found, {pair: "residue"})
+fit.rmsd
+let moved = transform_coords(model, fit)
+```
 
 ```biolang
 import "structure" as st

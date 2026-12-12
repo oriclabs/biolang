@@ -58,6 +58,7 @@ pub(super) fn render_pca_scores_svg(
     pc2: &[f64],
     labels: Option<&[String]>,
     row_names: Option<&[String]>,
+    names: Option<&[String]>,
     pct1: f64,
     pct2: f64,
     opts: &RecordMap,
@@ -92,7 +93,10 @@ pub(super) fn render_pca_scores_svg(
             }
         }
     }
-    let colours = if get_opt_str(opts, "palette", "").eq_ignore_ascii_case("ggplot") {
+    let count = next_colour.max(1);
+    let colours = if canvas.theme.palette.is_some() {
+        canvas.theme.group_colours(count)
+    } else if get_opt_str(opts, "palette", "").eq_ignore_ascii_case("ggplot") {
         hue_palette(next_colour.max(1))
     } else {
         (0..next_colour.max(1))
@@ -137,8 +141,39 @@ pub(super) fn render_pca_scores_svg(
     }
     let raster = raster_choice(opts, "pca_plot", finite_rows.len())?;
     let area = canvas.point_area();
-    canvas.add_scatter(
+    let axis = |key: &str, usual: &str| {
+        let name = get_opt_str(opts, key, usual);
+        name.split(" (").next().unwrap_or(name).to_string()
+    };
+    let (x_name, y_name) = (axis("x_label", "PC1"), axis("y_label", "PC2"));
+    let marks = mark_names(
+        opts,
+        "pca_plot",
+        finite_rows.len(),
+        |_| f64::NAN,
+        |point| {
+            let row = finite_rows[point];
+            let mut value = format!(
+                "{x_name} {}, {y_name} {}",
+                mark_number(pc1[row]),
+                mark_number(pc2[row])
+            );
+            if let Some(group) = labels.map(|values| &values[row]) {
+                value.push_str(&format!(", {group}"));
+            }
+            MarkName {
+                label: names
+                    .or(row_names)
+                    .and_then(|names| names.get(row))
+                    .cloned()
+                    .unwrap_or_default(),
+                value,
+            }
+        },
+    )?;
+    canvas.add_named_scatter(
         &points,
+        &marks,
         get_opt_f64(opts, "point_radius", 4.0).clamp(1.0, 12.0),
         area,
         raster,
@@ -157,6 +192,7 @@ pub(super) fn render_pca_scores_svg(
     if labels.is_some() {
         let lx = canvas.margin.left + canvas.plot_width() + 22.0;
         let legend_title = get_opt_str(opts, "legend_title", "group");
+        let start = canvas.elements.len();
         canvas.add_text(
             lx - 4.0,
             canvas.margin.top + 8.0,
@@ -169,6 +205,15 @@ pub(super) fn render_pca_scores_svg(
             canvas.add_circle(lx, ly, 4.0, &colours[index]);
             canvas.add_text(lx + 8.0, ly + 4.0, name, "start", 10.0);
         }
+        canvas.legend_group(
+            start,
+            legend_title,
+            legend_entries
+                .iter()
+                .map(String::as_str)
+                .zip(colours.iter().map(String::as_str)),
+            Some(lx - 10.0),
+        );
     }
     let x_label = opts
         .get("x_label")
@@ -217,6 +262,7 @@ pub(super) fn pca_plot_spec_value(
     pc2: &[f64],
     labels: Option<&[String]>,
     row_names: Option<&[String]>,
+    names: Option<&[String]>,
     pct1: f64,
     pct2: f64,
     input_features: usize,
@@ -227,9 +273,11 @@ pub(super) fn pca_plot_spec_value(
         .filter(|&index| pc1[index].is_finite() && pc2[index].is_finite())
         .count();
     let raster = raster_choice(opts, "pca_plot", rendered_points)?;
+    // Names that are not written on the plot have a column of their own.
+    let names = names.filter(|_| row_names.is_none());
     let rows = (0..point_count)
         .map(|index| {
-            vec![
+            let mut row = vec![
                 Value::Int(index as i64),
                 Value::Float(pc1[index]),
                 Value::Float(pc2[index]),
@@ -241,16 +289,20 @@ pub(super) fn pca_plot_spec_value(
                     .and_then(|values| values.get(index))
                     .map(|value| Value::Str(value.clone()))
                     .unwrap_or(Value::Nil),
-            ]
+            ];
+            if let Some(names) = names {
+                row.push(Value::Str(names.get(index).cloned().unwrap_or_default()));
+            }
+            row
         })
         .collect::<Vec<_>>();
-    let data = Value::Table(Table::new(
-        ["source_row", "pc1", "pc2", "group", "label"]
-            .into_iter()
-            .map(str::to_string)
-            .collect(),
-        rows,
-    ));
+    let mut columns = ["source_row", "pc1", "pc2", "group", "label"]
+        .map(str::to_string)
+        .to_vec();
+    if names.is_some() {
+        columns.push("name".into());
+    }
+    let data = Value::Table(Table::new(columns, rows));
     let non_finite_coordinates = point_count - rendered_points;
     let warnings = if non_finite_coordinates == 0 {
         Vec::new()
@@ -381,6 +433,7 @@ pub(crate) fn render_pca_plot_spec_value(
         "raster_scale",
         "width",
         "height",
+        "names",
     ] {
         if let Some(override_value) = render_options.get(key) {
             options.insert(key.into(), override_value.clone());
@@ -395,6 +448,11 @@ pub(crate) fn render_pca_plot_spec_value(
     };
     let labels = if options.get("has_labels").is_some_and(Value::is_truthy) {
         Some(extract_str_col(table, "label")?)
+    } else {
+        None
+    };
+    let names = if table.col_index("name").is_some() {
+        Some(extract_str_col(table, "name")?)
     } else {
         None
     };
@@ -423,6 +481,7 @@ pub(crate) fn render_pca_plot_spec_value(
         &pc2,
         groups.as_deref(),
         labels.as_deref(),
+        names.as_deref(),
         pct1,
         pct2,
         &options,
@@ -512,6 +571,12 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
         } else {
             None
         };
+        let names = match opts.get("label_col").and_then(Value::as_str) {
+            Some(column) if !column.is_empty() && !opts.contains_key("name_col") => {
+                extract_str_col(table, column).ok()
+            }
+            _ => crate::plot::row_names(&args[0], &opts, "pca_plot")?,
+        };
         let pct1 = get_opt_f64(&opts, "pc1_variance_percent", 0.0);
         let pct2 = get_opt_f64(&opts, "pc2_variance_percent", 0.0);
         if fmt == "svg" {
@@ -520,6 +585,7 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
                 &pc2,
                 labels.as_deref(),
                 row_names.as_deref(),
+                names.as_deref(),
                 pct1,
                 pct2,
                 &opts,
@@ -531,11 +597,13 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
             &pc2,
             labels.as_deref(),
             row_names.as_deref(),
+            names.as_deref(),
             pct1,
             pct2,
             2,
             &opts,
         )?;
+        let spec = keep_options(spec, &opts);
         if matches!(fmt.as_str(), "spec" | "data") {
             return Ok(spec);
         }
@@ -598,8 +666,10 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
             } else {
                 None
             };
-            // Use first column as row names if it's a string column
-            let rn: Option<Vec<String>> = if show_labels {
+            // The first column of text names the rows.
+            let rn: Option<Vec<String>> = if opts.contains_key("name_col") {
+                crate::plot::row_names(&args[0], &opts, "pca_plot")?
+            } else {
                 table.columns.iter().find_map(|c| {
                     if c == &group_col {
                         return None;
@@ -620,8 +690,6 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
                         None
                     }
                 })
-            } else {
-                None
             };
             (data, nrow, ncol, lbls, rn)
         }
@@ -764,11 +832,13 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
             } else {
                 None
             },
+            row_names.as_deref(),
             pct1,
             pct2,
             ncol,
             &opts,
         )?;
+        let spec = keep_options(spec, &opts);
         if matches!(fmt.as_str(), "spec" | "data") {
             return Ok(spec);
         }
@@ -785,6 +855,7 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
             } else {
                 None
             },
+            row_names.as_deref(),
             pct1,
             pct2,
             &opts,
@@ -926,6 +997,7 @@ pub(super) fn embedding_plot_spec_value(
     ys: &[f64],
     groups: &[String],
     labels: &[String],
+    names: Option<&[String]>,
     feature_values: &[f64],
     has_feature: bool,
     feature_label: &str,
@@ -956,7 +1028,7 @@ pub(super) fn embedding_plot_spec_value(
 
     let rows = (0..point_count)
         .map(|index| {
-            vec![
+            let mut row = vec![
                 Value::Int(index as i64),
                 draw_rank[index]
                     .map(|rank| Value::Int(rank as i64))
@@ -975,24 +1047,28 @@ pub(super) fn embedding_plot_spec_value(
                 } else {
                     Value::Nil
                 },
-            ]
+            ];
+            if let Some(names) = names {
+                row.push(Value::Str(names.get(index).cloned().unwrap_or_default()));
+            }
+            row
         })
         .collect::<Vec<_>>();
-    let data = Value::Table(Table::new(
-        [
-            "source_row",
-            "draw_rank",
-            "x",
-            "y",
-            "group",
-            "label",
-            "feature",
-        ]
-        .into_iter()
-        .map(str::to_string)
-        .collect(),
-        rows,
-    ));
+    let mut columns = [
+        "source_row",
+        "draw_rank",
+        "x",
+        "y",
+        "group",
+        "label",
+        "feature",
+    ]
+    .map(str::to_string)
+    .to_vec();
+    if names.is_some() {
+        columns.push("name".into());
+    }
+    let data = Value::Table(Table::new(columns, rows));
 
     let title = get_opt_str(opts, "title", "UMAP").to_string();
     let subtitle = get_opt_str(opts, "subtitle", "").to_string();
@@ -1182,6 +1258,7 @@ pub(crate) fn render_embedding_plot_spec_value(
         "raster_scale",
         "width",
         "height",
+        "names",
     ] {
         if let Some(override_value) = render_options.get(key) {
             options.insert(key.to_string(), override_value.clone());
@@ -1239,15 +1316,86 @@ pub(crate) fn render_embedding_plot_spec_value(
     }
 }
 
+/// The columns an embedding may have its coordinates in, the first pair that
+/// is there being the one drawn.
+const EMBEDDING_COLUMNS: [(&str, &str); 7] = [
+    ("x", "y"),
+    ("UMAP1", "UMAP2"),
+    ("umap1", "umap2"),
+    ("PC1", "PC2"),
+    ("pc1", "pc2"),
+    ("tSNE1", "tSNE2"),
+    ("tsne1", "tsne2"),
+];
+
+fn embedding_axes(data: &Value) -> (&'static str, &'static str) {
+    let has = |column: &str| match data {
+        Value::Table(table) => table.col_index(column).is_some(),
+        Value::List(items) => items
+            .iter()
+            .any(|item| matches!(item, Value::Record(map) if map.contains_key(column))),
+        _ => false,
+    };
+    EMBEDDING_COLUMNS
+        .into_iter()
+        .find(|(x, y)| has(x) && has(y))
+        .unwrap_or(("x", "y"))
+}
+
+/// Fill in the title and the axis names that were not given. They follow the
+/// columns drawn; plain `x` and `y` are named by the title, and are `x` and
+/// `y` when that names no embedding either.
+fn name_embedding(opts: &mut RecordMap, axes: (&str, &str)) {
+    let kind = |text: &str| {
+        let text = text.to_lowercase();
+        if text.contains("umap") {
+            Some(("UMAP", "UMAP"))
+        } else if text.contains("pca") || text.starts_with("pc") {
+            Some(("PCA", "PC"))
+        } else if text.contains("tsne") || text.contains("t-sne") {
+            Some(("t-SNE", "t-SNE"))
+        } else {
+            None
+        }
+    };
+    let of_columns = kind(axes.0);
+    if !opts.contains_key("title") {
+        let title = of_columns.map_or("UMAP", |(title, _)| title);
+        opts.insert("title".into(), Value::Str(title.into()));
+    }
+    let named = of_columns.or_else(|| {
+        let title = get_opt_str(opts, "title", "").to_lowercase();
+        kind(&title).filter(|(name, _)| *name != "PCA" || title.contains("pca"))
+    });
+    for (key, column, number) in [("xlab", axes.0, 1), ("ylab", axes.1, 2)] {
+        if get_opt_str(opts, key, "").is_empty() {
+            let name = named.map_or(column.to_string(), |(_, name)| format!("{name} {number}"));
+            opts.insert(key.into(), Value::Str(name));
+        }
+    }
+}
+
 pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
-    let opts = parse_options(&args);
+    let mut opts = parse_options(&args);
+    let axes = embedding_axes(&args[0]);
+    name_embedding(&mut opts, axes);
+    let opts = opts;
     let fmt = get_opt_str(&opts, "format", "svg").to_string();
-    let title = get_opt_str(&opts, "title", "UMAP").to_string();
+    let title = get_opt_str(&opts, "title", "").to_string();
     let subtitle = get_opt_str(&opts, "subtitle", "").to_string();
     let caption = get_opt_str(&opts, "caption", "").to_string();
     let theme = plot_theme(&opts);
     let publication_theme = theme.kind == PlotThemeKind::Publication;
     let seurat_theme = get_opt_str(&opts, "theme", "") == "seurat";
+    let feature_colour = |t: f64| {
+        if seurat_theme {
+            seurat_feature_color(t)
+        } else if publication_theme {
+            publication_sequential_color(t)
+        } else {
+            sequential_color(t)
+        }
+    };
     let label_groups = opts
         .get("label_groups")
         .or_else(|| opts.get("label"))
@@ -1300,16 +1448,7 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
     let (xs, ys, color_labels, point_labels): (Vec<f64>, Vec<f64>, Vec<String>, Vec<String>) =
         match &args[0] {
             Value::Table(table) => {
-                let x_col = ["x", "UMAP1", "umap1", "PC1", "pc1", "tSNE1", "tsne1"]
-                    .iter()
-                    .find(|&&c| table.col_index(c).is_some())
-                    .copied()
-                    .unwrap_or("x");
-                let y_col = ["y", "UMAP2", "umap2", "PC2", "pc2", "tSNE2", "tsne2"]
-                    .iter()
-                    .find(|&&c| table.col_index(c).is_some())
-                    .copied()
-                    .unwrap_or("y");
+                let (x_col, y_col) = axes;
                 let xs = extract_table_col(table, x_col).unwrap_or_default();
                 let ys = extract_table_col(table, y_col).unwrap_or_default();
                 let cls = if !color_col.is_empty() {
@@ -1333,18 +1472,12 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
                 let mut lbls = Vec::new();
                 for item in items.iter() {
                     if let Value::Record(map) = item {
-                        let x = map
-                            .get("x")
-                            .or(map.get("UMAP1"))
-                            .or(map.get("umap1"))
-                            .and_then(|v| v.as_float())
-                            .unwrap_or(0.0);
-                        let y = map
-                            .get("y")
-                            .or(map.get("UMAP2"))
-                            .or(map.get("umap2"))
-                            .and_then(|v| v.as_float())
-                            .unwrap_or(0.0);
+                        let coordinate = |column: &str| {
+                            map.get(column)
+                                .and_then(Value::as_float)
+                                .unwrap_or(f64::NAN)
+                        };
+                        let (x, y) = (coordinate(axes.0), coordinate(axes.1));
                         xs.push(x);
                         ys.push(y);
                         let cl = if !color_col.is_empty() {
@@ -1374,6 +1507,13 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
                 ))
             }
         };
+
+    // Names that are not written on the plot: those of `label_col` are.
+    let cell_names = if label_col.is_empty() || opts.contains_key("name_col") {
+        row_names(&args[0], &opts, "umap_plot")?
+    } else {
+        None
+    };
 
     if xs.is_empty() {
         return Err(BioLangError::runtime(
@@ -1478,12 +1618,14 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
             &ys,
             &color_labels,
             &point_labels,
+            cell_names.as_deref(),
             &feature_values,
             has_feature,
             &feature_label,
             feature_range,
             publication_theme,
         )?;
+        let spec = keep_options(spec, &opts);
         if matches!(fmt.as_str(), "spec" | "data") {
             return Ok(spec);
         }
@@ -1609,20 +1751,15 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
                 } else {
                     (feature_values[i] - lo) / (hi - lo)
                 };
-                if seurat_theme {
-                    seurat_feature_color(t)
-                } else if publication_theme {
-                    publication_sequential_color(t)
-                } else {
-                    sequential_color(t)
-                }
+                theme.mark_ramp(t, feature_colour)
             } else if has_groups {
                 let ci = group_map.get(&color_labels[i]).copied().unwrap_or(0);
-                if seurat_theme {
-                    SEURAT_PALETTE[ci % SEURAT_PALETTE.len()].to_string()
+                let usual = if seurat_theme {
+                    SEURAT_PALETTE[ci % SEURAT_PALETTE.len()]
                 } else {
-                    PALETTE[ci % PALETTE.len()].to_string()
-                }
+                    PALETTE[ci % PALETTE.len()]
+                };
+                theme.category(ci, group_order.len(), usual).to_string()
             } else {
                 "#4e79a7".to_string()
             }
@@ -1646,10 +1783,54 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
             .iter()
             .map(|&i| (x_scale.map(xs[i]), y_scale.map(ys[i]), point_color(i)))
             .collect();
+        let marks = mark_names(
+            &opts,
+            "umap_plot",
+            draw_order.len(),
+            |point| {
+                let cell = draw_order[point];
+                if !point_labels[cell].is_empty() {
+                    f64::INFINITY
+                } else if has_feature {
+                    feature_values[cell]
+                } else {
+                    f64::NAN
+                }
+            },
+            |point| {
+                let cell = draw_order[point];
+                let mut value = format!(
+                    "{} {}, {} {}",
+                    get_opt_str(&opts, "xlab", ""),
+                    mark_number(xs[cell]),
+                    get_opt_str(&opts, "ylab", ""),
+                    mark_number(ys[cell])
+                );
+                if !color_labels[cell].is_empty() {
+                    value.push_str(&format!(", {}", color_labels[cell]));
+                }
+                if has_feature {
+                    let shown = mark_number(feature_values[cell]);
+                    value.push_str(&format!(", {feature_label} {shown}"));
+                }
+                MarkName {
+                    label: if point_labels[cell].is_empty() {
+                        cell_names
+                            .as_ref()
+                            .map(|names| names[cell].clone())
+                            .unwrap_or_default()
+                    } else {
+                        point_labels[cell].clone()
+                    },
+                    value,
+                }
+            },
+        )?;
         // Not point_area(): the legend takes the right-hand strip, so the
         // points stop at plot_right rather than the full plot width.
-        c.add_scatter(
+        c.add_named_scatter(
             &points,
+            &marks,
             point_radius,
             (
                 c.margin.left,
@@ -1690,13 +1871,7 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
                     y,
                     12.0,
                     bar_height / steps as f64 + 0.6,
-                    &if seurat_theme {
-                        seurat_feature_color(t)
-                    } else if publication_theme {
-                        publication_sequential_color(t)
-                    } else {
-                        sequential_color(t)
-                    },
+                    &theme.mark_ramp(t, feature_colour),
                 );
             }
             let (lo, hi) = feature_range;
@@ -1719,6 +1894,8 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
             } else {
                 group_legend_w
             };
+            let start = c.elements.len();
+            let mut entries = Vec::with_capacity(group_order.len());
             for (gi, gname) in group_order.iter().enumerate() {
                 let column = gi / legend_rows;
                 let row = gi % legend_rows;
@@ -1731,9 +1908,12 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
                 } else {
                     PALETTE[gi % PALETTE.len()]
                 };
+                let color = theme.category(gi, group_order.len(), color);
                 c.add_circle(column_x + 5.0, ly + 4.0, 4.0, color);
                 c.add_text(column_x + 13.0, ly + 8.0, gname, "start", theme.legend_size);
+                entries.push((gname.as_str(), color));
             }
+            c.legend_group(start, "", entries.into_iter(), Some(plot_right + 6.0));
         }
 
         // Seurat's `label = TRUE`: place one readable label at the group
@@ -1762,7 +1942,13 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
                 let x = x_scale.map(group_x[group_x.len() / 2]);
                 let y = y_scale.map(group_y[group_y.len() / 2]);
                 let box_width = 8.0 + estimate_text_width(group, theme.legend_size);
-                c.add_rect(x - box_width / 2.0, y - 10.0, box_width, 16.0, "#ffffff");
+                c.add_rect(
+                    x - box_width / 2.0,
+                    y - 10.0,
+                    box_width,
+                    16.0,
+                    c.theme.background_colour,
+                );
                 c.add_text(x, y + 2.0, group, "middle", theme.legend_size);
             }
         }
@@ -1776,40 +1962,8 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
             domain: plot_yr,
             range: plot_yr,
         };
-        // Explicit labels win; otherwise infer from the title. Inference alone
-        // labelled a counts-vs-genes QC scatter "Dim 1"/"Dim 2", because this
-        // builtin now draws any continuous-valued scatter, not just embeddings.
-        let x_override = get_opt_str(&opts, "xlab", "").to_string();
-        let y_override = get_opt_str(&opts, "ylab", "").to_string();
-        let title_lc = title.to_lowercase();
-        let x_label = if title_lc.contains("umap") {
-            "UMAP 1"
-        } else if title_lc.contains("pca") {
-            "PC 1"
-        } else if title_lc.contains("tsne") || title_lc.contains("t-sne") {
-            "t-SNE 1"
-        } else {
-            "Dim 1"
-        };
-        let y_label = if title_lc.contains("umap") {
-            "UMAP 2"
-        } else if title_lc.contains("pca") {
-            "PC 2"
-        } else if title_lc.contains("tsne") || title_lc.contains("t-sne") {
-            "t-SNE 2"
-        } else {
-            "Dim 2"
-        };
-        let x_label = if x_override.is_empty() {
-            x_label
-        } else {
-            x_override.as_str()
-        };
-        let y_label = if y_override.is_empty() {
-            y_label
-        } else {
-            y_override.as_str()
-        };
+        let x_label = get_opt_str(&opts, "xlab", "");
+        let y_label = get_opt_str(&opts, "ylab", "");
         c.draw_x_axis(&dx, x_label);
         c.draw_y_axis(&dy, y_label);
         c.draw_title(&title);

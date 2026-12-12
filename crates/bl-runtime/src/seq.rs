@@ -2032,14 +2032,12 @@ fn poisson_sf(k: usize, lambda: f64) -> f64 {
     if lambda <= 0.0 {
         return if k == 0 { 1.0 } else { 0.0 };
     }
-    // CDF = P(X < k) = sum_{i=0}^{k-1} e^{-lambda} * lambda^i / i!
-    let mut cdf = 0.0;
-    let mut term = (-lambda).exp(); // e^{-lambda} * lambda^0 / 0!
-    for i in 0..k {
-        cdf += term;
-        term *= lambda / (i + 1) as f64;
+    if k == 0 {
+        return 1.0;
     }
-    (1.0 - cdf).max(0.0)
+    // The lower incomplete gamma function at (k, lambda) is this tail itself;
+    // one minus the sum of the other terms is 0 once the tail is below 1e-16.
+    bl_core::bio_core::stats_ops::regularized_gamma_p(k as f64, lambda)
 }
 
 fn go_biological_process_terms() -> Vec<(&'static str, &'static str, &'static [&'static str])> {

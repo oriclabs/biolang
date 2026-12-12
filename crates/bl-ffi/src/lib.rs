@@ -147,26 +147,22 @@ fn with_session(
         };
         let slot = session.output.clone();
         let closed = session.closed.clone();
+        // Held here too, so a call that panics still gives what it printed.
+        let collected = Arc::new(Mutex::new(String::new()));
+        let printing = collected.clone();
         let ran = session.engine.run(move |interpreter| {
             if closed.load(Ordering::SeqCst) {
-                return (
-                    Err(Failure::new(
-                        "Interrupted",
-                        "the session was closed before this call started",
-                    )),
-                    String::new(),
-                );
+                return Err(Failure::new(
+                    "Interrupted",
+                    "the session was closed before this call started",
+                ));
             }
             // Every call sets both, so nothing a failed call left behind lasts.
-            let collected = Arc::new(Mutex::new(String::new()));
-            let printed: bl_embed::Sink = {
-                let collected = collected.clone();
-                Arc::new(move |text: &str| match &*lock(&slot) {
-                    // Called with the lock held; see OutputSlot.
-                    Some(callback) => callback.send(text),
-                    None => lock(&collected).push_str(text),
-                })
-            };
+            let printed: bl_embed::Sink = Arc::new(move |text: &str| match &*lock(&slot) {
+                // Called with the lock held; see OutputSlot.
+                Some(callback) => callback.send(text),
+                None => lock(&printing).push_str(text),
+            });
             let warned = printed.clone();
             bl_runtime::builtins::set_output_sink(Some(printed));
             bl_core::warnings::set_sink(Some(Arc::new(move |message: &str| {
@@ -175,13 +171,12 @@ fn with_session(
             let result = body(interpreter);
             bl_runtime::builtins::set_output_sink(None);
             bl_core::warnings::set_sink(None);
-            let output = lock(&collected).clone();
-            (result, output)
+            result
         });
-        match ran {
-            Ok((Ok(value), output)) => wire::reply(&value, &output, &mut lock(&session.handles)),
-            Ok((Err(error), output)) => failure(&error.kind, error.message, output),
-            Err(error) => failure(&error.kind, error.message, String::new()),
+        let output = std::mem::take(&mut *lock(&collected));
+        match ran.and_then(|result| result) {
+            Ok(value) => wire::reply(&value, &output, &mut lock(&session.handles)),
+            Err(error) => failure(&error.kind, error.message, output),
         }
     }));
     outcome.unwrap_or_else(|_| failure("Panic", "the C interface panicked", String::new()))
@@ -471,5 +466,30 @@ pub extern "C" fn bl_handle_release(session: u64, handle: u64) -> i32 {
 pub unsafe extern "C" fn bl_string_free(text: *mut c_char) {
     if !text.is_null() {
         drop(CString::from_raw(text));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_call_that_fails_or_panics_returns_what_it_printed() {
+        let id = open();
+        let read = |text: String| serde_json::from_str::<serde_json::Value>(&text).unwrap();
+        let got = read(eval(
+            id,
+            "println(plot([{x: 1, y: 2}, {x: 2, y: 4}] |> to_table()))\nmissing_name",
+        ));
+        assert_eq!(got["error"]["kind"], "NameError");
+        assert!(got["output"].as_str().unwrap().contains("</svg>"));
+        let got = read(with_session(id, |interpreter| {
+            bl_embed::eval_source(interpreter, "println(\"before\")")?;
+            panic!("boom")
+        }));
+        assert_eq!(got["error"]["kind"], "Panic");
+        assert_eq!(got["output"], "before\n");
+        assert_eq!(read(eval(id, "1"))["output"], "");
+        close(id);
     }
 }

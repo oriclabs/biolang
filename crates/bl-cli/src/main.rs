@@ -41,7 +41,19 @@ impl From<ColorArg> for term::ColorChoice {
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum PlotModeArg {
+    /// An image where the terminal is known to show them, else Braille; SVG when redirected
     Auto,
+    /// As auto, saying so when the terminal is not known to show images
+    Image,
+    /// An image by the Kitty graphics protocol
+    Kitty,
+    /// An image by iTerm2's inline image protocol
+    Iterm,
+    /// An image as Sixel
+    Sixel,
+    /// Half blocks in 24-bit colour
+    Blocks,
+    /// Braille dots
     Unicode,
     Ascii,
     File,
@@ -188,6 +200,11 @@ impl PlotModeArg {
     fn as_str(self) -> &'static str {
         match self {
             Self::Auto => "auto",
+            Self::Image => "image",
+            Self::Kitty => "kitty",
+            Self::Iterm => "iterm",
+            Self::Sixel => "sixel",
+            Self::Blocks => "blocks",
             Self::Unicode => "unicode",
             Self::Ascii => "ascii",
             Self::File => "file",
@@ -315,7 +332,8 @@ struct Cli {
     /// Enable GPU auto-detection explicitly (this is the default)
     #[arg(long, global = true, conflicts_with = "no_gpu")]
     gpu: bool,
-    /// Display SVG plots as terminal graphics, files, raw markup, or not at all
+    /// Display SVG plots as terminal images or text, files, raw markup, or not
+    /// at all (also BIOLANG_PLOT)
     #[arg(long, global = true, value_enum)]
     plot: Option<PlotModeArg>,
     /// Directory used by --plot file and --plot open
