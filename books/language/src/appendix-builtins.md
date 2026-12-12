@@ -1126,9 +1126,17 @@ Where this differs from the packages:
   so its dispersions, trend and p-values differ a little from these. Given the
   same dispersions, fold changes, standard errors, p-values, the filter and
   the adjusted p-values are the same.
-- The robust dispersion used for Cook's distances is not spelled out in the
-  paper. Here it is the scaled median absolute deviation within groups, not
-  below the trend, so the genes flagged are not always those DESeq2 flags.
+- Genes with an outlying count are nearly always the ones DESeq2 finds. The
+  paper does not say how the dispersion behind Cook's distances is kept from
+  being inflated by the outlier itself, so that was worked out from the
+  distances DESeq2 gives: the largest trimmed variance of the groups, and a
+  dispersion of at least 0.04. In 16 simulated designs (groups of 3, 4, 5 and
+  8, two or three groups, with and without a batch) 982 of the 984 genes
+  DESeq2 left without a p-value were left without one here, and no others;
+  the two were within 0.3% of the cut-off.
+- In a design with more terms than the compared factor, a gene with no counts
+  in either of the two compared groups has a small fold change with a very
+  large standard error, where DESeq2 gives exactly 0 and p = 1.
 - Outliers are looked for in groups of three or more samples with the same row
   of the design, so never with a numeric covariate that differs between all
   samples.

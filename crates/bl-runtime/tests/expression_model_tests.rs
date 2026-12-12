@@ -301,7 +301,50 @@ fn planted_outliers_are_replaced() {
         }
     }
     println!("{found} of 25 planted outliers replaced, {false_alarms} others");
-    assert!(found >= 20 && false_alarms <= 1);
+    assert!(found == 25 && false_alarms == 0);
+}
+
+/// Genes with a bad count in groups of three get no p-value, the same ones as
+/// DESeq2 leaves without.
+#[test]
+fn outliers_in_groups_of_three_are_those_deseq2_finds() {
+    for (file, samples, formula) in [
+        (
+            "small_groups_threes",
+            "{sample: [\"s1\", \"s2\", \"s3\", \"s4\", \"s5\", \"s6\", \"s7\", \"s8\", \"s9\"], group: [\"a\", \"a\", \"a\", \"b\", \"b\", \"b\", \"c\", \"c\", \"c\"]}",
+            "~ group",
+        ),
+        (
+            "small_groups_cells",
+            "{sample: [\"s1\", \"s2\", \"s3\", \"s4\", \"s5\", \"s6\", \"s7\", \"s8\", \"s9\", \"s10\", \"s11\", \"s12\"], group: [\"a\", \"a\", \"a\", \"a\", \"a\", \"a\", \"b\", \"b\", \"b\", \"b\", \"b\", \"b\"], batch: [\"x\", \"x\", \"x\", \"y\", \"y\", \"y\", \"x\", \"x\", \"x\", \"y\", \"y\", \"y\"]}",
+            "~ batch + group",
+        ),
+    ] {
+        let want = csv(&format!("{file}.csv"));
+        let code = format!(
+            "let s = table({samples})\nlet k = read_csv(\"{}/{file}.csv\") |> select(\"gene\", {})\nlet f = nb_fit(k, model_matrix(s, \"{formula}\", {{rows: \"sample\"}}))\n[f.genes, table({{flagged: nb_test(f, \"groupb\").results.status |> map(|s| if s == \"outlier\" {{ 1 }} else {{ 0 }})}})]",
+            folder(),
+            if file.ends_with("cells") { 1..=12 } else { 1..=9 }
+                .map(|i| format!("\"s{i}\""))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        let Value::List(out) = run(&code).unwrap() else {
+            panic!()
+        };
+        let (distance, flagged) = (column(&out[0], "max_cooks"), column(&out[1], "flagged"));
+        let mut together = 0;
+        for g in 0..flagged.len() {
+            assert_eq!(flagged[g], want["flagged"][g], "{file} g{}", g + 1);
+            together += flagged[g] as usize;
+            if want["base_mean"][g] > 10.0 {
+                let apart = distance[g] / want["max_cooks"][g] - 1.0;
+                assert!(apart.abs() < 0.03, "{file} g{}: {apart}", g + 1);
+            }
+        }
+        println!("{file}: the same {together} genes flagged");
+        assert!(together >= 14);
+    }
 }
 
 #[test]

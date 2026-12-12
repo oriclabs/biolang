@@ -870,35 +870,53 @@ impl Replicates {
     }
 }
 
-/// A dispersion that one or two outlying counts do not inflate: the paper's
-/// method of moments with a robust variance. The variance is the square of
-/// the median absolute deviation from the group's median, over Phi^-1(3/4),
-/// of all groups of three or more together. Deviations are relative to their
-/// group's median so that a highly expressed group does not stand for a low
-/// one, and one deviation is left out for each group, as its median is itself
-/// one of the values or lies between two. With so few values the estimate can
-/// fall to nought by chance, so it is not taken below the trend.
-fn robust_dispersion(q: &[f64], s: &[f64], groups: &Replicates, floor: f64) -> f64 {
-    let mut deviations = Vec::with_capacity(q.len());
-    let mut poisson = 0.0;
-    let mut group_count = 0;
-    for (g, size) in groups.size.iter().enumerate() {
-        if *size < 3 {
-            continue;
-        }
-        let members: Vec<usize> = (0..q.len()).filter(|&j| groups.group[j] == g).collect();
-        let values: Vec<f64> = members.iter().map(|&j| q[j]).collect();
-        let centre = median(&values).max(MIN_MEAN);
-        group_count += 1;
-        for &j in &members {
-            deviations.push((q[j] - centre).abs() / centre);
-            poisson += 1.0 / (centre * s[j]);
-        }
-    }
-    poisson /= deviations.len() as f64;
-    deviations.sort_by(f64::total_cmp);
-    let sd = median(&deviations[group_count..]) / normal_quantile(0.75);
-    (sd * sd - poisson).max(0.0).max(floor)
+/// The variance of some values without their extremes: the trimmed mean of
+/// the squared distances from their trimmed mean, over what it is for normal
+/// values of variance one. A third goes at each end of three values, which
+/// leaves the middle one, a quarter of up to 23, and an eighth of more.
+fn trimmed_variance(values: &[f64]) -> f64 {
+    let trim = match values.len() {
+        0..=3 => 1.0 / 3.0,
+        4..=23 => 0.25,
+        _ => 0.125,
+    };
+    let centre = trimmed_mean(values, trim);
+    let squares: Vec<f64> = values.iter().map(|v| (v - centre).powi(2)).collect();
+    // The mean of z^2 between its quantiles `trim` and 1 - `trim`, where z is
+    // normal, by parts.
+    let (a, b) = (
+        normal_quantile((1.0 + trim) / 2.0),
+        normal_quantile(1.0 - trim / 2.0),
+    );
+    let density = |z: f64| (-0.5 * z * z).exp() / (2.0 * std::f64::consts::PI).sqrt();
+    let usual = 1.0 - 2.0 * (b * density(b) - a * density(a)) / (1.0 - 2.0 * trim);
+    trimmed_mean(&squares, trim) / usual
+}
+
+/// A dispersion that one or two outlying counts do not inflate, for Cook's
+/// distances: the paper's method of moments, with the largest trimmed
+/// variance of the groups of three or more like samples, or that of all
+/// samples together when there is no such group. The paper does not say how
+/// the variance is made robust; these choices and the least value, 0.04, are
+/// those that give DESeq2's published distances back.
+fn robust_dispersion(q: &[f64], groups: &Replicates) -> f64 {
+    let centre = mean(q);
+    let variance = (0..groups.size.len())
+        .filter(|&g| groups.size[g] >= 3)
+        .map(|g| {
+            let values: Vec<f64> = (0..q.len())
+                .filter(|&j| groups.group[j] == g)
+                .map(|j| q[j])
+                .collect();
+            trimmed_variance(&values)
+        })
+        .fold(f64::NAN, f64::max);
+    let variance = if variance.is_nan() {
+        trimmed_variance(q)
+    } else {
+        variance
+    };
+    ((variance - centre) / (centre * centre)).max(0.04)
 }
 
 /// Cook's distance of every sample of a gene, and the largest among samples
@@ -922,12 +940,7 @@ fn cooks(design: &Design, groups: &Replicates, g: usize, fit: &mut Fit) {
     let Some(l) = cholesky(&cross_product(&design.x, &w, p), p) else {
         return;
     };
-    let floor = if fit.trend_dispersion[g].is_finite() {
-        fit.trend_dispersion[g]
-    } else {
-        0.0
-    };
-    let alpha = robust_dispersion(&normalised(&k, &s), &s, groups, floor);
+    let alpha = robust_dispersion(&normalised(&k, &s), groups);
     let mut largest = f64::NAN;
     for j in 0..m {
         let mut solved = design.row(j).to_vec();

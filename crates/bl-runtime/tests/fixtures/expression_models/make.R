@@ -43,3 +43,16 @@ storage.mode(k) <- "integer"; dimnames(k) <- list(paste0("g", 1:G), paste0("s", 
 d <- DESeq(DESeqDataSetFromMatrix(k, data.frame(group = factor(rep(c("a", "b"), each = 8)), row.names = colnames(k)), ~group), quiet = TRUE); r <- results(d)
 save(data.frame(gene = rownames(k), k), "outlier_counts.csv")
 save(data.frame(gene = rownames(k), planted = as.integer(seq_len(G) %in% hit), log2fc = r$log2FoldChange, pvalue = r$pvalue), "outliers.csv")
+# Outliers in small groups, where DESeq2 gives no p-value: three groups of
+# three, and two groups in two batches with three samples in each cell.
+set.seed(22)
+for (f in c("threes", "cells")) {
+  G <- 240; n <- if (f == "threes") 9 else 12
+  cd <- data.frame(group = factor(rep(c("a", "b", "c"), each = 3, length.out = n)), batch = factor("x"), row.names = paste0("s", 1:n))
+  if (f == "cells") cd <- data.frame(group = factor(rep(c("a", "b"), each = 6)), batch = factor(rep(rep(c("x", "y"), each = 3), 2)), row.names = paste0("s", 1:n))
+  mu <- exp(runif(G, 1, 9)); k <- matrix(rnbinom(G*n, mu = outer(mu, exp(rnorm(n, 0, .25))), size = 1/exp(log(.03 + 3/mu) + rnorm(G, 0, .6))), G)
+  hit <- sample(G, 40); for (g in hit) { j <- sample(n, 1); k[g, j] <- k[g, j] * sample(c(5L, 10L, 25L), 1) + sample(c(10L, 50L, 200L), 1) }
+  storage.mode(k) <- "integer"; dimnames(k) <- list(paste0("g", 1:G), rownames(cd))
+  d <- DESeq(DESeqDataSetFromMatrix(k, cd, if (f == "threes") ~group else ~batch + group), quiet = TRUE); r <- results(d, name = "group_b_vs_a")
+  save(data.frame(gene = rownames(k), k, planted = as.integer(seq_len(G) %in% hit), base_mean = r$baseMean, max_cooks = mcols(d)$maxCooks, flagged = as.integer(is.na(r$pvalue) & r$baseMean > 0)), paste0("small_groups_", f, ".csv"))
+}
