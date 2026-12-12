@@ -707,6 +707,17 @@ pub fn f_distribution_cdf(f: f64, df1: f64, df2: f64) -> f64 {
     regularized_incomplete_beta(x, df1 / 2.0, df2 / 2.0)
 }
 
+/// The probability of an F value above `f`, exact to the smallest tails.
+pub fn f_distribution_sf(f: f64, df1: f64, df2: f64) -> f64 {
+    if f <= 0.0 {
+        return 1.0;
+    }
+    if df2.is_infinite() {
+        return regularized_gamma_q(df1 / 2.0, f * df1 / 2.0);
+    }
+    regularized_incomplete_beta(df2 / (df2 + df1 * f), df2 / 2.0, df1 / 2.0)
+}
+
 /// The p quantile of the F distribution, by bisection on its CDF.
 pub fn f_distribution_quantile(p: f64, df1: f64, df2: f64) -> f64 {
     if p <= 0.0 {
@@ -904,6 +915,20 @@ pub fn chi_square_cdf(chi2: f64, df: usize) -> f64 {
     gamma_cdf(chi2, df as f64 / 2.0, 2.0)
 }
 
+/// The natural logarithm of the beta function. The log-gammas of two large
+/// numbers are not subtracted, as that would leave few digits.
+fn ln_beta(a: f64, b: f64) -> f64 {
+    let (small, large) = if a < b { (a, b) } else { (b, a) };
+    if large < 10.0 {
+        return ln_gamma(small) + ln_gamma(large) - ln_gamma(small + large);
+    }
+    // ln gamma(large + small) - ln gamma(large), by Stirling's series.
+    let rise = small * large.ln() + (large + small - 0.5) * (small / large).ln_1p() - small
+        + stirling_tail(large + small)
+        - stirling_tail(large);
+    ln_gamma(small) - rise
+}
+
 pub fn regularized_incomplete_beta(x: f64, a: f64, b: f64) -> f64 {
     if x.is_nan() || a.is_nan() || b.is_nan() {
         return f64::NAN;
@@ -920,8 +945,7 @@ pub fn regularized_incomplete_beta(x: f64, a: f64, b: f64) -> f64 {
         return 1.0 - regularized_incomplete_beta(1.0 - x, b, a);
     }
 
-    // Compute ln(Beta(a,b)) = ln(Gamma(a)) + ln(Gamma(b)) - ln(Gamma(a+b))
-    let ln_beta = ln_gamma(a) + ln_gamma(b) - ln_gamma(a + b);
+    let ln_beta = ln_beta(a, b);
 
     // Front factor: x^a * (1-x)^b / (a * Beta(a,b))
     let front = (a * x.ln() + b * (1.0 - x).ln() - ln_beta).exp() / a;
@@ -931,7 +955,7 @@ pub fn regularized_incomplete_beta(x: f64, a: f64, b: f64) -> f64 {
     // where d_{2m+1} = -(a+m)(a+b+m) x / ((a+2m)(a+2m+1))
     //       d_{2m}   =  m(b-m) x / ((a+2m-1)(a+2m))
     let tiny = 1e-30_f64;
-    let eps = 1e-14_f64;
+    let eps = 1e-15_f64;
     let mut c = 1.0_f64;
     let mut d = 1.0 - (a + b) * x / (a + 1.0);
     if d.abs() < tiny {
@@ -940,7 +964,8 @@ pub fn regularized_incomplete_beta(x: f64, a: f64, b: f64) -> f64 {
     d = 1.0 / d;
     let mut result = d;
 
-    for m in 1..=200 {
+    // Large shapes near the middle take about the root of the shape.
+    for m in 1..=20_000 {
         let mf = m as f64;
         // Even step: d_{2m}
         let num_even = mf * (b - mf) * x / ((a + 2.0 * mf - 1.0) * (a + 2.0 * mf));
@@ -1037,7 +1062,7 @@ fn incomplete_gamma_series(a: f64, x: f64) -> f64 {
     let mut ap = a;
     let mut del = 1.0 / a;
     let mut sum = del;
-    for _ in 0..1000 {
+    for _ in 0..100_000 {
         ap += 1.0;
         del *= x / ap;
         sum += del;
@@ -1056,7 +1081,7 @@ fn incomplete_gamma_continued_fraction(a: f64, x: f64) -> f64 {
     let mut c = 1.0 / tiny;
     let mut d = 1.0 / b;
     let mut h = d;
-    for i in 1..1000 {
+    for i in 1..100_000 {
         let an = -(i as f64) * (i as f64 - a);
         b += 2.0;
         d = an * d + b;
@@ -1467,7 +1492,7 @@ pub fn anova(groups: &[Vec<f64>]) -> Result<AnovaResult, String> {
     let msb = ssb / df_between;
     let msw = ssw / df_within;
     let f_stat = if msw > 0.0 { msb / msw } else { f64::INFINITY };
-    let p_value = 1.0 - f_distribution_cdf(f_stat, df_between, df_within);
+    let p_value = f_distribution_sf(f_stat, df_between, df_within);
     let sst = ssb + ssw;
     let eta_squared = if sst > 0.0 { ssb / sst } else { f64::NAN };
     let omega_squared = if sst + msw > 0.0 {
@@ -1540,7 +1565,7 @@ pub fn welch_anova(groups: &[Vec<f64>]) -> Result<AnovaResult, String> {
     let f_statistic = numerator / denominator;
     let df_between = k - 1.0;
     let df_within = (k * k - 1.0) / (3.0 * correction_sum);
-    let p_value = 1.0 - f_distribution_cdf(f_statistic, df_between, df_within);
+    let p_value = f_distribution_sf(f_statistic, df_between, df_within);
 
     Ok(AnovaResult {
         f_statistic,
@@ -3704,7 +3729,7 @@ pub fn linear_model(
     } else {
         0.0
     };
-    let f_p_value = 1.0 - f_distribution_cdf(f_statistic, p as f64, (n - k) as f64);
+    let f_p_value = f_distribution_sf(f_statistic, p as f64, (n - k) as f64);
 
     Ok(MultipleRegressionResult {
         coefficients,
@@ -3847,28 +3872,28 @@ pub fn normal_pdf(x: f64) -> f64 {
     (-x * x / 2.0).exp() / (2.0 * std::f64::consts::PI).sqrt()
 }
 
-/// Lanczos approximation to log-gamma.
+/// The tail of Stirling's series: ln Γ(x) - ((x - ½) ln x - x + ½ ln 2π).
+pub(crate) fn stirling_tail(x: f64) -> f64 {
+    let r = 1.0 / (x * x);
+    (1.0 / 12.0
+        - r * (1.0 / 360.0
+            - r * (1.0 / 1260.0 - r * (1.0 / 1680.0 - r * (1.0 / 1188.0 - r * 691.0 / 360360.0)))))
+        / x
+}
+
+/// The natural logarithm of Γ(x) for x > 0, to the last digits.
 pub fn ln_gamma(x: f64) -> f64 {
     if x <= 0.0 {
         return 0.0;
     }
-    let coeffs = [
-        76.18009172947146,
-        -86.50532032941677,
-        24.01409824083091,
-        -1.231739572450155,
-        1.208650973866179e-3,
-        -5.395239384953e-6,
-    ];
     let mut y = x;
-    let tmp = x + 5.5;
-    let tmp = tmp - (x + 0.5) * tmp.ln();
-    let mut ser = 1.000000000190015;
-    for &c in &coeffs {
+    let mut product = 1.0;
+    while y < 10.0 {
+        product *= y;
         y += 1.0;
-        ser += c / y;
     }
-    -tmp + (2.5066282746310005 * ser / x).ln()
+    (y - 0.5) * y.ln() - y + 0.5 * (2.0 * std::f64::consts::PI).ln() + stirling_tail(y)
+        - product.ln()
 }
 
 /// Binomial coefficient: C(n, k)

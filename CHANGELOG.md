@@ -415,6 +415,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Very small p-values are no longer 0.** The F tests of `lm`, `anova` and
+  Welch's ANOVA gave exactly 0 once the p-value was below about 1e-16, as did
+  the Poisson tail used for enrichment counts. They are now worked out from
+  the upper tail, as the t, normal and chi-squared ones were, and keep their
+  digits down to about 1e-300. The log-gamma function under all of them is now
+  accurate to the last digits instead of about seven. Checked against R.
 - **`lm` and `glm` fitted a smaller model than the one written.** In a formula
   literal, anything but a column name or `+` was left out without a word:
   `lm(~y ~ x + factor(c), t)` fitted `y ~ x`, and `~y ~ x * c` fitted only an
