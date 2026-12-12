@@ -13,6 +13,7 @@ pub mod gene;
 pub mod genetic_code;
 pub mod gff_ops;
 pub mod graph_ops;
+pub mod gsea;
 pub mod hmm;
 pub mod insdc;
 pub mod interval;

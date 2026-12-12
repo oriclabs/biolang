@@ -365,6 +365,8 @@ grouped_bar_plot
 grouped_boxplot_plot
 grouped_density_plot
 gsea
+gsea_multilevel
+gsea_plot
 gsea_score
 guide_counts
 guide_gc
@@ -641,6 +643,7 @@ parse_attr
 parse_blast
 parse_featurecounts
 parse_genbank
+parse_gmt
 parse_gtf
 parse_hmmer
 parse_info
@@ -799,6 +802,7 @@ rpkm
 rpois
 run_param
 runif
+running_enrichment
 rweibull
 sample
 sample_correlation

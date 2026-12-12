@@ -205,6 +205,14 @@
         {"eval": "let s = table({sample: [\"s1\", \"s2\", \"s3\", \"s4\", \"s5\", \"s6\"], g: [\"a\", \"a\", \"a\", \"b\", \"b\", \"b\"]})\nlet k = table({gene: [\"A\", \"B\", \"C\", \"D\"], s1: [52, 110, 300, 18], s2: [47, 98, 341, 25], s3: [61, 121, 288, 12], s4: [210, 105, 310, 20], s5: [188, 117, 295, 15], s6: [240, 99, 322, 27]})\nlet d = model_matrix(s, \"~ g\", {rows: \"sample\"})\nnb_test(nb_fit(k, d, {trend: \"mean\"}), \"gc\")", "expect": {"ok": false, "error_contains": "the coefficients are (Intercept), gb"}},
         {"eval": "let s = table({sample: [\"s1\", \"s2\", \"s3\", \"s4\", \"s5\", \"s6\"], g: [\"a\", \"a\", \"a\", \"b\", \"b\", \"b\"]})\nlet k = table({gene: [\"A\", \"B\", \"C\", \"D\"], s1: [52, 110, 300, 18], s2: [47, 98, 341, 25], s3: [61, 121, 288, 12], s4: [210, 105, 310, 20], s5: [188, 117, 295, 15], s6: [240, 99, 322, 27]})\nlet d = model_matrix(s, \"~ g\", {rows: \"sample\"})\ntmm_factors(k).reference", "expect": {"ok": true, "value": "s5"}}
       ]
+    },
+    {
+      "name": "gene set enrichment with small p-values",
+      "steps": [
+        {"eval": "let t = table({gene: range(0, 200) |> map(|i| f\"g{i}\"), score: range(0, 200) |> map(|i| 100.0 - i)})\nlet sets = parse_gmt(\"TOP\\tnote\\tg0\\tg1\\tg2\\tg3\\tg4\\tg5\\tg6\\tg7\\tg8\\tg9\\tg10\\tg11\\tg12\\tg13\\tg14\\nFEW\\tnote\\tg1\\tg2\\n\")\nlet r = gsea_multilevel(t, sets)\n[r.results.term[0], str(r.results.p_value[0] < 0.000000000001), r.left_out.term[0], r.left_out.reason[0]]", "expect": {"ok": true, "value": ["TOP", "true", "FEW", "fewer than 15 genes in the ranking"]}},
+        {"eval": "let t = table({gene: range(0, 200) |> map(|i| f\"g{i}\"), score: range(0, 200) |> map(|i| 100.0 - i)})\nlet sets = parse_gmt(\"TOP\\tnote\\tg0\\tg1\\tg2\\tg3\\tg4\\tg5\\tg6\\tg7\\tg8\\tg9\\tg10\\tg11\\tg12\\tg13\\tg14\\nFEW\\tnote\\tg1\\tg2\\n\")\nrunning_enrichment(t, sets.TOP).es", "expect": {"ok": true, "value": 1.0}},
+        {"eval": "let t = table({gene: range(0, 200) |> map(|i| f\"g{i}\"), score: range(0, 200) |> map(|i| 100.0 - i)})\nlet sets = parse_gmt(\"TOP\\tnote\\tg0\\tg1\\tg2\\tg3\\tg4\\tg5\\tg6\\tg7\\tg8\\tg9\\tg10\\tg11\\tg12\\tg13\\tg14\\nFEW\\tnote\\tg1\\tg2\\n\")\nrunning_enrichment(t, [\"nope\"])", "expect": {"ok": false, "error_contains": "none of the set's genes"}}
+      ]
     }
   ]
 }

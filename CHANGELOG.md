@@ -86,6 +86,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `moderated_de` go from counts, a sample table and a formula such as
   `"~ batch + condition"` to results in one call. Checked against DESeq2,
   apeglm, edgeR and limma; the differences are in the builtins' reference.
+- **GSEA with accurate small p-values.** `gsea_multilevel` estimates p-values
+  far below one in the number of permutations, with their error, as fgsea does;
+  it has set size limits, says which sets it left out, and takes genes of equal
+  score together, so that their order does not change the result. `gsea_plot`
+  draws the running sum of a set and `running_enrichment` gives its numbers.
+  `parse_gmt` reads gene sets from text. `gsea` is as it was.
 - **Figures in the terminal.** `bl` shows a figure as an image in terminals known
   to take them (Kitty, Ghostty, iTerm2, WezTerm, foot, mlterm).
   `--plot kitty|iterm|sixel|blocks` or `BIOLANG_PLOT` asks for one elsewhere,

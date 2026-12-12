@@ -2974,12 +2974,34 @@ export interface BioLangBuiltins {
    */
   groupedDensityPlot(values: unknown, groups: unknown, options?: unknown): BioJsValue;
   /**
-   * Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes).
+   * Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.
    *
    * BioLang: `gsea(ranked, sets, seed?) → Table`
    * @param seed Optional.
    */
   gsea(ranked: unknown, sets: unknown, seed?: unknown): BioJsValue;
+  /**
+   * Preranked GSEA whose small p-values are estimated, not cut off at one in the number of permutations: the adaptive multilevel split of fgsea (Korotkevich et al.). The ranking is a Table with gene and score columns (gene_col and score_col name others, such as score_col: "stat" for an nb_test result); the sets are a Map or a List of {name, genes}. `results` has term, size, es, nes, p_value, fdr, log2_error (standard error of log2 p) and leading_edge; `left_out` lists sets outside min_size (15) and max_size (500). Options also: weight (1; 0 for an unweighted walk), ties ("together" takes genes of equal score as one step, so their order does not matter; "in_order"), seed, permutations (1000), sample_size (101, higher for a smaller error), smallest_p (1e-50).
+   *
+   * BioLang: `gsea_multilevel(ranked, sets, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}?) → Record`
+   *
+   * ```biolang
+   * gsea_multilevel(test.results, sets, {score_col: "stat", min_size: 15}).results
+   * ```
+   * @param options Optional: a record of options, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}.
+   */
+  gseaMultilevel(ranked: unknown, sets: unknown, options?: unknown): BioJsValue;
+  /**
+   * Draws the running enrichment sum of one gene set, with the places of its genes and the scores of the ranking below it. Returns SVG text. Options gene_col, score_col, weight and ties as in gsea_multilevel(), and title, subtitle, caption, width, height, theme, palette, names, format (svg, html or ascii).
+   *
+   * BioLang: `gsea_plot(ranked, genes, {title, weight, ties, gene_col, score_col, width, height, theme, format}?) → Str (SVG)`
+   *
+   * ```biolang
+   * gsea_plot(ranked, sets.HALLMARK_HYPOXIA, {title: "Hypoxia"})
+   * ```
+   * @param options Optional: a record of options, {title, weight, ties, gene_col, score_col, width, height, theme, format}.
+   */
+  gseaPlot(ranked: unknown, genes: unknown, options?: unknown): BioJsValue;
   /**
    * Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps).
    *
@@ -5125,6 +5147,16 @@ export interface BioLangBuiltins {
    */
   parseGenbank(text: unknown): BioJsValue;
   /**
+   * Reads gene sets from GMT text, as read_gmt() does from a file: a Map of set name to genes.
+   *
+   * BioLang: `parse_gmt(text) → Map`
+   *
+   * ```biolang
+   * parse_gmt("SET_A\tnote\tTP53\tMYC\n")  # → {SET_A: ["TP53", "MYC"]}
+   * ```
+   */
+  parseGmt(text: unknown): BioJsValue;
+  /**
    * Parses GTF or GFF3 text (auto-detected; text, not a path) into a table with columns chrom, source, feature, start, end, strand, gene_id, transcript_id, gene_name, gene_type, keeping the file's 1-based coordinates.
    *
    * BioLang: `parse_gtf(text) → Table`
@@ -6625,6 +6657,17 @@ export interface BioLangBuiltins {
    * @param max Optional: default 1.
    */
   runif(n: unknown, min?: unknown, max?: unknown): BioJsValue;
+  /**
+   * The running sum of one gene set over a ranking, as numbers: es, at (genes passed at its furthest point), leading_edge, ranks of the set's genes and curve, a Table to plot. Options gene_col, score_col, weight and ties as in gsea_multilevel().
+   *
+   * BioLang: `running_enrichment(ranked, genes, {weight, ties, gene_col, score_col}?) → Record`
+   *
+   * ```biolang
+   * running_enrichment(ranked, sets.HALLMARK_HYPOXIA).leading_edge
+   * ```
+   * @param options Optional: a record of options, {weight, ties, gene_col, score_col}.
+   */
+  runningEnrichment(ranked: unknown, genes: unknown, options?: unknown): BioJsValue;
   /**
    * rweibull(n, shape, scale = 1): n Weibull random draws.
    *
@@ -9429,6 +9472,8 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["groupedBoxplotPlot", "grouped_boxplot_plot", 3, 4],
   ["groupedDensityPlot", "grouped_density_plot", 2, 3],
   ["gsea", "gsea", 2, 3],
+  ["gseaMultilevel", "gsea_multilevel", 2, 3],
+  ["gseaPlot", "gsea_plot", 2, 3],
   ["gseaScore", "gsea_score", 2, 2],
   ["gtexEqtls", "gtex_eqtls", 2, 2],
   ["gtexExpression", "gtex_expression", 1, 1],
@@ -9748,6 +9793,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["parseBlast", "parse_blast", 1, 2],
   ["parseFeaturecounts", "parse_featurecounts", 1, 1],
   ["parseGenbank", "parse_genbank", 1, 1],
+  ["parseGmt", "parse_gmt", 1, 1],
   ["parseGtf", "parse_gtf", 1, 1],
   ["parseHmmer", "parse_hmmer", 1, 1],
   ["parseInfo", "parse_info", 1, 2],
@@ -9965,6 +10011,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["rsync", "rsync", 2, 3],
   ["runParam", "run_param", 1, 2],
   ["runif", "runif", 1, 3],
+  ["runningEnrichment", "running_enrichment", 2, 3],
   ["rweibull", "rweibull", 2, 3],
   ["s3Download", "s3_download", 1, 2],
   ["s3List", "s3_list", 1, 2],

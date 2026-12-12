@@ -2349,7 +2349,25 @@ def grouped_density_plot(values: Any, groups: Any, options: Any = ..., /) -> Any
 def gsea(ranked: Any, sets: Any, seed: Any = ..., /) -> Any:
     """gsea(ranked, sets, seed?) → Table
 
-    Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes)."""
+    Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits."""
+
+def gsea_multilevel(ranked: Any, sets: Any, arg3: Any = ..., /) -> Any:
+    """gsea_multilevel(ranked, sets, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}?) → Record
+
+    Preranked GSEA whose small p-values are estimated, not cut off at one in the number of permutations: the adaptive multilevel split of fgsea (Korotkevich et al.). The ranking is a Table with gene and score columns (gene_col and score_col name others, such as score_col: "stat" for an nb_test result); the sets are a Map or a List of {name, genes}. `results` has term, size, es, nes, p_value, fdr, log2_error (standard error of log2 p) and leading_edge; `left_out` lists sets outside min_size (15) and max_size (500). Options also: weight (1; 0 for an unweighted walk), ties ("together" takes genes of equal score as one step, so their order does not matter; "in_order"), seed, permutations (1000), sample_size (101, higher for a smaller error), smallest_p (1e-50).
+
+    Example (BioLang):
+
+        gsea_multilevel(test.results, sets, {score_col: "stat", min_size: 15}).results"""
+
+def gsea_plot(ranked: Any, genes: Any, arg3: Any = ..., /) -> Any:
+    """gsea_plot(ranked, genes, {title, weight, ties, gene_col, score_col, width, height, theme, format}?) → Str (SVG)
+
+    Draws the running enrichment sum of one gene set, with the places of its genes and the scores of the ranking below it. Returns SVG text. Options gene_col, score_col, weight and ties as in gsea_multilevel(), and title, subtitle, caption, width, height, theme, palette, names, format (svg, html or ascii).
+
+    Example (BioLang):
+
+        gsea_plot(ranked, sets.HALLMARK_HYPOXIA, {title: "Hypoxia"})"""
 
 def gsea_score(ranked_genes: Any, gene_set: Any, /) -> Any:
     """gsea_score(ranked_genes, gene_set) → Float
@@ -4081,6 +4099,15 @@ def parse_genbank(text: Any, /) -> Any:
 
         parse_genbank(read_text("plasmid.gb"))[0].organism"""
 
+def parse_gmt(text: Any, /) -> Any:
+    """parse_gmt(text) → Map
+
+    Reads gene sets from GMT text, as read_gmt() does from a file: a Map of set name to genes.
+
+    Example (BioLang):
+
+        parse_gmt("SET_A\\tnote\\tTP53\\tMYC\\n")  # → {SET_A: ["TP53", "MYC"]}"""
+
 def parse_gtf(text: Any, /) -> Any:
     """parse_gtf(text) → Table
 
@@ -5253,6 +5280,15 @@ def runif(n: Any, min: Any = ..., max: Any = ..., /) -> Any:
     """runif(n, min = 0, max = 1) → List[Float]
 
     runif(n, min = 0, max = 1): n uniform random draws. Seed with set_seed."""
+
+def running_enrichment(ranked: Any, genes: Any, arg3: Any = ..., /) -> Any:
+    """running_enrichment(ranked, genes, {weight, ties, gene_col, score_col}?) → Record
+
+    The running sum of one gene set over a ranking, as numbers: es, at (genes passed at its furthest point), leading_edge, ranks of the set's genes and curve, a Table to plot. Options gene_col, score_col, weight and ties as in gsea_multilevel().
+
+    Example (BioLang):
+
+        running_enrichment(ranked, sets.HALLMARK_HYPOXIA).leading_edge"""
 
 def rweibull(n: Any, shape: Any, scale: Any = ..., /) -> Any:
     """rweibull(n, shape, scale = 1) → List[Float]

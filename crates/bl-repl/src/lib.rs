@@ -3180,7 +3180,11 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("enrich", "Tests the genes for over-representation in each gene set (Map, Record or list of {name, genes}) with a hypergeometric test against a background of bg genes, returning term, overlap, p_value, fdr (BH) and genes sorted by p_value."),
     ("enrichment_score", "Returns the mean value of the gene-set members found in a gene-to-value record divided by the mean of all values; 0.0 when the overall mean is 0."),
     ("go_enrichment", "Tests gene symbols against a small built-in term set (GO_Biological_Process_2023 default; GO molecular function, cellular component or KEGG_2021_Human) and returns up to 20 {term_id, term, pvalue, adjusted_pvalue, overlap, genes}, offline."),
-    ("gsea", "Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes)."),
+    ("gsea", "Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits."),
+    ("gsea_multilevel", "Preranked GSEA whose small p-values are estimated, not cut off at one in the number of permutations: the adaptive multilevel split of fgsea (Korotkevich et al.). The ranking is a Table with gene and score columns (gene_col and score_col name others, such as score_col: \"stat\" for an nb_test result); the sets are a Map or a List of {name, genes}. `results` has term, size, es, nes, p_value, fdr, log2_error (standard error of log2 p) and leading_edge; `left_out` lists sets outside min_size (15) and max_size (500). Options also: weight (1; 0 for an unweighted walk), ties (\"together\" takes genes of equal score as one step, so their order does not matter; \"in_order\"), seed, permutations (1000), sample_size (101, higher for a smaller error), smallest_p (1e-50)."),
+    ("running_enrichment", "The running sum of one gene set over a ranking, as numbers: es, at (genes passed at its furthest point), leading_edge, ranks of the set's genes and curve, a Table to plot. Options gene_col, score_col, weight and ties as in gsea_multilevel()."),
+    ("gsea_plot", "Draws the running enrichment sum of one gene set, with the places of its genes and the scores of the ranking below it. Returns SVG text. Options gene_col, score_col, weight and ties as in gsea_multilevel(), and title, subtitle, caption, width, height, theme, palette, names, format (svg, html or ascii)."),
+    ("parse_gmt", "Reads gene sets from GMT text, as read_gmt() does from a file: a Map of set name to genes."),
     ("gsea_score", "Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps)."),
     ("network_enrichment", "Tests whether a gene set is over-represented among the nodes of a graph (edge table) with a hypergeometric test and returns one row: overlap, set_size, network_size, background, pvalue, fold_enrichment."),
     ("ora", "Same as enrich: hypergeometric over-representation of the genes in each gene set against a background of bg genes, returning term, overlap, p_value, fdr (BH) and genes sorted by p_value."),
@@ -4137,6 +4141,26 @@ const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
         "gene_lm_test",
         "gene_lm_test(fit, [\"groupb\", \"groupc\"])  # F test of both",
         "Record",
+    ),
+    (
+        "gsea_multilevel",
+        "gsea_multilevel(test.results, sets, {score_col: \"stat\", min_size: 15}).results",
+        "Record",
+    ),
+    (
+        "running_enrichment",
+        "running_enrichment(ranked, sets.HALLMARK_HYPOXIA).leading_edge",
+        "Record",
+    ),
+    (
+        "gsea_plot",
+        "gsea_plot(ranked, sets.HALLMARK_HYPOXIA, {title: \"Hypoxia\"})",
+        "Str (SVG)",
+    ),
+    (
+        "parse_gmt",
+        "parse_gmt(\"SET_A\\tnote\\tTP53\\tMYC\\n\")  # → {SET_A: [\"TP53\", \"MYC\"]}",
+        "Map",
     ),
     (
         "pca",
@@ -5285,6 +5309,10 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("read_gmt", "read_gmt(path) → Map", "enrich"),
     ("enrich", "enrich(genes, sets, bg) → Table", "enrich"),
     ("gsea", "gsea(ranked, sets, seed?) → Table", "enrich"),
+    ("gsea_multilevel", "gsea_multilevel(ranked, sets, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}?) → Record", "enrich"),
+    ("running_enrichment", "running_enrichment(ranked, genes, {weight, ties, gene_col, score_col}?) → Record", "enrich"),
+    ("gsea_plot", "gsea_plot(ranked, genes, {title, weight, ties, gene_col, score_col, width, height, theme, format}?) → Str (SVG)", "plot"),
+    ("parse_gmt", "parse_gmt(text) → Map", "enrich"),
     // Bio
     ("dna", "dna(text) → DNA", "bio"),
     (

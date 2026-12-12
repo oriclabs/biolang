@@ -35,6 +35,7 @@ pub mod genbank;
 pub mod glm_fit;
 pub mod gpu;
 pub mod graph;
+pub mod gsea;
 pub mod gwas;
 pub mod h5ad;
 pub mod hash;

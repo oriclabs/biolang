@@ -438,6 +438,8 @@ grouped_bar_plot
 grouped_boxplot_plot
 grouped_density_plot
 gsea
+gsea_multilevel
+gsea_plot
 gsea_score
 gtex_eqtls
 gtex_expression
@@ -757,6 +759,7 @@ parse_attr
 parse_blast
 parse_featurecounts
 parse_genbank
+parse_gmt
 parse_gtf
 parse_hmmer
 parse_info
@@ -974,6 +977,7 @@ rpois
 rsync
 run_param
 runif
+running_enrichment
 rweibull
 s3_download
 s3_list

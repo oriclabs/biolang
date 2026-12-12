@@ -4257,7 +4257,7 @@ func (s *Session) GroupedDensityPlot(values any, groups any, options ...any) (st
 	return asStr("grouped_density_plot")(s.Call("grouped_density_plot", append([]any{values, groups}, options...)...))
 }
 
-// Gsea calls the BioLang builtin gsea. Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes).
+// Gsea calls the BioLang builtin gsea. Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.
 //
 //	gsea(ranked, sets, seed?) → Table
 //
@@ -4266,6 +4266,36 @@ func (s *Session) GroupedDensityPlot(values any, groups any, options ...any) (st
 // Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) Gsea(ranked any, sets any, seed ...any) (Table, error) {
 	return asTable("gsea")(s.Call("gsea", append([]any{ranked, sets}, seed...)...))
+}
+
+// GseaMultilevel calls the BioLang builtin gsea_multilevel. Preranked GSEA whose small p-values are estimated, not cut off at one in the number of permutations: the adaptive multilevel split of fgsea (Korotkevich et al.). The ranking is a Table with gene and score columns (gene_col and score_col name others, such as score_col: "stat" for an nb_test result); the sets are a Map or a List of {name, genes}. `results` has term, size, es, nes, p_value, fdr, log2_error (standard error of log2 p) and leading_edge; `left_out` lists sets outside min_size (15) and max_size (500). Options also: weight (1; 0 for an unweighted walk), ties ("together" takes genes of equal score as one step, so their order does not matter; "in_order"), seed, permutations (1000), sample_size (101, higher for a smaller error), smallest_p (1e-50).
+//
+//	gsea_multilevel(ranked, sets, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}?) → Record
+//
+// Example, in BioLang:
+//
+//	gsea_multilevel(test.results, sets, {score_col: "stat", min_size: 15}).results
+//
+// options is optional (a record of options, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}): pass one value or none.
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GseaMultilevel(ranked any, sets any, options ...any) (map[string]any, error) {
+	return asRecord("gsea_multilevel")(s.Call("gsea_multilevel", append([]any{ranked, sets}, options...)...))
+}
+
+// GseaPlot calls the BioLang builtin gsea_plot. Draws the running enrichment sum of one gene set, with the places of its genes and the scores of the ranking below it. Returns SVG text. Options gene_col, score_col, weight and ties as in gsea_multilevel(), and title, subtitle, caption, width, height, theme, palette, names, format (svg, html or ascii).
+//
+//	gsea_plot(ranked, genes, {title, weight, ties, gene_col, score_col, width, height, theme, format}?) → Str (SVG)
+//
+// Example, in BioLang:
+//
+//	gsea_plot(ranked, sets.HALLMARK_HYPOXIA, {title: "Hypoxia"})
+//
+// options is optional (a record of options, {title, weight, ties, gene_col, score_col, width, height, theme, format}): pass one value or none.
+//
+// Returns the BioLang Str (Str (SVG)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GseaPlot(ranked any, genes any, options ...any) (string, error) {
+	return asStr("gsea_plot")(s.Call("gsea_plot", append([]any{ranked, genes}, options...)...))
 }
 
 // GseaScore calls the BioLang builtin gsea_score. Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps).
@@ -7328,6 +7358,17 @@ func (s *Session) ParseGenbank(text any) ([]any, error) {
 	return asList("parse_genbank")(s.Call("parse_genbank", text))
 }
 
+// ParseGmt calls the BioLang builtin parse_gmt. Reads gene sets from GMT text, as read_gmt() does from a file: a Map of set name to genes.
+//
+//	parse_gmt(text) → Map
+//
+// Example, in BioLang:
+//
+//	parse_gmt("SET_A\tnote\tTP53\tMYC\n")  # → {SET_A: ["TP53", "MYC"]}
+func (s *Session) ParseGmt(text any) (any, error) {
+	return s.Call("parse_gmt", text)
+}
+
 // ParseGtf calls the BioLang builtin parse_gtf. Parses GTF or GFF3 text (auto-detected; text, not a path) into a table with columns chrom, source, feature, start, end, strand, gene_id, transcript_id, gene_name, gene_type, keeping the file's 1-based coordinates.
 //
 //	parse_gtf(text) → Table
@@ -9481,6 +9522,21 @@ func (s *Session) RunParam(name any, defaultArg ...any) (any, error) {
 // Returns the BioLang List (List[Float]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) Runif(n any, optional ...any) ([]any, error) {
 	return asList("runif")(s.Call("runif", append([]any{n}, optional...)...))
+}
+
+// RunningEnrichment calls the BioLang builtin running_enrichment. The running sum of one gene set over a ranking, as numbers: es, at (genes passed at its furthest point), leading_edge, ranks of the set's genes and curve, a Table to plot. Options gene_col, score_col, weight and ties as in gsea_multilevel().
+//
+//	running_enrichment(ranked, genes, {weight, ties, gene_col, score_col}?) → Record
+//
+// Example, in BioLang:
+//
+//	running_enrichment(ranked, sets.HALLMARK_HYPOXIA).leading_edge
+//
+// options is optional (a record of options, {weight, ties, gene_col, score_col}): pass one value or none.
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) RunningEnrichment(ranked any, genes any, options ...any) (map[string]any, error) {
+	return asRecord("running_enrichment")(s.Call("running_enrichment", append([]any{ranked, genes}, options...)...))
 }
 
 // Rweibull calls the BioLang builtin rweibull. rweibull(n, shape, scale = 1): n Weibull random draws.

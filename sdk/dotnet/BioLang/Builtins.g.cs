@@ -4824,7 +4824,7 @@ public sealed partial class Session
     public string GroupedDensityPlot(JsonNode? values, JsonNode? groups, JsonNode? options = null) =>
         ReturnType.Str("grouped_density_plot", InvokeBuiltin("grouped_density_plot", 2, [values, groups, options]));
 
-    /// <summary>Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes).</summary>
+    /// <summary>Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.</summary>
     /// <remarks>
     /// <para>BioLang: <c>gsea(ranked, sets, seed?) → Table</c></para>
     /// </remarks>
@@ -4835,6 +4835,36 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public Table Gsea(JsonNode? ranked, JsonNode? sets, JsonNode? seed = null) =>
         ReturnType.Table("gsea", InvokeBuiltin("gsea", 2, [ranked, sets, seed]));
+
+    /// <summary>Preranked GSEA whose small p-values are estimated, not cut off at one in the number of permutations: the adaptive multilevel split of fgsea (Korotkevich et al.). The ranking is a Table with gene and score columns (gene_col and score_col name others, such as score_col: "stat" for an nb_test result); the sets are a Map or a List of {name, genes}. `results` has term, size, es, nes, p_value, fdr, log2_error (standard error of log2 p) and leading_edge; `left_out` lists sets outside min_size (15) and max_size (500). Options also: weight (1; 0 for an unweighted walk), ties ("together" takes genes of equal score as one step, so their order does not matter; "in_order"), seed, permutations (1000), sample_size (101, higher for a smaller error), smallest_p (1e-50).</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>gsea_multilevel(ranked, sets, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}?) → Record</c></para>
+    /// <code>
+    /// gsea_multilevel(test.results, sets, {score_col: "stat", min_size: 15}).results
+    /// </code>
+    /// </remarks>
+    /// <param name="ranked">Required.</param>
+    /// <param name="sets">Required.</param>
+    /// <param name="options">Optional: a record of options, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject GseaMultilevel(JsonNode? ranked, JsonNode? sets, JsonNode? options = null) =>
+        ReturnType.Record("gsea_multilevel", InvokeBuiltin("gsea_multilevel", 2, [ranked, sets, options]));
+
+    /// <summary>Draws the running enrichment sum of one gene set, with the places of its genes and the scores of the ranking below it. Returns SVG text. Options gene_col, score_col, weight and ties as in gsea_multilevel(), and title, subtitle, caption, width, height, theme, palette, names, format (svg, html or ascii).</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>gsea_plot(ranked, genes, {title, weight, ties, gene_col, score_col, width, height, theme, format}?) → Str (SVG)</c></para>
+    /// <code>
+    /// gsea_plot(ranked, sets.HALLMARK_HYPOXIA, {title: "Hypoxia"})
+    /// </code>
+    /// </remarks>
+    /// <param name="ranked">Required.</param>
+    /// <param name="genes">Required.</param>
+    /// <param name="options">Optional: a record of options, {title, weight, ties, gene_col, score_col, width, height, theme, format}.</param>
+    /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string GseaPlot(JsonNode? ranked, JsonNode? genes, JsonNode? options = null) =>
+        ReturnType.Str("gsea_plot", InvokeBuiltin("gsea_plot", 2, [ranked, genes, options]));
 
     /// <summary>Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps).</summary>
     /// <remarks>
@@ -8317,6 +8347,18 @@ public sealed partial class Session
     public JsonArray ParseGenbank(JsonNode? text) =>
         ReturnType.List("parse_genbank", InvokeBuiltin("parse_genbank", 1, [text]));
 
+    /// <summary>Reads gene sets from GMT text, as read_gmt() does from a file: a Map of set name to genes.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>parse_gmt(text) → Map</c></para>
+    /// <code>
+    /// parse_gmt("SET_A\tnote\tTP53\tMYC\n")  # → {SET_A: ["TP53", "MYC"]}
+    /// </code>
+    /// </remarks>
+    /// <param name="text">Required.</param>
+    /// <returns>The value (Map), in the wire format.</returns>
+    public JsonNode? ParseGmt(JsonNode? text) =>
+        InvokeBuiltin("parse_gmt", 1, [text]);
+
     /// <summary>Parses GTF or GFF3 text (auto-detected; text, not a path) into a table with columns chrom, source, feature, start, end, strand, gene_id, transcript_id, gene_name, gene_type, keeping the file's 1-based coordinates.</summary>
     /// <remarks>
     /// <para>BioLang: <c>parse_gtf(text) → Table</c></para>
@@ -10753,6 +10795,21 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray Runif(JsonNode? n, JsonNode? min = null, JsonNode? max = null) =>
         ReturnType.List("runif", InvokeBuiltin("runif", 1, [n, min, max]));
+
+    /// <summary>The running sum of one gene set over a ranking, as numbers: es, at (genes passed at its furthest point), leading_edge, ranks of the set's genes and curve, a Table to plot. Options gene_col, score_col, weight and ties as in gsea_multilevel().</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>running_enrichment(ranked, genes, {weight, ties, gene_col, score_col}?) → Record</c></para>
+    /// <code>
+    /// running_enrichment(ranked, sets.HALLMARK_HYPOXIA).leading_edge
+    /// </code>
+    /// </remarks>
+    /// <param name="ranked">Required.</param>
+    /// <param name="genes">Required.</param>
+    /// <param name="options">Optional: a record of options, {weight, ties, gene_col, score_col}.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject RunningEnrichment(JsonNode? ranked, JsonNode? genes, JsonNode? options = null) =>
+        ReturnType.Record("running_enrichment", InvokeBuiltin("running_enrichment", 2, [ranked, genes, options]));
 
     /// <summary>rweibull(n, shape, scale = 1): n Weibull random draws.</summary>
     /// <remarks>

@@ -8,11 +8,14 @@ pub fn enrich_builtin_list() -> Vec<(&'static str, Arity)> {
         ("enrich", Arity::Exact(3)),
         ("ora", Arity::Exact(3)),
         ("gsea", Arity::Range(2, 3)),
+        ("gsea_multilevel", Arity::Range(2, 3)),
+        ("running_enrichment", Arity::Range(2, 3)),
+        ("parse_gmt", Arity::Exact(1)),
     ]
 }
 
 pub fn is_enrich_builtin(name: &str) -> bool {
-    matches!(name, "read_gmt" | "enrich" | "ora" | "gsea")
+    enrich_builtin_list().iter().any(|(n, _)| *n == name)
 }
 
 pub fn call_enrich_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
@@ -21,6 +24,12 @@ pub fn call_enrich_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "enrich" => builtin_enrich(args, "enrich"),
         "ora" => builtin_enrich(args, "ora"),
         "gsea" => builtin_gsea(args),
+        "gsea_multilevel" => crate::gsea::gsea_multilevel(&args),
+        "running_enrichment" => crate::gsea::running_enrichment(&args),
+        "parse_gmt" => {
+            let text = crate::text_files::str_arg(&args, 0, "parse_gmt", "the text of a GMT file")?;
+            Ok(gene_sets_of(text))
+        }
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
             format!("unknown enrichment builtin '{name}'"),
@@ -49,6 +58,11 @@ fn builtin_read_gmt(args: Vec<Value>) -> Result<Value> {
         )
     })?;
 
+    Ok(gene_sets_of(&content))
+}
+
+/// The sets of a GMT file: a name, a description and the genes, between tabs.
+fn gene_sets_of(content: &str) -> Value {
     let mut map = RecordMap::new();
     for line in content.lines() {
         let fields: Vec<&str> = line.split('\t').collect();
@@ -64,7 +78,7 @@ fn builtin_read_gmt(args: Vec<Value>) -> Result<Value> {
         map.insert(name, Value::List((genes).into()));
     }
 
-    Ok(Value::Map((map).into()))
+    Value::Map((map).into())
 }
 
 /// Read gene sets written as a list of `{name, genes}` records.
@@ -73,7 +87,7 @@ fn builtin_read_gmt(args: Vec<Value>) -> Result<Value> {
 /// keeps set order readable in source. Shared by `enrich`/`ora` and `gsea` so
 /// the two cannot drift into accepting different shapes.
 /// The gene sets in the order given: with ties in p-value, results follow it.
-fn parse_gene_set_list(value: &Value, func: &str) -> Result<Vec<(String, Vec<String>)>> {
+pub(crate) fn parse_gene_set_list(value: &Value, func: &str) -> Result<Vec<(String, Vec<String>)>> {
     let items = match value {
         Value::List(items) => items,
         _ => {

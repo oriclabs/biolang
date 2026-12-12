@@ -37,6 +37,9 @@ pub(crate) use distribution::*;
 mod embedding;
 pub(crate) use embedding::*;
 
+mod enrichment;
+use enrichment::*;
+
 mod sets;
 use sets::*;
 
@@ -77,6 +80,7 @@ pub fn bio_plots_builtin_list() -> Vec<(&'static str, Arity)> {
         ("density", Arity::Range(1, 2)),
         ("forest_plot", Arity::Range(1, 2)),
         ("roc_curve", Arity::Range(1, 2)),
+        ("gsea_plot", Arity::Range(2, 3)),
         ("clustered_heatmap", Arity::Range(1, 2)),
         ("pca_plot", Arity::Range(1, 2)),
         ("oncoprint", Arity::Range(1, 2)),
@@ -115,6 +119,7 @@ pub fn is_bio_plots_builtin(name: &str) -> bool {
             | "kaplan_meier"
             | "forest_plot"
             | "roc_curve"
+            | "gsea_plot"
             | "clustered_heatmap"
             | "pca_plot"
             | "oncoprint"
@@ -230,6 +235,7 @@ fn call_bio_plots_inner(name: &str, args: Vec<Value>) -> Result<Value> {
         "kaplan_meier" => builtin_kaplan_meier(args),
         "forest_plot" => builtin_forest_plot(args),
         "roc_curve" => builtin_roc_curve(args),
+        "gsea_plot" => builtin_gsea_plot(args),
         "clustered_heatmap" => builtin_clustered_heatmap(args),
         "pca_plot" => builtin_pca_plot(args),
         "oncoprint" => builtin_oncoprint(args),
