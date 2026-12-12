@@ -104,17 +104,48 @@ pub(crate) fn row_names(
     Ok(found.map(|values| values.iter().map(text).collect()))
 }
 
-/// Keep the `names` option in a plot specification, for when it is drawn.
-pub(crate) fn keep_names(spec: Value, opts: &RecordMap) -> Value {
-    let (Some(names), Value::Record(map)) = (opts.get("names"), &spec) else {
+/// How a figure is presented, whatever its data: options that any plot may
+/// take and that a specification has to keep for when it is drawn.
+const PRESENTATION: [&str; 14] = [
+    "names",
+    "theme",
+    "palette",
+    "title",
+    "subtitle",
+    "caption",
+    "xlabel",
+    "ylabel",
+    "xlab",
+    "ylab",
+    "legend",
+    "legend_title",
+    "panel_border",
+    "point_radius",
+];
+
+/// Keep the presentation options in a plot specification, for when it is
+/// drawn. What the plot has put in its specification itself stays.
+pub(crate) fn keep_options(spec: Value, opts: &RecordMap) -> Value {
+    let Value::Record(map) = &spec else {
         return spec;
     };
+    let given = PRESENTATION
+        .iter()
+        .filter_map(|key| Some((key.to_string(), opts.get(*key)?.clone())))
+        .collect::<Vec<_>>();
+    if given.is_empty() {
+        return spec;
+    }
     let mut record = map.as_ref().clone();
     if let Some(Value::Record(options)) = record.get("options") {
         let mut options = options.as_ref().clone();
-        options.insert("names".into(), names.clone());
+        for (key, value) in given {
+            if key == "names" || !options.contains_key(&key) {
+                options.insert(key, value);
+            }
+        }
         record.insert("options".into(), Value::Record(options.into()));
-    } else {
+    } else if let Some(names) = opts.get("names") {
         record.insert("names".into(), names.clone());
     }
     Value::Record(record.into())

@@ -591,7 +591,7 @@ pub(crate) fn render_manhattan_plot_spec_value(
 pub(super) fn builtin_manhattan(args: Vec<Value>) -> Result<Value> {
     let table = require_table_bp(&args[0], "manhattan")?;
     let opts = parse_options(&args);
-    let specification = keep_names(manhattan_plot_spec_value(table, &opts)?, &opts);
+    let specification = keep_options(manhattan_plot_spec_value(table, &opts)?, &opts);
     render_manhattan_plot_spec_value(&specification, &opts)
 }
 

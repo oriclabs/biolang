@@ -299,14 +299,31 @@ pub(super) fn shared_legend(panels: &[(usize, PanelLegend)]) -> Result<PanelLege
             "legend \"shared\" needs a panel with a legend of names and colours".into(),
         ));
     };
-    if let Some((other, _)) = panels.iter().find(|(_, other)| other != legend) {
-        return Err(invalid(format!(
-            "legend \"shared\": panels {} and {} have different legends; leave each its own, or give a Table with label and color",
-            spreadsheet_panel_tag(*first),
-            spreadsheet_panel_tag(*other)
-        )));
+    let mut shared = legend.clone();
+    let mut titled = first;
+    for (panel, other) in &panels[1..] {
+        // Some plots write no title over their legend, and one is enough.
+        let same_title =
+            shared.title.is_empty() || other.title.is_empty() || shared.title == other.title;
+        if other.entries != shared.entries || !same_title {
+            let against = if other.entries != shared.entries {
+                first
+            } else {
+                titled
+            };
+            return Err(invalid(format!(
+                "legend \"shared\": panels {} and {} have different {}; leave each its own, or give a Table with label and color",
+                spreadsheet_panel_tag(*against),
+                spreadsheet_panel_tag(*panel),
+                if same_title { "legends" } else { "legend titles" }
+            )));
+        }
+        if shared.title.is_empty() && !other.title.is_empty() {
+            shared.title = other.title.clone();
+            titled = panel;
+        }
     }
-    Ok(legend.clone())
+    Ok(shared)
 }
 
 impl SvgCanvas {

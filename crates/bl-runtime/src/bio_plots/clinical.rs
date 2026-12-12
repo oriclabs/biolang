@@ -1206,7 +1206,7 @@ pub(super) fn builtin_kaplan_meier(args: Vec<Value>) -> Result<Value> {
     let table = require_table_bp(&args[0], "kaplan_meier")?;
     let opts = parse_options(&args);
     let groups = kaplan_meier_groups(table, &opts)?;
-    let specification = keep_names(survival_plot_spec_value(&groups, &opts), &opts);
+    let specification = keep_options(survival_plot_spec_value(&groups, &opts), &opts);
     render_survival_plot_spec_value(&specification, &opts)
 }
 
@@ -1743,7 +1743,7 @@ pub(super) fn builtin_forest_plot(args: Vec<Value>) -> Result<Value> {
             None,
         ));
     }
-    let specification = keep_names(forest_plot_spec_value(&intervals, &opts), &opts);
+    let specification = keep_options(forest_plot_spec_value(&intervals, &opts), &opts);
     render_forest_plot_spec_value(&specification, &opts)
 }
 

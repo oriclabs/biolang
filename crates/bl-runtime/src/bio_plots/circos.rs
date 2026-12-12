@@ -1190,11 +1190,17 @@ pub(super) fn render_circos_svg(specification: &RecordMap, opts: &RecordMap) -> 
                 "M{sx:.2},{sy:.2}Q{cx:.2},{cy:.2} {tx:.2},{ty:.2}L{t2x:.2},{t2y:.2}Q{cx:.2},{cy:.2} {s2x:.2},{s2y:.2}Z"
             );
             canvas.elements.push(format!(
-                r#"<path d="{ribbon}" fill="{color}" opacity="0.25" stroke="{color}" stroke-width="0.5" data-circos-layer="ribbon" />"#
+                r#"<path d="{ribbon}" fill="{color}" {} stroke="{color}" stroke-width="0.5" data-circos-layer="ribbon" />"#,
+                if canvas.theme.is_dark() {
+                    r#"fill-opacity="0.25""#
+                } else {
+                    r#"opacity="0.25""#
+                }
             ));
         } else {
             canvas.elements.push(format!(
-                r#"<path d="{path}" fill="none" stroke="{color}" stroke-width="{stroke:.2}" opacity="0.38" data-circos-layer="link" />"#
+                r#"<path d="{path}" fill="none" stroke="{color}" stroke-width="{stroke:.2}" opacity="{:.2}" data-circos-layer="link" />"#,
+                canvas.theme.mark_opacity(0.38)
             ));
         }
     }
@@ -1831,8 +1837,9 @@ pub(super) fn builtin_circos_legacy(args: Vec<Value>) -> Result<Value> {
                         let (px1, py1) = (cx + r_inner * ang1.cos(), cy + r_inner * ang1.sin());
                         let (px2, py2) = (cx + r_inner * ang2.cos(), cy + r_inner * ang2.sin());
                         c.elements.push(format!(
-                            r#"<path d="M {px1:.1},{py1:.1} Q {cx:.1},{cy:.1} {px2:.1},{py2:.1}" fill="none" stroke="{}" opacity="0.4" stroke-width="1.5" />"#,
-                            c.theme.category(i, c1.len(), PALETTE[i % PALETTE.len()])
+                            r#"<path d="M {px1:.1},{py1:.1} Q {cx:.1},{cy:.1} {px2:.1},{py2:.1}" fill="none" stroke="{}" opacity="{}" stroke-width="1.5" />"#,
+                            c.theme.category(i, c1.len(), PALETTE[i % PALETTE.len()]),
+                            c.theme.mark_opacity(0.4)
                         ));
                     }
                 }
@@ -2046,7 +2053,8 @@ pub(super) fn builtin_circos_plot(args: Vec<Value>) -> Result<Value> {
             let (x4, y4) = (cx + r_inner * a1.cos(), cy + r_inner * a1.sin());
             let large = if sweep > std::f64::consts::PI { 1 } else { 0 };
             c.elements.push(format!(
-                r#"<path d="M {x1:.1},{y1:.1} A {ro:.1},{ro:.1} 0 {large} 1 {x2:.1},{y2:.1} L {x3:.1},{y3:.1} A {ri:.1},{ri:.1} 0 {large} 0 {x4:.1},{y4:.1} Z" fill="{color}" opacity="0.5" stroke="white" stroke-width="0.5" />"#,
+                r#"<path d="M {x1:.1},{y1:.1} A {ro:.1},{ro:.1} 0 {large} 1 {x2:.1},{y2:.1} L {x3:.1},{y3:.1} A {ri:.1},{ri:.1} 0 {large} 0 {x4:.1},{y4:.1} Z" fill="{color}" opacity="{}" stroke="white" stroke-width="0.5" />"#,
+                c.theme.mark_opacity(0.5),
                 ro = r_outer, ri = r_inner
             ));
 
@@ -2111,7 +2119,7 @@ pub(super) fn builtin_circos_plot(args: Vec<Value>) -> Result<Value> {
                         } else {
                             0
                         };
-                        let color = c.theme.ramp(t).unwrap_or_else(|| sequential_color(t));
+                        let color = c.theme.mark_ramp(t, sequential_color);
                         c.elements.push(format!(
                             r#"<path d="M {bx1:.1},{by1:.1} L {bx2:.1},{by2:.1} A {r_bar:.1},{r_bar:.1} 0 {large_bar} 1 {bx3:.1},{by3:.1} L {bx4:.1},{by4:.1} A {ri:.1},{ri:.1} 0 {large_bar} 0 {bx1:.1},{by1:.1} Z" fill="{color}" opacity="0.8" />"#,
                             ri = r_track_inner

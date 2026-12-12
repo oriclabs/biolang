@@ -95,10 +95,15 @@ the others apply to the plots that list `theme` in their signature.
 | `"viridis"` | Ordered groups, and values from low to high |
 | `"cividis"` | The same; it looks much alike with and without red-green colour blindness |
 
-All three can be told apart with the common forms of colour blindness. On the
-dark theme, viridis and cividis start a fifth of the way up, as their first
-colours are as dark as the page. Options that take a colour accept any CSS
+All three can be told apart with the common forms of colour blindness. Options that take a colour accept any CSS
 colour: a name such as `steelblue`, `#rgb`, `#rrggbb`, `rgb(...)` or `hsl(...)`.
+
+On the dark theme the marks stand out at least 3 to 1 from the page (the ratio
+WCAG 2 asks of graphics). Colours that fall short there, such as the usual blue,
+are drawn lighter, also when you name one of them yourself. Values drawn as
+points or bars under viridis and cividis start at the first colour that stands
+out. The cells of a heatmap, which are read against each other, start a fifth of
+the way up.
 
 ```text
 umap_plot(cells, {color: "cluster", palette: "okabe_ito", theme: "dark"})
@@ -159,7 +164,8 @@ the same size in every panel. A finished SVG keeps its shape inside the cell.
 
 `legend: "shared"` takes the legend of groups from the panels and draws it once, at
 the right. The panels that have one must have the same: the same names in the same
-order with the same colours. Colour bars stay where they are.
+order with the same colours. Where only some write a title over it, that one is
+used. Colour bars stay where they are.
 
 ```text
 let volcano = volcano(results, {format: "spec"})

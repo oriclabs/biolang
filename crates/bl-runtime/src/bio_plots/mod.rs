@@ -12,7 +12,7 @@ use crate::plot::{
     PlotThemeKind, Scale, SvgCanvas, PALETTE, SEURAT_PALETTE,
 };
 use crate::plot::{
-    heatmap_cell_name, keep_names, mark_names, mark_number, named_element, row_names, MarkName,
+    heatmap_cell_name, keep_options, mark_names, mark_number, named_element, row_names, MarkName,
 };
 use crate::viz::{get_opt_usize, nums_from_value};
 

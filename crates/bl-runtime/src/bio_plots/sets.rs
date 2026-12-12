@@ -326,8 +326,13 @@ pub(super) fn builtin_venn(args: Vec<Value>) -> Result<Value> {
         for (j, shape) in shapes.iter().enumerate() {
             let (cx, cy) = at(shape.x, shape.y);
             let style = format!(
-                r#"fill="{0}" opacity="0.25" stroke="{0}" stroke-width="2""#,
-                colors[j]
+                r#"fill="{0}" {1}="0.25" stroke="{0}" stroke-width="2""#,
+                colors[j],
+                if c.theme.is_dark() {
+                    "fill-opacity"
+                } else {
+                    "opacity"
+                }
             );
             c.elements.push(if shape.tilt == 0.0 && shape.rx == shape.ry {
                 format!(

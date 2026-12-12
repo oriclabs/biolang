@@ -88,7 +88,7 @@ const PLOTS: [(&str, &str, &str); 12] = [
     (
         "umap_plot(cells, {color_col: \"cluster\", OPT})",
         "AAAC",
-        "UMAP 1 1, UMAP 2 2, T",
+        "x 1, y 2, T",
     ),
     (
         "umap_plot(cells, {feature: \"LYZ\", OPT})",

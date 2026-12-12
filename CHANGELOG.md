@@ -53,7 +53,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   had only one look. `{palette: "okabe_ito"}`, `"viridis"` and `"cividis"`
   colour the groups or values of the plots that have them, with the steps
   matplotlib publishes; `layered_plot` takes the names beside its list of
-  colours. A palette name that is not known gives a warning.
+  colours. A palette name that is not known gives a warning. On the dark theme
+  every mark stands out at least 3 to 1 from the page: the colours that would
+  not, such as the usual blue, are drawn lighter.
 - **The marks of a plot say what they are.** Rest the pointer on a point of a
   volcano, MA, Manhattan, PCA, UMAP or scatter plot, a cell of a heatmap, a row
   of a forest plot or a step of a survival curve, and it shows the gene, sample,
@@ -440,6 +442,19 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A plot specification keeps every option.** Asked for with
+  `{format: "spec"}` (or as HTML), `umap_plot`, `pca_plot`, `violin`,
+  `dot_plot`, the heatmaps, `volcano` and `ma_plot` lost their palette, and
+  `pca_plot`, `volcano` and `ma_plot` also the theme and texts. Such a figure,
+  drawn later or in `plot_grid`, is now the one the same call draws as SVG.
+- **The axes of `umap_plot` are named by the columns drawn**, not guessed from
+  the title: `{title: "Subset"}` turned "UMAP 1" into "Dim 1". Columns `x` and
+  `y` with a title that names no embedding are called `x` and `y`. A table with
+  both is drawn by its UMAP columns, where it was drawn by `x` and `y`. A list of
+  records may have the same columns as a table (PCA and t-SNE ones were drawn
+  at the origin), and a point without a coordinate is left out.
+- **The outermost points of `volcano` and `ma_plot` are whole.** The edge of the
+  plot cut them in half.
 - **Very small p-values are no longer 0.** The F tests of `lm`, `anova` and
   Welch's ANOVA gave exactly 0 once the p-value was below about 1e-16, as did
   the Poisson tail used for enrichment counts. They are now worked out from

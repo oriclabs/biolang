@@ -1155,7 +1155,7 @@ pub(super) fn builtin_heatmap(args: Vec<Value>) -> Result<Value> {
             scheme_explicit,
             &opts,
         );
-        let spec = keep_names(spec, &opts);
+        let spec = keep_options(spec, &opts);
         if matches!(format.as_str(), "spec" | "data") {
             return Ok(spec);
         }

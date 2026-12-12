@@ -1491,7 +1491,7 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
             use_diverging,
             &opts,
         );
-        let spec = keep_names(spec, &opts);
+        let spec = keep_options(spec, &opts);
         if matches!(fmt.as_str(), "spec" | "data") {
             return Ok(spec);
         }
@@ -2087,13 +2087,7 @@ pub(super) fn render_dot_plot_geometry_svg(
             let x = left + cell_x * (column as f64 + 0.5);
             let radius = radius_max * fraction.sqrt();
             let t = (scaled[row][column] + CLIP) / (2.0 * CLIP);
-            let colour = if let Some(colour) = theme.ramp(t) {
-                colour
-            } else if publication_theme {
-                publication_diverging_color(t)
-            } else {
-                sequential_color(t)
-            };
+            let colour = theme.mark_ramp(t, score_colour(publication_theme));
             canvas.add_circle(x, y, radius, &colour);
         }
     }
@@ -2124,13 +2118,7 @@ pub(super) fn render_dot_plot_geometry_svg(
     canvas.add_text(legend_x, bar_top - 6.0, "z-score", "start", legend_size);
     for step in 0..24 {
         let t = 1.0 - step as f64 / 23.0;
-        let colour = if let Some(colour) = theme.ramp(t) {
-            colour
-        } else if publication_theme {
-            publication_diverging_color(t)
-        } else {
-            sequential_color(t)
-        };
+        let colour = theme.mark_ramp(t, score_colour(publication_theme));
         canvas.add_rect(legend_x, bar_top + step as f64 * 3.0, 10.0, 3.4, &colour);
     }
     canvas.add_text(
@@ -2160,6 +2148,15 @@ pub(super) fn render_dot_plot_geometry_svg(
         canvas.add_text(width / 2.0, 22.0, &title, "middle", 14.0);
     }
     Ok(canvas.render())
+}
+
+/// The usual colours of a z-score in a dot plot.
+fn score_colour(publication_theme: bool) -> fn(f64) -> String {
+    if publication_theme {
+        publication_diverging_color
+    } else {
+        sequential_color
+    }
 }
 
 pub(super) fn dot_plot_spec_value(
@@ -2592,13 +2589,16 @@ pub(super) fn builtin_dot_plot(args: Vec<Value>) -> Result<Value> {
         .collect::<Vec<_>>();
     let format = get_opt_str(&opts, "format", "svg").to_ascii_lowercase();
     if matches!(format.as_str(), "spec" | "data" | "html" | "canvas") {
-        let spec = dot_plot_spec_value(
-            &selected_gene_names,
-            &cluster_order,
-            &means,
-            &detected,
-            &scaled,
-            n_cells,
+        let spec = keep_options(
+            dot_plot_spec_value(
+                &selected_gene_names,
+                &cluster_order,
+                &means,
+                &detected,
+                &scaled,
+                n_cells,
+                &opts,
+            ),
             &opts,
         );
         if matches!(format.as_str(), "spec" | "data") {
@@ -2765,13 +2765,7 @@ pub(super) fn builtin_dot_plot(args: Vec<Value>) -> Result<Value> {
             // gene on the plot.
             let radius = radius_max * fraction.sqrt();
             let t = (scaled[row][column] + CLIP) / (2.0 * CLIP);
-            let colour = if let Some(colour) = theme.ramp(t) {
-                colour
-            } else if publication_theme {
-                publication_diverging_color(t)
-            } else {
-                sequential_color(t)
-            };
+            let colour = theme.mark_ramp(t, score_colour(publication_theme));
             canvas.add_circle(x, y, radius, &colour);
         }
     }
@@ -2805,13 +2799,7 @@ pub(super) fn builtin_dot_plot(args: Vec<Value>) -> Result<Value> {
     canvas.add_text(legend_x, bar_top - 6.0, "z-score", "start", legend_size);
     for step in 0..24 {
         let t = 1.0 - step as f64 / 23.0;
-        let colour = if let Some(colour) = theme.ramp(t) {
-            colour
-        } else if publication_theme {
-            publication_diverging_color(t)
-        } else {
-            sequential_color(t)
-        };
+        let colour = theme.mark_ramp(t, score_colour(publication_theme));
         canvas.add_rect(legend_x, bar_top + step as f64 * 3.0, 10.0, 3.4, &colour);
     }
     canvas.add_text(

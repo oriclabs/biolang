@@ -3427,7 +3427,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("save_svg", "Writes an SVG string, or a plot spec Record rendered to SVG, to a file and returns the path; profile \"publication\" embeds a sans/serif/mono font profile and width_mm/height_mm (together) set the physical size."),
     ("sequence_logo", "Draws an information-content sequence logo (bits) from a List of equal-length aligned DNA, RNA or protein sequences; the alphabet is DNA if the first sequence is all ACGTU, else protein. Returns SVG text."),
     ("sparkline", "Returns a one-line sparkline of a List of numbers using the block characters ▁ to █, scaled between the minimum and maximum."),
-    ("umap_plot", "Draws a 2-D embedding scatter (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only the labelled ones do, and `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns a Record."),
+    ("umap_plot", "Draws a 2-D embedding scatter (UMAP1/UMAP2, x/y, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. The axes are named by the columns drawn; x and y are named by the title, and stay x and y when that names no embedding. `xlab` and `ylab` name them yourself. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only the labelled ones do, and `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns a Record."),
     ("upset", "Draws an UpSet plot of exclusive intersection sizes, largest first, from a Record of named Lists or Sets (at least 2). Returns SVG text."),
     ("upset_plot", "Draws an UpSet plot with set-size bars and exclusive intersection sizes, largest first, from a Record of named Lists; `min_size` (default 1) hides smaller intersections. Returns SVG text."),
     ("variable_feature_plot", "Draws mean expression against dispersion per gene, highlighting the selected highly variable genes and labelling the top `label` (10), from a cells x genes matrix or a Table of mean, dispersion and gene. Returns SVG text."),
@@ -5309,7 +5309,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     // Signatures verified against each implementation's argument handling.
     // Without these the metadata falls back to `name(arg1, arg2?)`, which made
     // the whole plot family undocumentable and invisible to the arity checker.
-    ("umap_plot", "umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil", "plot"),
+    ("umap_plot", "umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, xlab, ylab, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil", "plot"),
     ("pca_plot", "pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil", "plot"),
     // The single-cell figures. Each was added without an entry here, so each
     // was documented as `name(arg1, arg2?)` - which is how the whole plot

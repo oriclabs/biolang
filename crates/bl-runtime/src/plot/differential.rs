@@ -72,6 +72,8 @@ pub(super) fn render_volcano_svg(
         .filter(|v| v.is_finite())
         .collect();
     let (_, y_max) = col_range(&finite_y);
+    // Room for the whole of the outermost points.
+    let (x_abs, y_max) = (x_abs * 1.04, y_max * 1.03);
     let mut canvas = SvgCanvas::for_options(width, height, opts);
     let x_scale = Scale {
         domain: (-x_abs, x_abs),
@@ -192,7 +194,10 @@ pub(super) fn render_ma_svg(
         .collect();
     let (x_min, x_max) = col_range(&a_log);
     let (y_min, y_max) = col_range(m_vals);
-    let y_abs = y_min.abs().max(y_max.abs());
+    // Room for the whole of the outermost points.
+    let y_abs = y_min.abs().max(y_max.abs()) * 1.04;
+    let x_room = (x_max - x_min) * 0.02;
+    let (x_min, x_max) = (x_min - x_room, x_max + x_room);
     let mut canvas = SvgCanvas::for_options(width, height, opts);
     let x_scale = Scale {
         domain: (x_min, x_max),
@@ -622,7 +627,7 @@ pub(super) fn builtin_volcano(args: Vec<Value>) -> Result<Value> {
             Some(p_thresh),
             &opts,
         )?;
-        let spec = keep_names(spec, &opts);
+        let spec = keep_options(spec, &opts);
         if matches!(format.as_str(), "spec" | "data") {
             return Ok(spec);
         }
@@ -656,7 +661,7 @@ pub(super) fn builtin_ma_plot(args: Vec<Value>) -> Result<Value> {
             None,
             &opts,
         )?;
-        let spec = keep_names(spec, &opts);
+        let spec = keep_options(spec, &opts);
         if matches!(format.as_str(), "spec" | "data") {
             return Ok(spec);
         }

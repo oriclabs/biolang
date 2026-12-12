@@ -92,9 +92,12 @@ pub(super) fn render_legacy_violin_svg(shapes: &[ViolinShape], opts: &RecordMap)
                 .join(" ")
         );
         c.elements.push(format!(
-            r#"<polygon points="{all_points}" fill="{}" opacity="0.6" />"#,
-            c.theme
-                .category(gi, shapes.len(), PALETTE[gi % PALETTE.len()])
+            r#"<polygon points="{all_points}" {} />"#,
+            c.theme.area_style(
+                c.theme
+                    .category(gi, shapes.len(), PALETTE[gi % PALETTE.len()]),
+                "0.6"
+            )
         ));
         c.add_text(
             cx,
@@ -274,9 +277,14 @@ pub(super) fn render_long_violin_svg(shapes: &[ViolinShape], opts: &RecordMap) -
             PALETTE[gi % PALETTE.len()]
         };
         canvas.elements.push(format!(
-            r#"<polygon points="{}" fill="{}" opacity="0.65" stroke="{}" stroke-width="1" />"#,
+            r#"<polygon points="{}" fill="{}" {}="0.65" stroke="{}" stroke-width="1" />"#,
             outline.join(" "),
             colour,
+            if canvas.theme.is_dark() {
+                "fill-opacity"
+            } else {
+                "opacity"
+            },
             if seurat_theme { "#333333" } else { colour }
         ));
         let my = y_scale.map(shape.median);
@@ -858,8 +866,10 @@ pub(super) fn builtin_violin(args: Vec<Value>) -> Result<Value> {
         .collect::<Vec<_>>();
 
     if matches!(fmt.as_str(), "spec" | "data" | "html" | "canvas") {
-        let spec =
-            violin_plot_spec_value(&shapes, "wide", get_opt_str(&opts, "ylab", "Value"), &opts);
+        let spec = keep_options(
+            violin_plot_spec_value(&shapes, "wide", get_opt_str(&opts, "ylab", "Value"), &opts),
+            &opts,
+        );
         if matches!(fmt.as_str(), "spec" | "data") {
             return Ok(spec);
         }
@@ -962,9 +972,12 @@ pub(super) fn builtin_density(args: Vec<Value>) -> Result<Value> {
                 baseline
             ));
             c.elements.push(format!(
-                r#"<polygon points="{points}" fill="{}" opacity="0.4" />"#,
-                c.theme
-                    .category(gi, groups.len(), PALETTE[gi % PALETTE.len()])
+                r#"<polygon points="{points}" {} />"#,
+                c.theme.area_style(
+                    c.theme
+                        .category(gi, groups.len(), PALETTE[gi % PALETTE.len()]),
+                    "0.4"
+                )
             ));
         }
         let dx = Scale {
@@ -1292,7 +1305,10 @@ pub(super) fn builtin_violin_plot(args: Vec<Value>) -> Result<Value> {
         spec_options
             .entry("legend_title".into())
             .or_insert_with(|| Value::Str(group_col.clone()));
-        let spec = violin_plot_spec_value(&shapes, "long", &value_col, &spec_options);
+        let spec = keep_options(
+            violin_plot_spec_value(&shapes, "long", &value_col, &spec_options),
+            &spec_options,
+        );
         if matches!(format.as_str(), "spec" | "data") {
             return Ok(spec);
         }
@@ -1439,9 +1455,14 @@ pub(super) fn builtin_violin_plot(args: Vec<Value>) -> Result<Value> {
             PALETTE[gi % PALETTE.len()]
         };
         canvas.elements.push(format!(
-            r#"<polygon points="{}" fill="{}" opacity="0.65" stroke="{}" stroke-width="1" />"#,
+            r#"<polygon points="{}" fill="{}" {}="0.65" stroke="{}" stroke-width="1" />"#,
             outline.join(" "),
             colour,
+            if canvas.theme.is_dark() {
+                "fill-opacity"
+            } else {
+                "opacity"
+            },
             if seurat_theme { "#333333" } else { colour }
         ));
 

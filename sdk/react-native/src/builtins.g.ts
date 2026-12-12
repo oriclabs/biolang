@@ -8584,10 +8584,10 @@ export interface BioLangBuiltins {
    */
   umap(data: unknown, nComponents: unknown, options?: unknown): BioJsValue;
   /**
-   * Draws a 2-D embedding scatter (x/y, UMAP1/UMAP2, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only the labelled ones do, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
+   * Draws a 2-D embedding scatter (UMAP1/UMAP2, x/y, PC1/PC2 or tSNE1/tSNE2 from a Table or List of records), coloured by `color`/`color_col` or an auto-detected cluster/group/label/cell_type column. The axes are named by the columns drawn; x and y are named by the title, and stay x and y when that names no embedding. `xlab` and `ylab` name them yourself. Points carry their name, taken from `name_col`, `label_col` or a column such as cell or barcode, and their values, shown when the pointer rests on them; past 1000 points only the labelled ones do, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
    *
-   * BioLang: `umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil`
-   * @param options Optional: a record of options, {color, color_col, label_col, feature, point_size, aspect, title, theme, palette, names, name_col, format}.
+   * BioLang: `umap_plot(points, {color, color_col, label_col, feature, point_size, aspect, title, xlab, ylab, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil`
+   * @param options Optional: a record of options, {color, color_col, label_col, feature, point_size, aspect, title, xlab, ylab, theme, palette, names, name_col, format}.
    */
   umapPlot(points: unknown, options?: unknown): BioJsValue;
   /**

@@ -431,7 +431,10 @@ impl SvgCanvas {
         if choice.enabled {
             let dots: Vec<(f64, f64, [u8; 4])> = points
                 .iter()
-                .map(|(x, y, fill)| (*x, *y, colour_to_rgba(fill.as_ref(), POINT_ALPHA)))
+                .map(|(x, y, fill)| {
+                    let fill = self.theme.ink(fill.as_ref(), true);
+                    (*x, *y, colour_to_rgba(fill, POINT_ALPHA))
+                })
                 .collect();
             self.add_point_raster(&dots, radius, area, choice.scale);
             return;

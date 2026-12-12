@@ -297,7 +297,7 @@ pub(super) fn plot_spec_to_value(spec: &CartesianPlotSpec) -> Value {
         .into(),
     );
     match &spec.names {
-        Some(names) => keep_names(
+        Some(names) => keep_options(
             value,
             &RecordMap::from([("names".to_string(), names.clone())]),
         ),
