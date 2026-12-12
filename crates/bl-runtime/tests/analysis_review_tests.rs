@@ -443,3 +443,22 @@ fn a_panel_may_be_titled_like_a_handler() {
         says(&panel(handler), &["plot_grid()"]);
     }
 }
+
+#[test]
+fn ma_plot_draws_the_results_of_nb_test() {
+    // A gene that was not tested has no fold change.
+    let spec = |columns: &str| {
+        text(&format!(
+            "ma_plot(table({{gene: [\"g1\", \"g2\", \"g3\"], {columns}, log2fc: [2.0, -1.5, nil]}}), {{format: \"spec\"}}) |> json_stringify()"
+        ))
+    };
+    let new = spec("base_mean: [100.0, 200.0, 0.0]");
+    assert!(new.contains("base_mean"), "{new}");
+    // DESeq2's name still comes first when a table has both.
+    let both = spec("base_mean: [1.0, 1.0, 1.0], baseMean: [100.0, 200.0, 0.0]");
+    assert_eq!(both, spec("baseMean: [100.0, 200.0, 0.0]"));
+    says(
+        "ma_plot(table({mean: [1.0], log2fc: [1.0]}))",
+        &["column 'baseMean' not found"],
+    );
+}

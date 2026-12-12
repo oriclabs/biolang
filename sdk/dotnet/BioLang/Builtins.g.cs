@@ -6889,7 +6889,7 @@ public sealed partial class Session
     public Table LrScore(JsonNode? matrix, JsonNode? cellLabels, JsonNode? lrPairs) =>
         ReturnType.Table("lr_score", InvokeBuiltin("lr_score", 3, [matrix, cellLabels, lrPairs]));
 
-    /// <summary>Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean) from a Table, marking |M| &gt; 1. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean, or the base_mean of `nb_test`) from a Table, marking |M| &gt; 1. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
     /// <para>BioLang: <c>ma_plot(table, {a, m, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record</c></para>
     /// </remarks>
