@@ -14,6 +14,9 @@ const packageScopes = [
   ["pkg-web/package.json", "module"],
 ];
 
+for (const item of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
+  if (!packageJson.files.includes(item)) throw new Error(`npm files[] does not include ${item}`);
+}
 if (!packageJson.files.includes(required)) {
   throw new Error(`npm files[] does not include ${required}`);
 }

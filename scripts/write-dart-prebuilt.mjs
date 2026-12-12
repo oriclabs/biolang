@@ -8,6 +8,13 @@
 //   node scripts/write-dart-prebuilt.mjs                 # the release of sdk/dart's version
 //   node scripts/write-dart-prebuilt.mjs --checksums out/sdk-checksums.sha256
 //   node scripts/write-dart-prebuilt.mjs --base-url file:///C:/mirror/ --checksums ...
+//   node scripts/write-dart-prebuilt.mjs --check         # is the list there complete?
+//
+// It writes nothing and fails when a library is missing (--partial allows
+// that, for a test release with only some). pub.dev has no hook to run before
+// publishing, so publish with the check in front:
+//
+//   node scripts/write-dart-prebuilt.mjs --check && (cd sdk/dart && dart pub publish)
 //
 // The checksums come from the release's sdk-checksums.sha256, which lists the
 // bare libraries .github/workflows/sdk-builds.yml attaches (LIBRARIES below).
@@ -39,6 +46,19 @@ const COMMENT =
   "Prebuilt libraries for when this package is not inside the BioLang source tree (from pub.dev). " +
   "Written before publishing by scripts/write-dart-prebuilt.mjs from the release's sdk-checksums.sha256. " +
   "See hook/prebuilt.dart.";
+
+/** What is wrong with a manifest about to be published as `version`. */
+export function manifestProblems(manifest, version) {
+  const problems = [];
+  const releases = `https://github.com/oriclabs/biolang/releases/download/v${version}/`;
+  if (manifest.base_url !== releases) problems.push(`base_url is ${manifest.base_url}, not ${releases}`);
+  for (const [target, name] of Object.entries(LIBRARIES)) {
+    const entry = manifest.files?.[target];
+    if (!entry) problems.push(`no library for ${target}`);
+    else if (entry.name !== name || !/^[0-9a-f]{64}$/.test(entry.sha256 ?? "")) problems.push(`a bad entry for ${target}`);
+  }
+  return problems;
+}
 
 /** The manifest for a release, from the text of its sdk-checksums.sha256. */
 export function manifestFrom(checksumsText, baseUrl) {
@@ -77,6 +97,16 @@ async function main(args) {
   const source = option("--checksums") ?? `${baseUrl}sdk-checksums.sha256`;
   const out = option("--out") ?? path.join(root, "sdk", "dart", "hook", "prebuilt.json");
 
+  if (args.includes("--check")) {
+    const problems = manifestProblems(JSON.parse(readFileSync(out, "utf8")), version);
+    if (problems.length) {
+      throw new Error(`do not publish, ${path.relative(process.cwd(), out)} has ${problems.join("; ")}. ` +
+        "Run this without --check once the release has its files.");
+    }
+    console.log(`${path.relative(process.cwd(), out)} lists every library of v${version}`);
+    return;
+  }
+
   let text;
   if (/^https?:/.test(source)) {
     const response = await fetch(source);
@@ -86,6 +116,9 @@ async function main(args) {
     text = readFileSync(source, "utf8");
   }
   const { manifest, missing } = manifestFrom(text, baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
+  if (missing.length && !args.includes("--partial")) {
+    throw new Error(`not in the release: ${missing.join(", ")}; nothing was written`);
+  }
   writeFileSync(out, `${JSON.stringify(manifest, null, 2)}\n`);
   console.log(`wrote ${path.relative(process.cwd(), out)}: ${Object.keys(manifest.files).length} libraries for ${manifest.base_url}`);
   if (missing.length) console.warn(`not in the release: ${missing.join(", ")}`);

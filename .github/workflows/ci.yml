@@ -17,6 +17,23 @@ env:
   BIOLANG_NO_UPDATE_CHECK: "1"
 
 jobs:
+  versions:
+    name: Versions, notices and release scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every package has one version, and on a tag it is the tag
+        env:
+          TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+        run: node scripts/check-versions.mjs ${TAG:+--tag "$TAG"}
+      - name: The packages' copies of LICENSE and THIRD_PARTY_NOTICES.md
+        run: |
+          node scripts/copy-notices.mjs
+          git diff --exit-code \
+            || (echo "a copy is stale: run 'node scripts/copy-notices.mjs' and commit"; exit 1)
+      - name: Tests of the release scripts
+        run: node --test scripts/tests/*.test.mjs
+
   rust:
     name: Rust tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

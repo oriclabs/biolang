@@ -20,10 +20,22 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Before anything is built: the tag is the version in every package.
+  versions:
+    name: Versions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every package has one version, and it is the tag
+        env:
+          TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+        run: node scripts/check-versions.mjs ${TAG:+--tag "$TAG"}
+
   # The C interface (crates/bl-ffi) with its header: what .NET, Go, Dart
   # and C programs load.
   c-library:
     name: C library (${{ matrix.name }})
+    needs: [versions]
     strategy:
       fail-fast: false
       matrix:
@@ -67,7 +79,7 @@ jobs:
             cp target/${{ matrix.target }}/release/biolang.dll.lib $d/lib/biolang.lib
           fi
           cp crates/bl-ffi/include/biolang.h $d/include/
-          cp LICENSE $d/
+          cp LICENSE THIRD_PARTY_NOTICES.md $d/
           cp crates/bl-ffi/README.md $d/
       - name: Check it from C
         # (An Intel macOS library cannot run on the Apple Silicon runner.)
@@ -98,6 +110,7 @@ jobs:
 
   c-library-android:
     name: C library (Android)
+    needs: [versions]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -134,7 +147,7 @@ jobs:
             ! "$bin/llvm-nm" -D --undefined-only "$d/jniLibs/$abi/libbiolang.so" | grep -E '_Z|__cxa' | grep -v '@LIBC'
           done
           cp crates/bl-ffi/include/biolang.h $d/include/
-          cp LICENSE $d/
+          cp LICENSE THIRD_PARTY_NOTICES.md $d/
       - uses: actions/upload-artifact@v4
         with:
           name: biolang-c-android
@@ -154,6 +167,7 @@ jobs:
   #     framework of its own, which the App Store accepts.
   c-library-ios:
     name: C library (iOS)
+    needs: [versions]
     runs-on: macos-latest
     timeout-minutes: 120
     env:
@@ -225,7 +239,7 @@ jobs:
             echo "(Xcode: Other Linker Flags. Importing the BioLang module asks for libc++ and CoreFoundation.)"
           } > $d/LINKING.txt
           cat $d/LINKING.txt
-          cp LICENSE $d/
+          cp LICENSE THIRD_PARTY_NOTICES.md $d/
           cp crates/bl-ffi/README.md $d/
           mkdir -p $d/dylib
           cp libbiolang-*.dylib $d/dylib/
@@ -302,7 +316,7 @@ jobs:
           mkdir -p "$rel"
           cp c-ios/dylib/libbiolang-*.dylib "$rel/"
           (cd "$rel" && shasum -a 256 * > sdk-checksums.sha256 && cat sdk-checksums.sha256)
-          node scripts/write-dart-prebuilt.mjs --base-url "file://$rel/" --checksums "$rel/sdk-checksums.sha256"
+          node scripts/write-dart-prebuilt.mjs --partial --base-url "file://$rel/" --checksums "$rel/sdk-checksums.sha256"
           cat sdk/dart/hook/prebuilt.json
           cd sdk/dart/flutter_example
           perl -0pi -e 's/(\n      jobs: 2\n)/$1      from_source: false\n/' pubspec.yaml
@@ -531,6 +545,7 @@ jobs:
 
   python-wheels:
     name: Python wheel (${{ matrix.name }})
+    needs: [versions]
     strategy:
       fail-fast: false
       matrix:
@@ -564,6 +579,7 @@ jobs:
           # From outside the source tree, so the installed wheel is what imports.
           cd "$RUNNER_TEMP"
           "$py" -c "import biolang; print(biolang.__file__)"
+          "$py" -c "from importlib.metadata import files; n = {f.name for f in files('biolang')}; assert {'LICENSE', 'THIRD_PARTY_NOTICES.md'} <= n, n"
           "$py" -m unittest discover -s "$GITHUB_WORKSPACE/crates/bl-py/tests"
       - uses: actions/upload-artifact@v4
         with:
@@ -574,6 +590,7 @@ jobs:
   # here the way pip would on such a platform, in a clean environment.
   python-sdist:
     name: Python source package
+    needs: [versions]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -650,7 +667,7 @@ jobs:
       - name: Check what the package carries
         run: |
           unzip -l nupkg/BioLang.*.nupkg | tee contents.txt
-          for f in buildTransitive/BioLang.targets build/BioLang.targets \
+          for f in LICENSE THIRD_PARTY_NOTICES.md buildTransitive/BioLang.targets build/BioLang.targets \
                    native/ios/BioLang.xcframework/Info.plist \
                    runtimes/android-arm64/native/libbiolang.so runtimes/linux-x64/native/libbiolang.so \
                    runtimes/win-x64/native/biolang_native.dll; do
@@ -840,6 +857,7 @@ jobs:
 
   r-binaries:
     name: R binary package (${{ matrix.name }})
+    needs: [versions]
     strategy:
       fail-fast: false
       matrix:
@@ -877,6 +895,7 @@ jobs:
           R_LIBS="$RUNNER_TEMP/rlib" Rscript biolang.R
           R_LIBS="$RUNNER_TEMP/rlib" Rscript conformance.R
           R_LIBS="$RUNNER_TEMP/rlib" Rscript gc.R
+          R_LIBS="$RUNNER_TEMP/rlib" Rscript -e 'stopifnot(nzchar(system.file("THIRD_PARTY_NOTICES.md", package = "biolang")))'
           R_LIBS="$RUNNER_TEMP/rlib" Rscript -e 'library(biolang); stopifnot(identical(bl_eval("import \"statistics\" as stat\nstat.bonferroni([0.01, 0.02])"), c(0.02, 0.04)))'
       - uses: actions/upload-artifact@v4
         with:
@@ -900,18 +919,24 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: a
       - name: Collect the files
         run: |
           mkdir out
+          # The same files always pack to the same bytes (fixed dates, order
+          # and owner), so a rerun of this job finds its own archives on the
+          # release and not different ones.
+          export TZ=UTC
+          find a -exec touch -h -d 2020-01-01T00:00:00Z {} +
           for d in a/biolang-c-*; do
             name=$(basename "$d")
             if [ "$name" = biolang-c-windows-x64 ]; then
-              (cd a && zip -qr "../out/$name.zip" "$name")
+              (cd a && find "$name" | LC_ALL=C sort | zip -qX "../out/$name.zip" -@)
             else
-              tar -czf "out/$name.tar.gz" -C a "$name"
+              tar --sort=name --owner=0 --group=0 --numeric-owner -cf - -C a "$name" | gzip -9n > "out/$name.tar.gz"
             fi
           done
           # The bare libraries the Dart package's build hook downloads when it
@@ -945,7 +970,9 @@ jobs:
             gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 && break
             sleep 30
           done
-          gh release upload "$GITHUB_REF_NAME" out/* --clobber -R "$GITHUB_REPOSITORY"
+          # Refuses to replace a file the release has with another content:
+          # published packages hold these files' checksums.
+          node scripts/attach-release-assets.mjs "$GITHUB_REF_NAME" out
 
   # On a v* tag, after the release has its files: the same wheels and sdist
   # to PyPI. The `pypi` environment waits for a maintainer's approval, and
@@ -974,6 +1001,9 @@ jobs:
           python -m pip install --quiet twine
           python -m twine check --strict dist/*
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          # A rerun after some files were uploaded goes on with the rest.
+          skip-existing: true
 
   # On a v* tag: the same BioLang.<version>.nupkg to nuget.org. NuGet trusts
   # this workflow in the `nuget` environment (trusted publishing) and hands
@@ -1006,7 +1036,7 @@ jobs:
         with:
           user: ${{ vars.NUGET_USER }}
       - name: Push it
-        run: dotnet nuget push nupkg/*.nupkg --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
+        run: dotnet nuget push nupkg/*.nupkg --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
   # On a v* tag: the release's R source package replaces the contents of
   # oriclabs/biolang-r, which https://oriclabs.r-universe.dev builds into

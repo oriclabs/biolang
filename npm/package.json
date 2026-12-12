@@ -97,7 +97,9 @@
     "pkg-web/bl_wasm.d.ts",
     "pkg-web/package.json",
     "wasm/bl_wasm_bg.wasm",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "engines": {
     "node": ">=18"
@@ -112,7 +114,8 @@
     "check:package": "node ../scripts/check-npm-package.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:types": "tsc -p tsconfig.types.json",
-    "prepack": "npm run build && npm test && npm run test:types && npm run check:coverage && npm run check:corpus && npm run check:package"
+    "prepack": "npm run build && npm test && npm run test:types && npm run check:coverage && npm run check:corpus && npm run check:package && node ../scripts/copy-notices.mjs --pack npm",
+    "postpack": "node ../scripts/copy-notices.mjs --unpack npm"
   },
   "peerDependencies": {
     "@modelcontextprotocol/sdk": ">=1.0.0 <2",

@@ -10,9 +10,8 @@
  * how v1.2.0 was tagged with three stale artifacts at once, one of which would
  * have shipped a runtime two days older than the documentation describing it.
  *
- * A second check compares npm/package.json and the shared SDK version module
- * version against the workspace. Nothing generates those values, and the
- * manifest previously sat at 1.1.0 through two tagged releases.
+ * A second check compares every package's version with the workspace's
+ * (check-versions.mjs), since nothing generates those.
  *
  * This runs the same regenerators CI runs and reports what moved. It rewrites
  * the files in place rather than diffing into a temp directory, so a failure
@@ -29,6 +28,8 @@ import { access, constants, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { versionProblems } from "./check-versions.mjs";
+import { COPIES } from "./copy-notices.mjs";
 
 const execFileAsync = promisify(execFile);
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -140,75 +141,25 @@ if (!versionOnly) {
   }
 }
 
-// 2. npm package and shared SDK versions.
-//
-// npm/package.json wraps the WASM module built from this workspace, so a
-// version it does not share is a version that describes something else.
-// Nothing synced them: release.yml fires on a v* tag and builds binaries, and
-// the manifest is edited by hand. It sat at 1.1.0 through v1.2.0, v1.3.0 and
-// the whole of 1.4.0, so `npm install biolang` advertised a release three
-// behind the runtime inside it.
-//
-// Compared rather than rewritten. Which version is right is a release
-// decision, and guessing it here would let a typo in either file silently
-// rename the other.
+// 1d. The packages' copies of LICENSE and THIRD_PARTY_NOTICES.md.
 {
-  const [cargo, manifest, versionModule] = await Promise.all([
-    readFile(path.join(repositoryRoot, "Cargo.toml"), "utf8"),
-    readFile(path.join(repositoryRoot, "npm", "package.json"), "utf8"),
-    readFile(path.join(repositoryRoot, "npm", "version.js"), "utf8"),
-  ]);
-  const workspaceVersion = cargo
-    .split(/\[workspace\.package\]/)[1]
-    ?.match(/^\s*version\s*=\s*"([^"]+)"/m)?.[1];
-  const npmVersion = JSON.parse(manifest).version;
-  const sdkVersion = versionModule.match(/export const version\s*=\s*"([^"]+)"/)?.[1];
-  if (!workspaceVersion) {
+  const copies = Object.keys(COPIES);
+  await run("node", ["scripts/copy-notices.mjs"], repositoryRoot);
+  const dirty = await dirtyPaths(copies);
+  if (dirty.length) {
     failures.push({
-      what: "workspace version",
-      fix: "check that [workspace.package] in Cargo.toml still declares a version",
-      files: ["Cargo.toml"],
-      corrected: false,
-    });
-  } else if (workspaceVersion !== npmVersion) {
-    failures.push({
-      what: `npm package version (${npmVersion}) does not match the workspace (${workspaceVersion})`,
-      fix: `set "version": "${workspaceVersion}" in npm/package.json, or correct Cargo.toml`,
-      files: ["npm/package.json"],
-      corrected: false,
-    });
-  } else if (sdkVersion !== npmVersion) {
-    failures.push({
-      what: `SDK version (${sdkVersion ?? "missing"}) does not match npm (${npmVersion})`,
-      fix: `set version.js export const version to "${npmVersion}"`,
-      files: ["npm/version.js"],
-      corrected: false,
+      what: "licence and notice copies",
+      fix: "node scripts/copy-notices.mjs",
+      files: dirty,
+      corrected: true,
     });
   }
+}
 
-  // Every SDK carries the engine's version (crates/bl-ffi/README.md,
-  // "Versions"). Python's comes from Cargo and Go's is its tag; these four are
-  // written by hand.
-  if (workspaceVersion) {
-    const declared = [
-      ["sdk/dotnet/BioLang/BioLang.csproj", /<Version>([^<]+)<\/Version>/],
-      ["sdk/dart/pubspec.yaml", /^version:\s*(\S+)/m],
-      ["crates/bl-r/DESCRIPTION", /^Version:\s*(\S+)/m],
-      ["crates/bl-r/src/rust/Cargo.toml", /^version\s*=\s*"([^"]+)"/m],
-    ];
-    for (const [file, pattern] of declared) {
-      const text = await readFile(path.join(repositoryRoot, file), "utf8");
-      const found = text.match(pattern)?.[1];
-      if (found !== workspaceVersion) {
-        failures.push({
-          what: `${file} version (${found ?? "missing"}) does not match the workspace (${workspaceVersion})`,
-          fix: `set it to ${workspaceVersion}`,
-          files: [file],
-          corrected: false,
-        });
-      }
-    }
-  }
+// 2. Every package has the workspace's version (scripts/check-versions.mjs,
+// which CI and the release workflows run too).
+for (const { what, file, fix } of versionProblems({ root: repositoryRoot })) {
+  failures.push({ what, fix, files: [file], corrected: false });
 }
 
 // 3. One-liner results.
@@ -358,6 +309,6 @@ if (failures.length) {
 // was skipped would be the same kind of false pass this script exists to catch.
 console.log(
   versionOnly
-    ? "SDK builtin methods are current, npm and SDK versions match the workspace, and every one-liner case has a matching recorded run. Help index and Python stubs not checked: this push touches none of their sources."
-    : "Generated files are current: workbench help index, Python stubs, SDK builtin methods, npm version, SDK versions, one-liner results and guide block results.",
+    ? "SDK builtin methods and licence copies are current, npm and SDK versions match the workspace, and every one-liner case has a matching recorded run. Help index and Python stubs not checked: this push touches none of their sources."
+    : "Generated files are current: workbench help index, Python stubs, SDK builtin methods, licence copies, npm and SDK versions, one-liner results and guide block results.",
 );
