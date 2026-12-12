@@ -110,7 +110,15 @@ fn expression(value: &Value, counts: bool, opts: &RecordMap, func: &str) -> Resu
                     continue;
                 }
                 let name = &table.columns[c];
-                let whole = || table.rows.iter().all(|row| matches!(row[c], Value::Int(_)));
+                // 101.0 is an identifier too: other tools write a column of
+                // whole numbers that way once a value in it was missing.
+                let whole = || {
+                    table.rows.iter().all(|row| match row[c] {
+                        Value::Int(_) => true,
+                        Value::Float(v) => v.fract() == 0.0,
+                        _ => false,
+                    })
+                };
                 if names_identifiers(name) && !table.rows.is_empty() && whole() {
                     return Err(type_error(
                         func,
