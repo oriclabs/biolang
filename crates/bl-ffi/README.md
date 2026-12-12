@@ -24,14 +24,14 @@ JavaScript already has `bl-wasm` and the npm package.
 
 ## Downloading
 
-From the first release after 1.8.0, each release carries the library and
+From 1.9.0, each release carries the library and
 header for every platform (the [latest release](https://github.com/oriclabs/biolang/releases/latest)):
 
 | File | Holds |
 |---|---|
 | `biolang-c-<platform>.tar.gz` (`.zip` for Windows) | `include/biolang.h` and `lib/`, for linux-x64, linux-arm64, macos-x64, macos-arm64 and windows-x64 |
 | `biolang-c-android.tar.gz` | `jniLibs/<abi>/libbiolang.so` for arm64-v8a, armeabi-v7a and x86_64 |
-| `biolang-c-ios.tar.gz` | `Biolang.xcframework` (static, for devices and the simulator) |
+| `biolang-c-ios.tar.gz` | `BioLang.xcframework` (static, for devices and the simulator) |
 
 Building a C program against it on Linux or macOS:
 
@@ -43,7 +43,7 @@ cc app.c -Ibiolang-c-linux-x64/include -Lbiolang-c-linux-x64/lib -lbiolang \
 On Windows with MSVC, compile with `/I biolang-c-windows-x64/include`, link
 `biolang-c-windows-x64/lib/biolang.lib`, and keep `biolang.dll` next to the
 program. For Android, copy `jniLibs` into `app/src/main/`; for iOS, add
-`Biolang.xcframework` to the target and link `libc++`. macOS will not load
+`BioLang.xcframework` to the target and link `libc++`. macOS will not load
 a library that a browser downloaded until you clear its quarantine flag
 (`xattr -dr com.apple.quarantine biolang-c-macos-arm64`). The release's `sdk-checksums.sha256` lists each file's SHA-256.
 
@@ -168,7 +168,7 @@ the cases.
 | .NET (C#, F#) on Windows, Linux and macOS; the package has no Android or iOS libraries yet, so not .NET MAUI on phones | sessions, eval, call, get/set, output, errors, cancellation | `sdk/dotnet` |
 | Python (PyO3) | Python values in and out, pandas/polars/Arrow tables, NumPy, Ctrl-C | `crates/bl-py` |
 | R (extendr) | R vectors, lists, data frames and matrices in and out, NA as nil, Ctrl-C | `crates/bl-r` |
-| Dart / Flutter (`dart:ffi`) | Dart values in and out, background isolates with interrupt, a build hook that bundles the library (Android tested on an emulator; iOS untested) | `sdk/dart` |
+| Dart / Flutter (`dart:ffi`) | Dart values in and out, background isolates with interrupt, a build hook that bundles the library (tested on an Android emulator and the iOS simulator, not on devices) | `sdk/dart` |
 | Go (cgo, library loaded at run time) | Go values in and out, `EvalContext`, shared across goroutines | `sdk/go` |
 
 To try the .NET SDK:
@@ -199,16 +199,16 @@ registry.
 |---|---|
 | `biolang-c-<platform>` | `lib/` and `include/biolang.h`, for linux-x64 and linux-arm64 (glibc 2.28 and later), macos-x64, macos-arm64, windows-x64 (with `biolang.lib` to link against) |
 | `biolang-c-android` | `jniLibs/<abi>/libbiolang.so` for arm64-v8a, armeabi-v7a, x86_64; API 24 and later |
-| `biolang-c-ios` | `Biolang.xcframework` of static libraries (the App Store refuses a bare dylib): device, and simulator for Apple Silicon and Intel; link with `-lc++` |
+| `biolang-c-ios` | `BioLang.xcframework` of static libraries (the App Store refuses a bare dylib): device, and simulator for Apple Silicon and Intel; link with `-lc++` |
 | `python-wheel-<platform>` | one abi3 wheel per platform, for Python 3.9 and later |
-| `nuget` | `BioLang.<version>.nupkg`, with the library for every desktop platform |
+| `nuget` | `BioLang.<version>.nupkg`, with the library for every desktop platform, Android and iOS |
 | `r-binary-<platform>` | an R binary package: `.zip` for Windows, `.tgz` for macOS, `.tar.gz` for Linux; built for the R version current at build time |
 | `r-source-package` | `biolang_<version>.tar.gz`, which installs offline wherever Rust is |
 
 ## Versions
 
-Every SDK carries the engine's version: `biolang` 1.8.0 on PyPI, NuGet,
-R-universe or pub.dev holds engine 1.8.0, and the Go module's tag is `sdk/go/v1.8.0`.
+Every SDK carries the engine's version: `biolang` 1.9.0 on PyPI, NuGet,
+R-universe or pub.dev holds engine 1.9.0, and the Go module's tag is `sdk/go/v1.9.0`.
 
 `bl_interface_version()` is a separate number, 1 today. It goes up only when
 a C function or the wire format changes in a way an older SDK would misread.
@@ -229,10 +229,10 @@ A major release (2.0) may change behaviour, and says how in the changelog.
 | macOS | 10.12 or later on Intel, 11 or later on Apple Silicon |
 | Windows | x86_64 |
 | Android | API 24 (7.0) or later; arm64-v8a, armeabi-v7a, x86_64 |
-| iOS | device and simulator; **not yet run anywhere** |
+| iOS | built for devices and the simulator; run **only on the simulator** so far |
 | Python | 3.9 or later, one abi3 wheel per platform |
 | .NET | 8 or later |
-| R | a binary package is for the R minor version it was built with (4.5 today); the source package needs Rust, and has been tested on R 4.3 and 4.5 |
+| R | a binary package is for the R minor version it was built with (4.6 today); the source package needs Rust, and has been tested on R 4.3 and 4.5 |
 
 macOS, Linux on arm64, Android and iOS are built and tested in CI only.
 
@@ -254,8 +254,9 @@ a per-session policy is part of the interface.
   has, so the library needs no TLS stack and the app's own networking and
   permissions apply.
 - **iOS on a device.** The Dart package's build hook builds a dylib per
-  architecture, which Flutter wraps in a framework; it has not yet run on
-  an iPhone or the simulator. Android (one `.so` per ABI) runs on an
+  architecture, which Flutter wraps in a framework; the example app has run
+  on the simulator, as have the static library from C, React Native and .NET,
+  but nothing has run on an iPhone yet. Android (one `.so` per ABI) runs on an
   emulator.
 - **Files** are reached through the app's own storage.
 - **Larger data** (big tables, matrices) as Arrow buffers rather than JSON,

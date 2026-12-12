@@ -102,8 +102,9 @@ git push origin v0.1.0
 
 ### Packages for other languages
 
-From the first release after 1.8.0, releases also carry the packages for
-other languages, until they are on PyPI, CRAN, NuGet and pub.dev:
+From 1.9.0, releases also carry the packages for other languages. Most people
+install them from PyPI, R-universe, NuGet, npm or pub.dev instead; these files
+are for installing without a registry:
 
 | For | Files |
 |---|---|

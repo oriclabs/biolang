@@ -102,7 +102,7 @@ installs anywhere Rust is, without the repository or network access:
 
 ```sh
 node scripts/build-r-package.mjs target/r-package
-R CMD INSTALL target/r-package/biolang_1.8.0.tar.gz
+R CMD INSTALL target/r-package/biolang_1.9.0.tar.gz
 ```
 
 It copies in the engine crates the package needs and every crates.io
@@ -112,7 +112,7 @@ large for CRAN's 5 MB limit, fine for R-universe or a GitHub release.
 ## Versions and where it runs
 
 The package's version is the engine's. A binary package (`.zip` for Windows, `.tgz`
-for macOS) is for the R minor version it was built with, 4.5 today. The source
+for macOS) is for the R minor version it was built with, 4.6 today. The source
 package installs without network access wherever Rust is, and has been tested on
 R 4.3 and 4.5.
 
