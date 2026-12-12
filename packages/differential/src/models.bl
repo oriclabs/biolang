@@ -1,0 +1,58 @@
+# differential/src/models.bl — differential expression for any design
+#
+# The models are the builtins nb_fit / nb_test / nb_shrink (counts) and
+# gene_lm_fit / gene_lm_test (log values). These functions put the steps
+# together: design matrix from a formula, fit, test, and the options kept
+# with the result.
+
+# The design matrix, its rows named so that samples are matched by name. The
+# names are in the column `sample` unless options.sample says otherwise.
+fn design_of(samples, formula, options) {
+    let column = options?.sample ?? (if contains(colnames(samples), "sample") { "sample" } else { nil })
+    let reference = options?.reference ?? {}
+    if column == nil {
+        model_matrix(samples, formula, {reference: reference})
+    } else {
+        model_matrix(samples, formula, {reference: reference, rows: column})
+    }
+}
+
+## rnaseq_de(counts, samples, formula, contrast, options?) → Record
+##
+## counts    — raw counts: a Matrix, or a Table with a column of gene names
+##             and one column for each sample
+## samples   — a Table with a row for each sample; its column `sample` holds
+##             the names (options.sample names another column)
+## formula   — the predictors, such as "~ batch + condition"
+## contrast  — what to test: a coefficient ("conditiontreated"),
+##             {factor: "condition", level: "treated"} for a category against
+##             the reference (add versus: for another category), or weights
+##             {coefficient: weight}
+## options   — reference: {column: category}, sample, fit: options of
+##             nb_fit, test: options of nb_test, shrink: true to add shrunken
+##             fold changes
+##
+## Returns the record of nb_test (`results`, `summary`, `method`, ...) with
+## `fit`, and `shrunk` when asked for.
+fn rnaseq_de(counts, samples, formula, contrast, options = {}) {
+    let design = design_of(samples, formula, options)
+    let fit = nb_fit(counts, design, options?.fit ?? {})
+    let tested = nb_test(fit, contrast, options?.test ?? {})
+    let out = merge(tested, {formula: formula, fit: fit})
+    if options?.shrink ?? false {
+        merge(out, {shrunk: nb_shrink(fit, contrast)})
+    } else {
+        out
+    }
+}
+
+## moderated_de(log_expr, samples, formula, contrast, options?) → Record
+##
+## The same for log values (microarrays, log counts per million, protein
+## intensities): a linear model with moderated variances. `contrast` is as in
+## rnaseq_de, or a list of contrasts for an F test of all of them together.
+## options: reference, sample.
+fn moderated_de(log_expr, samples, formula, contrast, options = {}) {
+    let fit = gene_lm_fit(log_expr, design_of(samples, formula, options))
+    merge(gene_lm_test(fit, contrast), {formula: formula, fit: fit})
+}

@@ -6595,6 +6595,12 @@ pub(crate) fn modules() -> Vec<Module> {
             call: crate::mixed::call_mixed_builtin,
         },
         Module {
+            name: "expression_models",
+            list: crate::expression_models::expression_builtin_list,
+            claims: crate::expression_models::is_expression_builtin,
+            call: crate::expression_models::call_expression_builtin,
+        },
+        Module {
             name: "design",
             list: crate::design::design_builtin_list,
             claims: crate::design::is_design_builtin,

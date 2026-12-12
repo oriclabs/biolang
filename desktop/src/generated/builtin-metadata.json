@@ -7152,6 +7152,42 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "gene_lm_fit",
+      "signature": "gene_lm_fit(log_expr, design) → Record",
+      "category": "bio",
+      "summary": "Linear model of log expression, gene by gene, for a design matrix from model_matrix(), with each gene's variance moderated towards a common value by empirical Bayes (Smyth 2004, the method of limma's eBayes). Test the result with gene_lm_test().",
+      "parameters": [
+        "log_expr",
+        "design"
+      ],
+      "returnType": "Record",
+      "example": "let fit = gene_lm_fit(log_expr, model_matrix(samples, \"~ group\"))",
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "gene_lm_test",
+      "signature": "gene_lm_test(fit, contrast) → Record",
+      "category": "bio",
+      "summary": "Moderated t tests of a contrast of a gene_lm_fit(), written as for nb_test(), or a moderated F test of several when given a list of them. `results` has log2fc, se, stat, pvalue and padj for each gene.",
+      "parameters": [
+        "fit",
+        "contrast"
+      ],
+      "returnType": "Record",
+      "example": "gene_lm_test(fit, [\"groupb\", \"groupc\"])  # F test of both",
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "gene_qc",
       "signature": "gene_qc(matrix, gene_names?) → Table",
       "category": "singlecell",
@@ -12178,6 +12214,63 @@
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "nb_fit",
+      "signature": "nb_fit(counts, design, options?) → Record",
+      "category": "bio",
+      "summary": "Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones, replace_outliers (default from 7 replicates). Test the result with nb_test().",
+      "parameters": [
+        "counts",
+        "design",
+        "options?"
+      ],
+      "returnType": "Record",
+      "example": "let fit = nb_fit(counts, model_matrix(samples, \"~ batch + group\", {rows: \"sample\"}))",
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "nb_shrink",
+      "signature": "nb_shrink(fit, coefficient, options?) → Record",
+      "category": "bio",
+      "summary": "Shrunken log2 fold changes of one coefficient of an nb_fit(), for ranking and plotting: the posterior mode with a Cauchy prior scaled to all genes (Zhu, Ibrahim & Love 2018), with its standard deviation, the local false sign rate and the s-value. {prior: \"normal\"} is the prior of the 2014 paper; {scale: ...} sets the width.",
+      "parameters": [
+        "fit",
+        "coefficient",
+        "options?"
+      ],
+      "returnType": "Record",
+      "example": "nb_shrink(fit, \"grouptreated\").results  # log2fc, posterior_sd, lfsr",
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "nb_test",
+      "signature": "nb_test(fit, contrast, options?) → Record",
+      "category": "bio",
+      "summary": "Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: \"group\", level: \"treated\", versus: \"other\"}, {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. Options: threshold (log2) with alternative \"two_sided\", \"greater\", \"less\" or \"within\"; alpha (0.1), filter, cooks.",
+      "parameters": [
+        "fit",
+        "contrast",
+        "options?"
+      ],
+      "returnType": "Record",
+      "example": "nb_test(fit, {factor: \"group\", level: \"treated\"}).results  # gene, log2fc, pvalue, padj",
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },
@@ -20824,6 +20917,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "tmm_factors",
+      "signature": "tmm_factors(counts, options?) → Record",
+      "category": "bio",
+      "summary": "Trimmed mean of M values scaling factors (Robinson & Oshlack 2010): `factors` multiply the library sizes, and `size_factors` are ready for nb_fit(). Options: reference (a sample), trim_m (0.3), trim_a (0.05).",
+      "parameters": [
+        "counts",
+        "options?"
+      ],
+      "returnType": "Record",
+      "example": "nb_fit(counts, design, {size_factors: tmm_factors(counts).size_factors})",
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "to_dense",
       "signature": "to_dense(sparse) → Matrix",
       "category": "sparse",
@@ -22464,6 +22575,24 @@
       ],
       "returnType": "Str (SVG) | Nil",
       "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "vst",
+      "signature": "vst(counts_or_fit, options?) → Matrix",
+      "category": "bio",
+      "summary": "Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend.",
+      "parameters": [
+        "counts_or_fit",
+        "options?"
+      ],
+      "returnType": "Matrix",
+      "example": "vst(counts) |> transpose() |> pca(2)",
       "arity": {
         "kind": "range",
         "minimum": 1,

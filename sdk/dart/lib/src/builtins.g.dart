@@ -3775,6 +3775,30 @@ extension SessionBuiltins on Session {
   BlTable geneIdMap(Object? annotation) =>
       _table(this, 'gene_id_map', 1, [annotation]);
 
+  /// Linear model of log expression, gene by gene, for a design matrix from model_matrix(), with each gene's variance moderated towards a common value by empirical Bayes (Smyth 2004, the method of limma's eBayes). Test the result with gene_lm_test().
+  ///
+  /// BioLang: `gene_lm_fit(log_expr, design) → Record`
+  ///
+  /// ```biolang
+  /// let fit = gene_lm_fit(log_expr, model_matrix(samples, "~ group"))
+  /// ```
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> geneLmFit(Object? logExpr, Object? design) =>
+      _record(this, 'gene_lm_fit', 2, [logExpr, design]);
+
+  /// Moderated t tests of a contrast of a gene_lm_fit(), written as for nb_test(), or a moderated F test of several when given a list of them. \`results\` has log2fc, se, stat, pvalue and padj for each gene.
+  ///
+  /// BioLang: `gene_lm_test(fit, contrast) → Record`
+  ///
+  /// ```biolang
+  /// gene_lm_test(fit, ["groupb", "groupc"])  # F test of both
+  /// ```
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> geneLmTest(Object? fit, Object? contrast) =>
+      _record(this, 'gene_lm_test', 2, [fit, contrast]);
+
   /// Computes per-gene QC on a cells x genes matrix (dense or sparse) and returns a table with gene_idx, n_cells (cells with a count above 0), mean_expression and pct_dropout.
   ///
   /// BioLang: `gene_qc(matrix, gene_names?) → Table`
@@ -6265,6 +6289,60 @@ extension SessionBuiltins on Session {
   ///
   /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   int n50(Object? lengths) => _int(this, 'n50', 1, [lengths]);
+
+  /// Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates). Test the result with nb_test().
+  ///
+  /// BioLang: `nb_fit(counts, design, options?) → Record`
+  ///
+  /// ```biolang
+  /// let fit = nb_fit(counts, model_matrix(samples, "~ batch + group", {rows: "sample"}))
+  /// ```
+  ///
+  /// - `options`: Optional.
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> nbFit(
+    Object? counts,
+    Object? design, [
+    Object? options,
+  ]) =>
+      _record(this, 'nb_fit', 2, [counts, design, options]);
+
+  /// Shrunken log2 fold changes of one coefficient of an nb_fit(), for ranking and plotting: the posterior mode with a Cauchy prior scaled to all genes (Zhu, Ibrahim & Love 2018), with its standard deviation, the local false sign rate and the s-value. {prior: "normal"} is the prior of the 2014 paper; {scale: ...} sets the width.
+  ///
+  /// BioLang: `nb_shrink(fit, coefficient, options?) → Record`
+  ///
+  /// ```biolang
+  /// nb_shrink(fit, "grouptreated").results  # log2fc, posterior_sd, lfsr
+  /// ```
+  ///
+  /// - `options`: Optional.
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> nbShrink(
+    Object? fit,
+    Object? coefficient, [
+    Object? options,
+  ]) =>
+      _record(this, 'nb_shrink', 2, [fit, coefficient, options]);
+
+  /// Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "other"}, {coefficient: weight} or a list of weights. \`results\` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks.
+  ///
+  /// BioLang: `nb_test(fit, contrast, options?) → Record`
+  ///
+  /// ```biolang
+  /// nb_test(fit, {factor: "group", level: "treated"}).results  # gene, log2fc, pvalue, padj
+  /// ```
+  ///
+  /// - `options`: Optional.
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> nbTest(
+    Object? fit,
+    Object? contrast, [
+    Object? options,
+  ]) =>
+      _record(this, 'nb_test', 2, [fit, contrast, options]);
 
   /// Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.
   ///
@@ -10899,6 +10977,20 @@ extension SessionBuiltins on Session {
   double tm(Object? seq, [Object? options]) =>
       _float(this, 'tm', 1, [seq, options]);
 
+  /// Trimmed mean of M values scaling factors (Robinson & Oshlack 2010): \`factors\` multiply the library sizes, and \`size_factors\` are ready for nb_fit(). Options: reference (a sample), trim_m (0.3), trim_a (0.05).
+  ///
+  /// BioLang: `tmm_factors(counts, options?) → Record`
+  ///
+  /// ```biolang
+  /// nb_fit(counts, design, {size_factors: tmm_factors(counts).size_factors})
+  /// ```
+  ///
+  /// - `options`: Optional.
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> tmmFactors(Object? counts, [Object? options]) =>
+      _record(this, 'tmm_factors', 1, [counts, options]);
+
   /// Converts a SparseMatrix to a dense Matrix, keeping row and column names.
   ///
   /// BioLang: `to_dense(sparse) → Matrix`
@@ -11746,6 +11838,18 @@ extension SessionBuiltins on Session {
   /// - `options`: Optional: a record of options, {fc_cutoff, p_cutoff, title, width, height, names, name_col, format}.
   Object? volcanoPlot(Object? data, [Object? options]) =>
       _invoke(this, 'volcano_plot', 1, [data, options]);
+
+  /// Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend.
+  ///
+  /// BioLang: `vst(counts_or_fit, options?) → Matrix`
+  ///
+  /// ```biolang
+  /// vst(counts) |> transpose() |> pca(2)
+  /// ```
+  ///
+  /// - `options`: Optional.
+  Object? vst(Object? countsOrFit, [Object? options]) =>
+      _invoke(this, 'vst', 1, [countsOrFit, options]);
 
   /// Returns line, word, character and byte counts for a string, or for the file when the string is an existing file path.
   ///

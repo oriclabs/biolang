@@ -113,7 +113,7 @@ fn build_call_maps() -> Vec<CallMap> {
         CallMap::new(r"\bresults\(([^)]+?)\)", "$1.hits  # DESeq2 results table"),
         CallMap::new(
             r"\bvst\(([^)]+?)\)",
-            r#"normalize_counts($1, method="vst")"#,
+            "vst($1)",
         ),
         CallMap::new(
             r"\brlog\(([^)]+?)\)",
@@ -137,7 +137,7 @@ fn build_call_maps() -> Vec<CallMap> {
         ),
         CallMap::new(
             r"\blfcShrink\(([^)]+?)\)",
-            "$1  # TODO: LFC shrinkage (apeglm) not yet in BioLang",
+            "$1  # TODO: nb_shrink(fit, \"coefficient\") for shrunken fold changes",
         ),
         // ── edgeR ─────────────────────────────────────────────────
         CallMap::new(
@@ -146,7 +146,7 @@ fn build_call_maps() -> Vec<CallMap> {
         ),
         CallMap::new(
             r"\bcalcNormFactors\(([^)]+?)\)",
-            "normalize_counts($1, method=\"tmm\")  # TODO: edgeR TMM",
+            "tmm_factors($1)",
         ),
         CallMap::new(
             r"\bglmQLFit\(([^)]+?)\)",
@@ -163,15 +163,15 @@ fn build_call_maps() -> Vec<CallMap> {
         ),
         CallMap::new(
             r"\blmFit\(([^)]+?)\)",
-            "# TODO: limma::lmFit not yet in BioLang",
+            "gene_lm_fit($1)  # design from model_matrix()",
         ),
         CallMap::new(
             r"\beBayes\(([^)]+?)\)",
-            "# TODO: limma::eBayes not yet in BioLang",
+            "$1  # gene_lm_fit() already moderates the variances",
         ),
         CallMap::new(
             r"\btopTable\(([^)]+?)\)",
-            "# TODO: limma::topTable not yet in BioLang",
+            "# TODO: gene_lm_test(fit, \"coefficient\").results for $1",
         ),
         // ── survival ─────────────────────────────────────────────
         // survfit/coxph patterns MUST come before standalone Surv() to avoid

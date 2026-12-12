@@ -3865,6 +3865,32 @@ func (s *Session) GeneIdMap(annotation any) (Table, error) {
 	return asTable("gene_id_map")(s.Call("gene_id_map", annotation))
 }
 
+// GeneLmFit calls the BioLang builtin gene_lm_fit. Linear model of log expression, gene by gene, for a design matrix from model_matrix(), with each gene's variance moderated towards a common value by empirical Bayes (Smyth 2004, the method of limma's eBayes). Test the result with gene_lm_test().
+//
+//	gene_lm_fit(log_expr, design) → Record
+//
+// Example, in BioLang:
+//
+//	let fit = gene_lm_fit(log_expr, model_matrix(samples, "~ group"))
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GeneLmFit(logExpr any, design any) (map[string]any, error) {
+	return asRecord("gene_lm_fit")(s.Call("gene_lm_fit", logExpr, design))
+}
+
+// GeneLmTest calls the BioLang builtin gene_lm_test. Moderated t tests of a contrast of a gene_lm_fit(), written as for nb_test(), or a moderated F test of several when given a list of them. `results` has log2fc, se, stat, pvalue and padj for each gene.
+//
+//	gene_lm_test(fit, contrast) → Record
+//
+// Example, in BioLang:
+//
+//	gene_lm_test(fit, ["groupb", "groupc"])  # F test of both
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) GeneLmTest(fit any, contrast any) (map[string]any, error) {
+	return asRecord("gene_lm_test")(s.Call("gene_lm_test", fit, contrast))
+}
+
 // GeneQc calls the BioLang builtin gene_qc. Computes per-gene QC on a cells x genes matrix (dense or sparse) and returns a table with gene_idx, n_cells (cells with a count above 0), mean_expression and pct_dropout.
 //
 //	gene_qc(matrix, gene_names?) → Table
@@ -6561,6 +6587,51 @@ func (s *Session) MzmlChromatograms(path any) (Table, error) {
 // Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) N50(lengths any) (int64, error) {
 	return asInt("n50")(s.Call("n50", lengths))
+}
+
+// NbFit calls the BioLang builtin nb_fit. Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates). Test the result with nb_test().
+//
+//	nb_fit(counts, design, options?) → Record
+//
+// Example, in BioLang:
+//
+//	let fit = nb_fit(counts, model_matrix(samples, "~ batch + group", {rows: "sample"}))
+//
+// options is optional: pass one value or none.
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) NbFit(counts any, design any, options ...any) (map[string]any, error) {
+	return asRecord("nb_fit")(s.Call("nb_fit", append([]any{counts, design}, options...)...))
+}
+
+// NbShrink calls the BioLang builtin nb_shrink. Shrunken log2 fold changes of one coefficient of an nb_fit(), for ranking and plotting: the posterior mode with a Cauchy prior scaled to all genes (Zhu, Ibrahim & Love 2018), with its standard deviation, the local false sign rate and the s-value. {prior: "normal"} is the prior of the 2014 paper; {scale: ...} sets the width.
+//
+//	nb_shrink(fit, coefficient, options?) → Record
+//
+// Example, in BioLang:
+//
+//	nb_shrink(fit, "grouptreated").results  # log2fc, posterior_sd, lfsr
+//
+// options is optional: pass one value or none.
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) NbShrink(fit any, coefficient any, options ...any) (map[string]any, error) {
+	return asRecord("nb_shrink")(s.Call("nb_shrink", append([]any{fit, coefficient}, options...)...))
+}
+
+// NbTest calls the BioLang builtin nb_test. Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "other"}, {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks.
+//
+//	nb_test(fit, contrast, options?) → Record
+//
+// Example, in BioLang:
+//
+//	nb_test(fit, {factor: "group", level: "treated"}).results  # gene, log2fc, pvalue, padj
+//
+// options is optional: pass one value or none.
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) NbTest(fit any, contrast any, options ...any) (map[string]any, error) {
+	return asRecord("nb_test")(s.Call("nb_test", append([]any{fit, contrast}, options...)...))
 }
 
 // NcbiFetch calls the BioLang builtin ncbi_fetch. Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.
@@ -11470,6 +11541,21 @@ func (s *Session) Tm(seq any, options ...any) (float64, error) {
 	return asFloat("tm")(s.Call("tm", append([]any{seq}, options...)...))
 }
 
+// TmmFactors calls the BioLang builtin tmm_factors. Trimmed mean of M values scaling factors (Robinson & Oshlack 2010): `factors` multiply the library sizes, and `size_factors` are ready for nb_fit(). Options: reference (a sample), trim_m (0.3), trim_a (0.05).
+//
+//	tmm_factors(counts, options?) → Record
+//
+// Example, in BioLang:
+//
+//	nb_fit(counts, design, {size_factors: tmm_factors(counts).size_factors})
+//
+// options is optional: pass one value or none.
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TmmFactors(counts any, options ...any) (map[string]any, error) {
+	return asRecord("tmm_factors")(s.Call("tmm_factors", append([]any{counts}, options...)...))
+}
+
 // ToDense calls the BioLang builtin to_dense. Converts a SparseMatrix to a dense Matrix, keeping row and column names.
 //
 //	to_dense(sparse) → Matrix
@@ -12387,6 +12473,19 @@ func (s *Session) VolcanoData(ttest any, optional ...any) (Table, error) {
 // options is optional (a record of options, {fc_cutoff, p_cutoff, title, width, height, names, name_col, format}): pass one value or none.
 func (s *Session) VolcanoPlot(data any, options ...any) (any, error) {
 	return s.Call("volcano_plot", append([]any{data}, options...)...)
+}
+
+// Vst calls the BioLang builtin vst. Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend.
+//
+//	vst(counts_or_fit, options?) → Matrix
+//
+// Example, in BioLang:
+//
+//	vst(counts) |> transpose() |> pca(2)
+//
+// options is optional: pass one value or none.
+func (s *Session) Vst(countsOrFit any, options ...any) (any, error) {
+	return s.Call("vst", append([]any{countsOrFit}, options...)...)
 }
 
 // Wc calls the BioLang builtin wc. Returns line, word, character and byte counts for a string, or for the file when the string is an existing file path.

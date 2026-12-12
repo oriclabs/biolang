@@ -4397,6 +4397,34 @@ public sealed partial class Session
     public Table GeneIdMap(JsonNode? annotation) =>
         ReturnType.Table("gene_id_map", InvokeBuiltin("gene_id_map", 1, [annotation]));
 
+    /// <summary>Linear model of log expression, gene by gene, for a design matrix from model_matrix(), with each gene's variance moderated towards a common value by empirical Bayes (Smyth 2004, the method of limma's eBayes). Test the result with gene_lm_test().</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>gene_lm_fit(log_expr, design) → Record</c></para>
+    /// <code>
+    /// let fit = gene_lm_fit(log_expr, model_matrix(samples, "~ group"))
+    /// </code>
+    /// </remarks>
+    /// <param name="logExpr">Required.</param>
+    /// <param name="design">Required.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject GeneLmFit(JsonNode? logExpr, JsonNode? design) =>
+        ReturnType.Record("gene_lm_fit", InvokeBuiltin("gene_lm_fit", 2, [logExpr, design]));
+
+    /// <summary>Moderated t tests of a contrast of a gene_lm_fit(), written as for nb_test(), or a moderated F test of several when given a list of them. `results` has log2fc, se, stat, pvalue and padj for each gene.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>gene_lm_test(fit, contrast) → Record</c></para>
+    /// <code>
+    /// gene_lm_test(fit, ["groupb", "groupc"])  # F test of both
+    /// </code>
+    /// </remarks>
+    /// <param name="fit">Required.</param>
+    /// <param name="contrast">Required.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject GeneLmTest(JsonNode? fit, JsonNode? contrast) =>
+        ReturnType.Record("gene_lm_test", InvokeBuiltin("gene_lm_test", 2, [fit, contrast]));
+
     /// <summary>Computes per-gene QC on a cells x genes matrix (dense or sparse) and returns a table with gene_idx, n_cells (cells with a count above 0), mean_expression and pct_dropout.</summary>
     /// <remarks>
     /// <para>BioLang: <c>gene_qc(matrix, gene_names?) → Table</c></para>
@@ -7467,6 +7495,51 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public long N50(JsonNode? lengths) =>
         ReturnType.Int("n50", InvokeBuiltin("n50", 1, [lengths]));
+
+    /// <summary>Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber &amp; Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates). Test the result with nb_test().</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>nb_fit(counts, design, options?) → Record</c></para>
+    /// <code>
+    /// let fit = nb_fit(counts, model_matrix(samples, "~ batch + group", {rows: "sample"}))
+    /// </code>
+    /// </remarks>
+    /// <param name="counts">Required.</param>
+    /// <param name="design">Required.</param>
+    /// <param name="options">Optional.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject NbFit(JsonNode? counts, JsonNode? design, JsonNode? options = null) =>
+        ReturnType.Record("nb_fit", InvokeBuiltin("nb_fit", 2, [counts, design, options]));
+
+    /// <summary>Shrunken log2 fold changes of one coefficient of an nb_fit(), for ranking and plotting: the posterior mode with a Cauchy prior scaled to all genes (Zhu, Ibrahim &amp; Love 2018), with its standard deviation, the local false sign rate and the s-value. {prior: "normal"} is the prior of the 2014 paper; {scale: ...} sets the width.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>nb_shrink(fit, coefficient, options?) → Record</c></para>
+    /// <code>
+    /// nb_shrink(fit, "grouptreated").results  # log2fc, posterior_sd, lfsr
+    /// </code>
+    /// </remarks>
+    /// <param name="fit">Required.</param>
+    /// <param name="coefficient">Required.</param>
+    /// <param name="options">Optional.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject NbShrink(JsonNode? fit, JsonNode? coefficient, JsonNode? options = null) =>
+        ReturnType.Record("nb_shrink", InvokeBuiltin("nb_shrink", 2, [fit, coefficient, options]));
+
+    /// <summary>Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "other"}, {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>nb_test(fit, contrast, options?) → Record</c></para>
+    /// <code>
+    /// nb_test(fit, {factor: "group", level: "treated"}).results  # gene, log2fc, pvalue, padj
+    /// </code>
+    /// </remarks>
+    /// <param name="fit">Required.</param>
+    /// <param name="contrast">Required.</param>
+    /// <param name="options">Optional.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject NbTest(JsonNode? fit, JsonNode? contrast, JsonNode? options = null) =>
+        ReturnType.Record("nb_test", InvokeBuiltin("nb_test", 2, [fit, contrast, options]));
 
     /// <summary>Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.</summary>
     /// <remarks>
@@ -12934,6 +13007,20 @@ public sealed partial class Session
     public double Tm(JsonNode? seq, JsonNode? options = null) =>
         ReturnType.Float("tm", InvokeBuiltin("tm", 1, [seq, options]));
 
+    /// <summary>Trimmed mean of M values scaling factors (Robinson &amp; Oshlack 2010): `factors` multiply the library sizes, and `size_factors` are ready for nb_fit(). Options: reference (a sample), trim_m (0.3), trim_a (0.05).</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>tmm_factors(counts, options?) → Record</c></para>
+    /// <code>
+    /// nb_fit(counts, design, {size_factors: tmm_factors(counts).size_factors})
+    /// </code>
+    /// </remarks>
+    /// <param name="counts">Required.</param>
+    /// <param name="options">Optional.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject TmmFactors(JsonNode? counts, JsonNode? options = null) =>
+        ReturnType.Record("tmm_factors", InvokeBuiltin("tmm_factors", 1, [counts, options]));
+
     /// <summary>Converts a SparseMatrix to a dense Matrix, keeping row and column names.</summary>
     /// <remarks>
     /// <para>BioLang: <c>to_dense(sparse) → Matrix</c></para>
@@ -13948,6 +14035,19 @@ public sealed partial class Session
     /// <returns>The value (Str (SVG) | Nil), in the wire format.</returns>
     public JsonNode? VolcanoPlot(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("volcano_plot", 1, [data, options]);
+
+    /// <summary>Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>vst(counts_or_fit, options?) → Matrix</c></para>
+    /// <code>
+    /// vst(counts) |&gt; transpose() |&gt; pca(2)
+    /// </code>
+    /// </remarks>
+    /// <param name="countsOrFit">Required.</param>
+    /// <param name="options">Optional.</param>
+    /// <returns>The value (Matrix), in the wire format.</returns>
+    public JsonNode? Vst(JsonNode? countsOrFit, JsonNode? options = null) =>
+        InvokeBuiltin("vst", 1, [countsOrFit, options]);
 
     /// <summary>Returns line, word, character and byte counts for a string, or for the file when the string is an existing file path.</summary>
     /// <remarks>

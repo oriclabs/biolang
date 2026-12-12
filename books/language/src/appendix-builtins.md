@@ -1081,6 +1081,59 @@ let results = de.de_wald(norm, [0, 1, 2], [3, 4, 5])
 results |> filter(|r| r.padj <= 0.05 && abs(r.log2fc) >= 1.0)
 ```
 
+### Differential expression
+
+`nb_fit` models raw counts with a negative binomial distribution for any
+design `model_matrix` can write, sharing information between genes as Love,
+Huber & Anders (2014) describe. `gene_lm_fit` does the same for log values
+with the moderated variances of Smyth (2004). The `differential` package puts
+the steps together in `rnaseq_de` and `moderated_de`.
+
+| Builtin | Arity | Description |
+|---|---|---|
+| `nb_fit(counts, design, options?)` | 2-3 | Fit every gene: `genes` (mean, dispersions, outliers), `coefficients`, `standard_errors`, `size_factors`, `trend`. Options `size_factors`, `trend` (`"parametric"`, `"mean"`), `dispersions`, `replace_outliers` |
+| `nb_test(fit, contrast, options?)` | 2-3 | Wald test: `results` with `log2fc`, `se`, `stat`, `pvalue`, `padj`, `status`. Options `threshold`, `alternative`, `alpha`, `filter`, `cooks` |
+| `nb_shrink(fit, coefficient, options?)` | 2-3 | Shrunken fold changes with `posterior_sd`, `lfsr`, `svalue`. Options `prior` (`"cauchy"`, `"normal"`), `scale` |
+| `vst(counts_or_fit, options?)` | 1-2 | Variance-stabilised log2 counts for PCA and heatmaps |
+| `tmm_factors(counts, options?)` | 1-2 | TMM scaling factors (Robinson & Oshlack 2010) |
+| `gene_lm_fit(log_expr, design)` | 2 | Linear model of every gene with moderated variances |
+| `gene_lm_test(fit, contrast)` | 2 | Moderated t test; a list of contrasts gives an F test |
+
+A contrast is the name of a coefficient, `{factor: "group", level: "b"}` for a
+category against the reference (add `versus: "c"` for another category),
+weights `{coefficient: weight}`, or a list of weights.
+
+```biolang
+let samples = table({
+  sample: ["s1", "s2", "s3", "s4", "s5", "s6"],
+  group: ["control", "control", "control", "treated", "treated", "treated"]
+})
+let counts = table({
+  gene: ["A", "B", "C", "D", "E", "F"],
+  s1: [52, 110, 300, 18, 75, 940], s2: [47, 98, 341, 25, 66, 1010], s3: [61, 121, 288, 12, 81, 890],
+  s4: [210, 105, 310, 20, 70, 1005], s5: [188, 117, 295, 15, 88, 930], s6: [240, 99, 322, 27, 69, 980]
+})
+let fit = nb_fit(counts, model_matrix(samples, "~ group", {rows: "sample"}), {trend: "mean"})
+let test = nb_test(fit, "grouptreated")
+println(test.results.gene[0], round(test.results.log2fc[0], 1))
+println(test.summary.significant)
+```
+
+Where this differs from the packages:
+
+- Dispersions are the peak of the published likelihood found from the
+  published starting value. DESeq2's own search stops earlier for many genes,
+  so its dispersions, trend and p-values differ a little from these. Given the
+  same dispersions, fold changes, standard errors, p-values, the filter and
+  the adjusted p-values are the same.
+- The robust dispersion used for Cook's distances is not spelled out in the
+  paper. Here it is the scaled median absolute deviation within groups, not
+  below the trend, so the genes flagged are not always those DESeq2 flags.
+- Outliers are looked for in groups of three or more samples with the same row
+  of the design, so never with a numeric covariate that differs between all
+  samples.
+- `regularised log`, likelihood-ratio tests and `voom` weights are not here.
+
 ---
 
 ## Phylogenetics

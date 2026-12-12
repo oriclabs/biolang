@@ -114,6 +114,7 @@ pub mod container;
 #[cfg(feature = "native")]
 pub mod enrich;
 #[cfg(feature = "native")]
+pub mod expression_models;
 pub mod fs;
 #[cfg(feature = "native")]
 pub mod http;

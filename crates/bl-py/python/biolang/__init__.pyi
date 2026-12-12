@@ -2132,6 +2132,24 @@ def gene_id_map(annotation: Any, /) -> Any:
 
     Returns a gene_id, gene_name table with one row per distinct gene_id (the first name seen), sorted by gene_id."""
 
+def gene_lm_fit(log_expr: Any, design: Any, /) -> Any:
+    """gene_lm_fit(log_expr, design) → Record
+
+    Linear model of log expression, gene by gene, for a design matrix from model_matrix(), with each gene's variance moderated towards a common value by empirical Bayes (Smyth 2004, the method of limma's eBayes). Test the result with gene_lm_test().
+
+    Example (BioLang):
+
+        let fit = gene_lm_fit(log_expr, model_matrix(samples, "~ group"))"""
+
+def gene_lm_test(fit: Any, contrast: Any, /) -> Any:
+    """gene_lm_test(fit, contrast) → Record
+
+    Moderated t tests of a contrast of a gene_lm_fit(), written as for nb_test(), or a moderated F test of several when given a list of them. `results` has log2fc, se, stat, pvalue and padj for each gene.
+
+    Example (BioLang):
+
+        gene_lm_test(fit, ["groupb", "groupc"])  # F test of both"""
+
 def gene_qc(matrix: Any, gene_names: Any = ..., /) -> Any:
     """gene_qc(matrix, gene_names?) → Table
 
@@ -3639,6 +3657,33 @@ def n50(lengths: Any, /) -> Any:
     """n50(lengths) → Int
 
     Returns the N50 of a list of read or contig lengths: the length at which the longest sequences first cover half of the total bases (0 for an empty list)."""
+
+def nb_fit(counts: Any, design: Any, options: Any = ..., /) -> Any:
+    """nb_fit(counts, design, options?) → Record
+
+    Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates). Test the result with nb_test().
+
+    Example (BioLang):
+
+        let fit = nb_fit(counts, model_matrix(samples, "~ batch + group", {rows: "sample"}))"""
+
+def nb_shrink(fit: Any, coefficient: Any, options: Any = ..., /) -> Any:
+    """nb_shrink(fit, coefficient, options?) → Record
+
+    Shrunken log2 fold changes of one coefficient of an nb_fit(), for ranking and plotting: the posterior mode with a Cauchy prior scaled to all genes (Zhu, Ibrahim & Love 2018), with its standard deviation, the local false sign rate and the s-value. {prior: "normal"} is the prior of the 2014 paper; {scale: ...} sets the width.
+
+    Example (BioLang):
+
+        nb_shrink(fit, "grouptreated").results  # log2fc, posterior_sd, lfsr"""
+
+def nb_test(fit: Any, contrast: Any, options: Any = ..., /) -> Any:
+    """nb_test(fit, contrast, options?) → Record
+
+    Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "other"}, {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks.
+
+    Example (BioLang):
+
+        nb_test(fit, {factor: "group", level: "treated"}).results  # gene, log2fc, pvalue, padj"""
 
 def ncbi_fetch(ids: Any, db: Any, rettype: Any = ..., /) -> Any:
     """ncbi_fetch(ids, db, rettype?) → Str
@@ -6387,6 +6432,15 @@ def tm(seq: Any, arg2: Any = ..., /) -> Any:
         tm(dna"GATTACA")  # → 18.0
         tm(dna"CGTTCCAAAGATGTGGGCATGAGCTTAC", {method: "nn"}) |> round(2)  # → 60.32"""
 
+def tmm_factors(counts: Any, options: Any = ..., /) -> Any:
+    """tmm_factors(counts, options?) → Record
+
+    Trimmed mean of M values scaling factors (Robinson & Oshlack 2010): `factors` multiply the library sizes, and `size_factors` are ready for nb_fit(). Options: reference (a sample), trim_m (0.3), trim_a (0.05).
+
+    Example (BioLang):
+
+        nb_fit(counts, design, {size_factors: tmm_factors(counts).size_factors})"""
+
 def to_dense(sparse: Any, /) -> Any:
     """to_dense(sparse) → Matrix
 
@@ -6903,6 +6957,15 @@ def volcano_plot(data: Any, arg2: Any = ..., /) -> Any:
     """volcano_plot(data, {fc_cutoff, p_cutoff, title, width, height, names, name_col, format}?) → Str (SVG) | Nil
 
     Draws a volcano plot of log2 fold change (log2fc or log2FoldChange) against -log10 p (pvalue or padj) from a Table or List of records, colouring up/down hits past `fc_cutoff` (1) and `p_cutoff` (0.05) and labelling the top 10 genes. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which the most significant; `names` sets another number, true for all or false for none. Returns SVG text."""
+
+def vst(counts_or_fit: Any, options: Any = ..., /) -> Any:
+    """vst(counts_or_fit, options?) → Matrix
+
+    Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend.
+
+    Example (BioLang):
+
+        vst(counts) |> transpose() |> pca(2)"""
 
 def wc(input: Any, /) -> Any:
     """wc(input) → Record{lines, words, chars, bytes}

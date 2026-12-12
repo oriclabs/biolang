@@ -1,0 +1,13 @@
+sample,batch,condition,dose
+s1,a,control,2.63
+s2,a,control,2.31
+s3,a,control,0.84
+s4,b,control,1.59
+s5,b,control,2.89
+s6,b,control,2.94
+s7,a,treated,0.27
+s8,a,treated,0.21
+s9,a,treated,0.98
+s10,b,treated,1.11
+s11,b,treated,2.15
+s12,b,treated,2.27

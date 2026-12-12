@@ -4,13 +4,17 @@
 #
 # Example:
 #   import "differential" as de
-#   let norm = de.deseq2_norm(count_matrix)
-#   let results = de.de_wald(norm, control_cols, treatment_cols)
-#   let sig = results |> filter(|r| r.significant)
+#   let out = de.rnaseq_de(counts, samples, "~ batch + condition",
+#                          {factor: "condition", level: "treated"})
+#   let sig = out.results |> filter(|r| r.padj != nil and r.padj < 0.05)
+#
+# de_wald is a quick two-group test on normalised counts, without dispersion
+# shrinkage or a design; prefer rnaseq_de for results to be reported.
 
 import "differential/src/deseq"    as _deseq
 import "differential/src/wilcoxon" as _wx
 import "differential/src/moderated" as _mod
+import "differential/src/models"    as _models
 
 # --- From deseq.bl ---
 
@@ -18,6 +22,16 @@ fn size_factors(count_matrix)                            { _deseq.size_factors(c
 fn deseq2_norm(count_matrix)                             { _deseq.deseq2_norm(count_matrix) }
 fn pseudo_bulk(matrix, cell_labels, sample_labels)       { _deseq.pseudo_bulk(matrix, cell_labels, sample_labels) }
 fn de_wald(norm_counts, group_a_cols, group_b_cols)      { _deseq.de_wald(norm_counts, group_a_cols, group_b_cols) }
+
+# --- From models.bl ---
+
+# Any design: "~ batch + condition", interactions, several categories.
+fn rnaseq_de(counts, samples, formula, contrast, options = {}) {
+    _models.rnaseq_de(counts, samples, formula, contrast, options)
+}
+fn moderated_de(log_expr, samples, formula, contrast, options = {}) {
+    _models.moderated_de(log_expr, samples, formula, contrast, options)
+}
 
 # --- From wilcoxon.bl ---
 

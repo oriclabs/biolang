@@ -76,6 +76,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   compared with (`references`). `lmer` and `glmer` take `factor(x)` as well.
   `model_matrix(table, "~ batch + group")` gives the design matrix. Checked
   against R's `lm`, `glm` and `model.matrix` on 24 models.
+- **Differential expression for any design.** `nb_fit`, `nb_test` and
+  `nb_shrink` model RNA-seq counts as DESeq2's paper describes: shrunken
+  dispersions, Wald tests of any contrast, tests against a fold-change
+  threshold, outlier counts, independent filtering and shrunken fold changes.
+  `gene_lm_fit` and `gene_lm_test` are moderated linear models for log values,
+  with t and F tests. `vst` gives variance-stabilised counts and `tmm_factors`
+  TMM scaling factors. In the `differential` package `rnaseq_de` and
+  `moderated_de` go from counts, a sample table and a formula such as
+  `"~ batch + condition"` to results in one call. Checked against DESeq2,
+  apeglm, edgeR and limma; the differences are in the builtins' reference.
 - **Figures in the terminal.** `bl` shows a figure as an image in terminals known
   to take them (Kitty, Ghostty, iTerm2, WezTerm, foot, mlterm).
   `--plot kitty|iterm|sixel|blocks` or `BIOLANG_PLOT` asks for one elsewhere,

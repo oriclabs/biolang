@@ -95,13 +95,21 @@ let counts = rna.from_featurecounts("results/counts.txt")
 rna.library_sizes(counts)
 rna.correlation(counts)
 
-let counts = rna.filter_genes(counts, 10, 3)
-let norm   = rna.normalize_sf(counts)
+# samples.csv: one row per sample, with its name, batch and condition
+let samples = read_csv("data/samples.csv")
+let out = de.rnaseq_de(counts, samples, "~ batch + condition",
+    {factor: "condition", level: "treated"},
+    {reference: {condition: "control"}, shrink: true})
 
-let conditions = ["ctrl", "ctrl", "ctrl", "treated", "treated", "treated"]
-let results = de.de_wald(norm, [0, 1, 2], [3, 4, 5])
-results |> filter(|r| r.padj <= 0.05 && abs(r.log2fc) >= 1.0)
+println(out.method)
+println(out.summary)
+out.results |> filter(|r| r.padj != nil and r.padj <= 0.05)
 ```
+
+`rnaseq_de` takes any design: several factors, interactions (`"~ genotype *
+treatment"`), numeric covariates. `moderated_de` does the same for log values
+such as microarray or protein intensities. Both name their method and options
+in the result.
 
 Key functions: `from_salmon`, `from_featurecounts`, `filter_genes`, `normalize_sf`, `library_sizes`, `correlation`
 

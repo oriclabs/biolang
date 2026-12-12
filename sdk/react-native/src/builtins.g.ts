@@ -2704,6 +2704,26 @@ export interface BioLangBuiltins {
    */
   geneIdMap(annotation: unknown): BioJsValue;
   /**
+   * Linear model of log expression, gene by gene, for a design matrix from model_matrix(), with each gene's variance moderated towards a common value by empirical Bayes (Smyth 2004, the method of limma's eBayes). Test the result with gene_lm_test().
+   *
+   * BioLang: `gene_lm_fit(log_expr, design) → Record`
+   *
+   * ```biolang
+   * let fit = gene_lm_fit(log_expr, model_matrix(samples, "~ group"))
+   * ```
+   */
+  geneLmFit(logExpr: unknown, design: unknown): BioJsValue;
+  /**
+   * Moderated t tests of a contrast of a gene_lm_fit(), written as for nb_test(), or a moderated F test of several when given a list of them. `results` has log2fc, se, stat, pvalue and padj for each gene.
+   *
+   * BioLang: `gene_lm_test(fit, contrast) → Record`
+   *
+   * ```biolang
+   * gene_lm_test(fit, ["groupb", "groupc"])  # F test of both
+   * ```
+   */
+  geneLmTest(fit: unknown, contrast: unknown): BioJsValue;
+  /**
    * Computes per-gene QC on a cells x genes matrix (dense or sparse) and returns a table with gene_idx, n_cells (cells with a count above 0), mean_expression and pct_dropout.
    *
    * BioLang: `gene_qc(matrix, gene_names?) → Table`
@@ -4584,6 +4604,39 @@ export interface BioLangBuiltins {
    * BioLang: `n50(lengths) → Int`
    */
   n50(lengths: unknown): BioJsValue;
+  /**
+   * Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates). Test the result with nb_test().
+   *
+   * BioLang: `nb_fit(counts, design, options?) → Record`
+   *
+   * ```biolang
+   * let fit = nb_fit(counts, model_matrix(samples, "~ batch + group", {rows: "sample"}))
+   * ```
+   * @param options Optional.
+   */
+  nbFit(counts: unknown, design: unknown, options?: unknown): BioJsValue;
+  /**
+   * Shrunken log2 fold changes of one coefficient of an nb_fit(), for ranking and plotting: the posterior mode with a Cauchy prior scaled to all genes (Zhu, Ibrahim & Love 2018), with its standard deviation, the local false sign rate and the s-value. {prior: "normal"} is the prior of the 2014 paper; {scale: ...} sets the width.
+   *
+   * BioLang: `nb_shrink(fit, coefficient, options?) → Record`
+   *
+   * ```biolang
+   * nb_shrink(fit, "grouptreated").results  # log2fc, posterior_sd, lfsr
+   * ```
+   * @param options Optional.
+   */
+  nbShrink(fit: unknown, coefficient: unknown, options?: unknown): BioJsValue;
+  /**
+   * Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "other"}, {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks.
+   *
+   * BioLang: `nb_test(fit, contrast, options?) → Record`
+   *
+   * ```biolang
+   * nb_test(fit, {factor: "group", level: "treated"}).results  # gene, log2fc, pvalue, padj
+   * ```
+   * @param options Optional.
+   */
+  nbTest(fit: unknown, contrast: unknown, options?: unknown): BioJsValue;
   /**
    * Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.
    *
@@ -8045,6 +8098,17 @@ export interface BioLangBuiltins {
    */
   tm(seq: unknown, options?: unknown): BioJsValue;
   /**
+   * Trimmed mean of M values scaling factors (Robinson & Oshlack 2010): `factors` multiply the library sizes, and `size_factors` are ready for nb_fit(). Options: reference (a sample), trim_m (0.3), trim_a (0.05).
+   *
+   * BioLang: `tmm_factors(counts, options?) → Record`
+   *
+   * ```biolang
+   * nb_fit(counts, design, {size_factors: tmm_factors(counts).size_factors})
+   * ```
+   * @param options Optional.
+   */
+  tmmFactors(counts: unknown, options?: unknown): BioJsValue;
+  /**
    * Converts a SparseMatrix to a dense Matrix, keeping row and column names.
    *
    * BioLang: `to_dense(sparse) → Matrix`
@@ -8696,6 +8760,17 @@ export interface BioLangBuiltins {
    */
   volcanoPlot(data: unknown, options?: unknown): BioJsValue;
   /**
+   * Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend.
+   *
+   * BioLang: `vst(counts_or_fit, options?) → Matrix`
+   *
+   * ```biolang
+   * vst(counts) |> transpose() |> pca(2)
+   * ```
+   * @param options Optional.
+   */
+  vst(countsOrFit: unknown, options?: unknown): BioJsValue;
+  /**
    * Returns line, word, character and byte counts for a string, or for the file when the string is an existing file path.
    *
    * BioLang: `wc(input) → Record{lines, words, chars, bytes}`
@@ -9315,6 +9390,8 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["geneActivity", "gene_activity", 2, 5],
   ["geneBodies", "gene_bodies", 1, 1],
   ["geneIdMap", "gene_id_map", 1, 1],
+  ["geneLmFit", "gene_lm_fit", 2, 2],
+  ["geneLmTest", "gene_lm_test", 2, 2],
   ["geneQc", "gene_qc", 1, 2],
   ["genome", "genome", 1, 1],
   ["genomeTrack", "genome_track", 1, 2],
@@ -9598,6 +9675,9 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["mzMatch", "mz_match", 2, 3],
   ["mzmlChromatograms", "mzml_chromatograms", 1, 1],
   ["n50", "n50", 1, 1],
+  ["nbFit", "nb_fit", 2, 3],
+  ["nbShrink", "nb_shrink", 2, 3],
+  ["nbTest", "nb_test", 2, 3],
   ["ncbiFetch", "ncbi_fetch", 2, 3],
   ["ncbiGene", "ncbi_gene", 1, 2],
   ["ncbiPubmed", "ncbi_pubmed", 1, 2],
@@ -10078,6 +10158,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["timestampMs", "timestamp_ms", 0, 0],
   ["titvRatio", "titv_ratio", 1, 1],
   ["tm", "tm", 1, 2],
+  ["tmmFactors", "tmm_factors", 1, 2],
   ["toDense", "to_dense", 1, 1],
   ["toHtml", "to_html", 1, 1],
   ["toInterval", "to_interval", 1, 1],
@@ -10171,6 +10252,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["volcano", "volcano", 1, 2],
   ["volcanoData", "volcano_data", 1, 3],
   ["volcanoPlot", "volcano_plot", 1, 2],
+  ["vst", "vst", 1, 2],
   ["wc", "wc", 1, 1],
   ["weekday", "weekday", 1, 1],
   ["where", "where", 2, 2],

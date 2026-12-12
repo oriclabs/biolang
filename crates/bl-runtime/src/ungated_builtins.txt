@@ -344,6 +344,8 @@ genbank_text
 gene
 gene_bodies
 gene_id_map
+gene_lm_fit
+gene_lm_test
 gene_qc
 genome
 genome_track
@@ -585,6 +587,9 @@ mutual_information
 mvalue_to_beta
 mz_match
 n50
+nb_fit
+nb_shrink
+nb_test
 ncol
 ncols
 neighbor_joining
@@ -964,6 +969,7 @@ timestamp
 timestamp_ms
 titv_ratio
 tm
+tmm_factors
 to_dense
 to_html
 to_interval
@@ -1034,6 +1040,7 @@ vj_usage
 volcano
 volcano_data
 volcano_plot
+vst
 weekday
 where
 wilcoxon

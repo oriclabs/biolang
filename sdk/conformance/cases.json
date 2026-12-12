@@ -197,6 +197,14 @@
         {"eval": "let t = table({y: [1.0, 2.0, 4.0, 7.0, 3.0, 5.0], g: [\"a\", \"b\", \"a\", \"b\", \"a\", \"b\"], n: [1, 1, 2, 2, 3, 3]})\nlm(~y ~ log(n) + g, t)", "expect": {"ok": false, "error_contains": "log(n)"}},
         {"eval": "let t = table({y: [1.0, 2.0, 4.0, 7.0, 3.0, 5.0], g: [\"a\", \"b\", \"a\", \"b\", \"a\", \"b\"], n: [1, 1, 2, 2, 3, 3]})\nrow_sums(model_matrix(t, \"~ g:n\"))", "expect": {"ok": true, "value": [2.0, 2.0, 3.0, 3.0, 4.0, 4.0]}}
       ]
+    },
+    {
+      "name": "gene expression models",
+      "steps": [
+        {"eval": "let s = table({sample: [\"s1\", \"s2\", \"s3\", \"s4\", \"s5\", \"s6\"], g: [\"a\", \"a\", \"a\", \"b\", \"b\", \"b\"]})\nlet k = table({gene: [\"A\", \"B\", \"C\", \"D\"], s1: [52, 110, 300, 18], s2: [47, 98, 341, 25], s3: [61, 121, 288, 12], s4: [210, 105, 310, 20], s5: [188, 117, 295, 15], s6: [240, 99, 322, 27]})\nlet d = model_matrix(s, \"~ g\", {rows: \"sample\"})\nlet r = nb_test(nb_fit(k, d, {trend: \"mean\"}), {factor: \"g\", level: \"b\"}).results\n[r.gene[0], r.status[0], str(round(r.log2fc[0], 1)), str(r.padj[0] < 0.001), str(r.padj[2] < 0.05)]", "expect": {"ok": true, "value": ["A", "tested", "1.7", "true", "false"]}},
+        {"eval": "let s = table({sample: [\"s1\", \"s2\", \"s3\", \"s4\", \"s5\", \"s6\"], g: [\"a\", \"a\", \"a\", \"b\", \"b\", \"b\"]})\nlet k = table({gene: [\"A\", \"B\", \"C\", \"D\"], s1: [52, 110, 300, 18], s2: [47, 98, 341, 25], s3: [61, 121, 288, 12], s4: [210, 105, 310, 20], s5: [188, 117, 295, 15], s6: [240, 99, 322, 27]})\nlet d = model_matrix(s, \"~ g\", {rows: \"sample\"})\nnb_test(nb_fit(k, d, {trend: \"mean\"}), \"gc\")", "expect": {"ok": false, "error_contains": "the coefficients are (Intercept), gb"}},
+        {"eval": "let s = table({sample: [\"s1\", \"s2\", \"s3\", \"s4\", \"s5\", \"s6\"], g: [\"a\", \"a\", \"a\", \"b\", \"b\", \"b\"]})\nlet k = table({gene: [\"A\", \"B\", \"C\", \"D\"], s1: [52, 110, 300, 18], s2: [47, 98, 341, 25], s3: [61, 121, 288, 12], s4: [210, 105, 310, 20], s5: [188, 117, 295, 15], s6: [240, 99, 322, 27]})\nlet d = model_matrix(s, \"~ g\", {rows: \"sample\"})\ntmm_factors(k).reference", "expect": {"ok": true, "value": "s5"}}
+      ]
     }
   ]
 }

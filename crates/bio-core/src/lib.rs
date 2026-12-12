@@ -24,6 +24,7 @@ pub mod nls;
 pub mod phylo_ops;
 pub mod protein_props;
 pub mod reversal;
+pub mod rnaseq;
 pub mod sctransform;
 pub mod seq_ops;
 pub mod sequence;

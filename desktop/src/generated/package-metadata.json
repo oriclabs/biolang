@@ -875,7 +875,7 @@
           "returnType": "Float",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 33
+          "line": 47
         },
         {
           "name": "de_moderated",
@@ -888,7 +888,7 @@
             "s2_prior"
           ],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 25
+          "line": 39
         },
         {
           "name": "de_wald",
@@ -897,7 +897,7 @@
           "returnType": "List<Record>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 20
+          "line": 24
         },
         {
           "name": "de_wilcoxon",
@@ -906,7 +906,7 @@
           "returnType": "List<Record>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 30
+          "line": 44
         },
         {
           "name": "deseq2_norm",
@@ -915,7 +915,7 @@
           "returnType": "List<Record>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 18
+          "line": 22
         },
         {
           "name": "digamma",
@@ -923,7 +923,7 @@
           "summary": "BioLang package function digamma.",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 26
+          "line": 40
         },
         {
           "name": "marker_genes",
@@ -932,7 +932,16 @@
           "returnType": "List<Record>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 34
+          "line": 48
+        },
+        {
+          "name": "moderated_de",
+          "signature": "moderated_de(log_expr, samples, formula, contrast, options = {}) -> Record",
+          "summary": "BioLang package function moderated_de.",
+          "returnType": "Record",
+          "fields": [],
+          "sourcePath": "packages/differential/src/mod.bl",
+          "line": 32
         },
         {
           "name": "pseudo_bulk",
@@ -941,7 +950,7 @@
           "returnType": "List<Record>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 19
+          "line": 23
         },
         {
           "name": "pseudobulk_de",
@@ -949,7 +958,16 @@
           "summary": "BioLang package function pseudobulk_de.",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 46
+          "line": 60
+        },
+        {
+          "name": "rnaseq_de",
+          "signature": "rnaseq_de(counts, samples, formula, contrast, options = {}) -> Record",
+          "summary": "BioLang package function rnaseq_de.",
+          "returnType": "Record",
+          "fields": [],
+          "sourcePath": "packages/differential/src/mod.bl",
+          "line": 29
         },
         {
           "name": "size_factors",
@@ -958,7 +976,7 @@
           "returnType": "List<Float>",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 17
+          "line": 21
         },
         {
           "name": "trigamma",
@@ -966,7 +984,7 @@
           "summary": "BioLang package function trigamma.",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 27
+          "line": 41
         },
         {
           "name": "trigamma_inverse",
@@ -975,7 +993,7 @@
           "returnType": "Float",
           "fields": [],
           "sourcePath": "packages/differential/src/mod.bl",
-          "line": 28
+          "line": 42
         }
       ]
     },
