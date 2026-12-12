@@ -47,7 +47,7 @@ install.packages("biolang_<version>.tar.gz", repos = NULL, type = "source")     
 | nil | `NULL`; inside a vector or data frame, `NA` |
 | Bool, Int, Float, Str | a logical, integer, double or character of length one |
 | List | a vector when every element is the same kind of scalar, otherwise a list; a list of one scalar is `I(x)` |
-| Record, Map | a named list |
+| Record, Map | a named list (an empty one is `named list()`) |
 | Table | a data frame |
 | Matrix | a numeric matrix, with dimnames |
 | DNA, RNA, Protein | `bl_dna()`, `bl_rna()`, `bl_protein()`: a string with a class |

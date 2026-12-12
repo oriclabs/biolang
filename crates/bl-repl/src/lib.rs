@@ -4180,32 +4180,32 @@ const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
     (
         "tree_reroot",
         "tree_reroot(\"((a:1,b:1):1,(c:1,d:1):1);\", \"c\") |> to_newick()",
-        "Str",
+        "Table",
     ),
     (
         "tree_midpoint_root",
         "tree_midpoint_root(\"(a:1,b:2,(c:1,d:6):1);\") |> to_newick()",
-        "Str",
+        "Table",
     ),
     (
         "tree_prune",
         "tree_prune(\"((a:1,b:1):1,c:2);\", \"b\") |> to_newick()  # → (a:2,c:2);",
-        "Str",
+        "Table",
     ),
     (
         "tree_ladderize",
         "tree_ladderize(\"(((a,b),c),d);\") |> to_newick()  # → (d,(c,(a,b)));",
-        "Str",
+        "Table",
     ),
     (
         "robinson_foulds",
         "robinson_foulds(\"((a,b),(c,d));\", \"((a,c),(b,d));\").distance  # → 2",
-        "Int",
+        "Record",
     ),
     (
         "nexus_trees",
         "nexus_trees(to_nexus(\"((a,b),c);\"))[0].newick  # → ((a,b),c);",
-        "Str",
+        "List",
     ),
     (
         "to_nexus",
@@ -4215,7 +4215,7 @@ const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
     (
         "read_structure",
         "let atoms = read_structure(\"4hhb.cif\")\natoms |> filter(|a| a.chain == \"A\" and a.atom == \"CA\") |> nrow()",
-        "Int",
+        "Table",
     ),
     (
         "torsion_angles",
@@ -4240,7 +4240,7 @@ const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
     (
         "superpose",
         "let fit = superpose([[0, 0, 0], [1, 0, 0], [0, 2, 0]], [[5, 5, 5], [5, 6, 5], [3, 5, 5]])\nfit.translation  # → [5, 5, 5]",
-        "List",
+        "Record",
     ),
     (
         "transform_coords",
@@ -8206,6 +8206,43 @@ mod tests {
     /// Every builtin says what it does, names its parameters, agrees with the
     /// runtime about how many it takes, and says what it returns: this is the
     /// text IDE hover shows in every SDK.
+    #[test]
+    fn return_types_agree_with_signatures() {
+        // The type given with an example is the builtin's, not the example's:
+        // `read_structure(...) |> nrow()` had made it Int.
+        let names = |text: &str| -> Vec<String> {
+            let mut depth = 0;
+            let flat: String = text
+                .chars()
+                .filter(|c| {
+                    let inside = depth > 0;
+                    match c {
+                        '[' | '{' => depth += 1,
+                        ']' | '}' => depth -= 1,
+                        _ => {}
+                    }
+                    !inside && depth == 0
+                })
+                .collect();
+            flat.split('|')
+                .filter_map(|t| t.split_whitespace().next())
+                .map(str::to_lowercase)
+                .collect()
+        };
+        let wrong: Vec<String> = biolang_metadata()
+            .builtins
+            .iter()
+            .filter_map(|b| {
+                let given = b.return_type.as_deref()?;
+                let (_, declared) = b.signature.rsplit_once('→')?;
+                let declared_names = names(declared);
+                (!names(given).iter().any(|t| declared_names.contains(t)))
+                    .then(|| format!("{}: {given}, but {}", b.name, b.signature))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
     #[test]
     fn every_builtin_has_real_help() {
         let document = biolang_metadata();

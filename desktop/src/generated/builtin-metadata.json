@@ -12592,7 +12592,7 @@
       "parameters": [
         "text"
       ],
-      "returnType": "Str",
+      "returnType": "List",
       "example": "nexus_trees(to_nexus(\"((a,b),c);\"))[0].newick  # → ((a,b),c);",
       "arity": {
         "kind": "exact",
@@ -16577,7 +16577,7 @@
         "path",
         "{model, altloc, details, names}?"
       ],
-      "returnType": "Int",
+      "returnType": "Table",
       "example": "let atoms = read_structure(\"4hhb.cif\")\natoms |> filter(|a| a.chain == \"A\" and a.atom == \"CA\") |> nrow()",
       "arity": {
         "kind": "range",
@@ -17356,7 +17356,7 @@
         "tree_b",
         "{rooted, shared_tips}?"
       ],
-      "returnType": "Int",
+      "returnType": "Record",
       "example": "robinson_foulds(\"((a,b),(c,d));\", \"((a,c),(b,d));\").distance  # → 2",
       "arity": {
         "kind": "range",
@@ -20584,7 +20584,7 @@
         "target",
         "{pair}?"
       ],
-      "returnType": "List",
+      "returnType": "Record",
       "example": "let fit = superpose([[0, 0, 0], [1, 0, 0], [0, 2, 0]], [[5, 5, 5], [5, 6, 5], [3, 5, 5]])\nfit.translation  # → [5, 5, 5]",
       "arity": {
         "kind": "range",
@@ -21667,7 +21667,7 @@
         "tree",
         "{largest_first}?"
       ],
-      "returnType": "Str",
+      "returnType": "Table",
       "example": "tree_ladderize(\"(((a,b),c),d);\") |> to_newick()  # → (d,(c,(a,b)));",
       "arity": {
         "kind": "range",
@@ -21701,7 +21701,7 @@
       "parameters": [
         "tree"
       ],
-      "returnType": "Str",
+      "returnType": "Table",
       "example": "tree_midpoint_root(\"(a:1,b:2,(c:1,d:6):1);\") |> to_newick()",
       "arity": {
         "kind": "exact",
@@ -21738,7 +21738,7 @@
         "tips",
         "{keep}?"
       ],
-      "returnType": "Str",
+      "returnType": "Table",
       "example": "tree_prune(\"((a:1,b:1):1,c:2);\", \"b\") |> to_newick()  # → (a:2,c:2);",
       "arity": {
         "kind": "range",
@@ -21757,7 +21757,7 @@
         "outgroup",
         "{position}?"
       ],
-      "returnType": "Str",
+      "returnType": "Table",
       "example": "tree_reroot(\"((a:1,b:1):1,(c:1,d:1):1);\", \"c\") |> to_newick()",
       "arity": {
         "kind": "range",

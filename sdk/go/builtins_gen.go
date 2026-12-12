@@ -6828,8 +6828,10 @@ func (s *Session) NexusTree(nexusText any) (string, error) {
 // Example, in BioLang:
 //
 //	nexus_trees(to_nexus("((a,b),c);"))[0].newick  # → ((a,b),c);
-func (s *Session) NexusTrees(text any) (any, error) {
-	return s.Call("nexus_trees", text)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) NexusTrees(text any) ([]any, error) {
+	return asList("nexus_trees")(s.Call("nexus_trees", text))
 }
 
 // NfParse calls the BioLang builtin nf_parse. Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version.
@@ -9052,8 +9054,10 @@ func (s *Session) ReadStats(fastqPath any) (map[string]any, error) {
 //	atoms |> filter(|a| a.chain == "A" and a.atom == "CA") |> nrow()
 //
 // options is optional (a record of options, {model, altloc, details, names}): pass one value or none.
-func (s *Session) ReadStructure(path any, options ...any) (any, error) {
-	return s.Call("read_structure", append([]any{path}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadStructure(path any, options ...any) (Table, error) {
+	return asTable("read_structure")(s.Call("read_structure", append([]any{path}, options...)...))
 }
 
 // ReadText calls the BioLang builtin read_text. Returns the whole contents of a text file as a string.
@@ -9467,8 +9471,10 @@ func (s *Session) Rnorm(n any, optional ...any) ([]any, error) {
 //	robinson_foulds("((a,b),(c,d));", "((a,c),(b,d));").distance  # → 2
 //
 // options is optional (a record of options, {rooted, shared_tips}): pass one value or none.
-func (s *Session) RobinsonFoulds(treeA any, treeB any, options ...any) (any, error) {
-	return s.Call("robinson_foulds", append([]any{treeA, treeB}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) RobinsonFoulds(treeA any, treeB any, options ...any) (map[string]any, error) {
+	return asRecord("robinson_foulds")(s.Call("robinson_foulds", append([]any{treeA, treeB}, options...)...))
 }
 
 // RocCurve calls the BioLang builtin roc_curve. Draws a ROC curve with AUC from a Table of score and 0/1 label columns (label >= 1 is positive), or from precomputed fpr and tpr columns. Returns SVG text; format "spec" returns a Record with thresholds and confusion counts.
@@ -11415,8 +11421,10 @@ func (s *Session) Summary(listOrTable any) (any, error) {
 //	fit.translation  # → [5, 5, 5]
 //
 // options is optional (a record of options, {pair}): pass one value or none.
-func (s *Session) Superpose(mobile any, target any, options ...any) (any, error) {
-	return s.Call("superpose", append([]any{mobile, target}, options...)...)
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Superpose(mobile any, target any, options ...any) (map[string]any, error) {
+	return asRecord("superpose")(s.Call("superpose", append([]any{mobile, target}, options...)...))
 }
 
 // SurveyMean calls the BioLang builtin survey_mean. Weighted mean with a design-based standard error. Weights only: strata and clusters are not taken into account.
@@ -12013,8 +12021,10 @@ func (s *Session) Transpose(matrix any) (any, error) {
 //	tree_ladderize("(((a,b),c),d);") |> to_newick()  # → (d,(c,(a,b)));
 //
 // options is optional (a record of options, {largest_first}): pass one value or none.
-func (s *Session) TreeLadderize(tree any, options ...any) (any, error) {
-	return s.Call("tree_ladderize", append([]any{tree}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TreeLadderize(tree any, options ...any) (Table, error) {
+	return asTable("tree_ladderize")(s.Call("tree_ladderize", append([]any{tree}, options...)...))
 }
 
 // TreeLeaves calls the BioLang builtin tree_leaves. Returns the labels of the tips (nodes with no children) of a tree table from nw_parse, in table order.
@@ -12033,8 +12043,10 @@ func (s *Session) TreeLeaves(tree any) ([]any, error) {
 // Example, in BioLang:
 //
 //	tree_midpoint_root("(a:1,b:2,(c:1,d:6):1);") |> to_newick()
-func (s *Session) TreeMidpointRoot(tree any) (any, error) {
-	return s.Call("tree_midpoint_root", tree)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TreeMidpointRoot(tree any) (Table, error) {
+	return asTable("tree_midpoint_root")(s.Call("tree_midpoint_root", tree))
 }
 
 // TreeMrca calls the BioLang builtin tree_mrca. Returns the ape/ggtree node number of the most recent common ancestor of two or more tip labels in a tree table from nw_parse (tips are 1..N, internal nodes N+1.. in preorder).
@@ -12055,8 +12067,10 @@ func (s *Session) TreeMrca(tree any, tips any) (int64, error) {
 //	tree_prune("((a:1,b:1):1,c:2);", "b") |> to_newick()  # → (a:2,c:2);
 //
 // options is optional (a record of options, {keep}): pass one value or none.
-func (s *Session) TreePrune(tree any, tips any, options ...any) (any, error) {
-	return s.Call("tree_prune", append([]any{tree, tips}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TreePrune(tree any, tips any, options ...any) (Table, error) {
+	return asTable("tree_prune")(s.Call("tree_prune", append([]any{tree, tips}, options...)...))
 }
 
 // TreeReroot calls the BioLang builtin tree_reroot. Puts the root on the branch between an outgroup (a tip name, or a List of tips that a branch separates from the rest) and the other tips, and returns the tree as an nw_parse table. position is the outgroup's share of that branch (0.5). Inner names that are all numbers are taken for support values and stay with their branches.
@@ -12068,8 +12082,10 @@ func (s *Session) TreePrune(tree any, tips any, options ...any) (any, error) {
 //	tree_reroot("((a:1,b:1):1,(c:1,d:1):1);", "c") |> to_newick()
 //
 // options is optional (a record of options, {position}): pass one value or none.
-func (s *Session) TreeReroot(tree any, outgroup any, options ...any) (any, error) {
-	return s.Call("tree_reroot", append([]any{tree, outgroup}, options...)...)
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) TreeReroot(tree any, outgroup any, options ...any) (Table, error) {
+	return asTable("tree_reroot")(s.Call("tree_reroot", append([]any{tree, outgroup}, options...)...))
 }
 
 // Trim calls the BioLang builtin trim. Returns the string with leading and trailing whitespace removed.
