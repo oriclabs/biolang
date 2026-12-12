@@ -2064,8 +2064,9 @@ impl Parser {
                             // `~y ~ x1 + x2` as a formula plus a variable named x2.
             let rhs = self.parse_precedence(Precedence::Range)?;
             let span = start.merge(rhs.span);
-            // Use Binary with Sub as a structural separator — parse_formula_columns
-            // only inspects left/right, not the op
+            // `~y ~ x` is held as `~(y - ~x)`. The inner formula marks the
+            // right side, so it cannot be taken for `~(y - x)`.
+            let rhs = Spanned::new(Expr::Formula(Box::new(rhs)), span);
             let inner = Spanned::new(
                 Expr::Binary {
                     op: BinaryOp::Sub,

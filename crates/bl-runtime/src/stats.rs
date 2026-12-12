@@ -3037,17 +3037,19 @@ fn builtin_normalize(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_lm(args: Vec<Value>) -> Result<Value> {
+    linear_model(args, "lm")
+}
+
+/// lm(), and glm() with the gaussian family, which names itself in errors.
+fn linear_model(args: Vec<Value>, func: &str) -> Result<Value> {
     // Support formula-based lm: lm(formula, table) or lm(x_list, y_list)
     match (&args[0], &args[1]) {
         (formula @ (Value::Formula(_) | Value::Str(_)), Value::Table(table)) => {
             // ~y ~ x1 + x2, or the same formula as text: "y ~ x1 + x2".
-            let (response_col, predictor_cols) = match formula {
-                Value::Formula(formula_expr) => parse_formula_columns(formula_expr, table)?,
-                Value::Str(text) => parse_formula_text(text, table, "lm")?,
-                _ => unreachable!(),
-            };
+            let (response_col, predictor_cols) =
+                crate::formula::read_columns(formula, table, func)?;
             let (y, x_matrix, dropped) =
-                complete_model_rows(table, &response_col, &predictor_cols, "lm")?;
+                complete_model_rows(table, &response_col, &predictor_cols, func)?;
             let [rows_used, rows_dropped] = row_counts(y.len(), dropped);
             if predictor_cols.len() == 1 {
                 let x: Vec<f64> = x_matrix.iter().map(|row| row[0]).collect();
@@ -3132,127 +3134,6 @@ fn builtin_lm(args: Vec<Value>) -> Result<Value> {
             ]))
         }
     }
-}
-
-/// Parse a formula AST to extract response and predictor column names.
-/// Formula format: `~response ~ predictor1 + predictor2`
-fn parse_formula_columns(
-    formula_expr: &bl_core::span::Spanned<bl_core::ast::Expr>,
-    table: &Table,
-) -> Result<(String, Vec<String>)> {
-    use bl_core::ast::Expr;
-    // The formula is ~(response ~ predictors), where response and predictors are idents
-    // or binary Add expressions
-    fn collect_idents(expr: &bl_core::span::Spanned<Expr>) -> Vec<String> {
-        match &expr.node {
-            Expr::Ident(name) => vec![name.clone()],
-            Expr::Binary {
-                op: bl_core::ast::BinaryOp::Add,
-                left,
-                right,
-            } => {
-                let mut v = collect_idents(left);
-                v.extend(collect_idents(right));
-                v
-            }
-            _ => vec![],
-        }
-    }
-    match &formula_expr.node {
-        Expr::Binary { left, right, .. } => {
-            let response_names = collect_idents(left);
-            let predictor_names = collect_idents(right);
-            if response_names.len() != 1 {
-                return Err(BioLangError::runtime(
-                    ErrorKind::TypeError,
-                    "formula must have exactly one response variable",
-                    None,
-                ));
-            }
-            // Validate columns exist
-            let resp = &response_names[0];
-            if table.col_index(resp).is_none() {
-                return Err(BioLangError::runtime(
-                    ErrorKind::TypeError,
-                    format!("column '{resp}' not found in table"),
-                    None,
-                ));
-            }
-            for pred in &predictor_names {
-                if table.col_index(pred).is_none() {
-                    return Err(BioLangError::runtime(
-                        ErrorKind::TypeError,
-                        format!("column '{pred}' not found in table"),
-                        None,
-                    ));
-                }
-            }
-            Ok((resp.clone(), predictor_names))
-        }
-        Expr::Ident(name) => {
-            // Simple case: ~response — use all other columns as predictors
-            if table.col_index(name).is_none() {
-                return Err(BioLangError::runtime(
-                    ErrorKind::TypeError,
-                    format!("column '{name}' not found in table"),
-                    None,
-                ));
-            }
-            let predictors: Vec<String> = table
-                .columns
-                .iter()
-                .filter(|c| c.as_str() != name.as_str())
-                .cloned()
-                .collect();
-            Ok((name.clone(), predictors))
-        }
-        _ => Err(BioLangError::runtime(
-            ErrorKind::TypeError,
-            "lm() formula must be ~response ~ predictors",
-            None,
-        )),
-    }
-}
-
-/// Reads `"response ~ a + b"` against a table's columns. A lone `"response"`
-/// or `"response ~ ."` uses every other column, as the formula literal does.
-fn parse_formula_text(text: &str, table: &Table, func: &str) -> Result<(String, Vec<String>)> {
-    let bad = |message: String| BioLangError::runtime(ErrorKind::TypeError, message, None);
-    let trimmed = text.trim().trim_start_matches('~').trim();
-    let mut sides = trimmed.splitn(2, '~');
-    let response = sides.next().unwrap_or("").trim().to_string();
-    let right = sides.next().map(str::trim);
-    if response.is_empty() || response.contains(|c: char| c.is_whitespace() || c == '+') {
-        return Err(bad(format!(
-            "{func}() formula \"{text}\" must name one response column, as in \"y ~ x1 + x2\""
-        )));
-    }
-    if table.col_index(&response).is_none() {
-        return Err(bad(format!("column '{response}' not found in table")));
-    }
-    let predictors: Vec<String> = match right {
-        None | Some(".") => table
-            .columns
-            .iter()
-            .filter(|c| c.as_str() != response)
-            .cloned()
-            .collect(),
-        Some(list) => list
-            .split('+')
-            .map(|name| name.trim().to_string())
-            .collect(),
-    };
-    if predictors.is_empty() || predictors.iter().any(|name| name.is_empty()) {
-        return Err(bad(format!(
-            "{func}() formula \"{text}\" needs at least one predictor column"
-        )));
-    }
-    for name in &predictors {
-        if table.col_index(name).is_none() {
-            return Err(bad(format!("column '{name}' not found in table")));
-        }
-    }
-    Ok((response, predictors))
 }
 
 /// One cell of a model's data: a number, a missing value, or something that
@@ -3852,9 +3733,10 @@ fn builtin_glm(args: Vec<Value>) -> Result<Value> {
     }
 
     let (table, (response_col, predictor_cols)) = match (&args[0], &args[1]) {
-        (Value::Formula(f), Value::Table(t)) => (t, parse_formula_columns(f, t)?),
-        // "y ~ x1 + x2" as text: what a reader coming from R types first.
-        (Value::Str(text), Value::Table(t)) => (t, parse_formula_text(text, t, "glm")?),
+        // "y ~ x1 + x2" as text is what a reader coming from R types first.
+        (formula @ (Value::Formula(_) | Value::Str(_)), Value::Table(t)) => {
+            (t, crate::formula::read_columns(formula, t, "glm")?)
+        }
         _ => {
             return Err(BioLangError::type_error(
                 format!(
@@ -3873,7 +3755,7 @@ fn builtin_glm(args: Vec<Value>) -> Result<Value> {
             ));
         }
         // lm() reads the same columns and applies the same missing-value rule.
-        return builtin_lm(args[..2].to_vec());
+        return linear_model(args[..2].to_vec(), "glm");
     }
     let model_family = match family.as_str() {
         "binomial" | "logistic" => Some(crate::glm_fit::Family::Binomial),

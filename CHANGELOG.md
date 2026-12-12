@@ -408,6 +408,19 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`lm` and `glm` fitted a smaller model than the one written.** In a formula
+  literal, anything but a column name or `+` was left out without a word:
+  `lm(~y ~ x + factor(c), t)` fitted `y ~ x`, and `~y ~ x * c` fitted only an
+  intercept. The text form, `"y ~ x + factor(c)"`, already gave an error.
+  **Results from such formulas, in this release's predecessors up to and
+  including 1.8.0, are for the smaller model and need to be run again.**
+  Formula literals with only names and `+` were fitted as written. Both forms
+  are now read by one parser, and a term that cannot be fitted is an error that
+  names it and says what to write instead.
+- `stats_associations`, `stats_scan` and the model diagnostics gave no error
+  for a name in `exclude_columns` or `categorical_columns` that is not in the
+  table, so a misspelled column stayed in the model. The diagnostics now also
+  list a categorical column that has only one category, which they leave out.
 - **A named colour stays that colour in a large scatter.** Above 20,000 points
   a scatter is drawn as an image, where `steelblue`, `#0af` and every other
   colour not written as `#rrggbb` came out black. All the forms SVG takes are

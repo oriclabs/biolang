@@ -29,6 +29,7 @@ pub mod drug;
 pub mod env;
 pub mod epi;
 pub mod excel;
+mod formula;
 pub mod genbank;
 pub mod glm_fit;
 pub mod gpu;

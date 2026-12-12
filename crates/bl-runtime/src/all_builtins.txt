@@ -977,8 +977,8 @@ sam_header
 sample
 sample_correlation
 sashimi
-save_plot
 save_pdf
+save_plot
 save_png
 save_svg
 sc_anchor_candidates
