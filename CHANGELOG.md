@@ -69,6 +69,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   figure is as before.
 - **`save_pdf(plot, path, {width_mm?, height_mm?}?)`** writes a figure as a PDF
   with lines as lines and text as text, beside `save_svg` and `save_png`.
+- **Figures in the terminal.** `bl` shows a figure as an image in terminals known
+  to take them (Kitty, Ghostty, iTerm2, WezTerm, foot, mlterm).
+  `--plot kitty|iterm|sixel|blocks` or `BIOLANG_PLOT` asks for one elsewhere,
+  and `--plot unicode` keeps the Braille preview. Redirected output is the SVG,
+  as before.
 - **A failed run in the browser and npm engine keeps its figures.** `results`
   and `trace` now hold what was displayed before the error, as `output` already
   held what was printed. The C interface returns printed text after an internal

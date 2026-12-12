@@ -3,6 +3,7 @@ use bl_core::value::{single_line_cell, Table, Value};
 use bl_lexer::Lexer;
 use bl_parser::Parser;
 use bl_runtime::builtins::{all_builtin_names, flush_trailing_newline, set_output_sink};
+use bl_runtime::plot::TerminalImage;
 use bl_runtime::Interpreter;
 use rustyline::completion::{Completer, Pair};
 use rustyline::error::ReadlineError;
@@ -166,6 +167,12 @@ enum PlotDisplayMode {
     Open = 4,
     Raw = 5,
     None = 6,
+    /// As an image, by the protocol the terminal is known to take.
+    Image = 7,
+    Kitty = 8,
+    Iterm = 9,
+    Sixel = 10,
+    Blocks = 11,
 }
 
 /// Cache behind `PlotDisplayMode::current()`.
@@ -188,6 +195,11 @@ impl PlotDisplayMode {
             "open" => Some(Self::Open),
             "raw" | "svg" => Some(Self::Raw),
             "none" | "off" => Some(Self::None),
+            "image" => Some(Self::Image),
+            "kitty" => Some(Self::Kitty),
+            "iterm" | "iterm2" => Some(Self::Iterm),
+            "sixel" => Some(Self::Sixel),
+            "blocks" => Some(Self::Blocks),
             _ => None,
         }
     }
@@ -201,6 +213,11 @@ impl PlotDisplayMode {
             4 => Some(Self::Open),
             5 => Some(Self::Raw),
             6 => Some(Self::None),
+            7 => Some(Self::Image),
+            8 => Some(Self::Kitty),
+            9 => Some(Self::Iterm),
+            10 => Some(Self::Sixel),
+            11 => Some(Self::Blocks),
             _ => None,
         }
     }
@@ -236,8 +253,73 @@ impl PlotDisplayMode {
             Self::Open => "open",
             Self::Raw => "raw",
             Self::None => "none",
+            Self::Image => "image",
+            Self::Kitty => "kitty",
+            Self::Iterm => "iterm",
+            Self::Sixel => "sixel",
+            Self::Blocks => "blocks",
         }
     }
+
+    /// The image encoding this mode asks for by name.
+    fn image_encoding(self) -> Option<TerminalImage> {
+        match self {
+            Self::Kitty => Some(TerminalImage::Kitty),
+            Self::Iterm => Some(TerminalImage::Iterm),
+            Self::Sixel => Some(TerminalImage::Sixel),
+            Self::Blocks => Some(TerminalImage::Blocks),
+            _ => None,
+        }
+    }
+}
+
+/// The way this terminal is known to take images, from its environment, or
+/// `None` when that is not certain.
+///
+/// Only terminals that name themselves and always take the protocol count. A
+/// terminal that may (VS Code, Windows Terminal, Konsole, mintty) would
+/// otherwise get a screen of base64 or nothing at all. Nor do those inside
+/// tmux or screen, which do not pass images on, and WezTerm on Windows, where
+/// the console layer between may drop them: there the mode is given by name.
+fn detected_image_protocol(
+    variable: impl Fn(&str) -> Option<String>,
+    windows: bool,
+) -> Option<TerminalImage> {
+    let set = |name: &str| variable(name).is_some_and(|value| !value.is_empty());
+    let term = variable("TERM").unwrap_or_default();
+    if set("NO_COLOR")
+        || set("TMUX")
+        || set("STY")
+        || ["dumb", "screen", "tmux"]
+            .iter()
+            .any(|name| term.starts_with(name))
+    {
+        return None;
+    }
+    let program = variable("TERM_PROGRAM").unwrap_or_default();
+    if set("KITTY_WINDOW_ID")
+        || ["xterm-kitty", "xterm-ghostty"].contains(&term.as_str())
+        || program == "ghostty"
+    {
+        return Some(TerminalImage::Kitty);
+    }
+    if program == "iTerm.app"
+        || variable("LC_TERMINAL").as_deref() == Some("iTerm2")
+        || (program == "WezTerm" && !windows)
+    {
+        return Some(TerminalImage::Iterm);
+    }
+    if term == "foot" || term.starts_with("foot-") || term.starts_with("mlterm") {
+        return Some(TerminalImage::Sixel);
+    }
+    None
+}
+
+fn image_protocol() -> Option<TerminalImage> {
+    if bl_core::term::color_choice() == bl_core::term::ColorChoice::Never {
+        return None;
+    }
+    detected_image_protocol(|name| std::env::var(name).ok(), cfg!(windows))
 }
 
 const KEYWORDS: &[&str] = &[
@@ -1341,7 +1423,7 @@ impl Repl {
         );
         println!("  {CYAN}:time{RESET}  <expr>        Evaluate and show elapsed time");
         println!(
-            "  {CYAN}:plot{RESET}  [mode|bins]   Plot display: auto, unicode, ascii, file, open, raw, none"
+            "  {CYAN}:plot{RESET}  [mode|bins]   Plot display: auto, image, unicode, ascii, file, open, raw, none"
         );
         println!("  {CYAN}:reset{RESET}               Clear all user-defined state");
         println!("  {CYAN}:plugins{RESET}             List installed plugins");
@@ -1407,7 +1489,7 @@ impl Repl {
         }
         let Some(mode) = PlotDisplayMode::from_name(arg) else {
             eprintln!(
-                "{RED}Usage: :plot [auto|unicode|ascii|file|open|raw|none|status|BINS]{RESET}"
+                "{RED}Usage: :plot [auto|image|kitty|iterm|sixel|blocks|unicode|ascii|file|open|raw|none|status|BINS]{RESET}"
             );
             return;
         };
@@ -6852,7 +6934,58 @@ fn render_cli_plot(
     stdout_is_terminal: bool,
     stderr_is_terminal: bool,
 ) -> PlotRender {
+    render_plot_for(
+        svg,
+        mode,
+        stdout_is_terminal,
+        stderr_is_terminal,
+        image_protocol(),
+    )
+}
+
+/// [`render_cli_plot`] for a terminal that takes images by `protocol`.
+fn render_plot_for(
+    svg: &str,
+    mode: PlotDisplayMode,
+    stdout_is_terminal: bool,
+    stderr_is_terminal: bool,
+    protocol: Option<TerminalImage>,
+) -> PlotRender {
     let label = svg_plot_label(svg);
+    let wants_image = matches!(mode, PlotDisplayMode::Auto | PlotDisplayMode::Image);
+    let image = mode
+        .image_encoding()
+        .or(if wants_image { protocol } else { None })
+        // Image codes are for a terminal to read; a file or a pipe never gets
+        // them, whatever was asked for.
+        .filter(|_| stdout_is_terminal);
+    let mut reason = String::new();
+    if let Some(encoding) = image {
+        match bl_runtime::plot::render_svg_image(svg, image_columns(), 28, encoding) {
+            Ok(drawn) => {
+                return PlotRender {
+                    stdout: strip_cli_style(format!("{BOLD}{label}{RESET}\n"), color_enabled())
+                        + &drawn,
+                    stderr: String::new(),
+                }
+            }
+            Err(error) => {
+                reason = format!("{YELLOW}[plot: {label}; image unavailable: {error}]{RESET}\n")
+            }
+        }
+    } else if mode == PlotDisplayMode::Image && stdout_is_terminal {
+        reason = format!(
+            "{YELLOW}[plot: this terminal is not known to show images; if it does, use --plot kitty, iterm or sixel]{RESET}\n"
+        );
+    }
+    let mode = match mode {
+        PlotDisplayMode::Image
+        | PlotDisplayMode::Kitty
+        | PlotDisplayMode::Iterm
+        | PlotDisplayMode::Sixel
+        | PlotDisplayMode::Blocks => PlotDisplayMode::Auto,
+        other => other,
+    };
     // `auto` means "make a terminal readable", not "change what a pipeline
     // receives". Redirected output therefore keeps the SVG it has always had,
     // so a script that writes a figure to a file is unaffected by this feature.
@@ -6925,8 +7058,11 @@ fn render_cli_plot(
             String::new(),
             format!("{DIM}[plot: {label}; display suppressed]{RESET}"),
         ),
-        PlotDisplayMode::Auto => unreachable!("auto mode was resolved above"),
+        // Resolved above.
+        _ => (svg.to_string(), String::new()),
     };
+    let err = reason + &err;
+    let err = err.trim_end().to_string();
     PlotRender {
         // `--color always` keeps the styling on a pipe too.
         stdout: strip_cli_style(out, stdout_is_terminal || color_forced()),
@@ -7188,6 +7324,18 @@ fn colorize_value(value: &Value) -> String {
 }
 
 /// Get terminal width from env or fallback.
+/// How wide an image may be. Without COLUMNS the width is not known, and 80
+/// is what a terminal has at least: one wider than the window is cut or
+/// wrapped, which a table survives and an image does not.
+fn image_columns() -> usize {
+    std::env::var("COLUMNS")
+        .ok()
+        .and_then(|columns| columns.parse::<usize>().ok())
+        .unwrap_or(80)
+        .saturating_sub(2)
+        .min(96)
+}
+
 fn term_width() -> usize {
     std::env::var("COLUMNS")
         .ok()
@@ -7507,7 +7655,10 @@ mod tests {
 
         // Every mode must survive the round trip through the atomic cache, or
         // `:plot` would silently reset the session to `auto`.
-        for name in ["auto", "unicode", "ascii", "file", "open", "raw", "none"] {
+        for name in [
+            "auto", "unicode", "ascii", "file", "open", "raw", "none", "image", "kitty", "iterm",
+            "sixel", "blocks",
+        ] {
             let mode = PlotDisplayMode::from_name(name).expect("known mode");
             assert_eq!(PlotDisplayMode::from_code(mode as u8), Some(mode));
         }
@@ -7515,6 +7666,91 @@ mod tests {
         let raw = render_cli_plot(TEST_SVG, PlotDisplayMode::Raw, true, true);
         assert_eq!(raw.stdout, TEST_SVG);
         assert!(raw.stderr.is_empty());
+    }
+
+    #[test]
+    fn images_go_to_a_terminal_and_never_to_a_file_or_pipe() {
+        let modes = [
+            PlotDisplayMode::Auto,
+            PlotDisplayMode::Image,
+            PlotDisplayMode::Kitty,
+            PlotDisplayMode::Iterm,
+            PlotDisplayMode::Sixel,
+            PlotDisplayMode::Blocks,
+        ];
+        for mode in modes {
+            let piped = render_plot_for(TEST_SVG, mode, false, true, Some(TerminalImage::Kitty));
+            assert_eq!(piped.stdout, TEST_SVG, "{mode:?}");
+            assert!(piped.stderr.is_empty(), "{mode:?}");
+        }
+        let starts = |mode, protocol, code: &str| {
+            let shown = render_plot_for(TEST_SVG, mode, true, true, protocol);
+            assert!(shown.stdout.contains("Dose & response"));
+            assert!(shown.stdout.contains(code), "{mode:?}");
+            assert!(!shown.stdout.contains("<svg"));
+        };
+        starts(
+            PlotDisplayMode::Auto,
+            Some(TerminalImage::Iterm),
+            "\x1b]1337;File=",
+        );
+        starts(
+            PlotDisplayMode::Image,
+            Some(TerminalImage::Kitty),
+            "\x1b_Ga=T,f=100,",
+        );
+        starts(PlotDisplayMode::Sixel, None, "\x1bP0;1;0q");
+        starts(PlotDisplayMode::Blocks, None, "\x1b[38;2;");
+        // Not known to take images: the Braille preview, and for `image` why.
+        let shown = render_plot_for(TEST_SVG, PlotDisplayMode::Auto, true, true, None);
+        assert!(shown.stdout.contains('\u{28ff}') && shown.stderr.is_empty());
+        let shown = render_plot_for(TEST_SVG, PlotDisplayMode::Image, true, true, None);
+        assert!(shown.stdout.contains('\u{28ff}'));
+        assert!(shown.stderr.contains("--plot kitty"));
+    }
+
+    #[test]
+    fn only_terminals_known_to_take_images_are_detected() {
+        let detect = |variables: &[(&str, &str)], windows| {
+            detected_image_protocol(
+                |name| {
+                    variables
+                        .iter()
+                        .find(|(known, _)| *known == name)
+                        .map(|(_, value)| value.to_string())
+                },
+                windows,
+            )
+        };
+        let on = |variables: &[(&str, &str)]| detect(variables, false);
+        assert_eq!(on(&[("TERM", "xterm-kitty")]), Some(TerminalImage::Kitty));
+        assert_eq!(
+            on(&[("TERM_PROGRAM", "ghostty")]),
+            Some(TerminalImage::Kitty)
+        );
+        assert_eq!(
+            on(&[("TERM_PROGRAM", "iTerm.app")]),
+            Some(TerminalImage::Iterm)
+        );
+        assert_eq!(
+            on(&[("TERM_PROGRAM", "WezTerm")]),
+            Some(TerminalImage::Iterm)
+        );
+        assert_eq!(detect(&[("TERM_PROGRAM", "WezTerm")], true), None);
+        assert_eq!(on(&[("TERM", "foot")]), Some(TerminalImage::Sixel));
+        for other in [
+            vec![],
+            vec![("TERM", "xterm-256color")],
+            vec![("TERM_PROGRAM", "vscode")],
+            vec![("TERM_PROGRAM", "Apple_Terminal")],
+            vec![("WT_SESSION", "1")],
+            vec![("TERM", "dumb"), ("TERM_PROGRAM", "iTerm.app")],
+            vec![("TERM", "xterm-kitty"), ("NO_COLOR", "1")],
+            vec![("TERM", "tmux-256color"), ("KITTY_WINDOW_ID", "1")],
+            vec![("TMUX", "/tmp/tmux"), ("TERM_PROGRAM", "iTerm.app")],
+        ] {
+            assert_eq!(on(&other), None, "{other:?}");
+        }
     }
 
     #[test]

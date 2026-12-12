@@ -7,6 +7,11 @@ mod colours;
 pub(crate) use colours::*;
 
 mod theme;
+
+#[cfg(feature = "native")]
+mod terminal_image;
+#[cfg(feature = "native")]
+pub use terminal_image::{render_svg_image, TerminalImage};
 pub(crate) use theme::*;
 
 mod canvas;
