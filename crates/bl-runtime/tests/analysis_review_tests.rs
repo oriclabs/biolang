@@ -263,6 +263,44 @@ fn a_column_of_numeric_identifiers_is_not_a_sample() {
 }
 
 #[test]
+fn identifiers_written_as_decimals_are_not_a_sample_either() {
+    let table = |ids: &str| {
+        format!("let counts = table({{gene_id: [{ids}], s1: [4.0, 40.0, 10.0], s2: [5.0, 50.0, 12.0], s3: [9.0, 70.0, 25.0]}})\n")
+    };
+    for ids in [
+        "101.0, 202.0, 303.0",
+        "101, 202.0, 303",
+        "101.0, 202, 303.0",
+    ] {
+        let counts = table(ids);
+        for call in [
+            "tmm_factors(counts)",
+            "vst(counts)",
+            "gene_lm_fit(counts, [[1.0], [1.0], [1.0]])",
+        ] {
+            says(
+                &format!("{counts}{call}"),
+                &["gene_id", "looks like identifiers", "gene_col"],
+            );
+        }
+        // Named as the genes, they give what names in text give.
+        assert_eq!(
+            text(&format!(
+                "{counts}tmm_factors(counts, {{gene_col: \"gene_id\"}})"
+            )),
+            text(&format!(
+                "{}tmm_factors(counts)",
+                table("\"a\", \"b\", \"c\"")
+            )),
+        );
+    }
+    // Only names of identifiers are refused: counts may be decimals as well.
+    let plain =
+        "table({gene: [\"a\", \"b\", \"c\"], s1: [4.0, 40.0, 10.0], s2: [5.0, 50.0, 12.0]})";
+    run(&format!("tmm_factors({plain})")).unwrap();
+}
+
+#[test]
 fn duplicate_sample_names_are_an_error() {
     let code = |names: &str| {
         format!("let k = table([{{gene: \"a\", s1: 4, s2: 5, s3: 9}}, {{gene: \"b\", s1: 40, s2: 50, s3: 70}}])\nlet s = table({{sample: {names}, g: [\"x\", \"y\", \"y\"]}})\nnb_fit(k, model_matrix(s, \"~ g\", {{rows: \"sample\"}}))")
