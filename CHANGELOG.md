@@ -7,7 +7,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [1.9.0] - RELEASE DATE
+## [1.9.0] - 2026-12-14
 
 ### Check earlier results
 
