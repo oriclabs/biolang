@@ -7699,11 +7699,11 @@ func (s *Session) Plot(table any, opts ...any) (any, error) {
 	return s.Call("plot", append([]any{table}, opts...)...)
 }
 
-// PlotGrid calls the BioLang builtin plot_grid. Arranges a List of plots (SVG strings or plot spec Records) into an equal-cell multi-panel figure with panel tags and shared axis labels. Returns SVG text; format "spec" returns a Record.
+// PlotGrid calls the BioLang builtin plot_grid. Arranges a List of plots (SVG strings or plot spec Records) into a multi-panel figure with panel tags and shared axis labels. `widths` and `heights` are weights for the columns and rows; `layout`, such as ["AAB", "CCB"], gives each panel its cells by letter (`.` for none); `legend: "shared"` takes the one legend of groups the panels have and draws it once. Plot spec Records are drawn to the shape of their cell. Returns SVG text; format "spec" returns a Record.
 //
-//	plot_grid(plots, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record
+//	plot_grid(plots, {columns, widths, heights, layout, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record
 //
-// options is optional (a record of options, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}): pass one value or none.
+// options is optional (a record of options, {columns, widths, heights, layout, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}): pass one value or none.
 func (s *Session) PlotGrid(plots any, options ...any) (any, error) {
 	return s.Call("plot_grid", append([]any{plots}, options...)...)
 }

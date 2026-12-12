@@ -335,6 +335,7 @@ pub(super) fn render_long_violin_svg(shapes: &[ViolinShape], opts: &RecordMap) -
                 .collect()
         });
         let legend_x = width - canvas.margin.right + 22.0;
+        let start = canvas.elements.len();
         canvas.add_text(
             legend_x,
             canvas.margin.top + 5.0,
@@ -361,6 +362,15 @@ pub(super) fn render_long_violin_svg(shapes: &[ViolinShape], opts: &RecordMap) -
                 theme.legend_size,
             );
         }
+        canvas.legend_group(
+            start,
+            &legend_title,
+            shapes
+                .iter()
+                .map(|shape| shape.name.as_str())
+                .zip(colours.iter().map(String::as_str)),
+            Some(legend_x - 8.0),
+        );
     }
     canvas.set_accessible_description(format!(
         "Violin plot of {value_col} for {} groups; each shape is a Gaussian kernel density and each horizontal mark is the group median.",

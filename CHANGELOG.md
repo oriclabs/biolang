@@ -61,6 +61,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `data-label` and `data-value`; the drawing is the same. A plot names up to
   1,000 marks, the highest ranked when there are more; `names` sets another
   number and `name_col` the column of names.
+- **`plot_grid` takes cells of unequal size, panels that span cells and one
+  shared legend.** `{widths: [2, 1], heights: [1, 3]}` weights the columns and
+  rows, `{layout: ["AAB", "CCB"]}` gives each panel its cells, and
+  `{legend: "shared"}` draws the legend the panels have in common once. A plot
+  specification is drawn to the shape of its cell. Without these options the
+  figure is as before.
 
 #### For 1.9: the rest
 

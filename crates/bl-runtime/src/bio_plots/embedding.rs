@@ -192,6 +192,7 @@ pub(super) fn render_pca_scores_svg(
     if labels.is_some() {
         let lx = canvas.margin.left + canvas.plot_width() + 22.0;
         let legend_title = get_opt_str(opts, "legend_title", "group");
+        let start = canvas.elements.len();
         canvas.add_text(
             lx - 4.0,
             canvas.margin.top + 8.0,
@@ -204,6 +205,15 @@ pub(super) fn render_pca_scores_svg(
             canvas.add_circle(lx, ly, 4.0, &colours[index]);
             canvas.add_text(lx + 8.0, ly + 4.0, name, "start", 10.0);
         }
+        canvas.legend_group(
+            start,
+            legend_title,
+            legend_entries
+                .iter()
+                .map(String::as_str)
+                .zip(colours.iter().map(String::as_str)),
+            Some(lx - 10.0),
+        );
     }
     let x_label = opts
         .get("x_label")
@@ -1844,6 +1854,8 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
             } else {
                 group_legend_w
             };
+            let start = c.elements.len();
+            let mut entries = Vec::with_capacity(group_order.len());
             for (gi, gname) in group_order.iter().enumerate() {
                 let column = gi / legend_rows;
                 let row = gi % legend_rows;
@@ -1859,7 +1871,9 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
                 let color = theme.category(gi, group_order.len(), color);
                 c.add_circle(column_x + 5.0, ly + 4.0, 4.0, color);
                 c.add_text(column_x + 13.0, ly + 8.0, gname, "start", theme.legend_size);
+                entries.push((gname.as_str(), color));
             }
+            c.legend_group(start, "", entries.into_iter(), Some(plot_right + 6.0));
         }
 
         // Seurat's `label = TRUE`: place one readable label at the group

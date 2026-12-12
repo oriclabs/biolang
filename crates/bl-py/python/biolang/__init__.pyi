@@ -4279,9 +4279,9 @@ def plot(table: Any, opts: Any = ..., /) -> Any:
     Draw a table as a chart and return it as SVG text. Options: type ("line", "scatter"...), x and y columns, title, width, height; theme "publication" adds adaptive layout, theme "dark" suits a dark page, palette names the colours (okabe_ito, viridis or cividis, all safe for colour blindness), points of a scatter carry their name (`name_col`, or a column such as gene or id) and values when there are up to 1000 (`names` sets another number, true or false), and format "spec" or "data" returns a record instead."""
 
 def plot_grid(plots: Any, arg2: Any = ..., /) -> Any:
-    """plot_grid(plots, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record
+    """plot_grid(plots, {columns, widths, heights, layout, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record
 
-    Arranges a List of plots (SVG strings or plot spec Records) into an equal-cell multi-panel figure with panel tags and shared axis labels. Returns SVG text; format "spec" returns a Record."""
+    Arranges a List of plots (SVG strings or plot spec Records) into a multi-panel figure with panel tags and shared axis labels. `widths` and `heights` are weights for the columns and rows; `layout`, such as ["AAB", "CCB"], gives each panel its cells by letter (`.` for none); `legend: "shared"` takes the one legend of groups the panels have and draws it once. Plot spec Records are drawn to the shape of their cell. Returns SVG text; format "spec" returns a Record."""
 
 def plot_spec(table: Any, arg2: Any = ..., /) -> Any:
     """plot_spec(table, {type, x, y, title, subtitle, caption, width, height, theme}?) → Record

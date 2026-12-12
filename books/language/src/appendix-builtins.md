@@ -139,6 +139,35 @@ the named ones still answer the pointer.
 volcano(results, {names: 200, name_col: "symbol"})
 ```
 
+## Figures of several panels
+
+`plot_grid(plots, options)` puts plots side by side, as SVG text or as
+specifications (`format: "spec"`), with a letter on each.
+
+| Option | Meaning |
+|---|---|
+| `columns` | Panels in a row |
+| `widths`, `heights` | Weights for the columns and the rows: `widths: [2, 1]` makes the first twice as wide. The figure keeps its size |
+| `layout` | Which cells each panel takes, one text for each row: A is the first panel, B the second, `.` an empty cell |
+| `panel_width`, `panel_height`, `gap` | The mean size of a cell, and the space between two |
+| `panel_labels` | Labels in place of A, B, C |
+| `shared_xlabel`, `shared_ylabel` | One axis label for all, in place of each panel's own |
+| `legend` | `"shared"`, or a table with `label` and `color` |
+
+A specification is drawn to the shape of its cell, at one scale, so that text has
+the same size in every panel. A finished SVG keeps its shape inside the cell.
+
+`legend: "shared"` takes the legend of groups from the panels and draws it once, at
+the right. The panels that have one must have the same: the same names in the same
+order with the same colours. Colour bars stay where they are.
+
+```text
+let volcano = volcano(results, {format: "spec"})
+let ma = ma_plot(results, {format: "spec"})
+let pca = pca_plot(samples, {group_col: "condition", format: "spec"})
+plot_grid([volcano, ma, pca], {layout: ["AAB", "AAC"]})
+```
+
 ## Sequence Operations
 
 Builtins that operate on bio-typed sequences (`dna`, `rna`, `protein`).

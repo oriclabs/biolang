@@ -185,7 +185,7 @@ pub(crate) fn mark_number(value: f64) -> String {
     }
 }
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape_mark(text: &str) -> String {
     text.chars()
         // Characters XML 1.0 has no way to write would make the file unreadable.
         .filter(|c| !c.is_control())
@@ -212,7 +212,7 @@ pub(crate) fn named_element(element: &str, name: &MarkName) -> String {
         .skip(1)
         .take_while(char::is_ascii_alphanumeric)
         .collect();
-    let (label, value) = (escape(&name.label), escape(&name.value));
+    let (label, value) = (escape_mark(&name.label), escape_mark(&name.value));
     let mut out = body.trim_end().to_string();
     if !label.is_empty() {
         out.push_str(&format!(" data-label=\"{label}\""));

@@ -181,6 +181,13 @@
         {"eval": "contains(volcano(to_table([{gene: \"TP53\", log2fc: 2.5, pvalue: 0.001}, {gene: \"ACTB\", log2fc: 0.1, pvalue: 0.9}]), {names: false}), \"data-label\")", "expect": {"ok": true, "value": false}},
         {"eval": "volcano(to_table([{gene: \"TP53\", log2fc: 2.5, pvalue: 0.001}, {gene: \"ACTB\", log2fc: 0.1, pvalue: 0.9}]), {name_col: \"symbol\"})", "expect": {"ok": false, "error_contains": "column 'symbol' not found"}}
       ]
+    },
+    {
+      "name": "plot_grid shares out its cells",
+      "steps": [
+        {"eval": "let p = plot([{x: 1, a: 2}, {x: 2, a: 4}] |> to_table())\nplot_grid([p, p, p], {layout: [\"AAB\", \"CCB\"], widths: [1, 1, 2], format: \"spec\"}).panels.width", "expect": {"ok": true, "value": [648.0, 630.0, 648.0]}},
+        {"eval": "let p = plot([{x: 1, a: 2}, {x: 2, a: 4}] |> to_table())\nplot_grid([p, p], {layout: [\"AAB\", \"BAA\"]})", "expect": {"ok": false, "error_contains": "not a rectangle"}}
+      ]
     }
   ]
 }

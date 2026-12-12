@@ -89,7 +89,11 @@ fn other_themes_leave_a_plot_with_one_look_alone() {
 fn a_legend_has_the_colours_of_its_series() {
     let figure = svg("plot(to_table([{x: 1, a: 2, b: 3}, {x: 2, a: 4, b: 5}]), {type: \"line\", y: [\"a\", \"b\"], palette: \"viridis\"})");
     for colour in ["#440154", "#fde725"] {
-        assert_eq!(figure.matches(colour).count(), 2, "{colour}: {figure}");
+        assert_eq!(
+            figure.matches(&format!("stroke=\"{colour}\"")).count(),
+            2,
+            "{colour}: {figure}"
+        );
     }
     assert!(!figure.contains("#4e79a7"));
 }

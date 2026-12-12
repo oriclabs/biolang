@@ -7306,11 +7306,11 @@ extension SessionBuiltins on Session {
   Object? plot(Object? table, [Object? opts]) =>
       _invoke(this, 'plot', 1, [table, opts]);
 
-  /// Arranges a List of plots (SVG strings or plot spec Records) into an equal-cell multi-panel figure with panel tags and shared axis labels. Returns SVG text; format "spec" returns a Record.
+  /// Arranges a List of plots (SVG strings or plot spec Records) into a multi-panel figure with panel tags and shared axis labels. \`widths\` and \`heights\` are weights for the columns and rows; \`layout\`, such as \["AAB", "CCB"\], gives each panel its cells by letter (\`.\` for none); \`legend: "shared"\` takes the one legend of groups the panels have and draws it once. Plot spec Records are drawn to the shape of their cell. Returns SVG text; format "spec" returns a Record.
   ///
-  /// BioLang: `plot_grid(plots, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record`
+  /// BioLang: `plot_grid(plots, {columns, widths, heights, layout, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}?) → Str (SVG) | Record`
   ///
-  /// - `options`: Optional: a record of options, {columns, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}.
+  /// - `options`: Optional: a record of options, {columns, widths, heights, layout, gap, panel_width, panel_height, panel_labels, shared_xlabel, shared_ylabel, legend, title, format}.
   Object? plotGrid(Object? plots, [Object? options]) =>
       _invoke(this, 'plot_grid', 1, [plots, options]);
 

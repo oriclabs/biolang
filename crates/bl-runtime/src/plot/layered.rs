@@ -1228,6 +1228,22 @@ impl Chart<'_> {
             text(&mut out, left, 50., subtitle, 15., "start", false);
         }
         let mut legend_y = number(o, "legend_y", (h - 154.) / 2.)?;
+        // plot_grid() can take one legend of colours from its panels.
+        let shareable = match legends.as_slice() {
+            [(mapping, kind)] if !mapping.numeric && *kind != "shape" => Some(*mapping),
+            _ => None,
+        };
+        if let Some(mapping) = shareable {
+            out.push_str(&legend_group_open(
+                &mapping.name,
+                mapping
+                    .levels
+                    .iter()
+                    .enumerate()
+                    .map(|(i, key)| (key.as_str(), self.palette[i % self.palette.len()].as_str())),
+                Some(right + 10.),
+            ));
+        }
         for (mapping, kind) in legends {
             let lx = right + 23.;
             text(&mut out, lx, legend_y, &mapping.name, 15., "start", false);
@@ -1306,6 +1322,9 @@ impl Chart<'_> {
                 }
                 legend_y += mapping.levels.len() as f64 * 24. + 40.;
             }
+        }
+        if shareable.is_some() {
+            out.push_str("</g>");
         }
         out.push_str("</g></svg>");
         Ok(out)

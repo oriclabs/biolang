@@ -567,6 +567,7 @@ pub(super) fn render_survival_svg(groups: &[SurvivalGroup], opts: &RecordMap) ->
     }
     if groups.len() > 1 && show_legend {
         let legend_title = get_opt_str(opts, "legend_title", "");
+        let start = canvas.elements.len();
         if top_legend {
             let swatch = 18.0 * text_scale;
             let gap = 14.0 * text_scale;
@@ -660,6 +661,16 @@ pub(super) fn render_survival_svg(groups: &[SurvivalGroup], opts: &RecordMap) ->
                 );
             }
         }
+        let left = canvas.margin.left + canvas.plot_width() + 6.0;
+        canvas.legend_group(
+            start,
+            legend_title,
+            groups
+                .iter()
+                .map(|group| group.name.as_str())
+                .zip(colours.iter().map(String::as_str)),
+            (!top_legend).then_some(left),
+        );
     }
     if let Some(label) = survival_p_label(opts) {
         let label_x = opts

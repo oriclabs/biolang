@@ -1108,6 +1108,7 @@ pub(super) fn draw_legend(canvas: &mut SvgCanvas, names: &[String], colours: &[S
     }
     let panel_right = canvas.margin.left + canvas.plot_width();
     let outside = canvas.theme.is_adaptive();
+    let start = canvas.elements.len();
     for (index, name) in names.iter().enumerate() {
         let y = canvas.margin.top + 14.0 + 18.0 * index as f64;
         let swatch_start = if outside {
@@ -1129,6 +1130,15 @@ pub(super) fn draw_legend(canvas: &mut SvgCanvas, names: &[String], colours: &[S
             canvas.theme.legend_size,
         );
     }
+    canvas.legend_group(
+        start,
+        "",
+        names
+            .iter()
+            .map(String::as_str)
+            .zip(colours.iter().map(String::as_str)),
+        outside.then_some(panel_right + 8.0),
+    );
 }
 
 pub(super) fn legend_reserve_width(theme: PlotTheme, names: &[String]) -> f64 {
