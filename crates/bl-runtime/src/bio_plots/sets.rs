@@ -634,6 +634,9 @@ pub(super) fn parse_newick(s: &str) -> Result<TreeNode> {
 
 pub(super) fn parse_newick_node(data: &[u8], mut pos: usize) -> Result<(TreeNode, usize)> {
     let mut children = Vec::new();
+    while pos < data.len() && data[pos].is_ascii_whitespace() {
+        pos += 1;
+    }
     if pos < data.len() && data[pos] == b'(' {
         pos += 1; // skip '('
         loop {
@@ -650,11 +653,23 @@ pub(super) fn parse_newick_node(data: &[u8], mut pos: usize) -> Result<(TreeNode
         }
     }
     // Parse name
-    let mut name = String::new();
-    while pos < data.len() && !b",):;".contains(&data[pos]) && data[pos] != b':' {
-        name.push(data[pos] as char);
+    let mut name = Vec::new();
+    let mut quote = false;
+    while pos < data.len() && (quote || !b",):;".contains(&data[pos])) {
+        if data[pos] == b'\'' {
+            // Two quotes inside a quoted name stand for one.
+            if quote && data.get(pos + 1) == Some(&b'\'') {
+                name.push(b'\'');
+                pos += 1;
+            } else {
+                quote = !quote;
+            }
+        } else {
+            name.push(data[pos]);
+        }
         pos += 1;
     }
+    let name = String::from_utf8_lossy(&name);
     // Parse branch length
     let mut bl = 0.0;
     if pos < data.len() && data[pos] == b':' {
@@ -664,6 +679,7 @@ pub(super) fn parse_newick_node(data: &[u8], mut pos: usize) -> Result<(TreeNode
             && (data[pos].is_ascii_digit()
                 || data[pos] == b'.'
                 || data[pos] == b'-'
+                || data[pos] == b'+'
                 || data[pos] == b'e'
                 || data[pos] == b'E')
         {
@@ -687,7 +703,33 @@ pub(super) fn parse_newick_node(data: &[u8], mut pos: usize) -> Result<(TreeNode
     ))
 }
 
-pub(super) fn builtin_phylo_tree(args: Vec<Value>) -> Result<Value> {
+/// The table of nw_parse() and the functions that change trees, as Newick.
+#[cfg(feature = "builtins-genetics")]
+fn tables_as_newick(value: &mut Value) -> Result<()> {
+    let newick = |v: &Value| -> Result<Value> {
+        let tree = crate::tree_ops::read_tree(v, "phylo_tree")?;
+        Ok(Value::Str(tree.newick()))
+    };
+    match value {
+        Value::Table(_) => *value = newick(value)?,
+        Value::List(items) if items.iter().any(|v| matches!(v, Value::Table(_))) => {
+            let all = items
+                .iter()
+                .map(|v| match v {
+                    Value::Table(_) => newick(v),
+                    other => Ok(other.clone()),
+                })
+                .collect::<Result<Vec<_>>>()?;
+            *value = Value::List(all.into());
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+pub(super) fn builtin_phylo_tree(mut args: Vec<Value>) -> Result<Value> {
+    #[cfg(feature = "builtins-genetics")]
+    tables_as_newick(&mut args[0])?;
     let opts = parse_options(&args);
     let fmt = get_opt_str(&opts, "format", "svg").to_string();
 

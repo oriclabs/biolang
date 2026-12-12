@@ -23,6 +23,7 @@ pub mod melting;
 pub mod melting_tables;
 pub mod nls;
 pub mod phylo_ops;
+pub mod phylo_tree;
 pub mod protein_props;
 pub mod reversal;
 pub mod rnaseq;

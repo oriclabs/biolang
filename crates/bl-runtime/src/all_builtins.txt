@@ -702,6 +702,7 @@ neighbors
 network_enrichment
 next
 nexus_tree
+nexus_trees
 nf_parse
 nf_to_bl
 nfcore_info
@@ -964,6 +965,7 @@ rlnorm
 rmsd
 rna
 rnorm
+robinson_foulds
 roc_curve
 rolling_mean
 rolling_sum
@@ -1177,6 +1179,7 @@ to_html
 to_interval
 to_markdown
 to_newick
+to_nexus
 to_record
 to_records
 to_sparse
@@ -1198,8 +1201,12 @@ trace
 transcribe
 translate
 transpose
+tree_ladderize
 tree_leaves
+tree_midpoint_root
 tree_mrca
+tree_prune
+tree_reroot
 trim
 trim_adapters
 trim_left

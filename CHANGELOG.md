@@ -92,6 +92,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   score together, so that their order does not change the result. `gsea_plot`
   draws the running sum of a set and `running_enrichment` gives its numbers.
   `parse_gmt` reads gene sets from text. `gsea` is as it was.
+- **Trees can be rooted, pruned, compared and written.** `tree_reroot`,
+  `tree_midpoint_root`, `tree_prune`, `tree_ladderize` and `robinson_foulds`
+  take the table of `nw_parse`, Newick text or a `neighbor_joining` tree.
+  `nexus_trees` reads every tree of a Nexus file and `to_nexus` writes one;
+  `to_newick` writes tree tables too. `neighbor_joining` takes an alignment,
+  and `distance_matrix` has the models `k80`, `tn93`, `poisson` and
+  `kimura_protein`. Quotes doubled inside a quoted Newick name are read as one,
+  and `phylo_tree` draws quoted names without the quotes. Distances over a
+  tree with a negative branch were wrong. Checked against ape and phangorn.
 - **Figures in the terminal.** `bl` shows a figure as an image in terminals known
   to take them (Kitty, Ghostty, iTerm2, WezTerm, foot, mlterm).
   `--plot kitty|iterm|sixel|blocks` or `BIOLANG_PLOT` asks for one elsewhere,

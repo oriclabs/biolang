@@ -9,7 +9,7 @@ pub fn bio_ops_builtin_list() -> Vec<(&'static str, Arity)> {
         ("de_bruijn_graph", Arity::Exact(2)),
         ("reversal_distance", Arity::Exact(2)),
         ("sorting_reversals", Arity::Exact(2)),
-        ("neighbor_joining", Arity::Exact(1)),
+        ("neighbor_joining", Arity::Range(1, 2)),
         ("to_newick", Arity::Exact(1)),
         ("umap", Arity::Range(2, 3)),
         ("tsne", Arity::Range(2, 3)),
@@ -113,7 +113,37 @@ fn builtin_de_bruijn_graph(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_neighbor_joining(args: Vec<Value>) -> Result<Value> {
-    let (distances, names) = match &args[0] {
+    let func = "neighbor_joining";
+    let options = crate::text_files::options_arg(&args, 1, func, &["model"])?;
+    // An alignment: aligned sequences, or a record that has them.
+    let is_alignment = match &args[0] {
+        Value::Record(_) => true,
+        Value::List(items) => matches!(
+            items.first(),
+            Some(Value::Str(_) | Value::DNA(_) | Value::RNA(_) | Value::Protein(_))
+        ),
+        _ => false,
+    };
+    let input = if is_alignment {
+        bl_bio::call_bio_builtin(
+            "distance_matrix",
+            vec![args[0].clone(), Value::Record(options.into())],
+        )
+        .map_err(|mut e| {
+            e.message = e
+                .message
+                .replacen("distance_matrix()", "neighbor_joining()", 1);
+            e
+        })?
+    } else if options.contains_key("model") {
+        return Err(BioLangError::type_error(
+            "neighbor_joining(): model is for an alignment; these are distances already",
+            None,
+        ));
+    } else {
+        args[0].clone()
+    };
+    let (distances, names) = match &input {
         Value::Matrix(m) => {
             let mut dists = Vec::with_capacity(m.nrow);
             for i in 0..m.nrow {
@@ -136,12 +166,10 @@ fn builtin_neighbor_joining(args: Vec<Value>) -> Result<Value> {
                             .collect();
                         dists.push(row);
                     }
-                    _ => {
-                        return Err(BioLangError::type_error(
-                            "neighbor_joining() requires Matrix or List[List[Float]]",
-                            None,
-                        ))
-                    }
+                    _ => return Err(BioLangError::type_error(
+                        "neighbor_joining() requires an alignment, a Matrix or List[List[Float]]",
+                        None,
+                    )),
                 }
             }
             (dists, None)
@@ -149,13 +177,35 @@ fn builtin_neighbor_joining(args: Vec<Value>) -> Result<Value> {
         other => {
             return Err(BioLangError::type_error(
                 format!(
-                    "neighbor_joining() requires Matrix or List, got {}",
+                    "neighbor_joining() requires an alignment, a Matrix or a List, got {}",
                     other.type_of()
                 ),
                 None,
             ))
         }
     };
+
+    for (i, row) in distances.iter().enumerate() {
+        if let Some(j) = row.iter().position(|d| !d.is_finite()) {
+            let name = |k: usize| match &names {
+                Some(names) if k < names.len() => names[k].clone(),
+                _ => format!("node_{k}"),
+            };
+            return Err(BioLangError::type_error(
+                format!(
+                    "neighbor_joining(): the distance between '{}' and '{}' is not a number{}",
+                    name(i),
+                    name(j),
+                    if is_alignment {
+                        ": they are too different for this model; leave one out, or use {model: \"p_distance\"}"
+                    } else {
+                        ""
+                    }
+                ),
+                None,
+            ));
+        }
+    }
 
     let tree = bl_core::bio_core::phylo_ops::neighbor_joining(&distances, names.as_deref());
 
@@ -319,7 +369,21 @@ pub fn nodes_to_newick(tree: &Value) -> Result<String> {
 }
 
 fn builtin_to_newick(args: Vec<Value>) -> Result<Value> {
-    Ok(Value::Str(nodes_to_newick(&args[0])?))
+    if matches!(&args[0], Value::List(_)) {
+        return Ok(Value::Str(nodes_to_newick(&args[0])?));
+    }
+    #[cfg(feature = "builtins-genetics")]
+    if matches!(&args[0], Value::Table(_) | Value::Str(_)) {
+        let tree = crate::tree_ops::read_tree(&args[0], "to_newick")?;
+        return Ok(Value::Str(tree.newick()));
+    }
+    Err(BioLangError::type_error(
+        format!(
+            "to_newick() requires the tree neighbor_joining() returns or the Table of nw_parse(), got {}",
+            args[0].type_of()
+        ),
+        None,
+    ))
 }
 
 fn matrix_from_value(val: &Value) -> Result<Vec<Vec<f64>>> {

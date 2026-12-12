@@ -4780,7 +4780,7 @@
       "name": "distance_matrix",
       "signature": "distance_matrix(alignment, {model}?) → Matrix",
       "category": "bio",
-      "summary": "Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence; model is p_distance (default), hamming or jc (Jukes-Cantor).",
+      "summary": "Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence. model: \"p_distance\" (default), \"hamming\", \"jc\" (Jukes-Cantor), \"k80\" (Kimura two-parameter) or \"tn93\" (Tamura-Nei, with the base frequencies of all the sequences) for DNA; \"poisson\" or \"kimura_protein\" for protein. Sequences too different for the model are at distance infinity.",
       "parameters": [
         "alignment",
         "{model}?"
@@ -12458,18 +12458,19 @@
     },
     {
       "name": "neighbor_joining",
-      "signature": "neighbor_joining(distances) → List[Record{name, distance, children}]",
+      "signature": "neighbor_joining(alignment_or_distances, {model}?) → List[Record{name, distance, children}]",
       "category": "bio",
-      "summary": "Builds a neighbor-joining tree from a distance Matrix or list of lists and returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the matrix row names or node_i.",
+      "summary": "Builds a neighbor-joining tree from an alignment (msa or read_alignment result, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0.",
       "parameters": [
-        "distances"
+        "alignment_or_distances",
+        "{model}?"
       ],
       "returnType": "List[Record{name, distance, children}]",
       "example": null,
       "arity": {
-        "kind": "exact",
+        "kind": "range",
         "minimum": 1,
-        "maximum": 1
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },
@@ -12531,12 +12532,29 @@
       "name": "nexus_tree",
       "signature": "nexus_tree(nexus_text) → Str",
       "category": "bio",
-      "summary": "Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip numbers replaced by names and [&...] annotations removed.",
+      "summary": "Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip keys replaced by names and [&...] annotations removed. nexus_trees() gives all of them.",
       "parameters": [
         "nexus_text"
       ],
       "returnType": "Str",
       "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "nexus_trees",
+      "signature": "nexus_trees(text) → List[Record{name, rooted, newick}]",
+      "category": "bio",
+      "summary": "Returns every tree in the text of a Nexus file as {name, rooted, newick}, with Translate-table keys replaced by names and comments removed. rooted is true for [&R], false for [&U] or utree, nil when the file does not say.",
+      "parameters": [
+        "text"
+      ],
+      "returnType": "Str",
+      "example": "nexus_trees(to_nexus(\"((a,b),c);\"))[0].newick  # → ((a,b),c);",
       "arity": {
         "kind": "exact",
         "minimum": 1,
@@ -13089,7 +13107,7 @@
       "name": "nw_to_distance_matrix",
       "signature": "nw_to_distance_matrix(tree) → Table",
       "category": "bio",
-      "summary": "Returns the tip-to-tip patristic distance matrix of a tree table from nw_parse, one column per labelled tip in the same order as the rows.",
+      "summary": "Returns the tip-to-tip (patristic) distance matrix of a tree (nw_parse table, Newick text or neighbor_joining result), one column per labelled tip in the same order as the rows.",
       "parameters": [
         "tree"
       ],
@@ -13803,7 +13821,7 @@
       "name": "patristic_distance",
       "signature": "patristic_distance(tree, label_a, label_b) → Float",
       "category": "bio",
-      "summary": "Returns the sum of branch lengths on the path between two labelled nodes of a tree table from nw_parse.",
+      "summary": "Returns the sum of branch lengths on the path between two labelled nodes of a tree (nw_parse table, Newick text or neighbor_joining result).",
       "parameters": [
         "tree",
         "label_a",
@@ -14238,7 +14256,7 @@
       "name": "phylo_tree",
       "signature": "phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil",
       "category": "plot",
-      "summary": "Draws a phylogenetic tree from a Newick Str, a List of Newick strings (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.",
+      "summary": "Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.",
       "parameters": [
         "tree",
         "{title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?"
@@ -17249,6 +17267,25 @@
       "arity": {
         "kind": "range",
         "minimum": 1,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "robinson_foulds",
+      "signature": "robinson_foulds(tree_a, tree_b, {rooted, shared_tips}?) → Record",
+      "category": "bio",
+      "summary": "Distance between two trees with the same tips: the number of groups (splits) in one and not the other. Returns distance, normalized (0 to 1), shared, weighted (sum of the differences in branch length), branch_score (Kuhner-Felsenstein), and only_first and only_second, the groups each has alone. The root is ignored unless {rooted: true}; {shared_tips: true} compares the tips both trees have.",
+      "parameters": [
+        "tree_a",
+        "tree_b",
+        "{rooted, shared_tips}?"
+      ],
+      "returnType": "Int",
+      "example": "robinson_foulds(\"((a,b),(c,d));\", \"((a,c),(b,d));\").distance  # → 2",
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
         "maximum": 3
       },
       "metadataQuality": "curated"
@@ -21080,7 +21117,7 @@
       "name": "to_newick",
       "signature": "to_newick(tree) → Str",
       "category": "bio",
-      "summary": "Returns the Newick text of a neighbor_joining tree, with branch lengths and unnamed inner nodes, ending in a semicolon.",
+      "summary": "Returns the Newick text of a neighbor_joining tree or of a tree table from nw_parse or the tree_ functions. A table keeps its inner names, and nw_parse() of the text gives the same table back; a name with spaces or punctuation is written in quotes. Branch lengths are left out when all are 0.",
       "parameters": [
         "tree"
       ],
@@ -21090,6 +21127,24 @@
         "kind": "exact",
         "minimum": 1,
         "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "to_nexus",
+      "signature": "to_nexus(trees, {translate, rooted}?) → Str",
+      "category": "bio",
+      "summary": "Writes Nexus text with a taxa block and a trees block from one tree, a List of trees, a Map of names to trees, or a nexus_trees() result. A tree is an nw_parse table, Newick text or a neighbor_joining result. Options: translate (true; number the tips and list their names once) and rooted (mark the trees [&R] or [&U]; each tree's own mark, or rooted, when not given).",
+      "parameters": [
+        "trees",
+        "{translate, rooted}?"
+      ],
+      "returnType": "Str",
+      "example": "to_nexus({before: \"((a,b),c);\", after: \"(a,(b,c));\"})",
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },
@@ -21457,6 +21512,24 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "tree_ladderize",
+      "signature": "tree_ladderize(tree, {largest_first}?) → Table",
+      "category": "bio",
+      "summary": "Orders the branches at each node by the number of tips below them, fewest first ({largest_first: true} for the other way), and returns an nw_parse table.",
+      "parameters": [
+        "tree",
+        "{largest_first}?"
+      ],
+      "returnType": "Str",
+      "example": "tree_ladderize(\"(((a,b),c),d);\") |> to_newick()  # → (d,(c,(a,b)));",
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "tree_leaves",
       "signature": "tree_leaves(tree) → List[Str]",
       "category": "bio",
@@ -21466,6 +21539,23 @@
       ],
       "returnType": "List[Str]",
       "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "tree_midpoint_root",
+      "signature": "tree_midpoint_root(tree) → Table",
+      "category": "bio",
+      "summary": "Puts the root half way between the two tips furthest apart and returns the tree as an nw_parse table. Needs branch lengths, none negative.",
+      "parameters": [
+        "tree"
+      ],
+      "returnType": "Str",
+      "example": "tree_midpoint_root(\"(a:1,b:2,(c:1,d:6):1);\") |> to_newick()",
       "arity": {
         "kind": "exact",
         "minimum": 1,
@@ -21488,6 +21578,44 @@
         "kind": "exact",
         "minimum": 2,
         "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "tree_prune",
+      "signature": "tree_prune(tree, tips, {keep}?) → Table",
+      "category": "bio",
+      "summary": "Removes tips (a name or a List) from a tree, or with {keep: true} all tips but those, and returns an nw_parse table. Nodes left with one child go, and the branch lengths on either side are added.",
+      "parameters": [
+        "tree",
+        "tips",
+        "{keep}?"
+      ],
+      "returnType": "Str",
+      "example": "tree_prune(\"((a:1,b:1):1,c:2);\", \"b\") |> to_newick()  # → (a:2,c:2);",
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "tree_reroot",
+      "signature": "tree_reroot(tree, outgroup, {position}?) → Table",
+      "category": "bio",
+      "summary": "Puts the root on the branch between an outgroup (a tip name, or a List of tips that a branch separates from the rest) and the other tips, and returns the tree as an nw_parse table. position is the outgroup's share of that branch (0.5). Inner names that are all numbers are taken for support values and stay with their branches.",
+      "parameters": [
+        "tree",
+        "outgroup",
+        "{position}?"
+      ],
+      "returnType": "Str",
+      "example": "tree_reroot(\"((a:1,b:1):1,(c:1,d:1):1);\", \"c\") |> to_newick()",
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },

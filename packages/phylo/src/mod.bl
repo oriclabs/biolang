@@ -1,7 +1,8 @@
 # phylo — Phylogenetics for BioLang
 #
-# Newick tree parsing, pairwise distance matrices, UPGMA tree building,
-# and phylogenetic diversity metrics.
+# Newick and Nexus trees, pairwise distance matrices, UPGMA and
+# neighbor-joining tree building, rooting, pruning, comparing trees, and
+# phylogenetic diversity metrics.
 #
 # Quick start:
 #   import "phylo" as ph
@@ -34,6 +35,21 @@ fn distance_matrix(t)                   { tree.distance_matrix(t) }
 # UPGMA tree of a distance table, as Newick TEXT (pass it to from_string for
 # a tree table). The text has one extra pair of brackets around the tree.
 fn build_upgma(labels, dmat)            { tree.build_upgma(labels, dmat) }
+# Neighbor-joining tree of an alignment, as a tree table. `model` as in
+# distance_matrix(): "p_distance", "jc", "k80", "tn93", "poisson", ...
+fn build_nj(alignment, model = "p_distance") { tree.build_nj(alignment, model) }
+# Root between an outgroup (a tip, or a list of tips) and the rest.
+fn reroot(t, outgroup)                  { tree.reroot(t, outgroup) }
+fn midpoint_root(t)                     { tree.midpoint_root(t) }
+fn prune(t, tips)                       { tree.prune(t, tips) }
+fn keep_tips(t, tips)                   { tree.keep_tips(t, tips) }
+fn ladderize(t)                         { tree.ladderize(t) }
+# Robinson-Foulds distance; options {rooted, shared_tips}.
+fn compare(a, b, options = {})          { tree.compare(a, b, options) }
+# Every tree of a Nexus file: a list of {name, rooted, tree}.
+fn load_nexus(path)                     { tree.load_nexus(path) }
+fn save(t, path)                        { tree.save(t, path) }
+fn save_nexus(trees, path)              { tree.save_nexus(trees, path) }
 fn faith_pd(t)                          { div.faith_pd(t) }
 fn mean_pairwise_distance(t, taxa)      { div.mean_pairwise_distance(t, taxa) }
 fn nearest_taxon_distance(t)            { div.nearest_taxon_distance(t) }

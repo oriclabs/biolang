@@ -2546,7 +2546,7 @@ extension SessionBuiltins on Session {
   BlTable distanceDecay(Object? contacts) =>
       _table(this, 'distance_decay', 1, [contacts]);
 
-  /// Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence; model is p_distance (default), hamming or jc (Jukes-Cantor).
+  /// Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence. model: "p_distance" (default), "hamming", "jc" (Jukes-Cantor), "k80" (Kimura two-parameter) or "tn93" (Tamura-Nei, with the base frequencies of all the sequences) for DNA; "poisson" or "kimura_protein" for protein. Sequences too different for the model are at distance infinity.
   ///
   /// BioLang: `distance_matrix(alignment, {model}?) → Matrix`
   ///
@@ -6452,13 +6452,18 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   int ncols(Object? table) => _int(this, 'ncols', 1, [table]);
 
-  /// Builds a neighbor-joining tree from a distance Matrix or list of lists and returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the matrix row names or node_i.
+  /// Builds a neighbor-joining tree from an alignment (msa or read_alignment result, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0.
   ///
-  /// BioLang: `neighbor_joining(distances) → List[Record{name, distance, children}]`
+  /// BioLang: `neighbor_joining(alignment_or_distances, {model}?) → List[Record{name, distance, children}]`
+  ///
+  /// - `options`: Optional: a record of options, {model}.
   ///
   /// Returns the BioLang List (List\[Record{name, distance, children}\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  List<Object?> neighborJoining(Object? distances) =>
-      _list(this, 'neighbor_joining', 1, [distances]);
+  List<Object?> neighborJoining(
+    Object? alignmentOrDistances, [
+    Object? options,
+  ]) =>
+      _list(this, 'neighbor_joining', 1, [alignmentOrDistances, options]);
 
   /// Returns the sorted, unique ids adjacent to a node; in a directed graph only its successors.
   ///
@@ -6485,13 +6490,22 @@ extension SessionBuiltins on Session {
   /// BioLang: `next(stream) → Value|Nil`
   Object? next(Object? stream) => _invoke(this, 'next', 1, [stream]);
 
-  /// Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip numbers replaced by names and \[&...\] annotations removed.
+  /// Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip keys replaced by names and \[&...\] annotations removed. nexus_trees() gives all of them.
   ///
   /// BioLang: `nexus_tree(nexus_text) → Str`
   ///
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String nexusTree(Object? nexusText) =>
       _str(this, 'nexus_tree', 1, [nexusText]);
+
+  /// Returns every tree in the text of a Nexus file as {name, rooted, newick}, with Translate-table keys replaced by names and comments removed. rooted is true for \[&R\], false for \[&U\] or utree, nil when the file does not say.
+  ///
+  /// BioLang: `nexus_trees(text) → List[Record{name, rooted, newick}]`
+  ///
+  /// ```biolang
+  /// nexus_trees(to_nexus("((a,b),c);"))[0].newick  # → ((a,b),c);
+  /// ```
+  Object? nexusTrees(Object? text) => _invoke(this, 'nexus_trees', 1, [text]);
 
   /// Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version.
   ///
@@ -6759,7 +6773,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   BlTable nwParse(Object? newick) => _table(this, 'nw_parse', 1, [newick]);
 
-  /// Returns the tip-to-tip patristic distance matrix of a tree table from nw_parse, one column per labelled tip in the same order as the rows.
+  /// Returns the tip-to-tip (patristic) distance matrix of a tree (nw_parse table, Newick text or neighbor_joining result), one column per labelled tip in the same order as the rows.
   ///
   /// BioLang: `nw_to_distance_matrix(tree) → Table`
   ///
@@ -7126,7 +7140,7 @@ extension SessionBuiltins on Session {
   BlTable pathwayEnrichment(Object? metabolites, Object? pathwayDb) =>
       _table(this, 'pathway_enrichment', 2, [metabolites, pathwayDb]);
 
-  /// Returns the sum of branch lengths on the path between two labelled nodes of a tree table from nw_parse.
+  /// Returns the sum of branch lengths on the path between two labelled nodes of a tree (nw_parse table, Newick text or neighbor_joining result).
   ///
   /// BioLang: `patristic_distance(tree, label_a, label_b) → Float`
   ///
@@ -7348,7 +7362,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   double pgeom(Object? k, Object? prob) => _float(this, 'pgeom', 2, [k, prob]);
 
-  /// Draws a phylogenetic tree from a Newick Str, a List of Newick strings (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.
+  /// Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.
   ///
   /// BioLang: `phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil`
   ///
@@ -8902,6 +8916,18 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> rnorm(Object? n, [Object? mean, Object? sd]) =>
       _list(this, 'rnorm', 1, [n, mean, sd]);
+
+  /// Distance between two trees with the same tips: the number of groups (splits) in one and not the other. Returns distance, normalized (0 to 1), shared, weighted (sum of the differences in branch length), branch_score (Kuhner-Felsenstein), and only_first and only_second, the groups each has alone. The root is ignored unless {rooted: true}; {shared_tips: true} compares the tips both trees have.
+  ///
+  /// BioLang: `robinson_foulds(tree_a, tree_b, {rooted, shared_tips}?) → Record`
+  ///
+  /// ```biolang
+  /// robinson_foulds("((a,b),(c,d));", "((a,c),(b,d));").distance  # → 2
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {rooted, shared_tips}.
+  Object? robinsonFoulds(Object? treeA, Object? treeB, [Object? options]) =>
+      _invoke(this, 'robinson_foulds', 2, [treeA, treeB, options]);
 
   /// Draws a ROC curve with AUC from a Table of score and 0/1 label columns (label \>= 1 is positive), or from precomputed fpr and tpr columns. Returns SVG text; format "spec" returns a Record with thresholds and confusion counts.
   ///
@@ -11075,12 +11101,26 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String toMarkdown(Object? value) => _str(this, 'to_markdown', 1, [value]);
 
-  /// Returns the Newick text of a neighbor_joining tree, with branch lengths and unnamed inner nodes, ending in a semicolon.
+  /// Returns the Newick text of a neighbor_joining tree or of a tree table from nw_parse or the tree_ functions. A table keeps its inner names, and nw_parse() of the text gives the same table back; a name with spaces or punctuation is written in quotes. Branch lengths are left out when all are 0.
   ///
   /// BioLang: `to_newick(tree) → Str`
   ///
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String toNewick(Object? tree) => _str(this, 'to_newick', 1, [tree]);
+
+  /// Writes Nexus text with a taxa block and a trees block from one tree, a List of trees, a Map of names to trees, or a nexus_trees() result. A tree is an nw_parse table, Newick text or a neighbor_joining result. Options: translate (true; number the tips and list their names once) and rooted (mark the trees \[&R\] or \[&U\]; each tree's own mark, or rooted, when not given).
+  ///
+  /// BioLang: `to_nexus(trees, {translate, rooted}?) → Str`
+  ///
+  /// ```biolang
+  /// to_nexus({before: "((a,b),c);", after: "(a,(b,c));"})
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {translate, rooted}.
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String toNexus(Object? trees, [Object? options]) =>
+      _str(this, 'to_nexus', 1, [trees, options]);
 
   /// The fields of a value as a record: a Variant, Interval, aligned read, Gene, Quality, Matrix and other values with fields, giving what field access gives.
   ///
@@ -11256,6 +11296,18 @@ extension SessionBuiltins on Session {
   /// BioLang: `transpose(matrix) → Matrix`
   Object? transpose(Object? matrix) => _invoke(this, 'transpose', 1, [matrix]);
 
+  /// Orders the branches at each node by the number of tips below them, fewest first ({largest_first: true} for the other way), and returns an nw_parse table.
+  ///
+  /// BioLang: `tree_ladderize(tree, {largest_first}?) → Table`
+  ///
+  /// ```biolang
+  /// tree_ladderize("(((a,b),c),d);") |> to_newick()  # → (d,(c,(a,b)));
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {largest_first}.
+  Object? treeLadderize(Object? tree, [Object? options]) =>
+      _invoke(this, 'tree_ladderize', 1, [tree, options]);
+
   /// Returns the labels of the tips (nodes with no children) of a tree table from nw_parse, in table order.
   ///
   /// BioLang: `tree_leaves(tree) → List[Str]`
@@ -11264,6 +11316,16 @@ extension SessionBuiltins on Session {
   List<Object?> treeLeaves(Object? tree) =>
       _list(this, 'tree_leaves', 1, [tree]);
 
+  /// Puts the root half way between the two tips furthest apart and returns the tree as an nw_parse table. Needs branch lengths, none negative.
+  ///
+  /// BioLang: `tree_midpoint_root(tree) → Table`
+  ///
+  /// ```biolang
+  /// tree_midpoint_root("(a:1,b:2,(c:1,d:6):1);") |> to_newick()
+  /// ```
+  Object? treeMidpointRoot(Object? tree) =>
+      _invoke(this, 'tree_midpoint_root', 1, [tree]);
+
   /// Returns the ape/ggtree node number of the most recent common ancestor of two or more tip labels in a tree table from nw_parse (tips are 1..N, internal nodes N+1.. in preorder).
   ///
   /// BioLang: `tree_mrca(tree, tips) → Int`
@@ -11271,6 +11333,30 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   int treeMrca(Object? tree, Object? tips) =>
       _int(this, 'tree_mrca', 2, [tree, tips]);
+
+  /// Removes tips (a name or a List) from a tree, or with {keep: true} all tips but those, and returns an nw_parse table. Nodes left with one child go, and the branch lengths on either side are added.
+  ///
+  /// BioLang: `tree_prune(tree, tips, {keep}?) → Table`
+  ///
+  /// ```biolang
+  /// tree_prune("((a:1,b:1):1,c:2);", "b") |> to_newick()  # → (a:2,c:2);
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {keep}.
+  Object? treePrune(Object? tree, Object? tips, [Object? options]) =>
+      _invoke(this, 'tree_prune', 2, [tree, tips, options]);
+
+  /// Puts the root on the branch between an outgroup (a tip name, or a List of tips that a branch separates from the rest) and the other tips, and returns the tree as an nw_parse table. position is the outgroup's share of that branch (0.5). Inner names that are all numbers are taken for support values and stay with their branches.
+  ///
+  /// BioLang: `tree_reroot(tree, outgroup, {position}?) → Table`
+  ///
+  /// ```biolang
+  /// tree_reroot("((a:1,b:1):1,(c:1,d:1):1);", "c") |> to_newick()
+  /// ```
+  ///
+  /// - `options`: Optional: a record of options, {position}.
+  Object? treeReroot(Object? tree, Object? outgroup, [Object? options]) =>
+      _invoke(this, 'tree_reroot', 2, [tree, outgroup, options]);
 
   /// Returns the string with leading and trailing whitespace removed.
   ///

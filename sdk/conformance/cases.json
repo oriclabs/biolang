@@ -213,6 +213,14 @@
         {"eval": "let t = table({gene: range(0, 200) |> map(|i| f\"g{i}\"), score: range(0, 200) |> map(|i| 100.0 - i)})\nlet sets = parse_gmt(\"TOP\\tnote\\tg0\\tg1\\tg2\\tg3\\tg4\\tg5\\tg6\\tg7\\tg8\\tg9\\tg10\\tg11\\tg12\\tg13\\tg14\\nFEW\\tnote\\tg1\\tg2\\n\")\nrunning_enrichment(t, sets.TOP).es", "expect": {"ok": true, "value": 1.0}},
         {"eval": "let t = table({gene: range(0, 200) |> map(|i| f\"g{i}\"), score: range(0, 200) |> map(|i| 100.0 - i)})\nlet sets = parse_gmt(\"TOP\\tnote\\tg0\\tg1\\tg2\\tg3\\tg4\\tg5\\tg6\\tg7\\tg8\\tg9\\tg10\\tg11\\tg12\\tg13\\tg14\\nFEW\\tnote\\tg1\\tg2\\n\")\nrunning_enrichment(t, [\"nope\"])", "expect": {"ok": false, "error_contains": "none of the set's genes"}}
       ]
+    },
+    {
+      "name": "rooting, pruning and comparing trees",
+      "steps": [
+        {"eval": "[to_newick(tree_reroot(\"((a:1,b:1):1,(c:1,d:1):1);\", \"c\")), to_newick(tree_prune(\"((a:1,b:1):1,c:2);\", \"b\")), to_newick(tree_ladderize(\"(((a,b),c),d);\")), nexus_trees(to_nexus(\"((a,'b c'),d);\"))[0].newick]", "expect": {"ok": true, "value": ["(c:0.5,(d:1,(a:1,b:1):2):0.5);", "(a:2,c:2);", "(d,(c,(a,b)));", "((a,'b c'),d);"]}},
+        {"eval": "let d = robinson_foulds(\"((a,b),(c,d));\", \"((a,c),(b,d));\")\n[d.distance, d.shared, d.tips]", "expect": {"ok": true, "value": [2, 0, 4]}},
+        {"eval": "tree_reroot(\"((a,b),(c,d));\", [\"a\", \"c\"])", "expect": {"ok": false, "error_contains": "no branch separates the outgroup"}}
+      ]
     }
   ]
 }

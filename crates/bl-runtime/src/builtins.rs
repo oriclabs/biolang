@@ -6787,6 +6787,13 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::phylo::is_phylo_builtin,
             call: crate::phylo::call_phylo_builtin,
         },
+        #[cfg(feature = "builtins-genetics")]
+        Module {
+            name: "tree_ops",
+            list: crate::tree_ops::tree_ops_builtin_list,
+            claims: crate::tree_ops::is_tree_ops_builtin,
+            call: crate::tree_ops::call_tree_ops_builtin,
+        },
         #[cfg(feature = "builtins-omics")]
         Module {
             name: "chipseq",

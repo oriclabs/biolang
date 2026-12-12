@@ -2560,7 +2560,7 @@ func (s *Session) DistanceDecay(contacts any) (Table, error) {
 	return asTable("distance_decay")(s.Call("distance_decay", contacts))
 }
 
-// DistanceMatrix calls the BioLang builtin distance_matrix. Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence; model is p_distance (default), hamming or jc (Jukes-Cantor).
+// DistanceMatrix calls the BioLang builtin distance_matrix. Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence. model: "p_distance" (default), "hamming", "jc" (Jukes-Cantor), "k80" (Kimura two-parameter) or "tn93" (Tamura-Nei, with the base frequencies of all the sequences) for DNA; "poisson" or "kimura_protein" for protein. Sequences too different for the model are at distance infinity.
 //
 //	distance_matrix(alignment, {model}?) → Matrix
 //
@@ -6750,13 +6750,15 @@ func (s *Session) Ncols(table any) (int64, error) {
 	return asInt("ncols")(s.Call("ncols", table))
 }
 
-// NeighborJoining calls the BioLang builtin neighbor_joining. Builds a neighbor-joining tree from a distance Matrix or list of lists and returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the matrix row names or node_i.
+// NeighborJoining calls the BioLang builtin neighbor_joining. Builds a neighbor-joining tree from an alignment (msa or read_alignment result, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0.
 //
-//	neighbor_joining(distances) → List[Record{name, distance, children}]
+//	neighbor_joining(alignment_or_distances, {model}?) → List[Record{name, distance, children}]
+//
+// options is optional (a record of options, {model}): pass one value or none.
 //
 // Returns the BioLang List (List[Record{name, distance, children}]) as []any. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) NeighborJoining(distances any) ([]any, error) {
-	return asList("neighbor_joining")(s.Call("neighbor_joining", distances))
+func (s *Session) NeighborJoining(alignmentOrDistances any, options ...any) ([]any, error) {
+	return asList("neighbor_joining")(s.Call("neighbor_joining", append([]any{alignmentOrDistances}, options...)...))
 }
 
 // Neighbors calls the BioLang builtin neighbors. Returns the sorted, unique ids adjacent to a node; in a directed graph only its successors.
@@ -6784,13 +6786,24 @@ func (s *Session) Next(stream any) (any, error) {
 	return s.Call("next", stream)
 }
 
-// NexusTree calls the BioLang builtin nexus_tree. Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip numbers replaced by names and [&...] annotations removed.
+// NexusTree calls the BioLang builtin nexus_tree. Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip keys replaced by names and [&...] annotations removed. nexus_trees() gives all of them.
 //
 //	nexus_tree(nexus_text) → Str
 //
 // Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) NexusTree(nexusText any) (string, error) {
 	return asStr("nexus_tree")(s.Call("nexus_tree", nexusText))
+}
+
+// NexusTrees calls the BioLang builtin nexus_trees. Returns every tree in the text of a Nexus file as {name, rooted, newick}, with Translate-table keys replaced by names and comments removed. rooted is true for [&R], false for [&U] or utree, nil when the file does not say.
+//
+//	nexus_trees(text) → List[Record{name, rooted, newick}]
+//
+// Example, in BioLang:
+//
+//	nexus_trees(to_nexus("((a,b),c);"))[0].newick  # → ((a,b),c);
+func (s *Session) NexusTrees(text any) (any, error) {
+	return s.Call("nexus_trees", text)
 }
 
 // NfParse calls the BioLang builtin nf_parse. Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version.
@@ -7088,7 +7101,7 @@ func (s *Session) NwParse(newick any) (Table, error) {
 	return asTable("nw_parse")(s.Call("nw_parse", newick))
 }
 
-// NwToDistanceMatrix calls the BioLang builtin nw_to_distance_matrix. Returns the tip-to-tip patristic distance matrix of a tree table from nw_parse, one column per labelled tip in the same order as the rows.
+// NwToDistanceMatrix calls the BioLang builtin nw_to_distance_matrix. Returns the tip-to-tip (patristic) distance matrix of a tree (nw_parse table, Newick text or neighbor_joining result), one column per labelled tip in the same order as the rows.
 //
 //	nw_to_distance_matrix(tree) → Table
 //
@@ -7492,7 +7505,7 @@ func (s *Session) PathwayEnrichment(metabolites any, pathwayDb any) (Table, erro
 	return asTable("pathway_enrichment")(s.Call("pathway_enrichment", metabolites, pathwayDb))
 }
 
-// PatristicDistance calls the BioLang builtin patristic_distance. Returns the sum of branch lengths on the path between two labelled nodes of a tree table from nw_parse.
+// PatristicDistance calls the BioLang builtin patristic_distance. Returns the sum of branch lengths on the path between two labelled nodes of a tree (nw_parse table, Newick text or neighbor_joining result).
 //
 //	patristic_distance(tree, label_a, label_b) → Float
 //
@@ -7730,7 +7743,7 @@ func (s *Session) Pgeom(k any, prob any) (float64, error) {
 	return asFloat("pgeom")(s.Call("pgeom", k, prob))
 }
 
-// PhyloTree calls the BioLang builtin phylo_tree. Draws a phylogenetic tree from a Newick Str, a List of Newick strings (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.
+// PhyloTree calls the BioLang builtin phylo_tree. Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.
 //
 //	phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil
 //
@@ -9388,6 +9401,19 @@ func (s *Session) Rna(text any) (RNA, error) {
 // Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) Rnorm(n any, optional ...any) ([]any, error) {
 	return asList("rnorm")(s.Call("rnorm", append([]any{n}, optional...)...))
+}
+
+// RobinsonFoulds calls the BioLang builtin robinson_foulds. Distance between two trees with the same tips: the number of groups (splits) in one and not the other. Returns distance, normalized (0 to 1), shared, weighted (sum of the differences in branch length), branch_score (Kuhner-Felsenstein), and only_first and only_second, the groups each has alone. The root is ignored unless {rooted: true}; {shared_tips: true} compares the tips both trees have.
+//
+//	robinson_foulds(tree_a, tree_b, {rooted, shared_tips}?) → Record
+//
+// Example, in BioLang:
+//
+//	robinson_foulds("((a,b),(c,d));", "((a,c),(b,d));").distance  # → 2
+//
+// options is optional (a record of options, {rooted, shared_tips}): pass one value or none.
+func (s *Session) RobinsonFoulds(treeA any, treeB any, options ...any) (any, error) {
+	return s.Call("robinson_foulds", append([]any{treeA, treeB}, options...)...)
 }
 
 // RocCurve calls the BioLang builtin roc_curve. Draws a ROC curve with AUC from a Table of score and 0/1 label columns (label >= 1 is positive), or from precomputed fpr and tpr columns. Returns SVG text; format "spec" returns a Record with thresholds and confusion counts.
@@ -11644,13 +11670,28 @@ func (s *Session) ToMarkdown(value any) (string, error) {
 	return asStr("to_markdown")(s.Call("to_markdown", value))
 }
 
-// ToNewick calls the BioLang builtin to_newick. Returns the Newick text of a neighbor_joining tree, with branch lengths and unnamed inner nodes, ending in a semicolon.
+// ToNewick calls the BioLang builtin to_newick. Returns the Newick text of a neighbor_joining tree or of a tree table from nw_parse or the tree_ functions. A table keeps its inner names, and nw_parse() of the text gives the same table back; a name with spaces or punctuation is written in quotes. Branch lengths are left out when all are 0.
 //
 //	to_newick(tree) → Str
 //
 // Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) ToNewick(tree any) (string, error) {
 	return asStr("to_newick")(s.Call("to_newick", tree))
+}
+
+// ToNexus calls the BioLang builtin to_nexus. Writes Nexus text with a taxa block and a trees block from one tree, a List of trees, a Map of names to trees, or a nexus_trees() result. A tree is an nw_parse table, Newick text or a neighbor_joining result. Options: translate (true; number the tips and list their names once) and rooted (mark the trees [&R] or [&U]; each tree's own mark, or rooted, when not given).
+//
+//	to_nexus(trees, {translate, rooted}?) → Str
+//
+// Example, in BioLang:
+//
+//	to_nexus({before: "((a,b),c);", after: "(a,(b,c));"})
+//
+// options is optional (a record of options, {translate, rooted}): pass one value or none.
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ToNexus(trees any, options ...any) (string, error) {
+	return asStr("to_nexus")(s.Call("to_nexus", append([]any{trees}, options...)...))
 }
 
 // ToRecord calls the BioLang builtin to_record. The fields of a value as a record: a Variant, Interval, aligned read, Gene, Quality, Matrix and other values with fields, giving what field access gives.
@@ -11854,6 +11895,19 @@ func (s *Session) Transpose(matrix any) (any, error) {
 	return s.Call("transpose", matrix)
 }
 
+// TreeLadderize calls the BioLang builtin tree_ladderize. Orders the branches at each node by the number of tips below them, fewest first ({largest_first: true} for the other way), and returns an nw_parse table.
+//
+//	tree_ladderize(tree, {largest_first}?) → Table
+//
+// Example, in BioLang:
+//
+//	tree_ladderize("(((a,b),c),d);") |> to_newick()  # → (d,(c,(a,b)));
+//
+// options is optional (a record of options, {largest_first}): pass one value or none.
+func (s *Session) TreeLadderize(tree any, options ...any) (any, error) {
+	return s.Call("tree_ladderize", append([]any{tree}, options...)...)
+}
+
 // TreeLeaves calls the BioLang builtin tree_leaves. Returns the labels of the tips (nodes with no children) of a tree table from nw_parse, in table order.
 //
 //	tree_leaves(tree) → List[Str]
@@ -11863,6 +11917,17 @@ func (s *Session) TreeLeaves(tree any) ([]any, error) {
 	return asList("tree_leaves")(s.Call("tree_leaves", tree))
 }
 
+// TreeMidpointRoot calls the BioLang builtin tree_midpoint_root. Puts the root half way between the two tips furthest apart and returns the tree as an nw_parse table. Needs branch lengths, none negative.
+//
+//	tree_midpoint_root(tree) → Table
+//
+// Example, in BioLang:
+//
+//	tree_midpoint_root("(a:1,b:2,(c:1,d:6):1);") |> to_newick()
+func (s *Session) TreeMidpointRoot(tree any) (any, error) {
+	return s.Call("tree_midpoint_root", tree)
+}
+
 // TreeMrca calls the BioLang builtin tree_mrca. Returns the ape/ggtree node number of the most recent common ancestor of two or more tip labels in a tree table from nw_parse (tips are 1..N, internal nodes N+1.. in preorder).
 //
 //	tree_mrca(tree, tips) → Int
@@ -11870,6 +11935,32 @@ func (s *Session) TreeLeaves(tree any) ([]any, error) {
 // Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) TreeMrca(tree any, tips any) (int64, error) {
 	return asInt("tree_mrca")(s.Call("tree_mrca", tree, tips))
+}
+
+// TreePrune calls the BioLang builtin tree_prune. Removes tips (a name or a List) from a tree, or with {keep: true} all tips but those, and returns an nw_parse table. Nodes left with one child go, and the branch lengths on either side are added.
+//
+//	tree_prune(tree, tips, {keep}?) → Table
+//
+// Example, in BioLang:
+//
+//	tree_prune("((a:1,b:1):1,c:2);", "b") |> to_newick()  # → (a:2,c:2);
+//
+// options is optional (a record of options, {keep}): pass one value or none.
+func (s *Session) TreePrune(tree any, tips any, options ...any) (any, error) {
+	return s.Call("tree_prune", append([]any{tree, tips}, options...)...)
+}
+
+// TreeReroot calls the BioLang builtin tree_reroot. Puts the root on the branch between an outgroup (a tip name, or a List of tips that a branch separates from the rest) and the other tips, and returns the tree as an nw_parse table. position is the outgroup's share of that branch (0.5). Inner names that are all numbers are taken for support values and stay with their branches.
+//
+//	tree_reroot(tree, outgroup, {position}?) → Table
+//
+// Example, in BioLang:
+//
+//	tree_reroot("((a:1,b:1):1,(c:1,d:1):1);", "c") |> to_newick()
+//
+// options is optional (a record of options, {position}): pass one value or none.
+func (s *Session) TreeReroot(tree any, outgroup any, options ...any) (any, error) {
+	return s.Call("tree_reroot", append([]any{tree, outgroup}, options...)...)
 }
 
 // Trim calls the BioLang builtin trim. Returns the string with leading and trailing whitespace removed.

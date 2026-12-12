@@ -1911,12 +1911,28 @@
       "description": "Phylogenetics: Newick tree parsing, pairwise distances, UPGMA tree building",
       "exports": [
         {
+          "name": "build_nj",
+          "signature": "build_nj(alignment, model = \"p_distance\")",
+          "summary": "BioLang package function build_nj.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 40
+        },
+        {
           "name": "build_upgma",
           "signature": "build_upgma(labels, dmat)",
           "summary": "BioLang package function build_upgma.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 36
+          "line": 37
+        },
+        {
+          "name": "compare",
+          "signature": "compare(a, b, options = {})",
+          "summary": "BioLang package function compare.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 48
         },
         {
           "name": "distance",
@@ -1924,7 +1940,7 @@
           "summary": "BioLang package function distance.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 31
+          "line": 32
         },
         {
           "name": "distance_matrix",
@@ -1932,7 +1948,7 @@
           "summary": "BioLang package function distance_matrix.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 33
+          "line": 34
         },
         {
           "name": "faith_pd",
@@ -1940,7 +1956,7 @@
           "summary": "BioLang package function faith_pd.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 37
+          "line": 53
         },
         {
           "name": "from_nexus",
@@ -1948,7 +1964,7 @@
           "summary": "BioLang package function from_nexus.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 23
+          "line": 24
         },
         {
           "name": "from_string",
@@ -1956,7 +1972,23 @@
           "summary": "BioLang package function from_string.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 22
+          "line": 23
+        },
+        {
+          "name": "keep_tips",
+          "signature": "keep_tips(t, tips)",
+          "summary": "BioLang package function keep_tips.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 45
+        },
+        {
+          "name": "ladderize",
+          "signature": "ladderize(t)",
+          "summary": "BioLang package function ladderize.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 46
         },
         {
           "name": "leaves",
@@ -1964,7 +1996,7 @@
           "summary": "BioLang package function leaves.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 24
+          "line": 25
         },
         {
           "name": "load",
@@ -1972,7 +2004,15 @@
           "summary": "BioLang package function load.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 21
+          "line": 22
+        },
+        {
+          "name": "load_nexus",
+          "signature": "load_nexus(path)",
+          "summary": "BioLang package function load_nexus.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 50
         },
         {
           "name": "mean_pairwise_distance",
@@ -1980,7 +2020,15 @@
           "summary": "BioLang package function mean_pairwise_distance.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 38
+          "line": 54
+        },
+        {
+          "name": "midpoint_root",
+          "signature": "midpoint_root(t)",
+          "summary": "BioLang package function midpoint_root.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 43
         },
         {
           "name": "mrca",
@@ -1988,7 +2036,7 @@
           "summary": "BioLang package function mrca.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 29
+          "line": 30
         },
         {
           "name": "n_leaves",
@@ -1996,7 +2044,7 @@
           "summary": "BioLang package function n_leaves.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 25
+          "line": 26
         },
         {
           "name": "nearest_taxon_distance",
@@ -2004,7 +2052,39 @@
           "summary": "BioLang package function nearest_taxon_distance.",
           "fields": [],
           "sourcePath": "packages/phylo/src/mod.bl",
-          "line": 39
+          "line": 55
+        },
+        {
+          "name": "prune",
+          "signature": "prune(t, tips)",
+          "summary": "BioLang package function prune.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 44
+        },
+        {
+          "name": "reroot",
+          "signature": "reroot(t, outgroup)",
+          "summary": "BioLang package function reroot.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 42
+        },
+        {
+          "name": "save",
+          "signature": "save(t, path)",
+          "summary": "BioLang package function save.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 51
+        },
+        {
+          "name": "save_nexus",
+          "signature": "save_nexus(trees, path)",
+          "summary": "BioLang package function save_nexus.",
+          "fields": [],
+          "sourcePath": "packages/phylo/src/mod.bl",
+          "line": 52
         }
       ]
     },

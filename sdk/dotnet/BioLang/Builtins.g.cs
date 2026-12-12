@@ -2935,7 +2935,7 @@ public sealed partial class Session
     public Table DistanceDecay(JsonNode? contacts) =>
         ReturnType.Table("distance_decay", InvokeBuiltin("distance_decay", 1, [contacts]));
 
-    /// <summary>Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence; model is p_distance (default), hamming or jc (Jukes-Cantor).</summary>
+    /// <summary>Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence. model: "p_distance" (default), "hamming", "jc" (Jukes-Cantor), "k80" (Kimura two-parameter) or "tn93" (Tamura-Nei, with the base frequencies of all the sequences) for DNA; "poisson" or "kimura_protein" for protein. Sequences too different for the model are at distance infinity.</summary>
     /// <remarks>
     /// <para>BioLang: <c>distance_matrix(alignment, {model}?) → Matrix</c></para>
     /// </remarks>
@@ -7663,15 +7663,16 @@ public sealed partial class Session
     public long Ncols(JsonNode? table) =>
         ReturnType.Int("ncols", InvokeBuiltin("ncols", 1, [table]));
 
-    /// <summary>Builds a neighbor-joining tree from a distance Matrix or list of lists and returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the matrix row names or node_i.</summary>
+    /// <summary>Builds a neighbor-joining tree from an alignment (msa or read_alignment result, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>neighbor_joining(distances) → List[Record{name, distance, children}]</c></para>
+    /// <para>BioLang: <c>neighbor_joining(alignment_or_distances, {model}?) → List[Record{name, distance, children}]</c></para>
     /// </remarks>
-    /// <param name="distances">Required.</param>
+    /// <param name="alignmentOrDistances">Required.</param>
+    /// <param name="options">Optional: a record of options, {model}.</param>
     /// <returns>Returns the BioLang List (List[Record{name, distance, children}]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonArray NeighborJoining(JsonNode? distances) =>
-        ReturnType.List("neighbor_joining", InvokeBuiltin("neighbor_joining", 1, [distances]));
+    public JsonArray NeighborJoining(JsonNode? alignmentOrDistances, JsonNode? options = null) =>
+        ReturnType.List("neighbor_joining", InvokeBuiltin("neighbor_joining", 1, [alignmentOrDistances, options]));
 
     /// <summary>Returns the sorted, unique ids adjacent to a node; in a directed graph only its successors.</summary>
     /// <remarks>
@@ -7705,7 +7706,7 @@ public sealed partial class Session
     public JsonNode? Next(JsonNode? stream) =>
         InvokeBuiltin("next", 1, [stream]);
 
-    /// <summary>Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip numbers replaced by names and [&amp;...] annotations removed.</summary>
+    /// <summary>Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip keys replaced by names and [&amp;...] annotations removed. nexus_trees() gives all of them.</summary>
     /// <remarks>
     /// <para>BioLang: <c>nexus_tree(nexus_text) → Str</c></para>
     /// </remarks>
@@ -7714,6 +7715,18 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public string NexusTree(JsonNode? nexusText) =>
         ReturnType.Str("nexus_tree", InvokeBuiltin("nexus_tree", 1, [nexusText]));
+
+    /// <summary>Returns every tree in the text of a Nexus file as {name, rooted, newick}, with Translate-table keys replaced by names and comments removed. rooted is true for [&amp;R], false for [&amp;U] or utree, nil when the file does not say.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>nexus_trees(text) → List[Record{name, rooted, newick}]</c></para>
+    /// <code>
+    /// nexus_trees(to_nexus("((a,b),c);"))[0].newick  # → ((a,b),c);
+    /// </code>
+    /// </remarks>
+    /// <param name="text">Required.</param>
+    /// <returns>The value (Str), in the wire format.</returns>
+    public JsonNode? NexusTrees(JsonNode? text) =>
+        InvokeBuiltin("nexus_trees", 1, [text]);
 
     /// <summary>Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version.</summary>
     /// <remarks>
@@ -8044,7 +8057,7 @@ public sealed partial class Session
     public Table NwParse(JsonNode? newick) =>
         ReturnType.Table("nw_parse", InvokeBuiltin("nw_parse", 1, [newick]));
 
-    /// <summary>Returns the tip-to-tip patristic distance matrix of a tree table from nw_parse, one column per labelled tip in the same order as the rows.</summary>
+    /// <summary>Returns the tip-to-tip (patristic) distance matrix of a tree (nw_parse table, Newick text or neighbor_joining result), one column per labelled tip in the same order as the rows.</summary>
     /// <remarks>
     /// <para>BioLang: <c>nw_to_distance_matrix(tree) → Table</c></para>
     /// </remarks>
@@ -8497,7 +8510,7 @@ public sealed partial class Session
     public Table PathwayEnrichment(JsonNode? metabolites, JsonNode? pathwayDb) =>
         ReturnType.Table("pathway_enrichment", InvokeBuiltin("pathway_enrichment", 2, [metabolites, pathwayDb]));
 
-    /// <summary>Returns the sum of branch lengths on the path between two labelled nodes of a tree table from nw_parse.</summary>
+    /// <summary>Returns the sum of branch lengths on the path between two labelled nodes of a tree (nw_parse table, Newick text or neighbor_joining result).</summary>
     /// <remarks>
     /// <para>BioLang: <c>patristic_distance(tree, label_a, label_b) → Float</c></para>
     /// </remarks>
@@ -8771,7 +8784,7 @@ public sealed partial class Session
     public double Pgeom(JsonNode? k, JsonNode? prob) =>
         ReturnType.Float("pgeom", InvokeBuiltin("pgeom", 2, [k, prob]));
 
-    /// <summary>Draws a phylogenetic tree from a Newick Str, a List of Newick strings (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.</summary>
+    /// <summary>Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.</summary>
     /// <remarks>
     /// <para>BioLang: <c>phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil</c></para>
     /// </remarks>
@@ -10646,6 +10659,20 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray Rnorm(JsonNode? n, JsonNode? mean = null, JsonNode? sd = null) =>
         ReturnType.List("rnorm", InvokeBuiltin("rnorm", 1, [n, mean, sd]));
+
+    /// <summary>Distance between two trees with the same tips: the number of groups (splits) in one and not the other. Returns distance, normalized (0 to 1), shared, weighted (sum of the differences in branch length), branch_score (Kuhner-Felsenstein), and only_first and only_second, the groups each has alone. The root is ignored unless {rooted: true}; {shared_tips: true} compares the tips both trees have.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>robinson_foulds(tree_a, tree_b, {rooted, shared_tips}?) → Record</c></para>
+    /// <code>
+    /// robinson_foulds("((a,b),(c,d));", "((a,c),(b,d));").distance  # → 2
+    /// </code>
+    /// </remarks>
+    /// <param name="treeA">Required.</param>
+    /// <param name="treeB">Required.</param>
+    /// <param name="options">Optional: a record of options, {rooted, shared_tips}.</param>
+    /// <returns>The value (Int), in the wire format.</returns>
+    public JsonNode? RobinsonFoulds(JsonNode? treeA, JsonNode? treeB, JsonNode? options = null) =>
+        InvokeBuiltin("robinson_foulds", 2, [treeA, treeB, options]);
 
     /// <summary>Draws a ROC curve with AUC from a Table of score and 0/1 label columns (label &gt;= 1 is positive), or from precomputed fpr and tpr columns. Returns SVG text; format "spec" returns a Record with thresholds and confusion counts.</summary>
     /// <remarks>
@@ -13116,7 +13143,7 @@ public sealed partial class Session
     public string ToMarkdown(JsonNode? value) =>
         ReturnType.Str("to_markdown", InvokeBuiltin("to_markdown", 1, [value]));
 
-    /// <summary>Returns the Newick text of a neighbor_joining tree, with branch lengths and unnamed inner nodes, ending in a semicolon.</summary>
+    /// <summary>Returns the Newick text of a neighbor_joining tree or of a tree table from nw_parse or the tree_ functions. A table keeps its inner names, and nw_parse() of the text gives the same table back; a name with spaces or punctuation is written in quotes. Branch lengths are left out when all are 0.</summary>
     /// <remarks>
     /// <para>BioLang: <c>to_newick(tree) → Str</c></para>
     /// </remarks>
@@ -13125,6 +13152,20 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public string ToNewick(JsonNode? tree) =>
         ReturnType.Str("to_newick", InvokeBuiltin("to_newick", 1, [tree]));
+
+    /// <summary>Writes Nexus text with a taxa block and a trees block from one tree, a List of trees, a Map of names to trees, or a nexus_trees() result. A tree is an nw_parse table, Newick text or a neighbor_joining result. Options: translate (true; number the tips and list their names once) and rooted (mark the trees [&amp;R] or [&amp;U]; each tree's own mark, or rooted, when not given).</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>to_nexus(trees, {translate, rooted}?) → Str</c></para>
+    /// <code>
+    /// to_nexus({before: "((a,b),c);", after: "(a,(b,c));"})
+    /// </code>
+    /// </remarks>
+    /// <param name="trees">Required.</param>
+    /// <param name="options">Optional: a record of options, {translate, rooted}.</param>
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string ToNexus(JsonNode? trees, JsonNode? options = null) =>
+        ReturnType.Str("to_nexus", InvokeBuiltin("to_nexus", 1, [trees, options]));
 
     /// <summary>The fields of a value as a record: a Variant, Interval, aligned read, Gene, Quality, Matrix and other values with fields, giving what field access gives.</summary>
     /// <remarks>
@@ -13344,6 +13385,19 @@ public sealed partial class Session
     public JsonNode? Transpose(JsonNode? matrix) =>
         InvokeBuiltin("transpose", 1, [matrix]);
 
+    /// <summary>Orders the branches at each node by the number of tips below them, fewest first ({largest_first: true} for the other way), and returns an nw_parse table.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>tree_ladderize(tree, {largest_first}?) → Table</c></para>
+    /// <code>
+    /// tree_ladderize("(((a,b),c),d);") |&gt; to_newick()  # → (d,(c,(a,b)));
+    /// </code>
+    /// </remarks>
+    /// <param name="tree">Required.</param>
+    /// <param name="options">Optional: a record of options, {largest_first}.</param>
+    /// <returns>The value (Str), in the wire format.</returns>
+    public JsonNode? TreeLadderize(JsonNode? tree, JsonNode? options = null) =>
+        InvokeBuiltin("tree_ladderize", 1, [tree, options]);
+
     /// <summary>Returns the labels of the tips (nodes with no children) of a tree table from nw_parse, in table order.</summary>
     /// <remarks>
     /// <para>BioLang: <c>tree_leaves(tree) → List[Str]</c></para>
@@ -13353,6 +13407,18 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray TreeLeaves(JsonNode? tree) =>
         ReturnType.List("tree_leaves", InvokeBuiltin("tree_leaves", 1, [tree]));
+
+    /// <summary>Puts the root half way between the two tips furthest apart and returns the tree as an nw_parse table. Needs branch lengths, none negative.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>tree_midpoint_root(tree) → Table</c></para>
+    /// <code>
+    /// tree_midpoint_root("(a:1,b:2,(c:1,d:6):1);") |&gt; to_newick()
+    /// </code>
+    /// </remarks>
+    /// <param name="tree">Required.</param>
+    /// <returns>The value (Str), in the wire format.</returns>
+    public JsonNode? TreeMidpointRoot(JsonNode? tree) =>
+        InvokeBuiltin("tree_midpoint_root", 1, [tree]);
 
     /// <summary>Returns the ape/ggtree node number of the most recent common ancestor of two or more tip labels in a tree table from nw_parse (tips are 1..N, internal nodes N+1.. in preorder).</summary>
     /// <remarks>
@@ -13364,6 +13430,34 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public long TreeMrca(JsonNode? tree, JsonNode? tips) =>
         ReturnType.Int("tree_mrca", InvokeBuiltin("tree_mrca", 2, [tree, tips]));
+
+    /// <summary>Removes tips (a name or a List) from a tree, or with {keep: true} all tips but those, and returns an nw_parse table. Nodes left with one child go, and the branch lengths on either side are added.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>tree_prune(tree, tips, {keep}?) → Table</c></para>
+    /// <code>
+    /// tree_prune("((a:1,b:1):1,c:2);", "b") |&gt; to_newick()  # → (a:2,c:2);
+    /// </code>
+    /// </remarks>
+    /// <param name="tree">Required.</param>
+    /// <param name="tips">Required.</param>
+    /// <param name="options">Optional: a record of options, {keep}.</param>
+    /// <returns>The value (Str), in the wire format.</returns>
+    public JsonNode? TreePrune(JsonNode? tree, JsonNode? tips, JsonNode? options = null) =>
+        InvokeBuiltin("tree_prune", 2, [tree, tips, options]);
+
+    /// <summary>Puts the root on the branch between an outgroup (a tip name, or a List of tips that a branch separates from the rest) and the other tips, and returns the tree as an nw_parse table. position is the outgroup's share of that branch (0.5). Inner names that are all numbers are taken for support values and stay with their branches.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>tree_reroot(tree, outgroup, {position}?) → Table</c></para>
+    /// <code>
+    /// tree_reroot("((a:1,b:1):1,(c:1,d:1):1);", "c") |&gt; to_newick()
+    /// </code>
+    /// </remarks>
+    /// <param name="tree">Required.</param>
+    /// <param name="outgroup">Required.</param>
+    /// <param name="options">Optional: a record of options, {position}.</param>
+    /// <returns>The value (Str), in the wire format.</returns>
+    public JsonNode? TreeReroot(JsonNode? tree, JsonNode? outgroup, JsonNode? options = null) =>
+        InvokeBuiltin("tree_reroot", 2, [tree, outgroup, options]);
 
     /// <summary>Returns the string with leading and trailing whitespace removed.</summary>
     /// <remarks>

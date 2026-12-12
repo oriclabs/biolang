@@ -90,6 +90,7 @@ pub mod table_ops;
 pub mod tempfiles;
 mod text_files;
 pub mod text_ops;
+pub mod tree_ops;
 pub mod value_export;
 pub mod value_fields;
 pub mod variants;

@@ -1416,7 +1416,7 @@ def distance_decay(contacts: Any, /) -> Any:
 def distance_matrix(alignment: Any, arg2: Any = ..., /) -> Any:
     """distance_matrix(alignment, {model}?) → Matrix
 
-    Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence; model is p_distance (default), hamming or jc (Jukes-Cantor)."""
+    Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, or list) over the columns where neither has a gap (- or .), named by sequence. model: "p_distance" (default), "hamming", "jc" (Jukes-Cantor), "k80" (Kimura two-parameter) or "tn93" (Tamura-Nei, with the base frequencies of all the sequences) for DNA; "poisson" or "kimura_protein" for protein. Sequences too different for the model are at distance infinity."""
 
 def distinct(table: Any, col: Any = ..., /) -> Any:
     """distinct(table, col?) → Table
@@ -3751,10 +3751,10 @@ def ncols(table: Any, /) -> Any:
 
     Alias of `ncol`. Number of columns."""
 
-def neighbor_joining(distances: Any, /) -> Any:
-    """neighbor_joining(distances) → List[Record{name, distance, children}]
+def neighbor_joining(alignment_or_distances: Any, arg2: Any = ..., /) -> Any:
+    """neighbor_joining(alignment_or_distances, {model}?) → List[Record{name, distance, children}]
 
-    Builds a neighbor-joining tree from a distance Matrix or list of lists and returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the matrix row names or node_i."""
+    Builds a neighbor-joining tree from an alignment (msa or read_alignment result, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0."""
 
 def neighbors(graph: Any, id: Any, /) -> Any:
     """neighbors(graph, id) → List[Str]
@@ -3774,7 +3774,16 @@ def next(stream: Any, /) -> Any:
 def nexus_tree(nexus_text: Any, /) -> Any:
     """nexus_tree(nexus_text) → Str
 
-    Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip numbers replaced by names and [&...] annotations removed."""
+    Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip keys replaced by names and [&...] annotations removed. nexus_trees() gives all of them."""
+
+def nexus_trees(text: Any, /) -> Any:
+    """nexus_trees(text) → List[Record{name, rooted, newick}]
+
+    Returns every tree in the text of a Nexus file as {name, rooted, newick}, with Translate-table keys replaced by names and comments removed. rooted is true for [&R], false for [&U] or utree, nil when the file does not say.
+
+    Example (BioLang):
+
+        nexus_trees(to_nexus("((a,b),c);"))[0].newick  # → ((a,b),c);"""
 
 def nf_parse(path: Any, /) -> Any:
     """nf_parse(path) → Record{dsl, params, processes, includes, workflow}
@@ -3946,7 +3955,7 @@ def nw_parse(newick: Any, /) -> Any:
 def nw_to_distance_matrix(tree: Any, /) -> Any:
     """nw_to_distance_matrix(tree) → Table
 
-    Returns the tip-to-tip patristic distance matrix of a tree table from nw_parse, one column per labelled tip in the same order as the rows."""
+    Returns the tip-to-tip (patristic) distance matrix of a tree (nw_parse table, Newick text or neighbor_joining result), one column per labelled tip in the same order as the rows."""
 
 def odds_ratio(a: Any, b: Any, c: Any, d: Any, conf_level: Any = ..., /) -> Any:
     """odds_ratio(a, b, c, d, conf_level?) → Record
@@ -4180,7 +4189,7 @@ def pathway_enrichment(metabolites: Any, pathway_db: Any, /) -> Any:
 def patristic_distance(tree: Any, label_a: Any, label_b: Any, /) -> Any:
     """patristic_distance(tree, label_a, label_b) → Float
 
-    Returns the sum of branch lengths on the path between two labelled nodes of a tree table from nw_parse."""
+    Returns the sum of branch lengths on the path between two labelled nodes of a tree (nw_parse table, Newick text or neighbor_joining result)."""
 
 def pbeta(x: Any, a: Any, b: Any, /) -> Any:
     """pbeta(x, a, b) → Float
@@ -4312,7 +4321,7 @@ def pgeom(k: Any, prob: Any, /) -> Any:
 def phylo_tree(tree: Any, arg2: Any = ..., /) -> Any:
     """phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil
 
-    Draws a phylogenetic tree from a Newick Str, a List of Newick strings (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text."""
+    Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text."""
 
 def phyper(x: Any, m: Any, n: Any, k: Any, /) -> Any:
     """phyper(x, m, n, k) → Float
@@ -5210,6 +5219,15 @@ def rnorm(n: Any, mean: Any = ..., sd: Any = ..., /) -> Any:
     """rnorm(n, mean = 0, sd = 1) → List
 
     n normal random draws. Seed with set_seed."""
+
+def robinson_foulds(tree_a: Any, tree_b: Any, arg3: Any = ..., /) -> Any:
+    """robinson_foulds(tree_a, tree_b, {rooted, shared_tips}?) → Record
+
+    Distance between two trees with the same tips: the number of groups (splits) in one and not the other. Returns distance, normalized (0 to 1), shared, weighted (sum of the differences in branch length), branch_score (Kuhner-Felsenstein), and only_first and only_second, the groups each has alone. The root is ignored unless {rooted: true}; {shared_tips: true} compares the tips both trees have.
+
+    Example (BioLang):
+
+        robinson_foulds("((a,b),(c,d));", "((a,c),(b,d));").distance  # → 2"""
 
 def roc_curve(table: Any, arg2: Any = ..., /) -> Any:
     """roc_curve(table, {score, label, show_auc, title, theme, format}?) → Str (SVG) | Record
@@ -6500,7 +6518,16 @@ def to_markdown(value: Any, /) -> Any:
 def to_newick(tree: Any, /) -> Any:
     """to_newick(tree) → Str
 
-    Returns the Newick text of a neighbor_joining tree, with branch lengths and unnamed inner nodes, ending in a semicolon."""
+    Returns the Newick text of a neighbor_joining tree or of a tree table from nw_parse or the tree_ functions. A table keeps its inner names, and nw_parse() of the text gives the same table back; a name with spaces or punctuation is written in quotes. Branch lengths are left out when all are 0."""
+
+def to_nexus(trees: Any, arg2: Any = ..., /) -> Any:
+    """to_nexus(trees, {translate, rooted}?) → Str
+
+    Writes Nexus text with a taxa block and a trees block from one tree, a List of trees, a Map of names to trees, or a nexus_trees() result. A tree is an nw_parse table, Newick text or a neighbor_joining result. Options: translate (true; number the tips and list their names once) and rooted (mark the trees [&R] or [&U]; each tree's own mark, or rooted, when not given).
+
+    Example (BioLang):
+
+        to_nexus({before: "((a,b),c);", after: "(a,(b,c));"})"""
 
 def to_record(value: Any, /) -> Any:
     """to_record(value) → Record
@@ -6615,15 +6642,51 @@ def transpose(matrix: Any, /) -> Any:
 
     Returns the transpose of a Matrix."""
 
+def tree_ladderize(tree: Any, arg2: Any = ..., /) -> Any:
+    """tree_ladderize(tree, {largest_first}?) → Table
+
+    Orders the branches at each node by the number of tips below them, fewest first ({largest_first: true} for the other way), and returns an nw_parse table.
+
+    Example (BioLang):
+
+        tree_ladderize("(((a,b),c),d);") |> to_newick()  # → (d,(c,(a,b)));"""
+
 def tree_leaves(tree: Any, /) -> Any:
     """tree_leaves(tree) → List[Str]
 
     Returns the labels of the tips (nodes with no children) of a tree table from nw_parse, in table order."""
 
+def tree_midpoint_root(tree: Any, /) -> Any:
+    """tree_midpoint_root(tree) → Table
+
+    Puts the root half way between the two tips furthest apart and returns the tree as an nw_parse table. Needs branch lengths, none negative.
+
+    Example (BioLang):
+
+        tree_midpoint_root("(a:1,b:2,(c:1,d:6):1);") |> to_newick()"""
+
 def tree_mrca(tree: Any, tips: Any, /) -> Any:
     """tree_mrca(tree, tips) → Int
 
     Returns the ape/ggtree node number of the most recent common ancestor of two or more tip labels in a tree table from nw_parse (tips are 1..N, internal nodes N+1.. in preorder)."""
+
+def tree_prune(tree: Any, tips: Any, arg3: Any = ..., /) -> Any:
+    """tree_prune(tree, tips, {keep}?) → Table
+
+    Removes tips (a name or a List) from a tree, or with {keep: true} all tips but those, and returns an nw_parse table. Nodes left with one child go, and the branch lengths on either side are added.
+
+    Example (BioLang):
+
+        tree_prune("((a:1,b:1):1,c:2);", "b") |> to_newick()  # → (a:2,c:2);"""
+
+def tree_reroot(tree: Any, outgroup: Any, arg3: Any = ..., /) -> Any:
+    """tree_reroot(tree, outgroup, {position}?) → Table
+
+    Puts the root on the branch between an outgroup (a tip name, or a List of tips that a branch separates from the rest) and the other tips, and returns the tree as an nw_parse table. position is the outgroup's share of that branch (0.5). Inner names that are all numbers are taken for support values and stay with their branches.
+
+    Example (BioLang):
+
+        tree_reroot("((a:1,b:1):1,(c:1,d:1):1);", "c") |> to_newick()"""
 
 def trim(str: Any, /) -> Any:
     """trim(str) → Str

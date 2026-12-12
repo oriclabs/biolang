@@ -18,3 +18,23 @@ fn mrca(tree, taxa)            { tree_mrca(tree, taxa) }
 fn distance(tree, a, b)       { patristic_distance(tree, a, b) }
 fn distance_matrix(tree)      { nw_to_distance_matrix(tree) }
 fn build_upgma(labels, dmat)  { upgma(labels, dmat) }
+
+# Changing trees. Each gives a tree table.
+fn reroot(tree, outgroup)     { tree_reroot(tree, outgroup) }
+fn midpoint_root(tree)        { tree_midpoint_root(tree) }
+fn prune(tree, tips)          { tree_prune(tree, tips) }
+fn keep_tips(tree, tips)      { tree_prune(tree, tips, {keep: true}) }
+fn ladderize(tree)            { tree_ladderize(tree) }
+
+fn compare(a, b, options)     { robinson_foulds(a, b, options) }
+
+fn load_nexus(path) {
+  nexus_trees(read_text(path)) |> map(|t| {name: t.name, rooted: t.rooted, tree: nw_parse(t.newick)})
+}
+
+fn build_nj(alignment, model) {
+  nw_parse(to_newick(neighbor_joining(alignment, {model: model})))
+}
+
+fn save(tree, path)           { write_text(path, to_newick(tree) + "\n") }
+fn save_nexus(trees, path)    { write_text(path, to_nexus(trees)) }

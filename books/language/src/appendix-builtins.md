@@ -1146,15 +1146,51 @@ Where this differs from the packages:
 
 ## Phylogenetics
 
-Builtins for Newick tree parsing and distance-based phylogenetics.
+Builtins for reading, changing, comparing and building trees. A tree is the
+table of `nw_parse`; every function below also takes Newick text or the result
+of `neighbor_joining`, except `tree_leaves` and `tree_mrca`, which take the
+table.
 
 | Builtin | Arity | Description |
 |---|---|---|
-| `nw_parse(newick_str)` | 1 | Parse a Newick string into a tree record |
+| `nw_parse(newick)` | 1 | Tree table of Newick text: node, parent, label, branch_length |
+| `to_newick(tree)` | 1 | Newick text of a tree |
+| `nexus_trees(text)` | 1 | Every tree of a Nexus file: name, rooted, newick |
+| `nexus_tree(text)` | 1 | The first of them, as Newick text |
+| `to_nexus(trees, options?)` | 1-2 | Nexus text of one or more trees |
 | `tree_leaves(tree)` | 1 | List all leaf names in the tree |
-| `patristic_distance(tree, leaf_a, leaf_b)` | 3 | Sum of branch lengths between two leaves |
+| `tree_mrca(tree, tips)` | 2 | Node number of the most recent common ancestor, as in ape |
+| `tree_reroot(tree, outgroup, options?)` | 2-3 | Root between the outgroup and the other tips |
+| `tree_midpoint_root(tree)` | 1 | Root half way between the two tips furthest apart |
+| `tree_prune(tree, tips, options?)` | 2-3 | Remove tips, or `{keep: true}` keep only them |
+| `tree_ladderize(tree, options?)` | 1-2 | Order branches by the number of tips |
+| `robinson_foulds(a, b, options?)` | 2-3 | Distance between two trees |
+| `patristic_distance(tree, a, b)` | 3 | Sum of branch lengths between two tips |
 | `nw_to_distance_matrix(tree)` | 1 | All-pairs patristic distance matrix |
+| `distance_matrix(alignment, {model}?)` | 1-2 | Distances between aligned sequences |
+| `neighbor_joining(alignment, {model}?)` | 1-2 | Tree of an alignment, or of a distance matrix |
 | `upgma(leaves, dist_matrix)` | 2 | UPGMA tree reconstruction from a distance matrix |
+
+From an alignment to a rooted tree:
+
+```biolang
+let alignment = {
+  names: ["human", "chimp", "gorilla", "mouse"],
+  sequences: ["ACGTACGTACGTACGTACGT", "ACGTACGTACGTACGTACGA",
+              "ACGTACGTACGAACGTACCA", "TCGAACGTTCGAACTTACCA"]
+}
+let tree = neighbor_joining(alignment, {model: "k80"}) |> tree_reroot("mouse") |> tree_ladderize()
+println(to_newick(tree))
+let other = "((human,gorilla),chimp,mouse);"
+let apart = robinson_foulds(tree, other)
+println(apart.distance, apart.only_first)
+```
+
+Inner names that are all numbers are taken for support values, which belong to
+branches: when the root moves they stay with the groups they support. A
+negative branch that neighbour joining finds is set to 0. Rooting, pruning and
+tree distances were compared with ape and phangorn on trees of 5 to 65 tips,
+and distances and trees from an alignment with ape's.
 
 ```biolang
 import "phylo" as ph

@@ -245,6 +245,7 @@ println(fasta("examples/sample-data/contigs.fa") |> stream_skip(3) |> count())  
 | `chi_square(obs, exp) → Record{chi2,p_value,df}` | Goodness of fit. |
 | `lm(x, y) → Record{slope,intercept,r_squared,p_value,std_error}` | Simple linear regression. |
 | `lm("y ~ x + group", table, options?)`, `glm(formula, table, family_or_options?)` | Formulas as in R: text columns and `factor(x)` are categories, `a:b`, `a * b`, `- 1`; `{reference: {group: "control"}}`. `terms` names the coefficients. |
+| `neighbor_joining(alignment, {model})`, `tree_reroot(tree, outgroup)`, `robinson_foulds(a, b)`, `to_newick(tree)` | Build, root, compare and write trees. A tree is an `nw_parse` table, Newick text or the `neighbor_joining` result. |
 | `gsea_multilevel(ranked, sets, {min_size, max_size})`, `gsea_plot(ranked, genes)` | Preranked GSEA with accurate small p-values (fgsea's method), and its figure. `ranked` is a table with `gene` and `score`. |
 | `nb_fit(counts, design)`, `nb_test(fit, contrast)`, `nb_shrink(fit, coefficient)` | RNA-seq counts for any design (DESeq2's method). `import "differential" as de; de.rnaseq_de(counts, samples, "~ batch + group", {factor: "group", level: "treated"})` does all steps. |
 | `gene_lm_fit(log_expr, design)`, `gene_lm_test(fit, contrast)` | Log values with moderated variances (limma's method); a list of contrasts is an F test. |

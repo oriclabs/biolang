@@ -162,8 +162,9 @@ Key functions: `load`, `filter_genes`, `filter_cells`, `normalize`,
 
 ## 3. Phylogenetics
 
-The `phylo` package reads Newick trees, computes patristic distances, and
-reconstructs trees with UPGMA — useful for viral phylodynamics and species
+The `phylo` package reads and writes Newick and Nexus trees, roots, prunes and
+compares them, computes patristic distances, and builds trees with neighbour
+joining and UPGMA — useful for viral phylodynamics and species
 comparisons.
 
 ```biolang
