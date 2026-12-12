@@ -69,17 +69,19 @@ enum Model {
     NegativeBinomial(f64),
 }
 
-/// Fit `y ~ x` with an intercept. `offset` is on the scale of the linear
+/// Fit `y ~ x`, with an intercept before the columns of `x` or without one.
+/// `offset` is on the scale of the linear
 /// predictor: the log of the exposure.
 pub fn fit(
     y: &[f64],
     x: &[Vec<f64>],
+    intercept: bool,
     offset: Option<&[f64]>,
     family: Family,
     conf_level: f64,
 ) -> Result<GlmFit, String> {
     let n = y.len();
-    let p = x.first().map_or(0, Vec::len) + 1;
+    let p = x.first().map_or(0, Vec::len) + usize::from(intercept);
     if family == Family::Binomial {
         if let Some(value) = y.iter().find(|v| **v != 0.0 && **v != 1.0) {
             return Err(format!(
@@ -105,7 +107,10 @@ pub fn fit(
     let offset = offset.unwrap_or(&zeros);
     let design: Vec<Vec<f64>> = x
         .iter()
-        .map(|row| std::iter::once(1.0).chain(row.iter().copied()).collect())
+        .map(|row| {
+            let first = intercept.then_some(1.0);
+            first.into_iter().chain(row.iter().copied()).collect()
+        })
         .collect();
 
     let base = if family == Family::Binomial {
@@ -151,8 +156,20 @@ pub fn fit(
         Some((t, _)) => Model::NegativeBinomial(t),
         None => base,
     };
-    let intercept_only: Vec<Vec<f64>> = vec![vec![1.0]; n];
-    let null_deviance = deviance(y, &irls(y, &intercept_only, offset, model, None)?.mu, model);
+    // The model with nothing in it but the intercept, if there is one.
+    let null_means = if intercept {
+        let intercept_only: Vec<Vec<f64>> = vec![vec![1.0]; n];
+        irls(y, &intercept_only, offset, model, None)?.mu
+    } else {
+        offset
+            .iter()
+            .map(|eta| match model {
+                Model::Binomial => 1.0 / (1.0 + (-eta).exp()),
+                _ => eta.exp(),
+            })
+            .collect()
+    };
+    let null_deviance = deviance(y, &null_means, model);
     let mut warnings = Vec::new();
     if !state.converged {
         warnings.push(

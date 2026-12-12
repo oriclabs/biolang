@@ -2204,7 +2204,7 @@ def glimpse(table: Any, /) -> Any:
 def glm(formula: Any, table: Any, family_or_options: Any = ..., /) -> Any:
     """glm(formula, table, family_or_options?) → Record
 
-    Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals."""
+    Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals."""
 
 def glmer(formula: Any, table: Any, family_or_options: Any = ..., /) -> Any:
     """glmer(formula, table, family_or_options?) → Record
@@ -3203,10 +3203,10 @@ def llm_models() -> Any:
 
     Returns the LLM setup detected from environment variables: configured, provider, model, base_url and the env_vars that select one; provider and model are nil and base_url absent when none is set."""
 
-def lm(x_or_formula: Any, y_or_table: Any, /) -> Any:
-    """lm(x_or_formula, y_or_table) → Record
+def lm(x_or_formula: Any, y_or_table: Any, options: Any = ..., /) -> Any:
+    """lm(x_or_formula, y_or_table, options?) → Record
 
-    Fits ordinary least squares, lm(x, y) on numeric lists or lm("y ~ x1 + x2", table): one predictor gives slope, intercept, r_squared, p_value, std_error; several give coefficients, std_errors, p_values, adj_r_squared.
+    Ordinary least squares: lm(x, y) on numeric lists or lm("y ~ x1 + x2", table). One number as predictor gives slope, intercept, r_squared, p_value, std_error; any other formula gives terms, coefficients, std_errors, t_values, p_values, r_squared, adj_r_squared, f_statistic and the references. In a formula a text column is categories and factor(x) makes a coded one so, a:b is an interaction, a * b both and their interaction, and - 1 leaves out the intercept, all coded as R codes them. Each category is compared with the first unless {reference: {col: level}} names another. A term that cannot be fitted is an error.
 
     Example (BioLang):
 
@@ -3535,6 +3535,15 @@ def mode(x: Any, /) -> Any:
     """mode(x) → Float
 
     The most frequent value."""
+
+def model_matrix(table: Any, formula: Any, options: Any = ..., /) -> Any:
+    """model_matrix(table, formula, options?) → Matrix
+
+    The design matrix of a formula of predictors such as "~ batch + group", with a row for each row of the table and columns named and coded as R's model.matrix names and codes them: text, nominal columns and factor(x) as categories compared with the first (or with {reference: {col: level}}), a:b and a * b as interactions, 0 + for no intercept. {rows: "sample"} names the rows from a column. A missing value in a column used is an error.
+
+    Example (BioLang):
+
+        model_matrix(samples, "~ batch + group")  # columns (Intercept), batchb, grouptreated"""
 
 def module_score(matrix: Any, gene_indices: Any, /) -> Any:
     """module_score(matrix, gene_indices) → List[Float]

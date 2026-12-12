@@ -244,6 +244,8 @@ println(fasta("examples/sample-data/contigs.fa") |> stream_skip(3) |> count())  
 | `fisher_exact(a,b,c,d)` | 2x2 table; `p_value`, `odds_ratio`. |
 | `chi_square(obs, exp) → Record{chi2,p_value,df}` | Goodness of fit. |
 | `lm(x, y) → Record{slope,intercept,r_squared,p_value,std_error}` | Simple linear regression. |
+| `lm("y ~ x + group", table, options?)`, `glm(formula, table, family_or_options?)` | Formulas as in R: text columns and `factor(x)` are categories, `a:b`, `a * b`, `- 1`; `{reference: {group: "control"}}`. `terms` names the coefficients. |
+| `model_matrix(table, "~ batch + group")` | The design matrix, coded as R codes it. |
 | `p_adjust(pvals, method) → List` | Method `bh`, `by`, `bonferroni`, `holm`, `hochberg` or `hommel`. |
 | `log2(n)`, `log10(n)`, `log(n)`, `abs(n)`, `sqrt(n)`, `round(n, digits?)`, `floor(n)`, `ceil(n)`, `idiv(a, b)` | Arithmetic. |
 

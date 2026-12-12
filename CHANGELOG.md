@@ -69,6 +69,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   figure is as before.
 - **`save_pdf(plot, path, {width_mm?, height_mm?}?)`** writes a figure as a PDF
   with lines as lines and text as text, beside `save_svg` and `save_png`.
+- **`lm` and `glm` take R's formulas in full.** `factor(x)`, text columns,
+  interactions (`a:b`, `a * b`, `a / b`) and `- 1` for no intercept, in the
+  text form and the literal, with `{reference: {col: level}}` in `lm` too.
+  Results name their coefficients (`terms`) and the category each factor is
+  compared with (`references`). `lmer` and `glmer` take `factor(x)` as well.
+  `model_matrix(table, "~ batch + group")` gives the design matrix. Checked
+  against R's `lm`, `glm` and `model.matrix` on 24 models.
 - **Figures in the terminal.** `bl` shows a figure as an image in terminals known
   to take them (Kitty, Ghostty, iTerm2, WezTerm, foot, mlterm).
   `--plot kitty|iterm|sixel|blocks` or `BIOLANG_PLOT` asks for one elsewhere,
@@ -415,8 +422,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   **Results from such formulas, in this release's predecessors up to and
   including 1.8.0, are for the smaller model and need to be run again.**
   Formula literals with only names and `+` were fitted as written. Both forms
-  are now read by one parser, and a term that cannot be fitted is an error that
-  names it and says what to write instead.
+  are now read by one parser. Factors and interactions are fitted, and a term
+  that cannot be is an error that names it and says what to write instead.
 - `stats_associations`, `stats_scan` and the model diagnostics gave no error
   for a name in `exclude_columns` or `categorical_columns` that is not in the
   table, so a misspelled column stayed in the model. The diagnostics now also

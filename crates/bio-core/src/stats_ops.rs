@@ -3506,12 +3506,23 @@ pub fn multiple_linear_regression(
     y: &[f64],
     x_matrix: &[Vec<f64>],
 ) -> Result<MultipleRegressionResult, String> {
+    linear_model(y, x_matrix, true)
+}
+
+/// Least squares on the columns of `x_matrix`, with an intercept before them
+/// or without one. Without one R squared and F compare the fit with nought
+/// instead of the mean, as R's summary.lm does.
+pub fn linear_model(
+    y: &[f64],
+    x_matrix: &[Vec<f64>],
+    intercept: bool,
+) -> Result<MultipleRegressionResult, String> {
     let n = y.len();
     if n < 3 || x_matrix.len() != n {
         return Err("insufficient data for multiple regression".into());
     }
     let p = x_matrix[0].len(); // number of predictors (without intercept)
-    let k = p + 1; // include intercept
+    let k = p + usize::from(intercept);
     if n <= k {
         return Err("need more observations than predictors".into());
     }
@@ -3523,9 +3534,11 @@ pub fn multiple_linear_regression(
     // such as NIST StRD Longley, Wampler, and Filip.
     //
     // Store design matrix column-major: cols[0] = intercept (all 1s),
-    // cols[j+1][i] = x_matrix[i][j].
+    // cols[j+1][i] = x_matrix[i][j]. Without an intercept they start at 0.
     let mut cols: Vec<Vec<f64>> = Vec::with_capacity(k);
-    cols.push(vec![1.0; n]);
+    if intercept {
+        cols.push(vec![1.0; n]);
+    }
     for j in 0..p {
         cols.push((0..n).map(|i| x_matrix[i][j]).collect());
     }
@@ -3636,14 +3649,19 @@ pub fn multiple_linear_regression(
     let y_mean = mean(y);
     let ss_tot_raw = neumaier_sum(y.iter().map(|&yi| (yi - y_mean).powi(2)));
     let y_corr = neumaier_sum(y.iter().map(|&yi| yi - y_mean));
-    let ss_tot = non_negative(ss_tot_raw - (y_corr * y_corr) / n as f64);
+    let ss_tot = if intercept {
+        non_negative(ss_tot_raw - (y_corr * y_corr) / n as f64)
+    } else {
+        neumaier_sum(y.iter().map(|&yi| yi * yi))
+    };
 
     let r_squared = if ss_tot > 0.0 {
         (1.0 - ss_res / ss_tot).clamp(0.0, 1.0)
     } else {
         0.0
     };
-    let adj_r_squared = 1.0 - (1.0 - r_squared) * (n as f64 - 1.0) / (n as f64 - k as f64);
+    let adj_r_squared =
+        1.0 - (1.0 - r_squared) * (n - usize::from(intercept)) as f64 / (n - k) as f64;
     let mse = ss_res / (n - k) as f64;
 
     // Compute R^{-1} directly from upper-triangular R (no X'X formation).

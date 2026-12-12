@@ -304,14 +304,16 @@ pub(crate) fn expand(node: &Node, func: &str) -> Result<Expansion> {
         Node::Bar(..) => Err(bad(format!(
             "{func}(): a random term such as (1 | g) must be added to the formula on its own, not inside another term"
         ))),
-        Node::Call(name, _) if name == "factor" || name == "C" => Err(bad(format!(
-            "{func}(): {} inside a formula is not supported; {}",
-            written(node),
-            if func == "lm" {
-                "add a 0/1 column for each category but one, and name those columns"
-            } else {
-                "name the column alone: text is read as categories, and so are numbers once set_measure(table, column, \"nominal\") says so"
-            }
+        Node::Call(name, args) if name == "factor" => match args.as_slice() {
+            [Node::Name(column)] => Ok((vec![vec![format!("factor({column})")]], None)),
+            _ => Err(bad(format!(
+                "{func}(): factor() in a formula takes one column name, not {}; name a reference category with {{reference: {{column: category}}}}",
+                written(node)
+            ))),
+        },
+        Node::Call(name, _) if name == "C" || name == "as.factor" => Err(bad(format!(
+            "{func}(): write {} in a formula as factor(column)",
+            written(node)
         ))),
         Node::Call(..) => Err(bad(format!(
             "{func}(): {} inside a formula is not supported; add the transformed values as a column first",
@@ -331,6 +333,14 @@ fn names_in_order(node: &Node, out: &mut Vec<String>) {
             }
         }
         Node::Num(_) => {}
+        Node::Call(name, args) if name == "factor" => {
+            if let [Node::Name(column)] = args.as_slice() {
+                let name = format!("factor({column})");
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+            }
+        }
         Node::Call(_, args) => args.iter().for_each(|a| names_in_order(a, out)),
         Node::Bin(_, a, b) | Node::Bar(a, b, _) => {
             names_in_order(a, out);
@@ -435,12 +445,18 @@ fn from_expression(expr: &Spanned<Expr>, func: &str) -> Result<Node> {
                     "{func}(): a formula can hold column names, and this one calls something else; add the values as a column and name the column"
                 )));
             };
-            Node::Call(
-                name.clone(),
-                args.iter()
-                    .map(|arg| part(&arg.value))
-                    .collect::<Result<_>>()?,
-            )
+            let mut args: Vec<Node> = args
+                .iter()
+                .map(|arg| part(&arg.value))
+                .collect::<Result<_>>()?;
+            // How the parser holds `a:b`, which is no expression elsewhere.
+            if name == "__interaction" && args.len() == 2 {
+                let b = args.pop().expect("two");
+                let a = args.pop().expect("two");
+                Node::Bin(':', Box::new(a), Box::new(b))
+            } else {
+                Node::Call(name.clone(), args)
+            }
         }
         Expr::Str(text) => {
             return Err(bad(format!(
@@ -449,7 +465,7 @@ fn from_expression(expr: &Spanned<Expr>, func: &str) -> Result<Node> {
         }
         _ => {
             return Err(bad(format!(
-                "{func}(): a formula can hold only column names and + between them; add anything computed as a column and name the column"
+                "{func}(): a formula can hold only column names, factor(column) and + : * / - between them; add anything computed as a column and name the column"
             )))
         }
     })
@@ -607,7 +623,6 @@ pub(crate) fn read(formula: &Value, table: &Table, func: &str) -> Result<(String
             )))
         }
     };
-    let missing = |name: &str| bad(format!("column '{name}' not found in table"));
     if table.col_index(&response).is_none() {
         return Err(missing(&response));
     }
@@ -618,45 +633,56 @@ pub(crate) fn read(formula: &Value, table: &Table, func: &str) -> Result<(String
         .cloned()
         .collect();
     let right = fill_dot(right.unwrap_or_else(|| Node::Name(".".into())), &others);
-    check_removals(&right, func)?;
-    let terms = term_set(&[(true, right)], func)?;
-    for name in terms.terms.iter().flatten() {
-        if *name == response {
-            return Err(bad(format!(
-                "{func}(): column '{name}' is the outcome and cannot be a predictor too"
-            )));
-        }
-        if table.col_index(name).is_none() {
-            return Err(missing(name));
-        }
-    }
-    Ok((response, terms))
-}
-
-/// [`read`], for a model of columns as they are: no interactions, and always
-/// an intercept.
-pub(crate) fn read_columns(
-    formula: &Value,
-    table: &Table,
-    func: &str,
-) -> Result<(String, Vec<String>)> {
-    let (response, terms) = read(formula, table, func)?;
-    if let Some(term) = terms.terms.iter().find(|term| term.len() > 1) {
-        return Err(bad(format!(
-            "{func}(): the interaction {} in the formula is not supported; add a column with the product of {} and name it as a predictor",
-            term.join(":"),
-            term.join(" and ")
-        )));
-    }
+    let terms = checked_terms(right, table, Some(&response), func)?;
     if terms.terms.is_empty() {
         return Err(bad(format!(
             "{func}(): the formula has no predictor column; it needs at least one, as in \"{response} ~ x\""
         )));
     }
-    if !terms.intercept {
+    Ok((response, terms))
+}
+
+/// The terms of a right side, every column in them known to be there.
+fn checked_terms(
+    right: Node,
+    table: &Table,
+    response: Option<&str>,
+    func: &str,
+) -> Result<TermSet> {
+    check_removals(&right, func)?;
+    let terms = term_set(&[(true, right)], func)?;
+    for name in terms.terms.iter().flatten() {
+        let column = crate::design::source(name).0;
+        if response == Some(column) {
+            return Err(bad(format!(
+                "{func}(): column '{column}' is the outcome and cannot be a predictor too"
+            )));
+        }
+        if table.col_index(column).is_none() {
+            return Err(missing(column));
+        }
+    }
+    Ok(terms)
+}
+
+fn missing(name: &str) -> BioLangError {
+    bad(format!("column '{name}' not found in table"))
+}
+
+/// The terms of a formula of predictors alone, such as `"~ batch + group"`.
+pub(crate) fn read_predictors(formula: &Value, table: &Table, func: &str) -> Result<TermSet> {
+    let (left, right) = match formula {
+        Value::Str(text) if !text.trim_start().starts_with('~') => {
+            return Err(bad(format!(
+                "{func}(): the formula \"{text}\" must start with '~' and name only predictors, as in \"~ batch + group\""
+            )))
+        }
+        other => sides(other, table, func)?,
+    };
+    if right.is_some() {
         return Err(bad(format!(
-            "{func}(): the formula takes away the intercept, which is not supported; leave out '- 1' or '0 +'"
+            "{func}(): the formula must name only predictors, as in \"~ batch + group\"; leave out what is before the second '~'"
         )));
     }
-    Ok((response, terms.terms.into_iter().flatten().collect()))
+    checked_terms(fill_dot(left, &table.columns), table, None, func)
 }

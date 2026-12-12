@@ -27,7 +27,8 @@
 //! fixed interactions, and `cbind(successes, failures)` for a binomial
 //! outcome counted out of trials.
 
-use crate::formula::{same_term, term_set, tokenize, Node, Parser, TermSet};
+use crate::design;
+use crate::formula::{term_set, tokenize, Node, Parser, TermSet};
 use std::collections::HashMap;
 
 use bl_core::bio_core::stats_ops as dist;
@@ -480,132 +481,6 @@ struct Model {
     rows_dropped: usize,
 }
 
-/// Levels as model_design orders them: by number for coded values,
-/// alphabetically (ignoring case first) for text.
-fn order_levels(levels: &mut [(String, String, Option<f64>)]) {
-    if levels.iter().all(|(_, _, number)| number.is_some()) {
-        levels.sort_by(|a, b| a.2.unwrap().total_cmp(&b.2.unwrap()));
-    } else {
-        levels.sort_by(|a, b| {
-            a.0.to_lowercase()
-                .cmp(&b.0.to_lowercase())
-                .then(a.0.cmp(&b.0))
-        });
-    }
-}
-
-fn unique_levels(
-    table: &Table,
-    ix: usize,
-    rows: &[usize],
-    labelled: bool,
-) -> Vec<(String, String, Option<f64>)> {
-    let mut seen: Vec<(String, String, Option<f64>)> = Vec::new();
-    let mut index = HashMap::new();
-    for &r in rows {
-        let cell = &table.rows[r][ix];
-        let key = category_key(cell).expect("checked when the rows were chosen");
-        if index.contains_key(&key) {
-            continue;
-        }
-        index.insert(key.clone(), seen.len());
-        let label = if labelled {
-            table
-                .value_label(ix, cell)
-                .map(str::to_string)
-                .unwrap_or_else(|| key.clone())
-        } else {
-            key.clone()
-        };
-        let number = match cell {
-            Value::Str(_) | Value::Bool(_) => None,
-            other => numeric_cell(other),
-        };
-        seen.push((key, label, number));
-    }
-    order_levels(&mut seen);
-    seen
-}
-
-/// A predictor: its numbers, or its categories and each row's category.
-struct Variable {
-    name: String,
-    levels: Option<Vec<String>>,
-    values: Vec<f64>,
-}
-
-/// The columns of a term set, named and coded as R's model.matrix codes them:
-/// a category is compared with its reference when the term without it is
-/// already in the model (the intercept, for a main effect), and otherwise
-/// gets one column per category.
-fn design_columns(set: &TermSet, vars: &[Variable], n: usize) -> (Vec<String>, Vec<Vec<f64>>) {
-    let var = |name: &str| vars.iter().find(|v| v.name == name).expect("collected");
-    let mut names = Vec::new();
-    let mut columns = Vec::new();
-    let mut present: Vec<Vec<String>> = Vec::new();
-    if set.intercept {
-        names.push("(Intercept)".to_string());
-        columns.push(vec![1.0; n]);
-        present.push(Vec::new());
-    }
-    for term in &set.terms {
-        let mut built: Vec<(String, Vec<f64>)> = vec![(String::new(), vec![1.0; n])];
-        let mut spans_intercept = false;
-        for name in term {
-            let variable = var(name);
-            let parts: Vec<(String, Vec<f64>)> = match &variable.levels {
-                None => vec![(name.clone(), variable.values.clone())],
-                Some(levels) => {
-                    let rest: Vec<String> = term.iter().filter(|t| *t != name).cloned().collect();
-                    let contrasts = present.iter().any(|t| same_term(t, &rest));
-                    if !contrasts && term.len() == 1 {
-                        spans_intercept = true;
-                    }
-                    let first = usize::from(contrasts);
-                    (first..levels.len())
-                        .map(|level| {
-                            (
-                                format!("{name}{}", levels[level]),
-                                variable
-                                    .values
-                                    .iter()
-                                    .map(|&v| if v as usize == level { 1.0 } else { 0.0 })
-                                    .collect(),
-                            )
-                        })
-                        .collect()
-                }
-            };
-            let mut next = Vec::with_capacity(built.len() * parts.len());
-            for (part_name, part_values) in &parts {
-                for (built_name, built_values) in &built {
-                    let label = if built_name.is_empty() {
-                        part_name.clone()
-                    } else {
-                        format!("{built_name}:{part_name}")
-                    };
-                    let values = built_values
-                        .iter()
-                        .zip(part_values)
-                        .map(|(a, b)| a * b)
-                        .collect();
-                    next.push((label, values));
-                }
-            }
-            built = next;
-        }
-        for (name, values) in built {
-            names.push(name);
-            columns.push(values);
-        }
-        present.push(term.clone());
-        if spans_intercept {
-            present.push(Vec::new());
-        }
-    }
-    (names, columns)
-}
-
 fn prepare(
     spec: &Spec,
     table: &Table,
@@ -651,30 +526,25 @@ fn prepare(
         random.group.iter().for_each(|n| add(n, &mut groupers));
     }
     for name in predictors.iter().chain(&groupers) {
-        if spec.response.contains(name) {
+        if spec.response.iter().any(|r| r == design::source(name).0) {
             return Err(bad(format!(
                 "{func}(): '{name}' is the outcome and also a predictor or grouping column"
             )));
         }
     }
-    let predictor_ix = predictors
-        .iter()
-        .map(|name| column(name))
-        .collect::<Result<Vec<_>>>()?;
+    for name in &predictors {
+        column(design::source(name).0)?;
+    }
     let grouper_ix = groupers
         .iter()
         .map(|name| column(name))
         .collect::<Result<Vec<_>>>()?;
-    let categorical: Vec<bool> = predictor_ix
+    let sources: Vec<(&str, usize, bool)> = predictors
         .iter()
-        .map(|&ix| {
-            matches!(
-                table.col_meta_at(ix).and_then(|m| m.measure),
-                Some(bl_core::value::MeasureLevel::Nominal | bl_core::value::MeasureLevel::Ordinal)
-            ) || table
-                .rows
-                .iter()
-                .any(|row| matches!(row[ix], Value::Str(_)) && !table.is_missing(ix, &row[ix]))
+        .map(|name| {
+            let source = design::source(name).0;
+            let ix = table.col_index(source).expect("checked");
+            (source, ix, design::is_category(table, name))
         })
         .collect();
 
@@ -704,12 +574,12 @@ fn prepare(
                 )));
             }
         }
-        for ((name, &ix), &cat) in predictors.iter().zip(&predictor_ix).zip(&categorical) {
-            let cell = &row[ix];
-            if table.is_missing(ix, cell) {
+        for (name, ix, cat) in &sources {
+            let cell = &row[*ix];
+            if table.is_missing(*ix, cell) {
                 complete = false;
-            } else if (cat && category_key(cell).is_none())
-                || (!cat && numeric_cell(cell).is_none())
+            } else if (*cat && category_key(cell).is_none())
+                || (!*cat && numeric_cell(cell).is_none())
             {
                 return Err(bad(format!(
                     "{func}(): column '{name}' holds {} at row {}, which is not a number or a category",
@@ -743,80 +613,10 @@ fn prepare(
         )));
     }
 
-    // Predictors: numbers, or categories in order, the reference first.
-    let mut vars = Vec::new();
-    for ((name, &ix), &cat) in predictors.iter().zip(&predictor_ix).zip(&categorical) {
-        if !cat {
-            vars.push(Variable {
-                name: name.clone(),
-                levels: None,
-                values: used
-                    .iter()
-                    .map(|&r| numeric_cell(&table.rows[r][ix]).expect("checked"))
-                    .collect(),
-            });
-            continue;
-        }
-        let mut levels = unique_levels(table, ix, &used, true);
-        if let Some(choice) = references.and_then(|r| r.get(name.as_str())) {
-            let wanted = category_key(choice).unwrap_or_default();
-            let at =
-                levels
-                    .iter()
-                    .position(|(key, label, _)| *key == wanted || *label == wanted)
-                    .ok_or_else(|| {
-                        bad(format!(
-                        "{func}(): '{wanted}' is not a category of '{name}'; the categories are {}",
-                        levels.iter().map(|l| l.1.as_str()).collect::<Vec<_>>().join(", ")
-                    ))
-                    })?;
-            let reference = levels.remove(at);
-            levels.insert(0, reference);
-        }
-        if levels.len() < 2 {
-            return Err(bad(format!(
-                "{func}(): '{name}' has only one category ({}) in the rows used, so there is nothing to compare it with",
-                levels[0].1
-            )));
-        }
-        let position: HashMap<&str, usize> = levels
-            .iter()
-            .enumerate()
-            .map(|(i, (key, _, _))| (key.as_str(), i))
-            .collect();
-        let values = used
-            .iter()
-            .map(|&r| {
-                let key = category_key(&table.rows[r][ix]).expect("checked");
-                position[key.as_str()] as f64
-            })
-            .collect();
-        vars.push(Variable {
-            name: name.clone(),
-            levels: Some(levels.into_iter().map(|(_, label, _)| label).collect()),
-            values,
-        });
-    }
-    if let Some(choices) = references {
-        for (name, _) in choices.iter() {
-            match vars.iter().find(|v| v.name == name.as_str()) {
-                Some(Variable { levels: Some(_), .. }) => {}
-                Some(_) => {
-                    return Err(bad(format!(
-                        "{func}(): '{name}' is numeric, so it has no reference category; set_measure(t, \"{name}\", \"nominal\") makes coded values categories"
-                    )))
-                }
-                None => {
-                    return Err(bad(format!(
-                        "{func}(): reference names '{name}', which is not a predictor in the formula"
-                    )))
-                }
-            }
-        }
-    }
+    let vars = design::variables(table, &predictors, &used, references, func)?;
 
     // Fixed effects.
-    let (fixed_names, fixed_columns) = design_columns(&spec.fixed, &vars, n);
+    let (fixed_names, fixed_columns) = design::design_columns(&spec.fixed, &vars, n);
     let p = fixed_names.len();
     let mut x = vec![0.0; n * p];
     for (c, values) in fixed_columns.iter().enumerate() {
@@ -828,7 +628,7 @@ fn prepare(
     // Grouping factors: each column's levels, then each combination present.
     let mut group_levels: HashMap<String, (HashMap<String, usize>, Vec<String>)> = HashMap::new();
     for (name, &ix) in groupers.iter().zip(&grouper_ix) {
-        let levels = unique_levels(table, ix, &used, false);
+        let levels = design::unique_levels(table, ix, &used, false);
         let position = levels
             .iter()
             .enumerate()
@@ -839,7 +639,7 @@ fn prepare(
     }
     let mut terms = Vec::new();
     for random in &spec.random {
-        let (effects, columns) = design_columns(&random.lhs, &vars, n);
+        let (effects, columns) = design::design_columns(&random.lhs, &vars, n);
         let k = effects.len();
         let mut combos: Vec<Vec<usize>> = Vec::with_capacity(n);
         for &r in &used {

@@ -49,14 +49,10 @@ fn both(formula: &str) -> Vec<(String, Result<Value, String>)> {
 #[test]
 fn a_term_that_cannot_be_fitted_is_an_error_that_names_it() {
     for (formula, said) in [
-        ("y ~ x + factor(c)", "factor(c)"),
-        ("y ~ factor(c)", "factor(c)"),
-        ("y ~ x * c", "x:c"),
-        ("y ~ x / c", "x:c"),
         ("y ~ log(x)", "log(x)"),
+        ("y ~ C(c)", "factor(column)"),
+        ("y ~ x * log(c)", "log(c)"),
         ("y ~ x + log(x) + c", "log(x)"),
-        ("y ~ x - 1", "intercept"),
-        ("y ~ 0 + x", "intercept"),
         ("y ~ x - c", "- c"),
         ("y ~ x + 2", "2"),
         ("y ~ 1", "no predictor"),

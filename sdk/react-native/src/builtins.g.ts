@@ -2792,7 +2792,7 @@ export interface BioLangBuiltins {
    */
   glimpse(table: unknown): BioJsValue;
   /**
-   * Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.
+   * Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.
    *
    * BioLang: `glm(formula, table, family_or_options?) → Record`
    * @param familyOrOptions Optional.
@@ -4039,15 +4039,16 @@ export interface BioLangBuiltins {
    */
   llmModels(): BioJsValue;
   /**
-   * Fits ordinary least squares, lm(x, y) on numeric lists or lm("y ~ x1 + x2", table): one predictor gives slope, intercept, r_squared, p_value, std_error; several give coefficients, std_errors, p_values, adj_r_squared.
+   * Ordinary least squares: lm(x, y) on numeric lists or lm("y ~ x1 + x2", table). One number as predictor gives slope, intercept, r_squared, p_value, std_error; any other formula gives terms, coefficients, std_errors, t_values, p_values, r_squared, adj_r_squared, f_statistic and the references. In a formula a text column is categories and factor(x) makes a coded one so, a:b is an interaction, a * b both and their interaction, and - 1 leaves out the intercept, all coded as R codes them. Each category is compared with the first unless {reference: {col: level}} names another. A term that cannot be fitted is an error.
    *
-   * BioLang: `lm(x_or_formula, y_or_table) → Record`
+   * BioLang: `lm(x_or_formula, y_or_table, options?) → Record`
    *
    * ```biolang
    * lm([1,2,3], [2,4,6])  # → {slope: 2.0, r2: 1.0, ...}
    * ```
+   * @param options Optional.
    */
-  lm(xOrFormula: unknown, yOrTable: unknown): BioJsValue;
+  lm(xOrFormula: unknown, yOrTable: unknown, options?: unknown): BioJsValue;
   /**
    * Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as "score ~ arm * visit + (visit | subject)": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another.
    *
@@ -4453,6 +4454,17 @@ export interface BioLangBuiltins {
    * BioLang: `mode(x) → Float`
    */
   mode(x: unknown): BioJsValue;
+  /**
+   * The design matrix of a formula of predictors such as "~ batch + group", with a row for each row of the table and columns named and coded as R's model.matrix names and codes them: text, nominal columns and factor(x) as categories compared with the first (or with {reference: {col: level}}), a:b and a * b as interactions, 0 + for no intercept. {rows: "sample"} names the rows from a column. A missing value in a column used is an error.
+   *
+   * BioLang: `model_matrix(table, formula, options?) → Matrix`
+   *
+   * ```biolang
+   * model_matrix(samples, "~ batch + group")  # columns (Intercept), batchb, grouptreated
+   * ```
+   * @param options Optional.
+   */
+  modelMatrix(table: unknown, formula: unknown, options?: unknown): BioJsValue;
   /**
    * Returns each cell's mean expression over the given 0-based gene columns of a cells x genes matrix (dense or sparse); an empty gene list gives 0.
    *
@@ -9505,7 +9517,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["lines", "lines", 1, 1],
   ["listDir", "list_dir", 1, 1],
   ["llmModels", "llm_models", 0, 0],
-  ["lm", "lm", 2, 2],
+  ["lm", "lm", 2, 3],
   ["lmer", "lmer", 2, 3],
   ["loadMaxquant", "load_maxquant", 1, 2],
   ["loadPpi", "load_ppi", 1, 2],
@@ -9566,6 +9578,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["missingnessData", "missingness_data", 1, 2],
   ["mkdir", "mkdir", 1, 1],
   ["mode", "mode", 1, 1],
+  ["modelMatrix", "model_matrix", 2, 3],
   ["moduleScore", "module_score", 2, 2],
   ["month", "month", 1, 1],
   ["mosaicData", "mosaic_data", 1, 2],

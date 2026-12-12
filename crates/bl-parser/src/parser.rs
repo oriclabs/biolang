@@ -69,6 +69,19 @@ enum Precedence {
     Call,     // () . []
 }
 
+/// `left op right`, spanning both.
+fn binary(op: BinaryOp, left: Spanned<Expr>, right: Spanned<Expr>) -> Spanned<Expr> {
+    let span = left.span.merge(right.span);
+    Spanned::new(
+        Expr::Binary {
+            op,
+            left: Box::new(left),
+            right: Box::new(right),
+        },
+        span,
+    )
+}
+
 impl Parser {
     pub fn new(tokens: Vec<Token>) -> Self {
         let mut comments = Vec::new();
@@ -2059,10 +2072,9 @@ impl Parser {
         // Check for ~ separator (R-style: ~response ~ predictor1 + predictor2)
         if self.check(&TokenKind::Tilde) {
             self.advance(); // consume inner ~
-                            // The right-hand side is a sum of predictors, so `+` belongs to
-                            // it. Parsing at Addition stopped before the first `+`, leaving
-                            // `~y ~ x1 + x2` as a formula plus a variable named x2.
-            let rhs = self.parse_precedence(Precedence::Range)?;
+                            // Read here and not as an expression, where `+` would end the
+                            // formula and `a:b` would not be read at all.
+            let rhs = self.parse_formula_terms()?;
             let span = start.merge(rhs.span);
             // `~y ~ x` is held as `~(y - ~x)`. The inner formula marks the
             // right side, so it cannot be taken for `~(y - x)`.
@@ -2080,6 +2092,88 @@ impl Parser {
             let span = start.merge(lhs.span);
             Ok(Spanned::new(Expr::Formula(Box::new(lhs)), span))
         }
+    }
+
+    /// A sum of formula terms. `:` binds tightest, then `*` and `/`, then
+    /// `+` and `-`, as in R.
+    fn parse_formula_terms(&mut self) -> Result<Spanned<Expr>> {
+        let mut left = if self.check(&TokenKind::Minus) {
+            let start = self.current_span();
+            self.advance();
+            let term = self.parse_formula_product()?;
+            let span = start.merge(term.span);
+            Spanned::new(
+                Expr::Unary {
+                    op: UnaryOp::Neg,
+                    expr: Box::new(term),
+                },
+                span,
+            )
+        } else {
+            self.parse_formula_product()?
+        };
+        loop {
+            let op = match self.current_kind() {
+                TokenKind::Plus => BinaryOp::Add,
+                TokenKind::Minus => BinaryOp::Sub,
+                _ => return Ok(left),
+            };
+            self.advance();
+            self.skip_newlines();
+            let right = self.parse_formula_product()?;
+            left = binary(op, left, right);
+        }
+    }
+
+    fn parse_formula_product(&mut self) -> Result<Spanned<Expr>> {
+        let mut left = self.parse_formula_interaction()?;
+        loop {
+            let op = match self.current_kind() {
+                TokenKind::Star => BinaryOp::Mul,
+                TokenKind::Slash => BinaryOp::Div,
+                _ => return Ok(left),
+            };
+            self.advance();
+            self.skip_newlines();
+            let right = self.parse_formula_interaction()?;
+            left = binary(op, left, right);
+        }
+    }
+
+    /// `a:b`, held as the call `__interaction(a, b)`: it is not an
+    /// expression anywhere else.
+    fn parse_formula_interaction(&mut self) -> Result<Spanned<Expr>> {
+        let mut left = self.parse_formula_atom()?;
+        while self.check(&TokenKind::Colon) {
+            self.advance();
+            let right = self.parse_formula_atom()?;
+            let span = left.span.merge(right.span);
+            let part = |value| Arg {
+                name: None,
+                value,
+                spread: false,
+            };
+            left = Spanned::new(
+                Expr::Call {
+                    callee: Box::new(Spanned::new(Expr::Ident("__interaction".into()), span)),
+                    args: vec![part(left), part(right)],
+                },
+                span,
+            );
+        }
+        Ok(left)
+    }
+
+    fn parse_formula_atom(&mut self) -> Result<Spanned<Expr>> {
+        if self.check(&TokenKind::LParen) {
+            self.advance();
+            self.skip_newlines();
+            let inner = self.parse_formula_terms()?;
+            self.skip_newlines();
+            self.expect(TokenKind::RParen)?;
+            return Ok(inner);
+        }
+        self.parse_precedence(Precedence::Multiply)
     }
 
     fn parse_if_expr(&mut self) -> Result<Spanned<Expr>> {

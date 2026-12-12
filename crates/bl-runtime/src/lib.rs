@@ -24,6 +24,7 @@ pub mod crispr;
 pub mod csv;
 pub mod datetime;
 pub mod deconvolution;
+pub mod design;
 pub mod dose_response;
 pub mod drug;
 pub mod env;

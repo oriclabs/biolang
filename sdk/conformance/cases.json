@@ -188,6 +188,15 @@
         {"eval": "let p = plot([{x: 1, a: 2}, {x: 2, a: 4}] |> to_table())\nplot_grid([p, p, p], {layout: [\"AAB\", \"CCB\"], widths: [1, 1, 2], format: \"spec\"}).panels.width", "expect": {"ok": true, "value": [648.0, 630.0, 648.0]}},
         {"eval": "let p = plot([{x: 1, a: 2}, {x: 2, a: 4}] |> to_table())\nplot_grid([p, p], {layout: [\"AAB\", \"BAA\"]})", "expect": {"ok": false, "error_contains": "not a rectangle"}}
       ]
+    },
+    {
+      "name": "a formula fits every term or says why not",
+      "steps": [
+        {"eval": "let t = table({y: [1.0, 2.0, 4.0, 7.0, 3.0, 5.0], g: [\"a\", \"b\", \"a\", \"b\", \"a\", \"b\"], n: [1, 1, 2, 2, 3, 3]})\nlm(\"y ~ g * factor(n)\", table({y: [1.0, 2.0, 4.0, 7.0, 3.0, 5.0, 1.5], g: [\"a\", \"b\", \"a\", \"b\", \"a\", \"b\", \"a\"], n: [1, 1, 2, 2, 3, 3, 1]})).terms", "expect": {"ok": true, "value": ["(Intercept)", "gb", "factor(n)2", "factor(n)3", "gb:factor(n)2", "gb:factor(n)3"]}},
+        {"eval": "let t = table({y: [1.0, 2.0, 4.0, 7.0, 3.0, 5.0], g: [\"a\", \"b\", \"a\", \"b\", \"a\", \"b\"], n: [1, 1, 2, 2, 3, 3]})\nlen(lm(~y ~ g + factor(n), t).coefficients)", "expect": {"ok": true, "value": 4}},
+        {"eval": "let t = table({y: [1.0, 2.0, 4.0, 7.0, 3.0, 5.0], g: [\"a\", \"b\", \"a\", \"b\", \"a\", \"b\"], n: [1, 1, 2, 2, 3, 3]})\nlm(~y ~ log(n) + g, t)", "expect": {"ok": false, "error_contains": "log(n)"}},
+        {"eval": "let t = table({y: [1.0, 2.0, 4.0, 7.0, 3.0, 5.0], g: [\"a\", \"b\", \"a\", \"b\", \"a\", \"b\"], n: [1, 1, 2, 2, 3, 3]})\nrow_sums(model_matrix(t, \"~ g:n\"))", "expect": {"ok": true, "value": [2.0, 2.0, 3.0, 3.0, 4.0, 4.0]}}
+      ]
     }
   ]
 }

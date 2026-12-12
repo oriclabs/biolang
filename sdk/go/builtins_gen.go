@@ -3992,7 +3992,7 @@ func (s *Session) Glimpse(table any) (string, error) {
 	return asStr("glimpse")(s.Call("glimpse", table))
 }
 
-// Glm calls the BioLang builtin glm. Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.
+// Glm calls the BioLang builtin glm. Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.
 //
 //	glm(formula, table, family_or_options?) → Record
 //
@@ -5798,17 +5798,19 @@ func (s *Session) LlmModels() (map[string]any, error) {
 	return asRecord("llm_models")(s.Call("llm_models"))
 }
 
-// Lm calls the BioLang builtin lm. Fits ordinary least squares, lm(x, y) on numeric lists or lm("y ~ x1 + x2", table): one predictor gives slope, intercept, r_squared, p_value, std_error; several give coefficients, std_errors, p_values, adj_r_squared.
+// Lm calls the BioLang builtin lm. Ordinary least squares: lm(x, y) on numeric lists or lm("y ~ x1 + x2", table). One number as predictor gives slope, intercept, r_squared, p_value, std_error; any other formula gives terms, coefficients, std_errors, t_values, p_values, r_squared, adj_r_squared, f_statistic and the references. In a formula a text column is categories and factor(x) makes a coded one so, a:b is an interaction, a * b both and their interaction, and - 1 leaves out the intercept, all coded as R codes them. Each category is compared with the first unless {reference: {col: level}} names another. A term that cannot be fitted is an error.
 //
-//	lm(x_or_formula, y_or_table) → Record
+//	lm(x_or_formula, y_or_table, options?) → Record
 //
 // Example, in BioLang:
 //
 //	lm([1,2,3], [2,4,6])  # → {slope: 2.0, r2: 1.0, ...}
 //
+// options is optional: pass one value or none.
+//
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) Lm(xOrFormula any, yOrTable any) (map[string]any, error) {
-	return asRecord("lm")(s.Call("lm", xOrFormula, yOrTable))
+func (s *Session) Lm(xOrFormula any, yOrTable any, options ...any) (map[string]any, error) {
+	return asRecord("lm")(s.Call("lm", append([]any{xOrFormula, yOrTable}, options...)...))
 }
 
 // Lmer calls the BioLang builtin lmer. Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as "score ~ arm * visit + (visit | subject)": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another.
@@ -6369,6 +6371,19 @@ func (s *Session) Mkdir(path any) (any, error) {
 // Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) Mode(x any) (float64, error) {
 	return asFloat("mode")(s.Call("mode", x))
+}
+
+// ModelMatrix calls the BioLang builtin model_matrix. The design matrix of a formula of predictors such as "~ batch + group", with a row for each row of the table and columns named and coded as R's model.matrix names and codes them: text, nominal columns and factor(x) as categories compared with the first (or with {reference: {col: level}}), a:b and a * b as interactions, 0 + for no intercept. {rows: "sample"} names the rows from a column. A missing value in a column used is an error.
+//
+//	model_matrix(table, formula, options?) → Matrix
+//
+// Example, in BioLang:
+//
+//	model_matrix(samples, "~ batch + group")  # columns (Intercept), batchb, grouptreated
+//
+// options is optional: pass one value or none.
+func (s *Session) ModelMatrix(table any, formula any, options ...any) (any, error) {
+	return s.Call("model_matrix", append([]any{table, formula}, options...)...)
 }
 
 // ModuleScore calls the BioLang builtin module_score. Returns each cell's mean expression over the given 0-based gene columns of a cells x genes matrix (dense or sparse); an empty gene list gives 0.

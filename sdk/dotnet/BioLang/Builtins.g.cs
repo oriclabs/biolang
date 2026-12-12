@@ -4535,7 +4535,7 @@ public sealed partial class Session
     public string Glimpse(JsonNode? table) =>
         ReturnType.Str("glimpse", InvokeBuiltin("glimpse", 1, [table]));
 
-    /// <summary>Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.</summary>
+    /// <summary>Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.</summary>
     /// <remarks>
     /// <para>BioLang: <c>glm(formula, table, family_or_options?) → Record</c></para>
     /// </remarks>
@@ -6587,19 +6587,20 @@ public sealed partial class Session
     public JsonObject LlmModels() =>
         ReturnType.Record("llm_models", InvokeBuiltin("llm_models", 0, []));
 
-    /// <summary>Fits ordinary least squares, lm(x, y) on numeric lists or lm("y ~ x1 + x2", table): one predictor gives slope, intercept, r_squared, p_value, std_error; several give coefficients, std_errors, p_values, adj_r_squared.</summary>
+    /// <summary>Ordinary least squares: lm(x, y) on numeric lists or lm("y ~ x1 + x2", table). One number as predictor gives slope, intercept, r_squared, p_value, std_error; any other formula gives terms, coefficients, std_errors, t_values, p_values, r_squared, adj_r_squared, f_statistic and the references. In a formula a text column is categories and factor(x) makes a coded one so, a:b is an interaction, a * b both and their interaction, and - 1 leaves out the intercept, all coded as R codes them. Each category is compared with the first unless {reference: {col: level}} names another. A term that cannot be fitted is an error.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>lm(x_or_formula, y_or_table) → Record</c></para>
+    /// <para>BioLang: <c>lm(x_or_formula, y_or_table, options?) → Record</c></para>
     /// <code>
     /// lm([1,2,3], [2,4,6])  # → {slope: 2.0, r2: 1.0, ...}
     /// </code>
     /// </remarks>
     /// <param name="xOrFormula">Required.</param>
     /// <param name="yOrTable">Required.</param>
+    /// <param name="options">Optional.</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonObject Lm(JsonNode? xOrFormula, JsonNode? yOrTable) =>
-        ReturnType.Record("lm", InvokeBuiltin("lm", 2, [xOrFormula, yOrTable]));
+    public JsonObject Lm(JsonNode? xOrFormula, JsonNode? yOrTable, JsonNode? options = null) =>
+        ReturnType.Record("lm", InvokeBuiltin("lm", 2, [xOrFormula, yOrTable, options]));
 
     /// <summary>Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as "score ~ arm * visit + (visit | subject)": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another.</summary>
     /// <remarks>
@@ -7247,6 +7248,20 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public double Mode(JsonNode? x) =>
         ReturnType.Float("mode", InvokeBuiltin("mode", 1, [x]));
+
+    /// <summary>The design matrix of a formula of predictors such as "~ batch + group", with a row for each row of the table and columns named and coded as R's model.matrix names and codes them: text, nominal columns and factor(x) as categories compared with the first (or with {reference: {col: level}}), a:b and a * b as interactions, 0 + for no intercept. {rows: "sample"} names the rows from a column. A missing value in a column used is an error.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>model_matrix(table, formula, options?) → Matrix</c></para>
+    /// <code>
+    /// model_matrix(samples, "~ batch + group")  # columns (Intercept), batchb, grouptreated
+    /// </code>
+    /// </remarks>
+    /// <param name="table">Required.</param>
+    /// <param name="formula">Required.</param>
+    /// <param name="options">Optional.</param>
+    /// <returns>The value (Matrix), in the wire format.</returns>
+    public JsonNode? ModelMatrix(JsonNode? table, JsonNode? formula, JsonNode? options = null) =>
+        InvokeBuiltin("model_matrix", 2, [table, formula, options]);
 
     /// <summary>Returns each cell's mean expression over the given 0-based gene columns of a cells x genes matrix (dense or sparse); an empty gene list gives 0.</summary>
     /// <remarks>

@@ -598,7 +598,7 @@ hypothesis testing.
 | `pairwise_ttest(groups, options?) -> Record` | Explicit pairwise t-tests; defaults to Welch with Holm correction. Supports `variance: "welch"|"pooled"` and `adjust: "holm"|"bonferroni"|"bh"|"none"`. |
 | `fisher_exact(a, b, c, d, options?) -> Record` | Fisher's exact test on a 2x2 table; labels its sample cross-product odds ratio and Wald log-odds confidence interval. |
 | `p_adjust(pvals, method?) -> List[Float]` | Multiple testing correction (default: Benjamini-Hochberg) |
-| `lm(xs, ys) -> Record` | Simple linear regression; returns `{slope, intercept, r_squared}` |
+| `lm(xs, ys) -> Record` | Simple linear regression; returns `{slope, intercept, r_squared}`. `lm("y ~ x1 + x2", table)` takes several predictors: see [model formulas](#model-formulas) |
 | `ks_test(xs, ys) -> Record` | Kolmogorov-Smirnov test |
 | `mean_phred(quals) -> Float` | Mean Phred quality score from a quality string |
 
@@ -1177,6 +1177,43 @@ defaults.
 | `bootstrap_ci(values, n, conf)` | 3 | Percentile bootstrap CI; returns `{mean, lower, upper, std_err}` |
 | `genomic_inflation(p_values)` | 1 | Genomic inflation factor λ from GWAS p-values |
 | `pearson_correlation(x, y)` | 2 | Pearson r; NaN when either input does not vary |
+
+### Model formulas
+
+`lm`, `glm` and `model_matrix` read a formula the way R does, as text
+(`"y ~ x + group"`) or as a literal (`~y ~ x + group`). The two forms take the
+same things.
+
+| Term | Meaning |
+|---|---|
+| `x` | A numeric column as it is. A text column, or one declared with `set_measure(t, col, "nominal")`, is categories: one coefficient for each but the first, which is the reference |
+| `factor(x)` | A column of codes as categories |
+| `a:b` | The interaction of two columns |
+| `a * b` | `a + b + a:b` |
+| `a / b` | `a + a:b` |
+| `- 1` or `0 +` | No intercept |
+| `.` | Every column but the outcome (text form) |
+
+`{reference: {group: "control"}}` names the category the others are compared
+with. Anything else, such as `log(x)`, is an error: add the values as a column
+and name the column. A term is never left out of the model without saying so.
+
+| Builtin | Arity | Description |
+|---|---|---|
+| `lm(formula, table, options?)` | 2-3 | Least squares: `terms`, `coefficients`, `std_errors`, `t_values`, `p_values`, `r_squared`, `adj_r_squared`, `f_statistic`, `f_p_value` and `references` |
+| `glm(formula, table, family_or_options?)` | 2-3 | Generalised linear model: `binomial`, `gaussian`, `poisson`, `quasipoisson` or `negative_binomial` |
+| `model_matrix(table, formula, options?)` | 2-3 | The design matrix of `"~ batch + group"`, columns named as R names them. `{rows: "sample"}` names the rows |
+
+```biolang
+let plants = table({
+  height: [20.1, 22.4, 25.3, 27.9, 19.2, 24.8],
+  light: ["low", "low", "high", "high", "low", "high"],
+  water: [1, 2, 1, 2, 1, 2]
+})
+let fit = lm("height ~ light + factor(water)", plants, {reference: {light: "low"}})
+println(fit.terms)         # [(Intercept), lighthigh, factor(water)2]
+println(fit.references)    # {light: low, factor(water): 1}
+```
 
 ### Mixed-effects models
 

@@ -567,6 +567,7 @@ min_phred
 minimizers
 missingness_data
 mode
+model_matrix
 module_score
 month
 mosaic_data
