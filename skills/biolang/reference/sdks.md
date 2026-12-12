@@ -50,6 +50,7 @@ with bl.Session() as s:                # a session with its own variables
   array goes in as a Matrix; NaN and None go in as nil.
 - Errors raise `bl.BioLangError` with `.kind` (`TypeError`, `NameError`, `ArgumentError`, ...).
   Printing goes to `sys.stdout`. Ctrl-C interrupts; `session.interrupt()` from another thread.
+- In Jupyter: `%load_ext biolang`, then cells starting `%%biolang -i python_vars -o biolang_vars` (one shared session; tables and plots shown), or `x = %biolang expr`.
 - A Python function cannot be passed in: define it in BioLang with `eval` and pass its name.
 
 ## R

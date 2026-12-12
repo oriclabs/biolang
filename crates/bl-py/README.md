@@ -80,6 +80,35 @@ A function value can be called: `s.call(s.eval("|x| x * 2"), 21)` gives 42.
   share one session. Use `bl.call("name", ...)` for a builtin whose name the
   module uses itself (`eval`, `call`, `session`, `version`).
 
+## In Jupyter
+
+```
+%load_ext biolang
+```
+
+adds BioLang cells to a Jupyter or IPython session:
+
+```
+%%biolang -i counts -o top
+let top = counts |> filter(|r| r.count > 100)
+top
+```
+
+- The value of the last expression is the cell's output: a Table or Matrix
+  shows as a table, a plot as a picture. A plot that is printed is shown too.
+- `-i` (`--in`) gives the cell Python variables: `-i counts,samples`, or
+  `-i genes=adata.var` under another name. `-o` (`--out`) makes BioLang
+  variables Python ones after the cell: here `top` is a `bl.Table`, and
+  `top.to_pandas()` a DataFrame.
+- Cells share one session, the one of `bl.eval(...)` and `bl.session()`, so a
+  cell can use what an earlier one defined. `%%biolang --reset` starts again.
+- `%biolang` runs one line and gives its value to Python:
+  `n = %biolang nrow(top)`.
+- An error shows BioLang's own message, with the line in the cell, and stops
+  "Run All". The stop button stops a long run and keeps the session.
+
+Notebooks colour the cells as Python, since they do not know BioLang.
+
 ## Giving an AI assistant your session
 
 `bl mcp` lets an assistant run BioLang in a session of its own.

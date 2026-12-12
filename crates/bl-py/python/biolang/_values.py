@@ -331,6 +331,21 @@ class Matrix:
     def __repr__(self) -> str:
         return f"Matrix {self.nrow} x {self.ncol}"
 
+    def _repr_html_(self) -> str:
+        wide = min(self.ncol, 12)
+        names = self.row_names
+        cut = "<th>...</th>" if self.ncol > wide else ""
+        head = ("<th></th>" if names else "") + "".join(
+            f"<th>{html.escape(c)}</th>"
+            for c in (self.col_names or [str(i) for i in range(self.ncol)])[:wide]) + cut
+        body = ""
+        for i, row in enumerate(self.rows()[:20]):
+            name = f"<th>{html.escape(names[i])}</th>" if names else ""
+            cells = "".join(f"<td>{v:.6g}</td>" for v in row[:wide])
+            body += f"<tr>{name}{cells}{'<td>...</td>' if cut else ''}</tr>"
+        return (f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+                f"<p>Matrix {self.nrow} x {self.ncol}</p>")
+
 
 def _short(value: Any) -> str:
     text = "nil" if value is None else str(value)

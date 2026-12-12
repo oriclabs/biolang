@@ -560,7 +560,7 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/venv"
           if [ -f "$RUNNER_TEMP/venv/Scripts/python.exe" ]; then py="$RUNNER_TEMP/venv/Scripts/python.exe"; else py="$RUNNER_TEMP/venv/bin/python"; fi
-          "$py" -m pip install crates/bl-py/dist/*.whl numpy pandas
+          "$py" -m pip install crates/bl-py/dist/*.whl numpy pandas ipython
           # From outside the source tree, so the installed wheel is what imports.
           cd "$RUNNER_TEMP"
           "$py" -c "import biolang; print(biolang.__file__)"
@@ -588,7 +588,7 @@ jobs:
       - name: Install it in a clean environment and run the tests
         run: |
           python -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install dist/biolang-*.tar.gz numpy pandas
+          "$RUNNER_TEMP/venv/bin/pip" install dist/biolang-*.tar.gz numpy pandas ipython
           cd "$RUNNER_TEMP"
           cat > check.py <<'EOF'
           import biolang as bl

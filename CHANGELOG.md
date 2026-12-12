@@ -123,6 +123,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `--plot kitty|iterm|sixel|blocks` or `BIOLANG_PLOT` asks for one elsewhere,
   and `--plot unicode` keeps the Braille preview. Redirected output is the SVG,
   as before.
+- **BioLang cells in Jupyter.** With the Python package, `%load_ext biolang` adds
+  `%%biolang` cells: `-i` gives a cell Python variables, `-o` makes its variables
+  Python ones, tables and plots are shown, and the cells share one session.
+  `%biolang` runs one line.
 - **A failed run in the browser and npm engine keeps its figures.** `results`
   and `trace` now hold what was displayed before the error, as `output` already
   held what was printed. The C interface returns printed text after an internal
