@@ -5492,13 +5492,13 @@
       "title": "fpkm",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a missing length counts as 1000.",
-      "body": "# fpkm\n\nReturns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a missing length counts as 1000.\n\n## Signature\n\n```biolang\nfpkm(counts, lengths, total_reads) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 3, maximum 3",
+      "summary": "Returns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a gene without a length is an error.",
+      "body": "# fpkm\n\nReturns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a gene without a length is an error.\n\n## Signature\n\n```biolang\nfpkm(counts, lengths, total_reads) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 3, maximum 3",
       "signature": "fpkm(counts, lengths, total_reads) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "fpkm fpkm(counts, lengths, total_reads) → table bio returns a table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a missing length counts as 1000."
+      "keywords": "fpkm fpkm(counts, lengths, total_reads) → table bio returns a table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a gene without a length is an error."
     },
     {
       "id": "builtin:fragment_size_dist",

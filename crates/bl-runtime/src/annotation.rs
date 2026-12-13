@@ -78,11 +78,8 @@ fn require_col(t: &Table, name: &str, func: &str) -> Result<usize> {
         .ok_or_else(|| BioLangError::type_error(format!("{func}() requires column '{name}'"), None))
 }
 
-fn str_val(v: &Value) -> &str {
-    match v {
-        Value::Str(s) => s.as_str(),
-        _ => "",
-    }
+fn str_val(v: &Value) -> std::borrow::Cow<'_, str> {
+    v.as_name().unwrap_or_default()
 }
 
 /// Parse GTF attribute string: `key "value"; key2 "value2";`

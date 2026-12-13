@@ -234,7 +234,7 @@ fn test_ora_wrong_bg_size_type() {
 
 #[test]
 fn test_ora_genes_with_non_string_elements() {
-    let genes = Value::List((vec![Value::Int(1), Value::Int(2)]).into());
+    let genes = Value::List((vec![Value::Bool(true), Value::Nil]).into());
     let sets = gene_sets(vec![("s1", vec!["A"])]);
     let result = call_enrich_builtin("ora", vec![genes, sets, Value::Int(100)]);
     assert!(result.is_err(), "non-Str gene names should error");

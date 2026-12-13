@@ -1,6 +1,7 @@
 //! qPCR analysis builtins: ΔCt, ΔΔCt fold change, PCR efficiency, reference normalization,
 //! and geNorm stability scoring.
 
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::{Arity, Table, Value};
 
@@ -398,7 +399,7 @@ fn builtin_genorm_stability(args: Vec<Value>) -> Result<Value> {
     }
 
     // Sort ascending (lowest M = most stable)
-    m_scores.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+    m_scores.sort_by(|a, b| a.1.order(&b.1));
 
     let columns = vec!["gene_idx".to_string(), "m_score".to_string()];
     let result_rows: Vec<Vec<Value>> = m_scores

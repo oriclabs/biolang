@@ -6,6 +6,7 @@
 //! `pnbinom(k, size, prob)`, `phyper(x, m, n, k)`. Every function is checked
 //! against R in `tests/stats_gaps_tests.rs`.
 
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::bio_core::stats_ops as core;
 use bl_core::error::{BioLangError, Result};
 use bl_core::value::{Arity, RecordMap, Table, Value};
@@ -285,8 +286,27 @@ pub fn call_stats_extra_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 None => f(0.0),
                 Some(x) if name == "dhyper" => f(pmf(x)),
                 Some(x) => {
-                    let top = x.min(k).min(m) as i64;
-                    f((0..=top).map(|i| pmf(i as f64)).sum::<f64>().min(1.0))
+                    let (first, last) = ((k - n).max(0.0), k.min(m));
+                    if x < first || x >= last {
+                        return f(if x < first { 0.0 } else { 1.0 });
+                    }
+                    // Add up the shorter tail, from its largest term outwards,
+                    // until the terms no longer count.
+                    let lower = x <= k * m / (m + n);
+                    let mut i = if lower { x } else { x + 1.0 };
+                    let mut term = pmf(i);
+                    let mut sum = term;
+                    while term > sum * 1e-17 && if lower { i > first } else { i < last } {
+                        if lower {
+                            term *= i * (n - k + i) / ((m - i + 1.0) * (k - i + 1.0));
+                            i -= 1.0;
+                        } else {
+                            term *= (m - i) * (k - i) / ((i + 1.0) * (n - k + i + 1.0));
+                            i += 1.0;
+                        }
+                        sum += term;
+                    }
+                    f(if lower { sum } else { 1.0 - sum }.clamp(0.0, 1.0))
                 }
             }
         }
@@ -294,16 +314,12 @@ pub fn call_stats_extra_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             let p = probability(a, 0, name)?;
             let n = whole(a, 1, name, "size")?;
             let prob = unit_interval(a, 2, name)?;
-            let pmf = |k: f64| -> f64 {
-                if prob == 0.0 {
-                    return if k == 0.0 { 1.0 } else { 0.0 };
-                }
-                if prob == 1.0 {
-                    return if k == n { 1.0 } else { 0.0 };
-                }
-                (ln_choose(n, k) + k * prob.ln() + (n - k) * (1.0 - prob).ln()).exp()
-            };
-            Ok(Value::Int(discrete_quantile(p, Some(n as i64), pmf)))
+            if p == 1.0 {
+                return Ok(Value::Int(n as i64));
+            }
+            let n = n as u64;
+            let cdf = |k| core::binom_cdf(k, n, prob);
+            Ok(Value::Int(smallest_count(p, Some(n), cdf) as i64))
         }
         "qpois" => {
             let p = probability(a, 0, name)?;
@@ -314,12 +330,8 @@ pub fn call_stats_extra_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             if p == 1.0 && lambda > 0.0 {
                 return f(f64::INFINITY);
             }
-            let pmf = |k: f64| (k * lambda.ln() - lambda - ln_gamma(k + 1.0)).exp();
-            Ok(Value::Int(if lambda == 0.0 {
-                0
-            } else {
-                discrete_quantile(p, None, pmf)
-            }))
+            let cdf = |k| core::poisson_cdf_exact(k, lambda);
+            Ok(Value::Int(smallest_count(p, None, cdf) as i64))
         }
         "mad" => {
             let x = sample(a, 0, name, 1)?;
@@ -491,6 +503,10 @@ fn whole(args: &[Value], i: usize, func: &str, what: &str) -> Result<f64> {
             &format!("{what} must be a whole number of zero or more, got {k}"),
         ));
     }
+    // Past 2^53 a Float no longer tells one count from the next.
+    if k > 9_007_199_254_740_992.0 {
+        return Err(bad(func, &format!("{what} is too large, got {k}")));
+    }
     Ok(k)
 }
 
@@ -589,7 +605,7 @@ fn float_list(values: &[f64]) -> Value {
 // ── Basic summaries ─────────────────────────────────────────────────────
 
 fn sorted(mut x: Vec<f64>) -> Vec<f64> {
-    x.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    x.sort_by(|a, b| a.order(b));
     x
 }
 
@@ -617,7 +633,7 @@ fn quantile7(s: &[f64], q: f64) -> f64 {
 /// Mid-ranks: tied values share the mean of the ranks they span.
 fn ranks(x: &[f64]) -> Vec<f64> {
     let mut order: Vec<usize> = (0..x.len()).collect();
-    order.sort_by(|&a, &b| x[a].partial_cmp(&x[b]).unwrap_or(std::cmp::Ordering::Equal));
+    order.sort_by(|&a, &b| x[a].order(&x[b]));
     let mut out = vec![0.0; x.len()];
     let mut at = 0;
     while at < order.len() {
@@ -816,19 +832,28 @@ fn quantile_positive(p: f64, cdf: impl Fn(f64) -> f64) -> f64 {
     bisect(p, 0.0, hi, cdf)
 }
 
-/// The smallest count whose cumulative probability reaches `p`.
-fn discrete_quantile(p: f64, top: Option<i64>, pmf: impl Fn(f64) -> f64) -> i64 {
-    // The running sum carries rounding error; allow for it as R does.
+/// The smallest count whose cumulative probability reaches `p`, at most `top`.
+pub(crate) fn smallest_count(p: f64, top: Option<u64>, cdf: impl Fn(u64) -> f64) -> u64 {
+    // The distribution carries rounding error; allow for it as R does.
     let target = p * (1.0 - 64.0 * f64::EPSILON);
-    let mut total = 0.0;
-    let mut k: i64 = 0;
-    loop {
-        total += pmf(k as f64);
-        if total >= target || top.is_some_and(|t| k >= t) || k > 100_000_000 {
-            return k;
-        }
-        k += 1;
+    if cdf(0) >= target {
+        return 0;
     }
+    let last = top.unwrap_or(1 << 62);
+    let (mut below, mut reached) = (0, 1.min(last));
+    while reached < last && cdf(reached) < target {
+        below = reached;
+        reached = reached.saturating_mul(2).min(last);
+    }
+    while reached - below > 1 {
+        let middle = below + (reached - below) / 2;
+        if cdf(middle) < target {
+            below = middle;
+        } else {
+            reached = middle;
+        }
+    }
+    reached
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────
@@ -1307,12 +1332,7 @@ fn invert(m: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
         })
         .collect();
     for col in 0..n {
-        let pivot = (col..n).max_by(|&x, &y| {
-            a[x][col]
-                .abs()
-                .partial_cmp(&a[y][col].abs())
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })?;
+        let pivot = (col..n).max_by(|&x, &y| a[x][col].abs().order(&a[y][col].abs()))?;
         if a[pivot][col].abs() <= 1e-12 * scale.max(f64::MIN_POSITIVE) {
             return None;
         }
@@ -1546,11 +1566,7 @@ fn cmdscale(args: &[Value]) -> Result<Value> {
         .collect();
     let (values, vectors) = symmetric_eigen(&b);
     let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|&x, &y| {
-        values[y]
-            .partial_cmp(&values[x])
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    order.sort_by(|&x, &y| values[y].order(&values[x]));
     let floor = 1e-10 * values[order[0]].max(f64::MIN_POSITIVE);
     if order[..k].iter().any(|&j| values[j] <= floor) {
         let usable = order.iter().filter(|&&j| values[j] > floor).count();
@@ -1656,6 +1672,10 @@ fn kfold(args: &[Value]) -> Result<Value> {
             ),
         ));
     }
+    let values = n
+        .saturating_mul(k)
+        .saturating_mul(std::mem::size_of::<Value>());
+    bl_core::memory::ensure(values, "kfold()")?;
     let folds: Vec<Value> = (0..k)
         .map(|fold| {
             let pick = |held_out: bool| {
@@ -1714,6 +1734,7 @@ fn random_draws(func: &str, args: &[Value]) -> Result<Value> {
             ))
         }
     };
+    crate::arguments::draws(&args[0], func)?;
     let optional = |i: usize, fallback: f64, what: &str| -> Result<f64> {
         if args.len() > i {
             positive(args, i, func, what)

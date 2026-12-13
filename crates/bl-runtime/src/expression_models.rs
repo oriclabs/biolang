@@ -59,26 +59,6 @@ fn number(value: &Value) -> Option<f64> {
     }
 }
 
-/// Whether a column of whole numbers is named as one of identifiers, such as
-/// entrez, gene_id or GeneID.
-fn names_identifiers(column: &str) -> bool {
-    let lower = column.to_lowercase();
-    let short: String = lower.chars().filter(|c| c.is_alphanumeric()).collect();
-    ["_id", ".id", "-id", " id"]
-        .iter()
-        .any(|end| lower.ends_with(end))
-        || short.contains("entrez")
-        || ["Id", "ID"].iter().any(|end| {
-            column
-                .strip_suffix(end)
-                .is_some_and(|rest| rest.ends_with(|c: char| c.is_lowercase()))
-        })
-        || matches!(
-            short.as_str(),
-            "id" | "gene" | "genes" | "geneid" | "probe" | "probeid" | "hgnc" | "ncbi"
-        )
-}
-
 /// A Matrix, or a table with a column of gene names and one of numbers for
 /// each sample. The genes are in the column `gene_col` of `opts`, or in the
 /// one column of text.
@@ -119,7 +99,7 @@ fn expression(value: &Value, counts: bool, opts: &RecordMap, func: &str) -> Resu
                         _ => false,
                     })
                 };
-                if names_identifiers(name) && !table.rows.is_empty() && whole() {
+                if bl_core::bio_rows::names_identifiers(name) && !table.rows.is_empty() && whole() {
                     return Err(type_error(
                         func,
                         format!("column '{name}' looks like identifiers and not a sample's values; name the column of genes, as in {{gene_col: \"{name}\"}}, and leave out other columns that are not samples (if it is a sample, rename it)"),

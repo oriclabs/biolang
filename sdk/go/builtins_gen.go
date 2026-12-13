@@ -3553,7 +3553,7 @@ func (s *Session) FormatBuiltin(template any, values ...any) (string, error) {
 	return asStr("format")(s.Call("format", append([]any{template}, values...)...))
 }
 
-// Fpkm calls the BioLang builtin fpkm. Returns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a missing length counts as 1000.
+// Fpkm calls the BioLang builtin fpkm. Returns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a gene without a length is an error.
 //
 //	fpkm(counts, lengths, total_reads) → Table
 //

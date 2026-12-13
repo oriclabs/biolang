@@ -8,6 +8,7 @@
 //! spatial_neighbors, spatial_moransi, reference_classify, pseudobulk_aggregate,
 //! wnn_graph, velocity_estimate.
 
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::line_reader::{columns as columns_of, whole, Line, LineReader};
 use bl_core::sparse_matrix::SparseMatrix;
@@ -3502,7 +3503,7 @@ impl HvgStats {
             .enumerate()
             .map(|(position, &gene)| (gene, self.normalised[position]))
             .collect();
-        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        ranked.sort_by(|a, b| a.1.order_down(&b.1));
         ranked
             .into_iter()
             .take(n.min(self.means.len()))
@@ -3596,7 +3597,7 @@ fn loess_at(points: &[(f64, f64)], x: f64, span: f64) -> f64 {
         .enumerate()
         .map(|(i, (px, _))| ((px - x).abs(), i))
         .collect();
-    distances.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    distances.sort_by(|a, b| a.0.order(&b.0));
     let bandwidth = distances[window - 1].0.max(1e-12);
 
     // Weighted least squares on [1, dx, dx^2] via normal equations.
@@ -3636,12 +3637,7 @@ fn loess_at(points: &[(f64, f64)], x: f64, span: f64) -> f64 {
 /// Gauss-Jordan on a 3x3 system, returning the intercept (the fit at dx = 0).
 fn solve3(a: &mut [[f64; 3]; 3], b: &mut [f64; 3]) -> Option<f64> {
     for col in 0..3 {
-        let pivot = (col..3).max_by(|&r1, &r2| {
-            a[r1][col]
-                .abs()
-                .partial_cmp(&a[r2][col].abs())
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })?;
+        let pivot = (col..3).max_by(|&r1, &r2| a[r1][col].abs().order(&a[r2][col].abs()))?;
         if a[pivot][col].abs() < 1e-12 {
             return None;
         }
@@ -3717,7 +3713,7 @@ fn builtin_highly_variable_genes(args: Vec<Value>) -> Result<Value> {
             .collect();
         let scores = vst_standardised_variance(&means, &variances, &columns, n_cells);
         let mut ranked: Vec<(usize, f64)> = scores.iter().copied().enumerate().collect();
-        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        ranked.sort_by(|a, b| a.1.order_down(&b.1));
         let indices: Vec<Value> = ranked
             .into_iter()
             .take(n_hvg.min(scores.len()))
@@ -3815,11 +3811,7 @@ pub(crate) fn hvg_statistics(value: &Value, who: &str) -> Result<HvgStats> {
     // Equal-count bins over mean expression, so every bin has enough genes to
     // give a meaningful spread.
     let mut by_mean: Vec<usize> = (0..expressed.len()).collect();
-    by_mean.sort_by(|&a, &b| {
-        means[expressed[a]]
-            .partial_cmp(&means[expressed[b]])
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    by_mean.sort_by(|&a, &b| means[expressed[a]].order(&means[expressed[b]]));
 
     let mut normalised = vec![0.0_f64; expressed.len()];
     let bin_size = by_mean.len().div_ceil(N_BINS).max(1);
@@ -6817,12 +6809,7 @@ fn solve_multi(a: &mut [Vec<f64>], b: &mut [Vec<f64>]) -> Option<Vec<Vec<f64>>> 
     let width = b.first().map(|row| row.len())?;
     for column in 0..n {
         let pivot = (column..n)
-            .max_by(|&x, &y| {
-                a[x][column]
-                    .abs()
-                    .partial_cmp(&a[y][column].abs())
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
+            .max_by(|&x, &y| a[x][column].abs().order(&a[y][column].abs()))
             .unwrap_or(column);
         if a[pivot][column].abs() < 1e-12 {
             // Singular: a batch absent from this cluster contributes nothing,
@@ -7070,18 +7057,8 @@ fn builtin_find_all_markers(args: Vec<Value>) -> Result<Value> {
     order.sort_by(|&a, &b| {
         rank[&found[a].cluster]
             .cmp(&rank[&found[b].cluster])
-            .then_with(|| {
-                found[a]
-                    .p_value
-                    .partial_cmp(&found[b].p_value)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .then_with(|| {
-                found[b]
-                    .avg_log2fc
-                    .partial_cmp(&found[a].avg_log2fc)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
+            .then_with(|| found[a].p_value.order(&found[b].p_value))
+            .then_with(|| found[b].avg_log2fc.order(&found[a].avg_log2fc))
     });
 
     let rows: Vec<Value> = order
@@ -7732,7 +7709,9 @@ fn builtin_snn_graph(args: Vec<Value>) -> Result<Value> {
                 }
             }
         }
-        for (&j, &count) in shared.iter() {
+        let mut others: Vec<(usize, usize)> = shared.drain().collect();
+        others.sort_unstable();
+        for (j, count) in others {
             let union = neighbours[i].len() + neighbours[j].len() - count;
             if union == 0 {
                 continue;
@@ -9432,7 +9411,7 @@ fn builtin_lr_score(args: Vec<Value>) -> Result<Value> {
         }
     }
 
-    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    scored.sort_by(|a, b| a.0.order_down(&b.0));
     let rows: Vec<Vec<Value>> = scored.into_iter().map(|(_, r)| r).collect();
     Ok(Value::Table(Table::new(columns, rows)))
 }
@@ -9562,7 +9541,7 @@ fn builtin_lr_aggregate(args: Vec<Value>) -> Result<Value> {
             )
         })
         .collect();
-    result.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    result.sort_by(|a, b| a.0.order_down(&b.0));
 
     let rows: Vec<Vec<Value>> = result.into_iter().map(|(_, r)| r).collect();
     Ok(Value::Table(Table::new(out_columns, rows)))
@@ -9626,7 +9605,7 @@ fn builtin_spatial_neighbors(args: Vec<Value>) -> Result<Value> {
                 (j, (dx * dx + dy * dy).sqrt())
             })
             .collect();
-        dists.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        dists.sort_by(|a, b| a.1.order(&b.1));
         for (j, d) in dists.into_iter().take(k_actual) {
             rows.push(vec![
                 Value::Int(i as i64),
@@ -9864,7 +9843,7 @@ fn builtin_reference_classify(args: Vec<Value>) -> Result<Value> {
                 (rc, sim)
             })
             .collect();
-        sims.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        sims.sort_by(|a, b| a.1.order_down(&b.1));
 
         let mut counts: HashMap<String, usize> = HashMap::new();
         for &(rc, _) in sims.iter().take(k) {
@@ -10052,7 +10031,7 @@ fn builtin_wnn_graph(args: Vec<Value>) -> Result<Value> {
                     .filter(|&j| j != i)
                     .map(|j| (j, euclid(&mat[i], &mat[j])))
                     .collect();
-                dists.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+                dists.sort_by(|a, b| a.1.order(&b.1));
                 dists.into_iter().take(k_actual).collect()
             })
             .collect()
@@ -10097,7 +10076,9 @@ fn builtin_wnn_graph(args: Vec<Value>) -> Result<Value> {
             edges.entry(j).or_insert(1.0 - ai);
         }
         let mut sorted: Vec<(usize, f64)> = edges.into_iter().collect();
-        sorted.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        // Equal weights in the order of the cells, so that the same data
+        // always keeps the same neighbours.
+        sorted.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         for (j, w) in sorted.into_iter().take(k_actual) {
             rows.push(vec![
                 Value::Int(i as i64),
@@ -10349,7 +10330,7 @@ fn builtin_loh_detect(args: Vec<Value>) -> Result<Value> {
     let mean_vaf = vafs.iter().sum::<f64>() / n_snps as f64;
 
     let mut deviations: Vec<f64> = vafs.iter().map(|&v| (v - 0.5).abs()).collect();
-    deviations.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    deviations.sort_by(|a, b| a.order(b));
     let median_deviation = if n_snps.is_multiple_of(2) {
         (deviations[n_snps / 2 - 1] + deviations[n_snps / 2]) / 2.0
     } else {

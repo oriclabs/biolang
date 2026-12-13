@@ -264,6 +264,16 @@ fn builtin_distance_decay(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_expected_contacts(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "expected_contacts")?;
+    if table.rows.len() != table.columns.len() {
+        return Err(BioLangError::type_error(
+            format!(
+                "expected_contacts(): a contact matrix is square, got {} rows and {} columns",
+                table.rows.len(),
+                table.columns.len()
+            ),
+            None,
+        ));
+    }
     let col_names = table.columns.clone();
     let mat = table_to_matrix(table);
     let n = mat.len();

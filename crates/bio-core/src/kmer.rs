@@ -38,6 +38,15 @@ impl Kmer {
         }
     }
 
+    /// The bits that `k` bases take. For 32 bases that is all of them, and a
+    /// shift by 64 is none.
+    fn mask(k: u8) -> u64 {
+        match k {
+            32 => u64::MAX,
+            k => (1u64 << (2 * k)) - 1,
+        }
+    }
+
     /// Create a new Kmer from a DNA sequence string.
     /// Returns None if sequence contains non-ACGT characters or k > 32.
     pub fn from_str(seq: &str, k: u8) -> Option<Self> {
@@ -68,7 +77,7 @@ impl Kmer {
     pub fn reverse_complement(&self) -> Kmer {
         let k = self.k as usize;
         // Complement all bits
-        let complemented = self.encoded ^ ((1u64 << (2 * k)) - 1);
+        let complemented = self.encoded ^ Self::mask(self.k);
         // Reverse 2-bit pairs
         let mut rc = 0u64;
         for i in 0..k {
@@ -94,27 +103,32 @@ impl Kmer {
 
     /// Extract all k-mers from a sequence using a sliding window.
     pub fn extract_all(seq: &str, k: u8) -> Vec<Kmer> {
+        Self::extract_with_positions(seq, k)
+            .into_iter()
+            .map(|(kmer, _)| kmer)
+            .collect()
+    }
+
+    /// The k-mers of a sequence and where each starts. A base that is not
+    /// known, such as N, is in none of them.
+    fn extract_with_positions(seq: &str, k: u8) -> Vec<(Kmer, usize)> {
         if k == 0 || k > 32 || seq.len() < k as usize {
             return Vec::new();
         }
         let k_usize = k as usize;
-        let mask = if k == 32 {
-            u64::MAX
-        } else {
-            (1u64 << (2 * k_usize)) - 1
-        };
+        let mask = Self::mask(k);
         let bytes = seq.as_bytes();
 
         let mut kmers = Vec::with_capacity(seq.len() - k_usize + 1);
         let mut encoded = 0u64;
         let mut valid_run = 0usize;
 
-        for &b in bytes.iter() {
+        for (i, &b) in bytes.iter().enumerate() {
             if let Some(bits) = Self::encode_base(b) {
                 encoded = ((encoded << 2) | bits) & mask;
                 valid_run += 1;
                 if valid_run >= k_usize {
-                    kmers.push(Kmer { encoded, k });
+                    kmers.push((Kmer { encoded, k }, i + 1 - k_usize));
                 }
             } else {
                 // Non-ACGT base: reset window
@@ -142,11 +156,7 @@ impl Kmer {
             return;
         }
         let k_usize = k as usize;
-        let mask = if k == 32 {
-            u64::MAX
-        } else {
-            (1u64 << (2 * k_usize)) - 1
-        };
+        let mask = Self::mask(k);
         let bytes = seq.as_bytes();
         let mut encoded = 0u64;
         let mut valid_run = 0usize;
@@ -178,7 +188,7 @@ impl Kmer {
 
     /// Compute minimizers: the smallest k-mer in each window of w consecutive k-mers.
     pub fn minimizers(seq: &str, k: u8, w: usize) -> Vec<(Kmer, usize)> {
-        let kmers = Self::extract_all(seq, k);
+        let kmers = Self::extract_with_positions(seq, k);
         if kmers.is_empty() || w == 0 || w > kmers.len() {
             return Vec::new();
         }
@@ -188,12 +198,12 @@ impl Kmer {
 
         for i in 0..=(kmers.len() - w) {
             let window = &kmers[i..i + w];
-            let (min_idx, min_kmer) = window
+            let Some(&(min_kmer, abs_pos)) = window
                 .iter()
-                .enumerate()
-                .min_by_key(|(_, km)| km.canonical().encoded)
-                .unwrap();
-            let abs_pos = i + min_idx;
+                .min_by_key(|(kmer, _)| kmer.canonical().encoded)
+            else {
+                continue;
+            };
             if abs_pos != last_pos {
                 result.push((min_kmer.canonical(), abs_pos));
                 last_pos = abs_pos;
@@ -221,5 +231,26 @@ mod tests {
         let seq = "ACGT".repeat(65);
         assert_eq!(Kmer::extract_all(&seq, 5).len(), 256);
         assert!(Kmer::extract_all("AC", 3).is_empty());
+    }
+
+    #[test]
+    fn k_mers_of_32_bases_have_a_reverse_complement() {
+        // A shift by 64 bits is a shift by none: the bases were turned round
+        // and not complemented.
+        let seq = "ACGTTGCAACGGATCCATTAGCAGTTTACGCC";
+        let kmer = Kmer::from_str(seq, 32).unwrap();
+        let reverse = kmer.reverse_complement();
+        assert_eq!(reverse.decode(), "GGCGTAAACTGCTAATGGATCCGTTGCAACGT");
+        assert_eq!(reverse.reverse_complement().decode(), seq);
+        assert_eq!(reverse.canonical(), kmer.canonical());
+    }
+
+    #[test]
+    fn a_minimizer_is_where_it_says_after_an_unknown_base() {
+        let seq = "ACGTTGCAACGNNNNGATCCATTAGCAGTTTACGCC";
+        for (kmer, at) in Kmer::minimizers(seq, 5, 3) {
+            let there = Kmer::from_str(&seq[at..at + 5], 5).unwrap();
+            assert_eq!(there.canonical(), kmer, "at {at}");
+        }
     }
 }

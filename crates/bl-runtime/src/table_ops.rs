@@ -1,4 +1,5 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::sorting::{value_order as val_cmp, value_order_down};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 use std::collections::HashMap;
@@ -352,8 +353,11 @@ fn builtin_arrange(args: Vec<Value>) -> Result<Value> {
     let mut rows = table.rows.to_vec();
     rows.sort_by(|a, b| {
         for &(ci, asc) in &specs {
-            let cmp = val_cmp(&a[ci], &b[ci]);
-            let cmp = if asc { cmp } else { cmp.reverse() };
+            let cmp = if asc {
+                val_cmp(&a[ci], &b[ci])
+            } else {
+                value_order_down(&a[ci], &b[ci])
+            };
             if cmp != std::cmp::Ordering::Equal {
                 return cmp;
             }
@@ -364,25 +368,6 @@ fn builtin_arrange(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Table(
         Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
     ))
-}
-
-fn val_cmp(a: &Value, b: &Value) -> std::cmp::Ordering {
-    match (a, b) {
-        (Value::Int(a), Value::Int(b)) => a.cmp(b),
-        (Value::Float(a), Value::Float(b)) => a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal),
-        (Value::Int(a), Value::Float(b)) => (*a as f64)
-            .partial_cmp(b)
-            .unwrap_or(std::cmp::Ordering::Equal),
-        (Value::Float(a), Value::Int(b)) => a
-            .partial_cmp(&(*b as f64))
-            .unwrap_or(std::cmp::Ordering::Equal),
-        (Value::Str(a), Value::Str(b)) => a.cmp(b),
-        (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
-        (Value::Nil, Value::Nil) => std::cmp::Ordering::Equal,
-        (Value::Nil, _) => std::cmp::Ordering::Less,
-        (_, Value::Nil) => std::cmp::Ordering::Greater,
-        _ => std::cmp::Ordering::Equal,
-    }
 }
 
 // ── distinct(table) or distinct(table, col) ─────────────────────────
@@ -2980,9 +2965,9 @@ fn extract_bed_intervals(table: &Table) -> Option<Vec<(String, i64, i64, usize)>
         .iter()
         .enumerate()
         .filter_map(|(ri, row)| {
-            let chrom = match &row[chrom_ci] {
-                Value::Str(s) => s.clone(),
-                other => format!("{other}"),
+            let chrom = match row[chrom_ci].as_name() {
+                Some(name) => name.into_owned(),
+                None => format!("{}", row[chrom_ci]),
             };
             let start = match &row[start_ci] {
                 Value::Int(n) => *n,
@@ -3001,32 +2986,29 @@ fn extract_bed_intervals(table: &Table) -> Option<Vec<(String, i64, i64, usize)>
     Some(intervals)
 }
 
-fn chromosome_names(table: &Table) -> std::collections::BTreeSet<&str> {
-    let Some(column) = table
+fn chromosome_names(table: &Table) -> Vec<std::borrow::Cow<'_, str>> {
+    table
         .columns
         .iter()
         .position(|c| c == "chrom" || c == "chr")
-    else {
-        return Default::default();
-    };
-    table
-        .rows
-        .iter()
-        .filter_map(|row| match &row[column] {
-            Value::Str(name) => Some(name.as_str()),
-            _ => None,
+        .map_or(Vec::new(), |column| {
+            table
+                .rows
+                .iter()
+                .filter_map(|row| row[column].as_name())
+                .collect()
         })
-        .collect()
 }
 
 /// `chr1` on one side and `1` on the other overlap nothing, and say nothing.
 /// Called once both tables are known to be interval tables, so a table that
 /// is about to be refused is not warned about first.
 fn warn_chromosome_names(func: &str, a: &Table, b: &Table) {
+    let (a, b) = (chromosome_names(a), chromosome_names(b));
     if let Some(warning) = bl_core::bio_core::chrom_names::name_mismatch(
         func,
-        &chromosome_names(a),
-        &chromosome_names(b),
+        &a.iter().map(|name| name.as_ref()).collect(),
+        &b.iter().map(|name| name.as_ref()).collect(),
     ) {
         bl_core::warnings::warn_once(&warning);
     }

@@ -3,6 +3,7 @@
 //! Functions: parse_salmon, parse_featurecounts, size_factors,
 //! filter_low_counts, tpm_matrix, sample_correlation.
 
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::line_reader::{columns as columns_of, number, whole, Line, LineReader};
 use bl_core::value::{Arity, Table, Value};
@@ -103,7 +104,7 @@ fn median(vals: &mut Vec<f64>) -> f64 {
     if vals.is_empty() {
         return 1.0;
     }
-    vals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    vals.sort_by(|a, b| a.order(b));
     let n = vals.len();
     if n.is_multiple_of(2) {
         (vals[n / 2 - 1] + vals[n / 2]) / 2.0
@@ -119,6 +120,9 @@ fn median(vals: &mut Vec<f64>) -> f64 {
 fn count_columns(table: &Table) -> Vec<usize> {
     (0..table.columns.len())
         .filter(|&c| {
+            if bl_core::bio_rows::names_identifiers(&table.columns[c]) {
+                return false;
+            }
             let mut numbers = 0;
             for row in table.rows.iter() {
                 match row.get(c) {
@@ -258,12 +262,16 @@ fn builtin_filter_low_counts(args: Vec<Value>) -> Result<Value> {
     let min_samples =
         crate::arguments::whole_or(args.get(2), 2, "filter_low_counts", "min_samples")?;
 
+    let samples = count_columns(&table);
     let columns = table.columns.clone();
     let rows = table
         .into_rows()
         .into_iter()
         .filter(|row| {
-            let passing = row.iter().filter(|v| to_f64(v) >= min_count).count();
+            let passing = samples
+                .iter()
+                .filter(|&&c| to_f64(&row[c]) >= min_count)
+                .count();
             passing >= min_samples
         })
         .collect();
@@ -276,7 +284,17 @@ fn builtin_filter_low_counts(args: Vec<Value>) -> Result<Value> {
 fn builtin_tpm_matrix(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "tpm_matrix")?;
     let lengths = match &args[1] {
-        Value::List(l) => l.iter().map(|v| to_f64(v).max(1.0)).collect::<Vec<_>>(),
+        Value::List(l) => l
+            .iter()
+            .enumerate()
+            .map(|(i, v)| match to_f64(v) {
+                length if length > 0.0 && length.is_finite() => Ok(length),
+                _ => Err(BioLangError::type_error(
+                    format!("tpm_matrix() gene {} has no length, got {v}", i + 1),
+                    None,
+                )),
+            })
+            .collect::<Result<Vec<_>>>()?,
         _ => {
             return Err(BioLangError::type_error(
                 "tpm_matrix() lengths must be List",

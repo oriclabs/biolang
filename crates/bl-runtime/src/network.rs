@@ -3,6 +3,7 @@
 //! Functions: load_ppi, degree_centrality, betweenness_centrality,
 //!            shortest_path, connected_components, network_enrichment.
 
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::line_reader::{whole, Line, LineReader};
 use bl_core::value::{Arity, Table, Value};
@@ -63,13 +64,9 @@ fn graph_from_table(t: &bl_core::value::Table, func: &str) -> Result<Graph> {
     let weight_col = t.columns.get(2);
     let mut g: Graph = HashMap::new();
     for row in t.rows.iter() {
-        let n1 = match row.first() {
-            Some(Value::Str(s)) => s.clone(),
-            _ => continue,
-        };
-        let n2 = match row.get(1) {
-            Some(Value::Str(s)) => s.clone(),
-            _ => continue,
+        let node = |column: usize| Some(row.get(column)?.as_name()?.into_owned());
+        let (Some(n1), Some(n2)) = (node(0), node(1)) else {
+            continue;
         };
         let w: f64 = if weight_col.is_some() {
             match row.get(2) {
@@ -118,9 +115,9 @@ fn graph_from_value(val: &Value, func: &str) -> Result<Graph> {
                     }
                 };
                 for nb in nbrs.iter() {
-                    let nb_str = match nb {
-                        Value::Str(s) => s.clone(),
-                        _ => {
+                    let nb_str = match nb.as_name() {
+                        Some(name) => name.into_owned(),
+                        None => {
                             return Err(BioLangError::type_error(
                                 format!("{func}() neighbor must be Str"),
                                 None,
@@ -305,8 +302,7 @@ fn builtin_betweenness_centrality(args: Vec<Value>) -> Result<Value> {
             Value::Float(f) => *f,
             _ => 0.0,
         };
-        fb.partial_cmp(&fa)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        fb.order(&fa)
             .then_with(|| a[0].to_string().cmp(&b[0].to_string()))
     });
     Ok(Value::Table(Table::new(
@@ -451,10 +447,7 @@ fn builtin_network_enrichment(args: Vec<Value>) -> Result<Value> {
     let gene_set: HashSet<String> = match &args[1] {
         Value::List(l) => l
             .iter()
-            .filter_map(|v| match v {
-                Value::Str(s) => Some(s.clone()),
-                _ => None,
-            })
+            .filter_map(|v| Some(v.as_name()?.into_owned()))
             .collect(),
         _ => {
             return Err(BioLangError::type_error(

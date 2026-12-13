@@ -1,6 +1,7 @@
 //! Proteomics builtins: MaxQuant loading, log2 transform, quantile normalisation,
 //! min-value imputation, per-protein t-test, and volcano-plot data preparation.
 
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::line_reader::whole;
 use bl_core::value::{Arity, Table, Value};
@@ -103,9 +104,11 @@ fn require_matrix(val: &Value, func: &str) -> Result<Vec<Vec<f64>>> {
         Value::Table(t) => {
             let numeric: Vec<usize> = (0..t.columns.len())
                 .filter(|&c| {
-                    !t.rows
-                        .iter()
-                        .any(|row| matches!(row.get(c), Some(Value::Str(_))))
+                    !bl_core::bio_rows::names_identifiers(&t.columns[c])
+                        && !t
+                            .rows
+                            .iter()
+                            .any(|row| matches!(row.get(c), Some(Value::Str(_))))
                 })
                 .collect();
             Ok(t.rows
@@ -350,6 +353,7 @@ fn builtin_log2_transform(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_quantile_normalize(args: Vec<Value>) -> Result<Value> {
     let mat = require_matrix(&args[0], "quantile_normalize")?;
+    bl_core::bio_rows::same_width(&mat, "quantile_normalize")?;
     let n_rows = mat.len();
     if n_rows == 0 {
         return Ok(matrix_to_value(mat));
@@ -370,7 +374,7 @@ fn builtin_quantile_normalize(args: Vec<Value>) -> Result<Value> {
         .iter()
         .map(|col| {
             let mut idx: Vec<usize> = (0..col.len()).collect();
-            idx.sort_by(|&a, &b| col[a].partial_cmp(&col[b]).unwrap());
+            idx.sort_by(|&a, &b| col[a].order(&col[b]));
             idx
         })
         .collect();
@@ -418,6 +422,7 @@ fn builtin_quantile_normalize(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_impute_minvalue(args: Vec<Value>) -> Result<Value> {
     let mut mat = require_matrix(&args[0], "impute_minvalue")?;
+    bl_core::bio_rows::same_width(&mat, "impute_minvalue")?;
     let fraction = if args.len() > 1 {
         require_float(&args[1], "impute_minvalue")?
     } else {

@@ -2252,7 +2252,7 @@ mod series_and_box_tests {
             .filter_map(|rest| rest.split('"').next())
             .filter_map(|x| x.parse::<f64>().ok())
             .collect();
-        positions.sort_by(|a, b| a.partial_cmp(b).expect("finite"));
+        positions.sort_by(|a, b| a.order(b));
         let distinct = {
             let mut copy = positions.clone();
             copy.dedup();

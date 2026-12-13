@@ -1,3 +1,4 @@
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
@@ -851,7 +852,7 @@ fn builtin_volcano_plot(args: Vec<Value>) -> Result<Value> {
 
         // Label top 10 most significant hits
         if let Some(ref names) = gene_names {
-            top_hits.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+            top_hits.sort_by(|a, b| a.1.order_down(&b.1));
             for &(idx, _) in top_hits.iter().take(10) {
                 if !names[idx].is_empty() {
                     c.add_text(

@@ -1,3 +1,4 @@
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::line_reader::{Line, LineReader};
 use bl_core::value::RecordMap;
@@ -118,6 +119,14 @@ fn normalized_es(es: f64, null_es: &[f64]) -> f64 {
     }
 }
 
+/// A gene given by its name, or by a number such as an Entrez id.
+pub(crate) fn gene_name(value: &Value, otherwise: &str) -> Result<String> {
+    value
+        .as_name()
+        .map(|name| name.into_owned())
+        .ok_or_else(|| BioLangError::type_error(otherwise.to_string(), None))
+}
+
 /// enrich(genes: List[Str], gene_sets: Map{name → List[Str]}, bg_size: Int) → Table
 /// Shared by `enrich` and `ora`; `func` is the name the caller used, so an
 /// ora() mistake is not reported against enrich().
@@ -125,13 +134,7 @@ fn builtin_enrich(args: Vec<Value>, func: &str) -> Result<Value> {
     let genes: Vec<String> = match &args[0] {
         Value::List(items) => items
             .iter()
-            .map(|v| match v {
-                Value::Str(s) => Ok(s.clone()),
-                _ => Err(BioLangError::type_error(
-                    format!("{func}() genes must be List of Str"),
-                    None,
-                )),
-            })
+            .map(|v| gene_name(v, &format!("{func}() genes must be List of Str")))
             .collect::<Result<Vec<_>>>()?,
         _ => {
             return Err(BioLangError::type_error(
@@ -153,7 +156,7 @@ fn builtin_enrich(args: Vec<Value>, func: &str) -> Result<Value> {
                             name.clone(),
                             items
                                 .iter()
-                                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                                .filter_map(|v| v.as_name().map(|name| name.into_owned()))
                                 .collect(),
                         ));
                     }
@@ -174,7 +177,7 @@ fn builtin_enrich(args: Vec<Value>, func: &str) -> Result<Value> {
                     Value::List(items) => {
                         let gs: Vec<String> = items
                             .iter()
-                            .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                            .filter_map(|v| v.as_name().map(|name| name.into_owned()))
                             .collect();
                         sets.push((name.clone(), gs));
                     }
@@ -255,7 +258,7 @@ fn builtin_enrich(args: Vec<Value>, func: &str) -> Result<Value> {
     }
 
     // Sort by p_value
-    results.sort_by(|a, b| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal));
+    results.sort_by(|a, b| a.2.order(&b.2));
 
     // BH correction
     let raw_p: Vec<f64> = results.iter().map(|r| r.2).collect();
@@ -311,7 +314,7 @@ fn builtin_gsea(args: Vec<Value>) -> Result<Value> {
                         name.clone(),
                         items
                             .iter()
-                            .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                            .filter_map(|v| v.as_name().map(|name| name.into_owned()))
                             .collect(),
                     ));
                 }
@@ -325,7 +328,7 @@ fn builtin_gsea(args: Vec<Value>) -> Result<Value> {
                 if let Value::List(items) = val {
                     let gs: Vec<String> = items
                         .iter()
-                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .filter_map(|v| v.as_name().map(|name| name.into_owned()))
                         .collect();
                     sets.push((name.clone(), gs));
                 }
@@ -371,18 +374,17 @@ fn builtin_gsea(args: Vec<Value>) -> Result<Value> {
     // Build ranked list (sorted by score descending)
     let mut ranked: Vec<(String, f64)> = Vec::new();
     for row in table.rows.iter() {
-        let gene = match &row[gene_idx] {
-            Value::Str(s) => s.clone(),
-            _ => continue,
+        let Some(gene) = row[gene_idx].as_name() else {
+            continue;
         };
         let score = match &row[score_idx] {
             Value::Int(n) => *n as f64,
             Value::Float(f) => *f,
             _ => continue,
         };
-        ranked.push((gene, score));
+        ranked.push((gene.into_owned(), score));
     }
-    ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    ranked.sort_by(|a, b| a.1.order_down(&b.1));
 
     let _n_genes = ranked.len();
 
@@ -431,7 +433,7 @@ fn builtin_gsea(args: Vec<Value>) -> Result<Value> {
                 perm_ranked[i].1 = perm_ranked[j].1;
                 perm_ranked[j].1 = tmp;
             }
-            perm_ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+            perm_ranked.sort_by(|a, b| a.1.order_down(&b.1));
             null_es.push(compute_es(&perm_ranked, &gene_set));
         }
 
@@ -483,11 +485,7 @@ fn builtin_gsea(args: Vec<Value>) -> Result<Value> {
     }
 
     // Sort by absolute NES descending
-    gsea_results.sort_by(|a, b| {
-        b.2.abs()
-            .partial_cmp(&a.2.abs())
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    gsea_results.sort_by(|a, b| b.2.abs().order(&a.2.abs()));
 
     let columns = vec![
         "term".to_string(),

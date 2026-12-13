@@ -4058,7 +4058,7 @@ public sealed partial class Session
     public string Format(JsonNode? template, params JsonNode?[]? values) =>
         ReturnType.Str("format", InvokeVariadic("format", [template], values));
 
-    /// <summary>Returns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a missing length counts as 1000.</summary>
+    /// <summary>Returns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a gene without a length is an error.</summary>
     /// <remarks>
     /// <para>BioLang: <c>fpkm(counts, lengths, total_reads) → Table</c></para>
     /// </remarks>

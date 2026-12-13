@@ -2613,6 +2613,9 @@ fn grouped_bar_plot(args: Vec<Value>) -> Result<Value> {
             "grouped_bar_plot() categories and groups must have equal length",
         ));
     }
+    if categories.is_empty() {
+        return Err(type_error("grouped_bar_plot() needs at least one value"));
+    }
     let opts = options(&args, 2, "grouped_bar_plot")?;
     let missing = option_str(&opts, "missing_label", "NA");
     let facets = match opts.get("facets") {

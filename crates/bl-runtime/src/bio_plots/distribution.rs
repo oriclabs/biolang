@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::value::RecordMap;
 
 #[derive(Clone, Debug)]
@@ -825,6 +826,17 @@ pub(crate) fn render_violin_plot_spec_value(
     }
 }
 
+/// Fails when there is nothing to draw.
+fn has_values(groups: &[(String, Vec<f64>)], func: &str) -> Result<()> {
+    if groups.iter().any(|(_, values)| !values.is_empty()) {
+        return Ok(());
+    }
+    Err(BioLangError::type_error(
+        format!("{func}() needs at least one number"),
+        None,
+    ))
+}
+
 pub(super) fn builtin_violin(args: Vec<Value>) -> Result<Value> {
     let opts = parse_options(&args);
     let fmt = get_opt_str(&opts, "format", "svg").to_string();
@@ -852,13 +864,7 @@ pub(super) fn builtin_violin(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    if groups.is_empty() {
-        return Err(BioLangError::runtime(
-            ErrorKind::TypeError,
-            "violin() no data",
-            None,
-        ));
-    }
+    has_values(&groups, "violin")?;
 
     let shapes = groups
         .iter()
@@ -934,6 +940,8 @@ pub(super) fn builtin_density(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
+
+    has_values(&groups, "density")?;
 
     if fmt == "svg" {
         let w = get_opt_f64(&opts, "width", 800.0);
@@ -1468,7 +1476,7 @@ pub(super) fn builtin_violin_plot(args: Vec<Value>) -> Result<Value> {
 
         // The median, so the violin still carries the summary a boxplot would.
         let mut sorted = values.clone();
-        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        sorted.sort_by(|a, b| a.order(b));
         let median = quantile_type7(&sorted, 0.5);
         let my = y_scale.map(median);
         canvas.add_line(
@@ -1635,12 +1643,7 @@ pub(super) fn builtin_variable_feature_plot(args: Vec<Value>) -> Result<Value> {
             // top 2000 would have highlighted every row of any smaller table -
             // a figure claiming that every gene is variable.
             let mut order: Vec<usize> = (0..rows.len()).collect();
-            order.sort_by(|&a, &b| {
-                rows[b]
-                    .rank_key
-                    .partial_cmp(&rows[a].rank_key)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
+            order.sort_by(|&a, &b| rows[b].rank_key.order(&rows[a].rank_key));
             for &i in order.iter().take(n_selected) {
                 rows[i].selected = true;
             }
@@ -1727,12 +1730,7 @@ pub(super) fn builtin_variable_feature_plot(args: Vec<Value>) -> Result<Value> {
     // Label the strongest few. Any more and the labels cover the cloud they are
     // meant to explain.
     let mut ranked: Vec<usize> = (0..genes.len()).filter(|&i| genes[i].selected).collect();
-    ranked.sort_by(|&a, &b| {
-        genes[b]
-            .rank_key
-            .partial_cmp(&genes[a].rank_key)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    ranked.sort_by(|&a, &b| genes[b].rank_key.order(&genes[a].rank_key));
     for &i in ranked.iter().take(n_labels) {
         if genes[i].name.is_empty() {
             continue;

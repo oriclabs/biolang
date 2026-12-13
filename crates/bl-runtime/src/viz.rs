@@ -1,3 +1,4 @@
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
@@ -231,6 +232,7 @@ fn builtin_bar_chart(args: Vec<Value>) -> Result<Value> {
             .iter()
             .map(|(k, v)| Ok((k.clone(), plotted_number(v, "bar_chart")?)))
             .collect::<Result<Vec<_>>>()?,
+        Value::Table(table) if table.columns.is_empty() => Vec::new(),
         Value::Table(table) => {
             let label_col = get_opt_str(&opts, "label", &table.columns[0]).to_string();
             let value_col = if table.num_cols() > 1 {
@@ -302,7 +304,7 @@ fn builtin_bar_chart(args: Vec<Value>) -> Result<Value> {
     };
 
     if sort {
-        entries.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        entries.sort_by(|a, b| a.1.order_down(&b.1));
     }
     if entries.len() > limit {
         entries.truncate(limit);
@@ -440,7 +442,7 @@ fn render_boxplot(name: &str, vals: &[f64], width: usize) {
 fn boxplot_text(name: &str, vals: &[f64], width: usize) -> String {
     let width = width.max(10);
     let mut sorted: Vec<f64> = vals.to_vec();
-    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    sorted.sort_by(|a, b| a.order(b));
     let n = sorted.len();
     let lo = sorted[0];
     let hi = sorted[n - 1];
@@ -1481,8 +1483,7 @@ fn builtin_quality_plot(args: Vec<Value>) -> Result<Value> {
                             .iter()
                             .filter_map(|r| r.get(pos).copied())
                             .collect();
-                        col_vals
-                            .sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                        col_vals.sort_by(|a, b| a.order(b));
                         let med = if col_vals.is_empty() {
                             0.0
                         } else {

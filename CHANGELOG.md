@@ -52,6 +52,41 @@ of them need to be worked out again.
   it. A BAM without the block that ends every complete one is read, with a
   warning, as samtools does. `read_fasta`, `read_fastq`, `fasta` and `fastq`
   already gave an error for a file cut short.
+- **Interval functions gave an empty table when a position had a decimal point or
+  a chromosome was a number.** `data.frame(chrom = "chr1", start = 100, end =
+  200)` in R holds 100.0 and 200.0, and `read_csv` reads the chromosomes 1 and 2
+  as numbers. `merge_intervals`, `intersect`, `subtract`, `closest`, `flank` and
+  `interval_tree` left out every such row, and with numbers for chromosomes
+  `annotate_peaks`, `consensus_peaks`, `merge_peaks`, `interval_overlap`,
+  `gene_bodies`, `promoters`, `classify_variants`, `clump`, `manhattan_data`
+  and the `atac_` functions took all chromosomes for one or found nothing. A row
+  that is not an interval is now an error that names it.
+- **Genes given as numbers, such as Entrez ids.** In `tpm`, `fpkm` and `cpm` of
+  tables all of them became one gene, with one length. `gsea` left them out, and
+  `network_enrichment` found none. `size_factors`, `tpm_matrix`,
+  `sample_correlation`, `filter_low_counts`, `normalize_samples` and the
+  proteomics functions took a column such as `gene_id` for one more sample.
+- `tpm()` and `fpkm()` of tables took a gene without a length to be 1,000 bases
+  long, which also changes the TPM of every other gene. It is now an error that
+  names the gene, and so is a count that is not a number.
+- `dbinom()` and `pbinom()` gave infinity or NaN with more than about 1,000
+  trials: `pbinom(500, 2000, 0.25)` is 0.512. `qbinom(1, n, p)` gave a count
+  below `n`.
+- **k-mers of 32 bases were counted wrongly.** For `k = 32` the other strand was
+  turned round but not complemented, so `kmer_count`, `kmer_distinct` and
+  `minimizers` did not bring the two strands together. Smaller `k` was right. A
+  `k` above 255 was cut to a small number in `kmer_distinct`, `minimizers` and
+  `kmer_encode`: all take 1 to 32 now, and say so.
+- `minimizers()` gave the wrong `pos` for every minimizer after an `N`.
+- `ora()` and `enrich()` left out the genes of a set that were given as numbers.
+- `tpm_matrix()` took a missing gene length for 1 base, which gave that gene nearly
+  all of the TPM; it is now an error. `cn_call()` gave 2 copies to a segment
+  without a ratio, and gives `nil` now.
+- `median()` and `quantile()` of a list with NaN in it are NaN, as `mean()` is. They
+  gave a number that depended on where the NaN was.
+- `p_adjust()` leaves NaN as it is and corrects for the other p-values, as R does.
+- `wnn_graph()` could keep other neighbours from one run to the next when several
+  had the same weight.
 - **`parse_featurecounts` read fractions as 0.** featureCounts writes them with
   `--fraction`, and every such count became 0. In
   the same way `parse_salmon` gave a `length` of 0 for a gene in
@@ -116,6 +151,28 @@ of them need to be worked out again.
   consumed", so the loop in the SDK guides failed for most files.
 - `head()`, `take()`, `stream_take()`, `stream_chunks()` and `stream_batch()` with
   a very large count no longer reserve memory for all of it first.
+- `ppois()`, `pbinom()`, `phyper()`, `qpois()` and `qbinom()` take the same time
+  for a count of a billion as for ten, where a large one kept them busy for
+  minutes or for ever, and so do `factorial()` and `choose()`. `fisher_exact()`
+  with read counts of 100,000 takes under a second instead of minutes. Both keep
+  more digits for large counts. A negative or fractional count, and a probability
+  above 1, are errors.
+- **One NaN could end the whole program.** With more than about 20 values, one of
+  them NaN, `sort`, `quantile`, `summary`, `wilcoxon`, `spearman`, `kendall`,
+  `ks_test`, `p_adjust`, `kaplan_meier` and `bootstrap` stopped with an internal
+  error. Every sort now puts NaN last, up or down, and the tests that need an
+  order say which value is NaN. So could a compare function in `sort` or
+  `sort_by` that contradicts itself, and a column with texts and numbers in
+  `arrange`. `sort` takes whole numbers and decimals in one list.
+- Rows of different lengths in `quantile_normalize`, `quantile_norm`,
+  `batch_correct`, `impute_minvalue` and `leiden`, an empty list in `violin`,
+  `density`, `bar_chart` and `grouped_bar_plot`, letters of several bytes in
+  `normalize_chrom` and `six_frame_translate`, and a negative or enormous number
+  of values in `rnorm`, `runif` and the other random functions, `gen_str`,
+  `hist`, `kfold` and `bench` stopped with an internal error. Each now has an
+  answer or an error that says what is wrong.
+- `snn_graph()`, `wnn_graph()` and `diff_table()` give their rows in the same order
+  every time.
 - `zeros()`, `ones()` and `eye()` with a negative size give an error that says
   so, and `str_repeat()` with a negative count gives an empty text. Both stopped
   with an internal error.

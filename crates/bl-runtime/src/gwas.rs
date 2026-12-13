@@ -2,6 +2,7 @@
 //!
 //! Functions: parse_sumstats, manhattan_data, qq_data, clump, top_loci, lambda_gc.
 
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::{Arity, Table, Value};
 use std::collections::HashMap;
@@ -83,7 +84,7 @@ fn require_col(t: &Table, name: &str, func: &str) -> Result<usize> {
 
 /// Inverse normal CDF approximation (Beasley-Springer-Moro rational approximation).
 fn median_f64(mut v: Vec<f64>) -> f64 {
-    v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    v.sort_by(|a, b| a.order(b));
     let n = v.len();
     if n == 0 {
         return 0.0;
@@ -268,10 +269,7 @@ fn builtin_manhattan_data(args: Vec<Value>) -> Result<Value> {
         .rows
         .iter()
         .map(|row| {
-            let chrom_str = match &row[ci_chrom] {
-                Value::Str(s) => s.clone(),
-                _ => String::new(),
-            };
+            let chrom_str = row[ci_chrom].as_name().unwrap_or_default().into_owned();
             let pos = to_f64(&row[ci_pos]) as i64;
             let pval = to_f64(&row[ci_pval]);
             let snp = ci_snp.map_or(String::new(), |i| match &row[i] {
@@ -354,7 +352,7 @@ fn builtin_manhattan_data(args: Vec<Value>) -> Result<Value> {
 fn builtin_qq_data(args: Vec<Value>) -> Result<Value> {
     let list = require_list(&args[0], "qq_data")?;
     let mut pvals: Vec<f64> = list.iter().map(to_f64).filter(|p| !p.is_nan()).collect();
-    pvals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    pvals.sort_by(|a, b| a.order(b));
     let n = pvals.len();
     let cols = vec!["expected".to_string(), "observed".to_string()];
     let rows: Vec<Vec<Value>> = pvals
@@ -394,7 +392,7 @@ fn builtin_clump(args: Vec<Value>) -> Result<Value> {
     indices.sort_by(|&a, &b| {
         let pa = to_f64(&t.rows[a][ci_pval]);
         let pb = to_f64(&t.rows[b][ci_pval]);
-        pa.partial_cmp(&pb).unwrap_or(std::cmp::Ordering::Equal)
+        pa.order(&pb)
     });
 
     let mut excluded = vec![false; t.rows.len()];
@@ -413,21 +411,14 @@ fn builtin_clump(args: Vec<Value>) -> Result<Value> {
             break;
         }
         index_snps.push(i);
-        let chrom_i = match &t.rows[i][ci_chrom] {
-            Value::Str(s) => s.clone(),
-            _ => String::new(),
-        };
+        let chrom_i = t.rows[i][ci_chrom].as_name().unwrap_or_default();
         let pos_i = to_f64(&t.rows[i][ci_pos]) as i64;
         // Exclude nearby SNPs on same chrom
         for &j in &indices {
             if excluded[j] || i == j {
                 continue;
             }
-            let chrom_j = match &t.rows[j][ci_chrom] {
-                Value::Str(s) => s.as_str() == chrom_i.as_str(),
-                _ => false,
-            };
-            if !chrom_j {
+            if t.rows[j][ci_chrom].as_name().unwrap_or_default() != chrom_i {
                 continue;
             }
             let pos_j = to_f64(&t.rows[j][ci_pos]) as i64;
@@ -458,11 +449,7 @@ fn builtin_top_loci(args: Vec<Value>) -> Result<Value> {
         .filter(|row| to_f64(&row[ci_pval]) <= p_threshold)
         .cloned()
         .collect();
-    rows.sort_by(|a, b| {
-        to_f64(&a[ci_pval])
-            .partial_cmp(&to_f64(&b[ci_pval]))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    rows.sort_by(|a, b| to_f64(&a[ci_pval]).order(&to_f64(&b[ci_pval])));
     Ok(Value::Table(Table::new(t.columns.clone(), rows)))
 }
 

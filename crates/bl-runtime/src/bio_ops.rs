@@ -554,6 +554,17 @@ fn builtin_tsne(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_leiden(args: Vec<Value>) -> Result<Value> {
     let adj = matrix_from_value(&args[0])?;
+    bl_core::bio_rows::same_width(&adj, "leiden")?;
+    if adj.first().is_some_and(|row| row.len() != adj.len()) {
+        return Err(BioLangError::type_error(
+            format!(
+                "leiden(): an adjacency matrix is square, got {} rows and {} columns",
+                adj.len(),
+                adj[0].len()
+            ),
+            None,
+        ));
+    }
     let resolution = crate::arguments::number_or(args.get(1), 1.0, "leiden", "resolution")?;
 
     let clusters = bl_core::bio_core::cluster_ops::leiden(&adj, resolution);
@@ -581,8 +592,13 @@ fn builtin_diff_expr(args: Vec<Value>) -> Result<Value> {
                 })
                 .collect();
             let name_column = match text_columns.as_slice() {
-                // No text at all: the first column is a numeric gene id.
-                [] => 0,
+                // No text at all: the genes are numbers, in the column named
+                // for them or else in the first.
+                [] => t
+                    .columns
+                    .iter()
+                    .position(|name| bl_core::bio_rows::names_identifiers(name))
+                    .unwrap_or(0),
                 [only] => *only,
                 several => {
                     let names: Vec<&str> = several.iter().map(|&c| t.columns[c].as_str()).collect();

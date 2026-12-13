@@ -1,6 +1,7 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, BioSequence, GenomicInterval, Strand, Value};
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// Register all bio-related builtin functions.
@@ -226,12 +227,16 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "kmers" => {
             let seq = get_seq_data(&args[0], "kmers")?;
-            let k = require_int(&args[1], "kmers")? as usize;
-            let count = if k == 0 {
-                0
-            } else {
-                (seq.len() + 1).saturating_sub(k)
-            };
+            let k = require_int(&args[1], "kmers")?;
+            if k < 1 {
+                return Err(BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!("kmers() k must be at least 1, got {k}"),
+                    None,
+                ));
+            }
+            let k = k as usize;
+            let count = (seq.len() + 1).saturating_sub(k);
             bl_core::memory::ensure(
                 count.saturating_mul(std::mem::size_of::<&str>()),
                 &format!("kmers(): a list of {count} k-mers"),
@@ -1566,15 +1571,7 @@ fn builtin_to_interval(val: &Value) -> Result<Value> {
             })?;
 
             for row in t.rows.iter() {
-                let chrom = match &row[chrom_ci] {
-                    Value::Str(s) => s.clone(),
-                    other => {
-                        return Err(BioLangError::type_error(
-                            format!("to_interval() chrom must be Str, got {}", other.type_of()),
-                            None,
-                        ))
-                    }
-                };
+                let chrom = chromosome(&row[chrom_ci])?;
                 let start = val_to_i64(&row[start_ci], "to_interval", "start")?;
                 let end = val_to_i64(&row[end_ci], "to_interval", "end")?;
                 let strand = strand_ci
@@ -1603,6 +1600,15 @@ fn builtin_to_interval(val: &Value) -> Result<Value> {
     }
 }
 
+fn chromosome(value: &Value) -> Result<String> {
+    value.as_name().map(Cow::into_owned).ok_or_else(|| {
+        BioLangError::type_error(
+            format!("to_interval() chrom must be Str, got {}", value.type_of()),
+            None,
+        )
+    })
+}
+
 fn record_to_interval(fields: &RecordMap) -> Result<GenomicInterval> {
     let chrom = fields
         .get("chrom")
@@ -1610,15 +1616,7 @@ fn record_to_interval(fields: &RecordMap) -> Result<GenomicInterval> {
         .ok_or_else(|| {
             BioLangError::type_error("to_interval() record needs 'chrom' or 'seqid' field", None)
         })?;
-    let chrom = match chrom {
-        Value::Str(s) => s.clone(),
-        other => {
-            return Err(BioLangError::type_error(
-                format!("to_interval() chrom must be Str, got {}", other.type_of()),
-                None,
-            ))
-        }
-    };
+    let chrom = chromosome(chrom)?;
     let start = fields.get("start").ok_or_else(|| {
         BioLangError::type_error("to_interval() record needs 'start' field", None)
     })?;
@@ -2550,55 +2548,84 @@ fn require_table<'a>(val: &'a Value, func: &str) -> Result<&'a bl_core::value::T
     }
 }
 
-fn val_as_f64(v: &Value) -> f64 {
-    match v {
-        Value::Int(n) => *n as f64,
-        Value::Float(f) => *f,
-        _ => 0.0,
+/// The gene and the number of each row: the columns `gene` and `name`, else
+/// the first two.
+fn gene_values(table: &Value, name: &str, func: &str) -> Result<Vec<(String, f64)>> {
+    let table = require_table(table, func)?;
+    let gene_column = table.col_index("gene").unwrap_or(0);
+    let value_column = table.col_index(name).unwrap_or(1);
+    if value_column >= table.columns.len() && !table.rows.is_empty() {
+        return Err(BioLangError::type_error(
+            format!("{func}() needs a table with a gene and a {name} column"),
+            None,
+        ));
     }
+    let number = |gene: &str, value: &Value| match value {
+        Value::Int(n) => Ok(*n as f64),
+        Value::Float(f) if !f.is_nan() => Ok(*f),
+        other => Err(BioLangError::type_error(
+            format!("{func}(): the {name} of gene {gene} is not a number, got {other}"),
+            None,
+        )),
+    };
+    table
+        .rows
+        .iter()
+        .map(|row| {
+            let gene = row[gene_column]
+                .as_name()
+                .map_or(".".into(), Cow::into_owned);
+            let value = number(&gene, &row[value_column])?;
+            Ok((gene, value))
+        })
+        .collect()
+}
+
+/// The length of every gene counted. One without a length is an error: a
+/// guess would change the result of every other gene as well.
+fn gene_lengths(
+    counts: &[(String, f64)],
+    lengths: &Value,
+    func: &str,
+) -> Result<HashMap<String, f64>> {
+    let mut lengths: HashMap<String, f64> =
+        gene_values(lengths, "length", func)?.into_iter().collect();
+    lengths.retain(|_, length| *length > 0.0);
+    let without: Vec<&str> = counts
+        .iter()
+        .map(|(gene, _)| gene.as_str())
+        .filter(|gene| !lengths.contains_key(*gene))
+        .collect();
+    let Some(first) = without.first() else {
+        return Ok(lengths);
+    };
+    Err(BioLangError::type_error(
+        format!(
+            "{func}(): {} of {} genes have no length, such as {first}; add their lengths or leave those genes out",
+            without.len(),
+            counts.len()
+        ),
+        None,
+    ))
 }
 
 /// tpm(counts_table, lengths_table) -> Table
 /// Transcripts Per Million normalization.
 /// counts_table: columns [gene, count], lengths_table: columns [gene, length]
 fn builtin_tpm(args: Vec<Value>) -> Result<Value> {
-    let counts = require_table(&args[0], "tpm")?;
-    let lengths = require_table(&args[1], "tpm")?;
+    let counts = gene_values(&args[0], "count", "tpm")?;
+    let lengths = gene_lengths(&counts, &args[1], "tpm")?;
 
-    let gene_ci = counts.col_index("gene").unwrap_or(0);
-    let count_ci = counts.col_index("count").unwrap_or(1);
-    let lg_ci = lengths.col_index("gene").unwrap_or(0);
-    let len_ci = lengths.col_index("length").unwrap_or(1);
-
-    // Build gene -> length map
-    let mut length_map: HashMap<String, f64> = HashMap::new();
-    for row in lengths.rows.iter() {
-        let gene = val_as_str(&row[lg_ci]).to_string();
-        let len = val_as_f64(&row[len_ci]);
-        if len > 0.0 {
-            length_map.insert(gene, len);
-        }
-    }
-
-    // Step 1: RPK (reads per kilobase)
-    let mut rpks: Vec<(String, f64)> = Vec::new();
-    let mut rpk_sum = 0.0;
-    for row in counts.rows.iter() {
-        let gene = val_as_str(&row[gene_ci]).to_string();
-        let count = val_as_f64(&row[count_ci]);
-        let len = length_map.get(&gene).copied().unwrap_or(1000.0);
-        let rpk = count / (len / 1000.0);
-        rpk_sum += rpk;
-        rpks.push((gene, rpk));
-    }
-
-    // Step 2: Scale to per million
-    let scale = rpk_sum / 1_000_000.0;
-    let mut rows = Vec::with_capacity(rpks.len());
-    for (gene, rpk) in rpks {
-        let tpm = if scale > 0.0 { rpk / scale } else { 0.0 };
-        rows.push(vec![Value::Str(gene), Value::Float(tpm)]);
-    }
+    // Reads per kilobase, then scaled so that they add up to a million.
+    let rpk = |(gene, count): &(String, f64)| count / (lengths[gene] / 1000.0);
+    let scale = counts.iter().map(rpk).sum::<f64>() / 1_000_000.0;
+    let rows = counts
+        .iter()
+        .map(|row| {
+            let tpm = if scale > 0.0 { rpk(row) / scale } else { 0.0 };
+            vec![Value::Str(row.0.clone()), Value::Float(tpm)]
+        })
+        .collect();
 
     Ok(Value::Table(bl_core::value::Table::new(
         vec!["gene".to_string(), "tpm".to_string()],
@@ -2609,37 +2636,22 @@ fn builtin_tpm(args: Vec<Value>) -> Result<Value> {
 /// fpkm(counts_table, lengths_table, total_reads) -> Table
 /// Fragments Per Kilobase per Million mapped reads.
 fn builtin_fpkm(args: Vec<Value>) -> Result<Value> {
-    let counts = require_table(&args[0], "fpkm")?;
-    let lengths = require_table(&args[1], "fpkm")?;
+    let counts = gene_values(&args[0], "count", "fpkm")?;
+    let lengths = gene_lengths(&counts, &args[1], "fpkm")?;
     let total_reads = require_float_or_int(&args[2], "fpkm")?;
 
-    let gene_ci = counts.col_index("gene").unwrap_or(0);
-    let count_ci = counts.col_index("count").unwrap_or(1);
-    let lg_ci = lengths.col_index("gene").unwrap_or(0);
-    let len_ci = lengths.col_index("length").unwrap_or(1);
-
-    let mut length_map: HashMap<String, f64> = HashMap::new();
-    for row in lengths.rows.iter() {
-        let gene = val_as_str(&row[lg_ci]).to_string();
-        let len = val_as_f64(&row[len_ci]);
-        if len > 0.0 {
-            length_map.insert(gene, len);
-        }
-    }
-
     let scale = total_reads / 1_000_000.0;
-    let mut rows = Vec::new();
-    for row in counts.rows.iter() {
-        let gene = val_as_str(&row[gene_ci]).to_string();
-        let count = val_as_f64(&row[count_ci]);
-        let len = length_map.get(&gene).copied().unwrap_or(1000.0);
-        let fpkm = if scale > 0.0 && len > 0.0 {
-            count / (scale * (len / 1000.0))
-        } else {
-            0.0
-        };
-        rows.push(vec![Value::Str(gene), Value::Float(fpkm)]);
-    }
+    let rows = counts
+        .into_iter()
+        .map(|(gene, count)| {
+            let fpkm = if scale > 0.0 {
+                count / (scale * (lengths[&gene] / 1000.0))
+            } else {
+                0.0
+            };
+            vec![Value::Str(gene), Value::Float(fpkm)]
+        })
+        .collect();
 
     Ok(Value::Table(bl_core::value::Table::new(
         vec!["gene".to_string(), "fpkm".to_string()],
@@ -2650,20 +2662,15 @@ fn builtin_fpkm(args: Vec<Value>) -> Result<Value> {
 /// cpm(counts_table) -> Table
 /// Counts Per Million normalization.
 fn builtin_cpm(args: Vec<Value>) -> Result<Value> {
-    let counts = require_table(&args[0], "cpm")?;
-    let gene_ci = counts.col_index("gene").unwrap_or(0);
-    let count_ci = counts.col_index("count").unwrap_or(1);
-
-    let total: f64 = counts.rows.iter().map(|r| val_as_f64(&r[count_ci])).sum();
-    let scale = total / 1_000_000.0;
-
-    let mut rows = Vec::new();
-    for row in counts.rows.iter() {
-        let gene = val_as_str(&row[gene_ci]).to_string();
-        let count = val_as_f64(&row[count_ci]);
-        let cpm = if scale > 0.0 { count / scale } else { 0.0 };
-        rows.push(vec![Value::Str(gene), Value::Float(cpm)]);
-    }
+    let counts = gene_values(&args[0], "count", "cpm")?;
+    let scale = counts.iter().map(|(_, count)| count).sum::<f64>() / 1_000_000.0;
+    let rows = counts
+        .into_iter()
+        .map(|(gene, count)| {
+            let cpm = if scale > 0.0 { count / scale } else { 0.0 };
+            vec![Value::Str(gene), Value::Float(cpm)]
+        })
+        .collect();
 
     Ok(Value::Table(bl_core::value::Table::new(
         vec!["gene".to_string(), "cpm".to_string()],

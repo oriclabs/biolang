@@ -2,6 +2,7 @@
 //!
 //! Functions: rmsd, contact_map, secondary_structure, backbone_angles.
 
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::{Arity, Table, Value};
 use std::collections::HashMap;
@@ -256,11 +257,7 @@ fn svd3(a: [[f64; 3]; 3]) -> ([[f64; 3]; 3], [f64; 3], [[f64; 3]; 3]) {
     let (v, s_sq) = jacobi_eigen3(ata);
     // Sort descending by singular value for stability
     let mut order = [0usize, 1, 2];
-    order.sort_by(|&i, &j| {
-        s_sq[j]
-            .partial_cmp(&s_sq[i])
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    order.sort_by(|&i, &j| s_sq[j].order(&s_sq[i]));
     let s_sq_sorted = [s_sq[order[0]], s_sq[order[1]], s_sq[order[2]]];
     let v_sorted = [
         [v[0][order[0]], v[0][order[1]], v[0][order[2]]],

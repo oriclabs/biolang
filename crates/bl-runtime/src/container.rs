@@ -1,3 +1,4 @@
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
@@ -638,9 +639,7 @@ fn sort_tools(tools: &mut [serde_json::Value], field: Option<&str>, descending: 
                     .and_then(serde_json::Value::as_f64)
                     .unwrap_or(0.0)
             };
-            pulls(a)
-                .partial_cmp(&pulls(b))
-                .unwrap_or(std::cmp::Ordering::Equal)
+            pulls(a).order(&pulls(b))
         }
     });
     if descending.unwrap_or(!by_name) {
@@ -678,9 +677,7 @@ fn builtin_tool_popular(args: Vec<Value>) -> Result<Value> {
                 .and_then(serde_json::Value::as_f64)
                 .unwrap_or(0.0)
         };
-        key(b)
-            .partial_cmp(&key(a))
-            .unwrap_or(std::cmp::Ordering::Equal)
+        key(b).order(&key(a))
     });
     let results: Vec<Value> = tools
         .iter()

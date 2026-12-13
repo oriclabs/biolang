@@ -50,6 +50,17 @@ pub(crate) fn whole_u64_or(
     }
 }
 
+/// How many values to make, such as the draws of `rnorm()`, with room for a
+/// list of them.
+pub(crate) fn draws(value: &Value, func: &str) -> Result<usize> {
+    let n = whole_or(Some(value), 0, func, "the number of values")?;
+    bl_core::memory::ensure(
+        n.saturating_mul(std::mem::size_of::<Value>()),
+        &format!("{func}()"),
+    )?;
+    Ok(n)
+}
+
 /// A number, such as a threshold.
 pub(crate) fn number_or(
     value: Option<&Value>,

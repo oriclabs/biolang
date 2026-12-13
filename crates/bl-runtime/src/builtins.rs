@@ -1,3 +1,4 @@
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 #[cfg(feature = "native")]
 use bl_core::new_file::NewFile;
@@ -885,15 +886,13 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             let ord = match (&args[0], &args[1]) {
                 (Value::Int(a), Value::Int(b)) => a.cmp(b),
                 (Value::Float(a), Value::Float(b)) => {
-                    a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+                    a.order(b)
                 }
                 (Value::Str(a), Value::Str(b)) => a.cmp(b),
                 (Value::Int(a), Value::Float(b)) => (*a as f64)
-                    .partial_cmp(b)
-                    .unwrap_or(std::cmp::Ordering::Equal),
+                    .order(b),
                 (Value::Float(a), Value::Int(b)) => a
-                    .partial_cmp(&(*b as f64))
-                    .unwrap_or(std::cmp::Ordering::Equal),
+                    .order(&(*b as f64)),
                 _ => {
                     return Err(BioLangError::type_error(
                         format!(
@@ -1601,14 +1600,11 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             }
         }
         "interval" => {
-            let chrom = match &args[0] {
-                Value::Str(s) => s.clone(),
-                other => {
-                    return Err(BioLangError::type_error(
-                        format!("interval() chrom must be Str, got {}", other.type_of()),
-                        None,
-                    ))
-                }
+            let Some(chrom) = args[0].as_name().map(|name| name.into_owned()) else {
+                return Err(BioLangError::type_error(
+                    format!("interval() chrom must be Str, got {}", args[0].type_of()),
+                    None,
+                ));
             };
             if chrom.is_empty() {
                 return Err(BioLangError::runtime(
@@ -2649,7 +2645,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             let len = if args.is_empty() {
                 10
             } else {
-                require_int(&args[0], "gen_str")? as usize
+                crate::arguments::draws(&args[0], "gen_str")?
             };
             let chars = "abcdefghijklmnopqrstuvwxyz";
             // A draw for every letter: one draw stepped by a constant made
@@ -3545,17 +3541,20 @@ fn builtin_interval_tree(args: &[Value]) -> Result<Value> {
     // Group intervals by chromosome and sort by start
     let mut chroms: HashMap<String, Vec<(i64, i64, usize)>> = HashMap::new();
     for (row_idx, row) in table.rows.iter().enumerate() {
-        let chrom = match &row[chrom_idx] {
-            Value::Str(s) => s.clone(),
-            other => format!("{other}"),
+        let chrom = match row[chrom_idx].as_name() {
+            Some(name) => name.into_owned(),
+            None => format!("{}", row[chrom_idx]),
         };
-        let start = match &row[start_idx] {
-            Value::Int(n) => *n,
-            _ => continue,
-        };
-        let end = match &row[end_idx] {
-            Value::Int(n) => *n,
-            _ => continue,
+        let (Some(start), Some(end)) = (row[start_idx].as_whole(), row[end_idx].as_whole()) else {
+            return Err(BioLangError::type_error(
+                format!(
+                    "interval_tree(): row {} is not an interval: start is {} and end is {}",
+                    row_idx + 1,
+                    row[start_idx],
+                    row[end_idx]
+                ),
+                None,
+            ));
         };
         chroms.entry(chrom).or_default().push((start, end, row_idx));
     }
@@ -5054,7 +5053,9 @@ fn builtin_coord_check(args: Vec<Value>) -> Result<Value> {
 
 /// strip_chr("chr1") → "1", strip_chr("chrX") → "X", strip_chr("1") → "1"
 fn builtin_strip_chr(args: Vec<Value>) -> Result<Value> {
-    let name = match &args[0] {
+    // A chromosome read from a file as the number 7.
+    let name = args[0].as_name().map(|name| Value::Str(name.into_owned()));
+    let name = match name.as_ref().unwrap_or(&args[0]) {
         Value::Str(s) => s.as_str(),
         Value::Interval(iv) => {
             let mut iv = iv.clone();
@@ -5102,8 +5103,8 @@ fn rename_chromosomes(
     };
     let mut renamed = table.clone();
     for row in renamed.rows_mut().iter_mut() {
-        if matches!(row[column], Value::Str(_)) {
-            row[column] = rename(vec![row[column].clone()])?;
+        if let Some(name) = row[column].as_name() {
+            row[column] = rename(vec![Value::Str(name.into_owned())])?;
         }
     }
     Ok(Value::Table(renamed))
@@ -5111,7 +5112,9 @@ fn rename_chromosomes(
 
 /// add_chr("1") → "chr1", add_chr("X") → "chrX", add_chr("chr1") → "chr1" (idempotent)
 fn builtin_add_chr(args: Vec<Value>) -> Result<Value> {
-    let name = match &args[0] {
+    // A chromosome read from a file as the number 7.
+    let name = args[0].as_name().map(|name| Value::Str(name.into_owned()));
+    let name = match name.as_ref().unwrap_or(&args[0]) {
         Value::Str(s) => s.as_str(),
         Value::Interval(iv) => {
             let mut iv = iv.clone();
@@ -5142,7 +5145,9 @@ fn builtin_add_chr(args: Vec<Value>) -> Result<Value> {
 /// normalize_chrom("CHR1") → "chr1", normalize_chrom("MT") → "chrM",
 /// normalize_chrom("chrMT") → "chrM"
 fn builtin_normalize_chrom(args: Vec<Value>) -> Result<Value> {
-    let name = match &args[0] {
+    // A chromosome read from a file as the number 7.
+    let name = args[0].as_name().map(|name| Value::Str(name.into_owned()));
+    let name = match name.as_ref().unwrap_or(&args[0]) {
         Value::Str(s) => s.clone(),
         Value::Interval(iv) => {
             let mut iv = iv.clone();
@@ -5164,10 +5169,9 @@ fn builtin_normalize_chrom(args: Vec<Value>) -> Result<Value> {
 
 fn normalize_chrom_str(name: &str) -> String {
     // Strip any "chr"/"Chr"/"CHR" prefix, then re-add lowercase "chr"
-    let bare = if name.len() > 3 && name[..3].eq_ignore_ascii_case("chr") {
-        &name[3..]
-    } else {
-        name
+    let bare = match name.split_at_checked(3) {
+        Some((prefix, rest)) if !rest.is_empty() && prefix.eq_ignore_ascii_case("chr") => rest,
+        _ => name,
     };
     // Normalize common aliases
     let canonical = match bare {
@@ -5178,6 +5182,22 @@ fn normalize_chrom_str(name: &str) -> String {
 }
 
 // ── GAP 2: K-mer builtins ───────────────────────────────────────
+
+/// k-mers are packed two bits a base into a u64, so 32 bases is the most.
+fn packed_kmer_size(value: &Value, func: &str) -> Result<u8> {
+    match value.as_whole() {
+        Some(k @ 1..=32) => Ok(k as u8),
+        Some(k) => Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!("{func}() k must be between 1 and 32, got {k}"),
+            None,
+        )),
+        None => Err(BioLangError::type_error(
+            format!("{func}() k must be Int, got {}", value.type_of()),
+            None,
+        )),
+    }
+}
 
 fn builtin_kmer_encode(args: Vec<Value>) -> Result<Value> {
     use bl_core::bio_core::Kmer;
@@ -5194,15 +5214,7 @@ fn builtin_kmer_encode(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let k = match &args[1] {
-        Value::Int(n) => *n as u8,
-        other => {
-            return Err(BioLangError::type_error(
-                format!("kmer_encode() k must be Int, got {}", other.type_of()),
-                None,
-            ))
-        }
-    };
+    let k = packed_kmer_size(&args[1], "kmer_encode")?;
     if seq.len() == k as usize {
         // Single k-mer
         match Kmer::from_str(&seq, k) {
@@ -5288,23 +5300,7 @@ fn check_nucleotide_text(seq: &str) -> Result<()> {
 
 fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
     use bl_core::bio_core::Kmer;
-    let k = match &args[1] {
-        // k-mers are packed two bits a base into a u64, so 32 is the most.
-        Value::Int(n) if (1..=32).contains(n) => *n as u8,
-        Value::Int(n) => {
-            return Err(BioLangError::runtime(
-                ErrorKind::TypeError,
-                format!("kmer_count() k must be between 1 and 32, got {n}"),
-                None,
-            ))
-        }
-        other => {
-            return Err(BioLangError::type_error(
-                format!("kmer_count() k must be Int, got {}", other.type_of()),
-                None,
-            ))
-        }
-    };
+    let k = packed_kmer_size(&args[1], "kmer_count")?;
 
     // Optional 3rd arg: top N (bounded memory mode)
     let top_n = Some(crate::arguments::whole_or(
@@ -5445,15 +5441,7 @@ fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_kmer_distinct(args: Vec<Value>) -> Result<Value> {
     use bl_core::bio_core::Kmer;
-    let k = match &args[1] {
-        Value::Int(n) => *n as u8,
-        other => {
-            return Err(BioLangError::type_error(
-                format!("kmer_distinct() k must be Int, got {}", other.type_of()),
-                None,
-            ))
-        }
-    };
+    let k = packed_kmer_size(&args[1], "kmer_distinct")?;
 
     // Stream mode
     if let Value::Stream(stream) = &args[0] {
@@ -5680,8 +5668,8 @@ fn builtin_kmer_spectrum(args: Vec<Value>) -> Result<Value> {
     let count_idx = if counts_table.columns.len() > 1 { 1 } else { 0 };
     let mut freq_map: std::collections::HashMap<i64, i64> = std::collections::HashMap::new();
     for row in counts_table.rows.iter() {
-        if let Some(Value::Int(cnt)) = row.get(count_idx) {
-            *freq_map.entry(*cnt).or_insert(0) += 1;
+        if let Some(cnt) = row.get(count_idx).and_then(Value::as_whole) {
+            *freq_map.entry(cnt).or_insert(0) += 1;
         }
     }
     let mut rows: Vec<Vec<Value>> = freq_map
@@ -5707,17 +5695,16 @@ fn builtin_minimizers(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let k = match &args[1] {
-        Value::Int(n) => *n as u8,
-        other => {
-            return Err(BioLangError::type_error(
-                format!("minimizers() k must be Int, got {}", other.type_of()),
+    let k = packed_kmer_size(&args[1], "minimizers")?;
+    let w = match &args[2] {
+        Value::Int(n) if *n > 0 => *n as usize,
+        Value::Int(n) => {
+            return Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                format!("minimizers() w must be at least 1, got {n}"),
                 None,
             ))
         }
-    };
-    let w = match &args[2] {
-        Value::Int(n) => *n as usize,
         other => {
             return Err(BioLangError::type_error(
                 format!("minimizers() w must be Int, got {}", other.type_of()),

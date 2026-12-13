@@ -3,6 +3,7 @@
 //! Functions: fastq_stats, n50, read_length_hist, quality_filter,
 //!            gc_per_read, read_quality_dist.
 
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
@@ -133,7 +134,7 @@ fn median_f64(v: &mut Vec<f64>) -> f64 {
     if v.is_empty() {
         return 0.0;
     }
-    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    v.sort_by(|a, b| a.order(b));
     let mid = v.len() / 2;
     if v.len().is_multiple_of(2) {
         (v[mid - 1] + v[mid]) / 2.0
