@@ -9580,11 +9580,11 @@ func (s *Session) Rpois(n any, lambda any) ([]any, error) {
 	return asList("rpois")(s.Call("rpois", n, lambda))
 }
 
-// Rsync calls the BioLang builtin rsync. Runs rsync -av --progress from source to dest, adding -z, --delete or --exclude=<pattern> from the options, and returns {source, dest, protocol}.
+// Rsync calls the BioLang builtin rsync. Runs rsync -av --progress from source to dest, adding -z, --delete, --dry-run or --exclude=<pattern> from the options, and returns {source, dest, protocol}. exclude is a pattern or a list of them.
 //
-//	rsync(source, dest, {compress, delete, exclude}?) → Record{source, dest, protocol}
+//	rsync(source, dest, {compress, delete, dry_run, exclude}?) → Record{source, dest, protocol}
 //
-// options is optional (a record of options, {compress, delete, exclude}): pass one value or none.
+// options is optional (a record of options, {compress, delete, dry_run, exclude}): pass one value or none.
 //
 // Returns the BioLang Record (Record{source, dest, protocol}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) Rsync(source any, dest any, options ...any) (map[string]any, error) {
@@ -10179,7 +10179,7 @@ func (s *Session) SharedClones(repertoires any) (Table, error) {
 	return asTable("shared_clones")(s.Call("shared_clones", repertoires))
 }
 
-// Shell calls the BioLang builtin shell. Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code.
+// Shell calls the BioLang builtin shell. Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code. A record {cwd, stdin} in place of the input names the folder to run in.
 //
 //	shell(command, stdin?) → Record{stdout, stderr, exit_code}
 //

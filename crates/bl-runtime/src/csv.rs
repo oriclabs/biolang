@@ -173,6 +173,8 @@ struct Layout {
     header: bool,
     /// What a line that is a comment starts with.
     comment: Option<String>,
+    /// Lines before the header, or before the rows of a file without one.
+    skip: usize,
 }
 
 /// The rows of a CSV or TSV, for the table and the stream alike.
@@ -199,6 +201,11 @@ impl CsvReader {
             number: 0,
             first: None,
         };
+        for _ in 0..layout.skip {
+            if !csv.next_line()? {
+                break;
+            }
+        }
         let header = csv.fields()?;
         if !layout.header {
             let columns = header.as_ref().map_or(0, |(_, fields)| fields.len());
@@ -412,8 +419,8 @@ fn parse_field(s: &str) -> Value {
 /// errors use it.
 fn builtin_read_csv(name: &str, args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], name)?;
-    let options =
-        crate::text_files::options_arg(&args, 1, name, &["sep", "header", "comment", "stream"])?;
+    let accepted = ["sep", "separator", "header", "comment", "skip", "stream"];
+    let options = crate::text_files::options_arg(&args, 1, name, &accepted)?;
     let layout = layout_of(&options, path, name)?;
     // `{stream: true}` reads row by row instead of loading the file.
     if options.get("stream").is_some_and(Value::is_truthy) {
@@ -513,9 +520,11 @@ fn builtin_read_tsv(name: &str, mut args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    options
-        .entry("sep".to_string())
-        .or_insert_with(|| Value::Str("\t".into()));
+    if !options.contains_key("separator") {
+        options
+            .entry("sep".to_string())
+            .or_insert_with(|| Value::Str("\t".into()));
+    }
     args.truncate(1);
     args.push(Value::Record(options.into()));
     builtin_read_csv(name, args)
@@ -535,7 +544,7 @@ fn layout_of(options: &RecordMap, path: &str, func: &str) -> Result<Layout> {
         }
     };
     let name = path.trim_end_matches(".gz").trim_end_matches(".bgz");
-    let sep = match str_option(options, "sep", func)? {
+    let sep = match separator(options, func)? {
         Some(sep) => one(sep)?,
         None if name.ends_with(".tsv") || name.ends_with(".tab") => '\t',
         None => ',',
@@ -545,7 +554,17 @@ fn layout_of(options: &RecordMap, path: &str, func: &str) -> Result<Layout> {
         sep,
         header: bool_option(options, "header", func)?.unwrap_or(true),
         comment: comment.filter(|mark| !mark.is_empty()).map(str::to_string),
+        skip: match options.get("skip") {
+            None | Some(Value::Nil) => 0,
+            Some(lines) => bl_core::bio_rows::whole_number(lines, func)?,
+        },
     })
+}
+
+/// The option `sep`, which can be written out as `separator`.
+fn separator<'a>(options: &'a RecordMap, func: &str) -> Result<Option<&'a str>> {
+    use crate::text_files::str_option;
+    Ok(str_option(options, "sep", func)?.or(str_option(options, "separator", func)?))
 }
 
 /// Write a Table to a delimited file.
@@ -630,12 +649,11 @@ fn builtin_write_csv(args: Vec<Value>) -> Result<Value> {
         }
     };
     let path = require_str(&args[1], "write_csv")?;
-    let (sep, write_header) = if args.len() > 2 {
-        extract_write_options(&args[2])?
-    } else {
-        (",".to_string(), true)
-    };
-    write_delimited(table, path, &sep, write_header)
+    let accepted = ["sep", "separator", "header"];
+    let options = crate::text_files::options_arg(&args, 2, "write_csv", &accepted)?;
+    let sep = separator(&options, "write_csv")?.unwrap_or(",");
+    let header = crate::text_files::bool_option(&options, "header", "write_csv")?.unwrap_or(true);
+    write_delimited(table, path, sep, header)
 }
 
 fn builtin_write_tsv(args: Vec<Value>) -> Result<Value> {
@@ -650,32 +668,6 @@ fn builtin_write_tsv(args: Vec<Value>) -> Result<Value> {
     };
     let path = require_str(&args[1], "write_tsv")?;
     write_delimited(table, path, "\t", true)
-}
-
-fn extract_write_options(opts: &Value) -> Result<(String, bool)> {
-    match opts {
-        Value::Record(m) | Value::Map(m) => {
-            let sep = m
-                .get("sep")
-                .and_then(|v| match v {
-                    Value::Str(s) => Some(s.clone()),
-                    _ => None,
-                })
-                .unwrap_or_else(|| ",".to_string());
-            let header = m
-                .get("header")
-                .and_then(|v| match v {
-                    Value::Bool(b) => Some(*b),
-                    _ => None,
-                })
-                .unwrap_or(true);
-            Ok((sep, header))
-        }
-        _ => Err(BioLangError::type_error(
-            "write_csv() options must be a record",
-            None,
-        )),
-    }
 }
 
 // ── Streaming CSV/TSV iterator ──────────────────────────────────
@@ -705,6 +697,7 @@ mod tests {
                 sep: ',',
                 header: true,
                 comment: None,
+                skip: 0,
             },
         )
         .unwrap();

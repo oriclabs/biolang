@@ -10848,13 +10848,13 @@ public sealed partial class Session
     public JsonArray Rpois(JsonNode? n, JsonNode? lambda) =>
         ReturnType.List("rpois", InvokeBuiltin("rpois", 2, [n, lambda]));
 
-    /// <summary>Runs rsync -av --progress from source to dest, adding -z, --delete or --exclude=&lt;pattern&gt; from the options, and returns {source, dest, protocol}.</summary>
+    /// <summary>Runs rsync -av --progress from source to dest, adding -z, --delete, --dry-run or --exclude=&lt;pattern&gt; from the options, and returns {source, dest, protocol}. exclude is a pattern or a list of them.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>rsync(source, dest, {compress, delete, exclude}?) → Record{source, dest, protocol}</c></para>
+    /// <para>BioLang: <c>rsync(source, dest, {compress, delete, dry_run, exclude}?) → Record{source, dest, protocol}</c></para>
     /// </remarks>
     /// <param name="source">Required.</param>
     /// <param name="dest">Required.</param>
-    /// <param name="options">Optional: a record of options, {compress, delete, exclude}.</param>
+    /// <param name="options">Optional: a record of options, {compress, delete, dry_run, exclude}.</param>
     /// <returns>Returns the BioLang Record (Record{source, dest, protocol}) as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject Rsync(JsonNode? source, JsonNode? dest, JsonNode? options = null) =>
@@ -11529,7 +11529,7 @@ public sealed partial class Session
     public Table SharedClones(JsonNode? repertoires) =>
         ReturnType.Table("shared_clones", InvokeBuiltin("shared_clones", 1, [repertoires]));
 
-    /// <summary>Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code.</summary>
+    /// <summary>Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code. A record {cwd, stdin} in place of the input names the folder to run in.</summary>
     /// <remarks>
     /// <para>BioLang: <c>shell(command, stdin?) → Record{stdout, stderr, exit_code}</c></para>
     /// <code>

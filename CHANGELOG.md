@@ -239,6 +239,14 @@ of them need to be worked out again.
   `{comment: "#"}`, for files with notes between the lines. `sep` must be one
   character: a longer one was cut to its first, without a word. An option with
   another name gives a warning.
+- **`rsync()` ignored `dry_run: true`**, which its page names, so a trial run
+  copied the files, and with `delete: true` removed some. It also ignored a list
+  in `exclude`. Both work, and an option it does not have is an error.
+- `shell(command, {cwd: "folder"})` runs the command in that folder. The record
+  was given to the command as its input.
+- `read_csv` and `write_csv` take `separator` for `sep`, and `read_csv` the number
+  of lines to `skip` before the header. The documentation named both, but with
+  `separator` the whole line became one column.
 - **A stream can be written to the file it is read from.**
   `fastq("a.fastq") |> filter(...) |> write_fastq("a.fastq")` emptied the file,
   and its reads were lost. The writers now put the new file in its place when it

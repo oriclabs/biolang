@@ -17550,13 +17550,13 @@
     },
     {
       "name": "rsync",
-      "signature": "rsync(source, dest, {compress, delete, exclude}?) → Record{source, dest, protocol}",
+      "signature": "rsync(source, dest, {compress, delete, dry_run, exclude}?) → Record{source, dest, protocol}",
       "category": "transfer",
-      "summary": "Runs rsync -av --progress from source to dest, adding -z, --delete or --exclude=<pattern> from the options, and returns {source, dest, protocol}.",
+      "summary": "Runs rsync -av --progress from source to dest, adding -z, --delete, --dry-run or --exclude=<pattern> from the options, and returns {source, dest, protocol}. exclude is a pattern or a list of them.",
       "parameters": [
         "source",
         "dest",
-        "{compress, delete, exclude}?"
+        "{compress, delete, dry_run, exclude}?"
       ],
       "returnType": "Record{source, dest, protocol}",
       "example": null,
@@ -18661,7 +18661,7 @@
       "name": "shell",
       "signature": "shell(command, stdin?) → Record{stdout, stderr, exit_code}",
       "category": "text",
-      "summary": "Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code.",
+      "summary": "Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code. A record {cwd, stdin} in place of the input names the folder to run in.",
       "parameters": [
         "command",
         "stdin?"

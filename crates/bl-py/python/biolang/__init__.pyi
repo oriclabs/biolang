@@ -5318,9 +5318,9 @@ def rpois(n: Any, arg2: Any, /) -> Any:
     n Poisson random draws."""
 
 def rsync(source: Any, dest: Any, arg3: Any = ..., /) -> Any:
-    """rsync(source, dest, {compress, delete, exclude}?) → Record{source, dest, protocol}
+    """rsync(source, dest, {compress, delete, dry_run, exclude}?) → Record{source, dest, protocol}
 
-    Runs rsync -av --progress from source to dest, adding -z, --delete or --exclude=<pattern> from the options, and returns {source, dest, protocol}."""
+    Runs rsync -av --progress from source to dest, adding -z, --delete, --dry-run or --exclude=<pattern> from the options, and returns {source, dest, protocol}. exclude is a pattern or a list of them."""
 
 def run_param(name: Any, default: Any = ..., /) -> Any:
     """run_param(name, default?) → Value
@@ -5641,7 +5641,7 @@ def shared_clones(repertoires: Any, /) -> Any:
 def shell(command: Any, stdin: Any = ..., /) -> Any:
     """shell(command, stdin?) → Record{stdout, stderr, exit_code}
 
-    Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code.
+    Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code. A record {cwd, stdin} in place of the input names the folder to run in.
 
     Example (BioLang):
 

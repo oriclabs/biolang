@@ -14074,13 +14074,13 @@
       "title": "rsync",
       "category": "transfer",
       "collection": "Runtime builtins",
-      "summary": "Runs rsync -av --progress from source to dest, adding -z, --delete or --exclude=<pattern> from the options, and returns {source, dest, protocol}.",
-      "body": "# rsync\n\nRuns rsync -av --progress from source to dest, adding -z, --delete or --exclude=<pattern> from the options, and returns {source, dest, protocol}.\n\n## Signature\n\n```biolang\nrsync(source, dest, {compress, delete, exclude}?) → Record{source, dest, protocol}\n```\n\n**Returns:** `Record{source, dest, protocol}`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "rsync(source, dest, {compress, delete, exclude}?) → Record{source, dest, protocol}",
+      "summary": "Runs rsync -av --progress from source to dest, adding -z, --delete, --dry-run or --exclude=<pattern> from the options, and returns {source, dest, protocol}. exclude is a pattern or a list of them.",
+      "body": "# rsync\n\nRuns rsync -av --progress from source to dest, adding -z, --delete, --dry-run or --exclude=<pattern> from the options, and returns {source, dest, protocol}. exclude is a pattern or a list of them.\n\n## Signature\n\n```biolang\nrsync(source, dest, {compress, delete, dry_run, exclude}?) → Record{source, dest, protocol}\n```\n\n**Returns:** `Record{source, dest, protocol}`\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "rsync(source, dest, {compress, delete, dry_run, exclude}?) → Record{source, dest, protocol}",
       "example": null,
       "returnType": "Record{source, dest, protocol}",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "rsync rsync(source, dest, {compress, delete, exclude}?) → record{source, dest, protocol} transfer runs rsync -av --progress from source to dest, adding -z, --delete or --exclude=<pattern> from the options, and returns {source, dest, protocol}."
+      "keywords": "rsync rsync(source, dest, {compress, delete, dry_run, exclude}?) → record{source, dest, protocol} transfer runs rsync -av --progress from source to dest, adding -z, --delete, --dry-run or --exclude=<pattern> from the options, and returns {source, dest, protocol}. exclude is a pattern or a list of them."
     },
     {
       "id": "builtin:run_param",
@@ -14928,13 +14928,13 @@
       "title": "shell",
       "category": "text",
       "collection": "Runtime builtins",
-      "summary": "Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code.",
-      "body": "# shell\n\nRuns a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code.\n\n## Signature\n\n```biolang\nshell(command, stdin?) → Record{stdout, stderr, exit_code}\n```\n\n## Example\n\n```biolang\nshell(\"echo hello\")  # → {stdout, stderr, exit_code}\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code. A record {cwd, stdin} in place of the input names the folder to run in.",
+      "body": "# shell\n\nRuns a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code. A record {cwd, stdin} in place of the input names the folder to run in.\n\n## Signature\n\n```biolang\nshell(command, stdin?) → Record{stdout, stderr, exit_code}\n```\n\n## Example\n\n```biolang\nshell(\"echo hello\")  # → {stdout, stderr, exit_code}\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "shell(command, stdin?) → Record{stdout, stderr, exit_code}",
       "example": "shell(\"echo hello\")  # → {stdout, stderr, exit_code}",
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "shell shell(command, stdin?) → record{stdout, stderr, exit_code} text runs a command through the system shell (sh -c, or cmd /c on windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code."
+      "keywords": "shell shell(command, stdin?) → record{stdout, stderr, exit_code} text runs a command through the system shell (sh -c, or cmd /c on windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code. a record {cwd, stdin} in place of the input names the folder to run in."
     },
     {
       "id": "builtin:shortest_path",

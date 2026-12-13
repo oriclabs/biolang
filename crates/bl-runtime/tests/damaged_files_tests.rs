@@ -552,6 +552,33 @@ fn a_cut_file_of_another_program_is_not_a_shorter_one() {
     }
 }
 
+/// `separator` was taken for `sep` by the documentation only, and `skip` by
+/// nothing: the first gave a table of one column.
+#[test]
+fn read_csv_takes_the_options_its_page_names() {
+    let folder = Folder::new();
+    let path = folder.file("a.txt", "made by hand\nin May\ngene;n\nTP53;4\n");
+    for (read, options) in [
+        ("read_csv", r#"{separator: ";", skip: 2}"#),
+        ("read_csv", r#"{sep: ";", skip: 2.0}"#),
+        ("read_tsv", r#"{separator: ";", skip: 2}"#),
+        ("read_csv", r#"{separator: ";", skip: 2, stream: true}"#),
+    ] {
+        let code = format!(r#"let t = {read}("{path}", {options}) |> collect()"#);
+        let first = run(&format!("{code}\nstr(t[0].gene) + str(t[0].n)"));
+        assert_eq!(first.unwrap().to_string(), "TP534", "{read} {options}");
+    }
+    let error = run(&format!(r#"read_csv("{path}", {{skip: -1}})"#)).unwrap_err();
+    assert!(error.contains("must not be negative"), "{error}");
+
+    let out = folder.file("b.txt", "");
+    let written = format!(r#"write_csv(table({{a: [1], b: [2]}}), "{out}", {{separator: ";"}})"#);
+    run(&written).unwrap();
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "a;b\n1;2\n");
+    let wrong = run(&written.replace("\";\"", "5")).unwrap_err();
+    assert!(wrong.contains("separator must be Str"), "{wrong}");
+}
+
 /// One bit in the size a BAM's block states ended the program.
 #[test]
 fn a_bam_block_with_an_impossible_size_is_an_error() {

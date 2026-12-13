@@ -6699,10 +6699,10 @@ export interface BioLangBuiltins {
    */
   rpois(n: unknown, lambda: unknown): BioJsValue;
   /**
-   * Runs rsync -av --progress from source to dest, adding -z, --delete or --exclude=<pattern> from the options, and returns {source, dest, protocol}.
+   * Runs rsync -av --progress from source to dest, adding -z, --delete, --dry-run or --exclude=<pattern> from the options, and returns {source, dest, protocol}. exclude is a pattern or a list of them.
    *
-   * BioLang: `rsync(source, dest, {compress, delete, exclude}?) → Record{source, dest, protocol}`
-   * @param options Optional: a record of options, {compress, delete, exclude}.
+   * BioLang: `rsync(source, dest, {compress, delete, dry_run, exclude}?) → Record{source, dest, protocol}`
+   * @param options Optional: a record of options, {compress, delete, dry_run, exclude}.
    */
   rsync(source: unknown, dest: unknown, options?: unknown): BioJsValue;
   /**
@@ -7116,7 +7116,7 @@ export interface BioLangBuiltins {
    */
   sharedClones(repertoires: unknown): BioJsValue;
   /**
-   * Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code.
+   * Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code. A record {cwd, stdin} in place of the input names the folder to run in.
    *
    * BioLang: `shell(command, stdin?) → Record{stdout, stderr, exit_code}`
    *
