@@ -16,9 +16,13 @@ import {
 
 /** What one call to the library gave back. */
 export interface WireResult {
+  /** True when the call succeeded. */
   ok: boolean;
+  /** The value it gave; null when it failed. */
   value: BioJsValue;
+  /** What it printed. */
   output: string;
+  /** Why it failed, or null. */
   error: { kind: string; message: string } | null;
 }
 

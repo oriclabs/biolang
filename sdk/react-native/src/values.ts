@@ -21,9 +21,12 @@ export type BioJsValue =
 
 /** A DNA, RNA or protein sequence. BioLang checks its letters. */
 export class BioSequenceValue {
+  /** Which kind of sequence it is. */
   readonly kind: 'dna' | 'rna' | 'protein';
+  /** Its letters. */
   readonly data: string;
 
+  /** A sequence of this kind; dna(), rna() and protein() are shorter. */
   constructor(kind: 'dna' | 'rna' | 'protein', data: string) {
     if (kind !== 'dna' && kind !== 'rna' && kind !== 'protein') {
       throw new TypeError(`a sequence is dna, rna or protein, not ${String(kind)}`);
@@ -32,10 +35,12 @@ export class BioSequenceValue {
     this.data = String(data);
   }
 
+  /** The number of letters. */
   get length(): number {
     return this.data.length;
   }
 
+  /** Its letters. */
   toString(): string {
     return this.data;
   }
@@ -43,9 +48,12 @@ export class BioSequenceValue {
 
 /** A table: column names, and rows of values in that order. */
 export class BioTableValue {
+  /** The column names, in order. */
   readonly columns: readonly string[];
+  /** The rows, each with one value per column. */
   readonly rows: BioJsValue[][];
 
+  /** A table of these rows; throws a TypeError when a row has too few or too many values. */
   constructor(columns: string[], rows: BioJsValue[][]) {
     for (const [i, row] of rows.entries()) {
       if (row.length !== columns.length) {
@@ -56,6 +64,7 @@ export class BioTableValue {
     this.rows = rows;
   }
 
+  /** The number of rows. */
   get length(): number {
     return this.rows.length;
   }
@@ -75,12 +84,18 @@ export class BioTableValue {
 
 /** A numeric matrix, row-major, with optional row and column names. */
 export class BioMatrixValue {
+  /** The number of rows. */
   readonly nrow: number;
+  /** The number of columns. */
   readonly ncol: number;
+  /** The values, one row after another. */
   readonly data: Float64Array;
+  /** The row names, or null. */
   readonly rowNames: string[] | null;
+  /** The column names, or null. */
   readonly columnNames: string[] | null;
 
+  /** A matrix of these values; throws a TypeError when there are not nrow x ncol of them. */
   constructor(value: {
     nrow: number;
     ncol: number;
@@ -99,14 +114,17 @@ export class BioMatrixValue {
     this.columnNames = value.columnNames ?? null;
   }
 
+  /** The number of rows and of columns. */
   get shape(): [number, number] {
     return [this.nrow, this.ncol];
   }
 
+  /** The value in a row and column, both counted from 0. */
   at(row: number, column: number): number {
     return this.data[row * this.ncol + column] as number;
   }
 
+  /** A copy of one row, counted from 0. */
   row(index: number): Float64Array {
     return this.data.slice(index * this.ncol, (index + 1) * this.ncol);
   }
@@ -129,6 +147,7 @@ export class BioOpaqueValue {
   /** The value's fields, for reading; null when it has none. */
   readonly fields: { readonly [key: string]: BioJsValue } | null;
 
+  /** Made by the package for a value the engine gives out. */
   constructor(
     type: string,
     text: string,
@@ -141,6 +160,7 @@ export class BioOpaqueValue {
     this.fields = fields;
   }
 
+  /** How BioLang prints the value. */
   toString(): string {
     return this.text;
   }
@@ -151,12 +171,15 @@ export class BioOpaqueValue {
  * `2.0`, where a plain `2` is the Int `2`.
  */
 export class BioFloat {
+  /** The number. */
   readonly value: number;
 
+  /** Wraps a number; float() is shorter. */
   constructor(value: number) {
     this.value = Number(value);
   }
 
+  /** The number, so it works in arithmetic. */
   valueOf(): number {
     return this.value;
   }

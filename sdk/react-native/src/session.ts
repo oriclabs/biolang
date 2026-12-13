@@ -12,20 +12,33 @@ export const INTERFACE_VERSION = 1;
 
 /** What the native module must offer; src/NativeBioLang.ts is its spec. */
 export interface BioLangNative {
+  /** The engine's version. */
   version(): string;
+  /** The C interface version the library speaks. */
   interfaceVersion(): number;
+  /** Opens a session and gives its number; 0 when it could not. */
   open(): number;
+  /** Closes a session. */
   close(session: number): number;
+  /** Runs source; the result is JSON text. */
   evaluate(session: number, source: string): string;
+  /** Calls a function by name, with its arguments as a JSON list. */
   callFunction(session: number, name: string, args: string): string;
+  /** Reads a session variable, as JSON text. */
   getVariable(session: number, name: string): string;
+  /** Defines a session variable from JSON text. */
   setVariable(session: number, name: string, value: string): string;
+  /** evaluate on a thread of its own. */
   evaluateAsync(session: number, source: string): Promise<string>;
+  /** callFunction on a thread of its own. */
   callFunctionAsync(session: number, name: string, args: string): Promise<string>;
+  /** Asks the session's running call to stop. */
   interrupt(session: number): number;
+  /** Frees a value the session keeps under a handle; 0 when it did. */
   releaseHandle(session: number, handle: number): number;
 }
 
+/** What BioLang.create() and run() can be given. */
 export interface BioLangOptions {
   /**
    * Receives what BioLang prints during evalValue, callValue, the builtin
@@ -37,6 +50,7 @@ export interface BioLangOptions {
 
 /** What run() and runAsync() give back. */
 export interface RunResult {
+  /** True when the source ran to its end. */
   ok: boolean;
   /** The value of the last expression; null when the run failed. */
   value: BioJsValue;
@@ -53,6 +67,7 @@ export class BioLangError extends Error {
   /** What the call printed before it failed. */
   readonly output: string;
 
+  /** An error of this kind and message; the package makes these from the engine's errors. */
   constructor(kind: string, message: string, output = '') {
     // A message from evaluation already starts with its kind.
     super(message.startsWith(`${kind}:`) ? message : `${kind}: ${message}`);
