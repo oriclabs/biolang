@@ -32,6 +32,7 @@ pub mod sctransform;
 pub mod seq_ops;
 pub mod sequence;
 pub mod spectrum;
+pub mod starved;
 pub mod stats_ops;
 pub mod structure;
 pub mod suffix;

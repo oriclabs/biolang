@@ -247,6 +247,23 @@
         {"eval": "distance_matrix([\"ACGT\", \"ACGA\"], \"k80\")", "expect": {"ok": false, "error_contains": "options must be a Record such as {model: \"k80\"}, got Str"}},
         {"eval": "let s = table([{sample: \"s1\", group: \"a\"}, {sample: \"s2\", group: \"a\"}, {sample: \"s3\", group: \"b\"}, {sample: \"s4\", group: \"b\"}])\nlet x = table([{gene: \"g1\", s1: 1.0, s2: 1.5, s3: 3.0, s4: 3.5}, {gene: \"g2\", s1: 2.0, s2: 2.5, s3: 2.0, s4: 3.5}])\nlet f = gene_lm_fit(x, model_matrix(s, \"~ group\", {rows: \"sample\"}))\ngene_lm_test(f, {factor: \"group\", level: \"a\", versus: \"b\"}).results.log2fc |> map(|v| round(v, 6))", "expect": {"ok": true, "value": [-2.0, -0.5]}}
       ]
+    },
+    {
+      "name": "a stream taken in batches ends with an empty one",
+      "steps": [
+        {"eval": "let batches = to_stream([1, 2, 3])", "expect": {"ok": true}},
+        {"eval": "stream_take(batches, 2)", "expect": {"ok": true, "value": [1, 2]}},
+        {"eval": "stream_take(batches, 2)", "expect": {"ok": true, "value": [3]}},
+        {"eval": "stream_take(batches, 2)", "expect": {"ok": true, "value": []}}
+      ]
+    },
+    {
+      "name": "work too large for memory is an error, and the session goes on",
+      "steps": [
+        {"eval": "zeros(100000000, 100000000)", "expect": {"ok": false, "error_kind": "MemoryError", "error_contains": "100000000 by 100000000"}},
+        {"call": "str_repeat", "args": ["ACGT", 1000000000000000], "expect": {"ok": false, "error_kind": "MemoryError"}},
+        {"eval": "try { zeros(100000000, 100000000) } catch e { \"caught\" }", "expect": {"ok": true, "value": "caught"}}
+      ]
     }
   ]
 }

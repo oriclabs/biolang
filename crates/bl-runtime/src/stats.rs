@@ -1670,7 +1670,8 @@ fn builtin_index_of(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_str_repeat(args: Vec<Value>) -> Result<Value> {
     let s = require_str(&args[0], "str_repeat")?;
-    let n = require_int(&args[1], "str_repeat")? as usize;
+    let n = usize::try_from(require_int(&args[1], "str_repeat")?.max(0)).unwrap_or(usize::MAX);
+    bl_core::memory::ensure(s.len().saturating_mul(n), "str_repeat()")?;
     Ok(Value::Str(s.repeat(n)))
 }
 

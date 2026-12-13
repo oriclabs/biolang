@@ -365,6 +365,26 @@ test("a runaway recursion is a RecursionLimit error and the session goes on", as
   assert.equal(bl.evalValue("depth(10)"), 10);
 });
 
+test("work too large for memory is a MemoryError and the session goes on", async (context) => {
+  const bl = await BioLang.create({ network: false });
+  context.after(() => bl.dispose());
+  const tooLarge = (error) => error.kind === "MemoryError";
+  assert.throws(() => bl.evalValue("zeros(100000000, 100000000)"), tooLarge);
+  assert.throws(() => bl.evalValue('str_repeat("ACGT", 1 << 40)'), tooLarge);
+  // Within what the module can count, and more than its 4 GB holds.
+  assert.throws(() => bl.evalValue("zeros(20000, 20000)"), tooLarge);
+  assert.equal(bl.evalValue('try { zeros(20000, 20000) } catch e { "caught" }'), "caught");
+  assert.equal(bl.evalValue("1 + 1"), 2);
+});
+
+test("a stream taken in batches ends with an empty one", async (context) => {
+  const bl = await BioLang.create({ network: false });
+  context.after(() => bl.dispose());
+  bl.evalValue("let items = to_stream([1, 2, 3])");
+  const sizes = [1, 2, 3].map(() => bl.evalValue("len(stream_take(items, 2))"));
+  assert.deepEqual(sizes, [2, 1, 0]);
+});
+
 test("await_all runs its futures in WebAssembly", async (context) => {
   // It started a thread for each future, which WebAssembly cannot do.
   const bl = await BioLang.create({ network: false });

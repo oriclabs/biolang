@@ -97,6 +97,10 @@ bl_close(s)
   `capture.output()` see it. BioLang's warnings are R warnings.
 - **Ctrl-C** (Esc in RGui) stops a running call with a `biolang_error` of
   kind `Interrupted`; the session stays usable.
+- **Memory**: work that does not fit is a `biolang_error` of kind
+  `MemoryError`, and R goes on. Go through a large file as a stream
+  (`bl$fastq(path)`), and bring back only what you need of it. R's longest
+  text is 2,147,483,647 characters.
 - **Sessions** run on an engine thread of their own with the stack `bl run`
   has, so a deep recursion is an error and not a crash of R. The engine
   thread never calls R: what it prints is written from R's own thread.

@@ -269,13 +269,19 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "kmers" => {
             let seq = get_seq_data(&args[0], "kmers")?;
             let k = require_int(&args[1], "kmers")? as usize;
+            let count = if k == 0 {
+                0
+            } else {
+                (seq.len() + 1).saturating_sub(k)
+            };
+            bl_core::memory::ensure(
+                count.saturating_mul(std::mem::size_of::<&str>()),
+                &format!("kmers(): a list of {count} k-mers"),
+            )?;
             let result = bl_core::bio_core::seq_ops::kmers(&seq, k);
+            let kmers = result.into_iter().map(|s| Value::Str(s.to_string()));
             Ok(Value::List(
-                result
-                    .into_iter()
-                    .map(|s| Value::Str(s.to_string()))
-                    .collect::<Vec<_>>()
-                    .into(),
+                bl_core::memory::collect(kmers, "the list of k-mers")?.into(),
             ))
         }
         "find_orfs" => {
@@ -3296,6 +3302,7 @@ fn builtin_read_pdf(args: &[Value]) -> Result<Value> {
 
         #[cfg(feature = "native")]
         {
+            bl_core::memory::ensure_file(path, "read_pdf()")?;
             let bytes = std::fs::read(path).map_err(|e| {
                 BioLangError::runtime(ErrorKind::IOError, format!("read_pdf(): {e}"), None)
             })?;
@@ -3873,6 +3880,7 @@ fn builtin_windows(args: Vec<Value>) -> Result<Value> {
         };
         fields.insert("seq".to_string(), window_value);
         fields.insert("length".to_string(), Value::Int(size as i64));
+        bl_core::memory::room(&mut windows, "the list of windows")?;
         windows.push(Value::Record((fields).into()));
         pos += step;
     }

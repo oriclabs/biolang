@@ -1,7 +1,7 @@
 //! What a thread started by the interpreter takes with it.
 //!
-//! The capability policy, the stop flag, the output targets and the run's
-//! warnings are per-thread,
+//! The capability policy, the stop flag, the output targets, the run's
+//! warnings and what to do without memory are per-thread,
 //! so a worker thread starts with none: unrestricted, deaf to a stop request,
 //! and printing to the terminal behind the back of a notebook or the REPL. Every thread
 //! the interpreter starts for user code goes through here instead, so the
@@ -20,6 +20,7 @@ pub struct Inherited {
     interrupt: Option<Arc<AtomicBool>>,
     output: crate::builtins::OutputTargets,
     warnings: bl_core::warnings::Context,
+    starved: bl_core::bio_core::starved::WhenStarved,
 }
 
 /// Capture what the current thread runs under.
@@ -29,6 +30,7 @@ pub fn capture() -> Inherited {
         interrupt: crate::interrupt::interrupt_flag(),
         output: crate::builtins::capture_output(),
         warnings: bl_core::warnings::capture(),
+        starved: bl_core::bio_core::starved::current(),
     }
 }
 
@@ -39,6 +41,7 @@ impl Inherited {
         crate::interrupt::set_interrupt_flag(self.interrupt);
         crate::builtins::install_output(self.output);
         self.warnings.install();
+        self.starved.install();
     }
 }
 

@@ -239,7 +239,10 @@ fn collect_all(
     records: impl Iterator<Item = Value>,
     failure: &StreamFailure,
 ) -> Result<Vec<Value>> {
-    let values: Vec<Value> = records.collect();
+    let mut values = Vec::new();
+    for record in records {
+        bl_core::memory::push(&mut values, record, "the result")?;
+    }
     match failure.error() {
         Some(error) => Err(error),
         None => Ok(values),

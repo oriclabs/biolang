@@ -110,6 +110,11 @@ internal static partial class Native
         {
             return Result.Parse(MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)text));
         }
+        // ArgumentException: longer than a span can be (2 GB).
+        catch (Exception e) when (e is OutOfMemoryException or ArgumentException)
+        {
+            return Session.TooLarge("The result is", e);
+        }
         finally
         {
             StringFree(text);

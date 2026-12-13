@@ -112,6 +112,17 @@ pub fn suggest(kind: &ErrorKind, message: &str) -> Vec<Hint> {
             hints
         }
 
+        // Not for a matrix or a text that is simply too large to build.
+        ErrorKind::MemoryError if lower.contains(" needs about ") && !lower.contains("file") => {
+            Vec::new()
+        }
+
+        ErrorKind::MemoryError => vec![Hint::new(
+            "go through a large file as a stream, which holds one record at a time: \
+             `fastq(path) |> filter(...) |> reduce(...)`, or take part of it with `take(n)`",
+            Some("streams"),
+        )],
+
         ErrorKind::ArityError => {
             let mut hints = Vec::new();
             if let Some(name) = quoted(message).or_else(|| message.split('(').next()) {

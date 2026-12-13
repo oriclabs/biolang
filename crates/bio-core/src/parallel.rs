@@ -42,10 +42,12 @@ impl<'a> Run<'a> {
             return part(0, n).ok_or_else(|| STOPPED.to_string());
         }
         let next = AtomicUsize::new(0);
+        let starved = crate::starved::current();
         let mut parts: Vec<(usize, Option<Vec<T>>)> = std::thread::scope(|scope| {
             let handles: Vec<_> = (0..threads)
                 .map(|_| {
                     scope.spawn(|| {
+                        starved.install();
                         let mut mine = Vec::new();
                         loop {
                             let from = next.fetch_add(SHARE, Ordering::Relaxed);

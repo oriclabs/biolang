@@ -132,7 +132,9 @@ fn run(
     print_collected(&pointer.printed);
     let warnings = std::mem::take(&mut *lock(&pointer.warned));
     let outcome = match outcome {
-        Ok(Ok(value)) => to_r(&value).map_err(|e| Failure::new("ConversionError", e.to_string())),
+        Ok(Ok(value)) => bl_embed::ensure_copy(&value).and_then(|()| {
+            to_r(&value).map_err(|e| Failure::new("ConversionError", e.to_string()))
+        }),
         Ok(Err(failure)) | Err(failure) => Err(failure),
     };
     result(outcome, warnings)
@@ -240,6 +242,7 @@ fn refuse_dates(object: &Robj) -> std::result::Result<(), Failure> {
 /// The elements of a vector or list, with NA as nil and a factor as its labels.
 fn elements(object: &Robj, depth: usize) -> std::result::Result<Vec<Value>, Failure> {
     refuse_dates(object)?;
+    bl_embed::ensure_values(object.len())?;
     if object.inherits("factor") {
         let levels: Vec<String> = object
             .get_attrib("levels")
@@ -369,6 +372,7 @@ fn matrix(object: &Robj, dim: &Integers) -> std::result::Result<Value, Failure> 
             "a matrix's dimensions do not match its number of values",
         ));
     }
+    bl_embed::ensure_values(nrow.saturating_mul(ncol) / 7)?;
     // R stores a matrix column by column; BioLang row by row.
     let mut data = Vec::with_capacity(nrow * ncol);
     for i in 0..nrow {
@@ -408,6 +412,19 @@ fn classed(mut object: Robj, class: &str) -> Result<Robj> {
     Ok(object)
 }
 
+/// A text R can hold: up to 2,147,483,647 bytes.
+fn r_text(text: &str) -> Result<&str> {
+    if i32::try_from(text.len()).is_ok() {
+        return Ok(text);
+    }
+    Err(Error::Other(format!(
+        "a text of {} characters is longer than R's longest, {}; \
+         work on it in bl_eval() and return what you need of it",
+        text.len(),
+        i32::MAX
+    )))
+}
+
 fn to_r(value: &Value) -> Result<Robj> {
     Ok(match value {
         Value::Nil => Robj::from(()),
@@ -417,7 +434,7 @@ fn to_r(value: &Value) -> Result<Robj> {
             None => Robj::from(*n as f64),
         },
         Value::Float(x) => Robj::from(*x),
-        Value::Str(s) => Robj::from(s.as_str()),
+        Value::Str(s) => Robj::from(r_text(s)?),
         // A list of one scalar would come back as R's vector of one, which
         // is a single value to BioLang: sent back, it was no longer a list
         // (a record holding a list of one interval lost it). Marked I(), as
@@ -443,9 +460,9 @@ fn to_r(value: &Value) -> Result<Robj> {
             }
             record
         }
-        Value::DNA(seq) => classed(Robj::from(seq.data.as_str()), "bl_dna")?,
-        Value::RNA(seq) => classed(Robj::from(seq.data.as_str()), "bl_rna")?,
-        Value::Protein(seq) => classed(Robj::from(seq.data.as_str()), "bl_protein")?,
+        Value::DNA(seq) => classed(Robj::from(r_text(&seq.data)?), "bl_dna")?,
+        Value::RNA(seq) => classed(Robj::from(r_text(&seq.data)?), "bl_rna")?,
+        Value::Protein(seq) => classed(Robj::from(r_text(&seq.data)?), "bl_protein")?,
         Value::Table(table) => {
             let columns = (0..table.columns.len())
                 .map(|j| {
@@ -501,7 +518,10 @@ fn vector(items: &[Value]) -> Result<Robj> {
             Value::Bool(_) => Kind::Bool,
             Value::Int(n) if r_int(*n).is_some() => Kind::Int,
             Value::Int(_) | Value::Float(_) => Kind::Double,
-            Value::Str(_) => Kind::Str,
+            Value::Str(s) => {
+                r_text(s)?;
+                Kind::Str
+            }
             _ => {
                 simple = false;
                 break;

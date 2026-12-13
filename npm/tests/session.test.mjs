@@ -103,6 +103,23 @@ test("session exposes shared browser language services", () => {
   assert.equal(session.signature("missing"), null);
 });
 
+test("a trap for want of memory is a MemoryError that says so", () => {
+  const wasm = { ...fakeWasm(), memory_ran_out: () => true };
+  class WasmSession {
+    evaluate() { throw new WebAssembly.RuntimeError("unreachable"); }
+    free() {}
+  }
+  wasm.WasmSession = WasmSession;
+  const session = new BioLangSession(wasm, new WasmSession());
+  for (let call = 0; call < 2; call += 1) {
+    assert.throws(() => session.run("1"), (error) => {
+      assert.equal(error.kind, "MemoryError");
+      assert.match(error.message, /ran out of WebAssembly's 4 GB/);
+      return true;
+    });
+  }
+});
+
 test("a WebAssembly trap stops every session on that module, with a clear error", async () => {
   const wasm = fakeWasm();
   let freed = 0;

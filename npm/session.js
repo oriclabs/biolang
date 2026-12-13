@@ -27,7 +27,19 @@ export function wasmTrap(wasm) {
   return (wasm && trappedModules.get(wasm)) ?? null;
 }
 
-function trapError(trap) {
+/** The error for a stopped module, which is asked whether memory ran out. */
+function trapError(trap, wasm) {
+  if (wasm?.memory_ran_out?.()) {
+    return new BioLangError(
+      "MemoryError",
+      "BioLang ran out of WebAssembly's 4 GB of memory, so no session on this module can run again. "
+        + "In Node, BioLang.create() loads a new module; in a browser, reload the page or start a "
+        + "new worker. Go through a large file as a stream, or use one of the SDKs without this "
+        + "limit (Python, R, C#, Go, Dart).",
+      null,
+      { cause: trap },
+    );
+  }
   return new Error(
     `BioLang's WebAssembly module stopped (${trap.name}: ${trap.message}), `
       + "so no session on it can run again; a very deep recursion can cause this. "
@@ -329,7 +341,7 @@ export class BioLangSession {
   #callInterop(callback) {
     if (this.#disposed) throw new Error("This BioLang session has been disposed");
     const trapped = wasmTrap(this.#wasm);
-    if (trapped) throw trapError(trapped);
+    if (trapped) throw trapError(trapped, this.#wasm);
     // The Rust fetch hook resolves `window.__blFetch` at call time. Reinstall
     // this session's bridge before every operation so another session cannot
     // silently change its cwd, network policy, or browser file provider.
@@ -340,7 +352,18 @@ export class BioLangSession {
     } catch (error) {
       if (typeof WebAssembly !== "undefined" && error instanceof WebAssembly.RuntimeError) {
         if (this.#wasm) trappedModules.set(this.#wasm, error);
-        throw trapError(error);
+        throw trapError(error, this.#wasm);
+      }
+      // JavaScript's own limits: the longest string (536,870,888 characters in
+      // Node) and the largest buffer.
+      if (error instanceof RangeError && /string length|allocation failed|array length/i.test(error.message)) {
+        throw new BioLangError(
+          "MemoryError",
+          `the value is larger than JavaScript can hold (${error.message}); `
+            + "keep it in BioLang and take the part you need, with evalValue() or page()",
+          null,
+          { cause: error },
+        );
       }
       // The module throws a BioLang error as an Error carrying its kind;
       // any other Error is JavaScript's own and passes through as it is.

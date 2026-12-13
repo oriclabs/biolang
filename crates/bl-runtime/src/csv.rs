@@ -196,6 +196,7 @@ fn read_delimited_buffered(path: &str, sep: &str, has_header: bool) -> Result<Va
                 row.push(Value::Nil);
                 count += 1;
             }
+            bl_core::memory::room(&mut rows, "the result")?;
             rows.push(row);
         } else {
             // Slow path: handle quoted fields
@@ -205,6 +206,7 @@ fn read_delimited_buffered(path: &str, sep: &str, has_header: bool) -> Result<Va
                 let val = fields.get(i).map(|s| s.as_str()).unwrap_or("");
                 row.push(parse_field(val));
             }
+            bl_core::memory::room(&mut rows, "the result")?;
             rows.push(row);
         }
     }
@@ -393,6 +395,7 @@ fn parse_csv_text(text: &str, sep: &str, has_header: bool) -> Result<Value> {
         let mut row: Vec<Value> = fields.iter().map(|f| infer_value(f)).collect();
         row.resize(col_names.len(), Value::Nil);
         row.truncate(col_names.len());
+        bl_core::memory::room(&mut rows, "the result")?;
         rows.push(row);
     }
 

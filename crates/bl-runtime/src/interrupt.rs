@@ -43,7 +43,8 @@ pub fn stopper() -> impl Fn() -> bool + Sync {
     }
 }
 
-/// Fail with [`ErrorKind::Interrupted`] if the host asked this thread to stop.
+/// Fail with [`ErrorKind::Interrupted`] if the host asked this thread to stop,
+/// or with [`ErrorKind::MemoryError`] if memory is nearly gone.
 ///
 /// The flag is left set: the host clears it before the next run. Clearing it
 /// here would let the first check consume the request and the rest of the
@@ -62,6 +63,6 @@ pub fn check() -> Result<()> {
             None,
         ))
     } else {
-        Ok(())
+        bl_core::memory::check()
     }
 }

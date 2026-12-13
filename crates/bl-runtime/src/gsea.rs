@@ -555,7 +555,9 @@ fn each_size<T: Send>(
         let handles: Vec<_> = (0..threads)
             .map(|_| {
                 let (next, one) = (&next, &one);
+                let starved = bl_core::bio_core::starved::current();
                 scope.spawn(move || {
+                    starved.install();
                     let mut mine = Vec::new();
                     loop {
                         // The largest sets take longest, so they go first.

@@ -415,6 +415,7 @@ fn builtin_upload(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "upload")?;
     let url = require_str(&args[1], "upload")?;
 
+    bl_core::memory::ensure_file(path, "upload()")?;
     let content = std::fs::read(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,

@@ -178,6 +178,7 @@ fn builtin_json_stringify(args: Vec<Value>) -> Result<Value> {
 #[cfg(feature = "native")]
 fn builtin_read_json(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "read_json")?;
+    bl_core::memory::ensure_file(path, "read_json()")?;
     let content = std::fs::read_to_string(path).map_err(|e| {
         BioLangError::runtime(ErrorKind::IOError, format!("read_json() failed: {e}"), None)
     })?;

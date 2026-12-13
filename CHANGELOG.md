@@ -43,6 +43,28 @@ of them need to be worked out again.
   (`bins`), `slice`, and the options of `umap`, `tsne` and `primer_design` that
   are whole numbers.
 
+### Added
+
+- **Work that does not fit in memory is an error, not a crash.** When memory ran
+  out, the whole process ended, and with it the Python or R session or the app
+  that BioLang ran in. Reading files, collecting streams, growing lists, joins,
+  matrices and long texts now look at the memory that is left, also under the
+  limit of a container or a batch job on Linux, and raise a `MemoryError`. A
+  script can catch it, and the session goes on. If an allocation fails all the
+  same, only the session is lost: the call gives a `MemoryError`, and the program
+  can open a new one. In JavaScript, the error says when WebAssembly's 4 GB ran
+  out.
+
+### Changed
+
+- Memory is the limit where fixed numbers were: files over 500 MB in the readers
+  that return everything, texts over 100 MB from `repeat()` and `*`, lists over
+  10 million items from `range()` and `repeat()`, and 2 GB from `gunzip()`.
+- `for i in 0..n` counts through the range instead of building a list of it
+  first, so `n` can be any size.
+- `gzip()`, `gunzip()` and `verify_checksum()` go through a file in pieces, and
+  `read_lines()` no longer holds the text twice.
+
 ### Fixed
 
 - An optional argument that cannot be used is now an error in the functions
@@ -63,6 +85,14 @@ of them need to be worked out again.
 - C#: a sequence or text of more than 166,666,666 characters, such as human
   chromosome 1, can be passed to BioLang. It gave the error "The JSON value ...
   is too large and not supported".
+- Reading a stream in batches with `stream_take()` stops with an empty list. When
+  the last batch was not full, the call after it gave the error "stream already
+  consumed", so the loop in the SDK guides failed for most files.
+- `head()`, `take()`, `stream_take()`, `stream_chunks()` and `stream_batch()` with
+  a very large count no longer reserve memory for all of it first.
+- `zeros()`, `ones()` and `eye()` with a negative size give an error that says
+  so, and `str_repeat()` with a negative count gives an empty text. Both stopped
+  with an internal error.
 - R: `bl$head(x, 2)` works. A single whole number was sent as a Float, so a
   function that needs a count gave an error unless it was written `2L`. Numbers
   in vectors and data frames are sent as before.

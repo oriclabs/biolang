@@ -175,7 +175,10 @@ fn with_session(
         });
         let output = std::mem::take(&mut *lock(&collected));
         match ran.and_then(|result| result) {
-            Ok(value) => wire::reply(&value, &output, &mut lock(&session.handles)),
+            Ok(value) => match wire::reply(&value, &output, &mut lock(&session.handles)) {
+                Ok(text) => text,
+                Err(error) => failure(&error.kind, error.message, output),
+            },
             Err(error) => failure(&error.kind, error.message, output),
         }
     }));
@@ -235,11 +238,16 @@ pub fn set(id: u64, name: &str, value: &str) -> String {
 /// session's handles resolved. With no such session there are no handles;
 /// the call that follows says the session is missing.
 fn decode_text(id: u64, text: &str) -> Result<Value, Failure> {
+    bl_core::memory::ensure(text.len(), "the value").map_err(|e| Failure::from_error(&e, None))?;
     let decoded = match session(id) {
         Ok(session) => wire::decode_text(text, &lock(&session.handles)),
         Err(_) => wire::decode_text(text, &wire::Handles::default()),
     };
-    decoded.map_err(|e| Failure::new("ArgumentError", e))
+    // The reader gives every error as text, one for want of memory too.
+    decoded.map_err(|e| match e.strip_prefix("MemoryError: ") {
+        Some(message) => Failure::new("MemoryError", message),
+        None => Failure::new("ArgumentError", e),
+    })
 }
 
 /// Opens a session; 0 if its thread could not be started.

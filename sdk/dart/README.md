@@ -145,6 +145,9 @@ Sequences are checked as BioLang's `dna()` checks them.
   returns. Dart receives a callback from another thread only after the
   callback has returned, and by then the text it points to is freed, so
   the package does not stream printing as it happens.
+- **Memory:** work that does not fit is a `BioLangException` of kind
+  `MemoryError`, and the app goes on. Go through a large file as a stream
+  (`bl.fastq(path)`), and bring back only what you need of it.
 - **Isolates:** a session is a number, so `evalAsync` runs a call on a
   background isolate and `interrupt()` stops it from this one. Each session
   runs on an engine thread with a large stack; a deep recursion is an

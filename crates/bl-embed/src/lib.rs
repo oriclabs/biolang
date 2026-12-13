@@ -10,6 +10,8 @@
 //! And because the host's thread only waits, it can ask a running call to
 //! stop ([`Engine::interrupt`]); that is how Ctrl-C works in Python.
 
+mod memory;
+
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -74,6 +76,15 @@ type Job = Box<dyn FnOnce(&mut Interpreter) + Send>;
 struct Running {
     flag: Arc<AtomicBool>,
     busy: Mutex<bool>,
+    /// Set when the engine's thread asked for memory and there was none: it
+    /// has stopped for good (see [`memory`]), and no call on it will answer.
+    starved: Arc<AtomicBool>,
+}
+
+impl Running {
+    fn starved(&self) -> bool {
+        self.starved.load(Ordering::SeqCst)
+    }
 }
 
 /// One interpreter on its own thread.
@@ -107,12 +118,15 @@ impl Engine {
         let running = Arc::new(Running {
             flag: Arc::new(AtomicBool::new(false)),
             busy: Mutex::new(false),
+            starved: Arc::new(AtomicBool::new(false)),
         });
         let flag = running.flag.clone();
+        let starved = running.starved.clone();
         let worker = thread::Builder::new()
             .name("biolang-engine".into())
             .stack_size(STACK_SIZE)
             .spawn(move || {
+                bl_core::bio_core::starved::watch(starved);
                 bl_runtime::interrupt::set_interrupt_flag(Some(flag));
                 let mut interpreter = Interpreter::new();
                 register_bundled_packages(&mut interpreter);
@@ -147,10 +161,13 @@ impl Engine {
         });
         // If the thread is gone, the job (and the reply's sender with it) is
         // dropped, and waiting reports that the engine stopped.
-        if let Some(jobs) = &self.jobs {
+        if let Some(jobs) = self.jobs.as_ref().filter(|_| !self.running.starved()) {
             let _ = jobs.send(wrapped);
         }
-        Pending { result }
+        Pending {
+            result,
+            running: self.running.clone(),
+        }
     }
 
     /// Runs a call and waits for it.
@@ -185,7 +202,12 @@ impl Drop for Engine {
         // Closing the queue ends the thread after the call it is running.
         drop(self.jobs.take());
         if let Some(worker) = self.worker.take() {
-            let _ = worker.join();
+            while !worker.is_finished() && !self.running.starved() {
+                thread::sleep(Duration::from_millis(1));
+            }
+            if !self.running.starved() {
+                let _ = worker.join();
+            }
         }
     }
 }
@@ -193,12 +215,21 @@ impl Drop for Engine {
 /// A queued call's result, when it comes.
 pub struct Pending<R> {
     result: mpsc::Receiver<Result<R, Failure>>,
+    running: Arc<Running>,
 }
+
+/// How often a waiting host looks whether the engine's thread has stopped for
+/// want of memory. A result wakes it at once.
+const LOOK: Duration = Duration::from_millis(100);
 
 impl<R> Pending<R> {
     /// Waits for the result.
     pub fn wait(self) -> Result<R, Failure> {
-        self.result.recv().unwrap_or_else(|_| Err(stopped()))
+        loop {
+            if let Some(result) = self.wait_timeout(LOOK) {
+                return result;
+            }
+        }
     }
 
     /// The result if it comes within `timeout`, or `None` while the call is
@@ -206,6 +237,7 @@ impl<R> Pending<R> {
     pub fn wait_timeout(&self, timeout: Duration) -> Option<Result<R, Failure>> {
         match self.result.recv_timeout(timeout) {
             Ok(result) => Some(result),
+            Err(_) if self.running.starved() => Some(Err(starved())),
             Err(mpsc::RecvTimeoutError::Timeout) => None,
             Err(mpsc::RecvTimeoutError::Disconnected) => Some(Err(stopped())),
         }
@@ -214,6 +246,14 @@ impl<R> Pending<R> {
 
 fn stopped() -> Failure {
     Failure::new("EngineError", "the engine's thread has stopped")
+}
+
+fn starved() -> Failure {
+    Failure::new(
+        "MemoryError",
+        "BioLang ran out of memory, and this session has stopped. Open a new session; \
+         the memory the old one used is free again when the program ends",
+    )
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -311,6 +351,9 @@ pub fn sequence(kind: &str, text: &str) -> Result<Value, Failure> {
             format!("'{kind}' is not dna, rna or protein"),
         ));
     }
+    // Read and checked in a copy or two.
+    bl_core::memory::ensure(text.len().saturating_mul(2), "the sequence")
+        .map_err(|e| Failure::from_error(&e, None))?;
     // The host passed the value, so a bad one is an argument error there,
     // whatever the engine calls it inside a script.
     bl_runtime::seq::call_seq_builtin(kind, vec![Value::Str(text.to_string())])
@@ -335,6 +378,23 @@ pub fn builtin_names() -> Vec<String> {
     names.sort();
     names.dedup();
     names
+}
+
+/// Fails with a `MemoryError` if there is no room for the host's copy of
+/// `value`.
+pub fn ensure_copy(value: &Value) -> Result<(), Failure> {
+    bl_core::memory::ensure(bl_core::memory::copy_size(value), "the result")
+        .map_err(|e| Failure::from_error(&e, None))
+}
+
+/// Fails with a `MemoryError` if there is no room for a list of `count`
+/// values.
+pub fn ensure_values(count: usize) -> Result<(), Failure> {
+    bl_core::memory::ensure(
+        count.saturating_mul(std::mem::size_of::<Value>()),
+        &format!("a list of {count} values"),
+    )
+    .map_err(|e| Failure::from_error(&e, None))
 }
 
 /// Whether the error kind means the host asked the call to stop.
@@ -430,6 +490,51 @@ mod tests {
         let failure = engine.run(|_| -> i32 { panic!("boom") }).unwrap_err();
         assert_eq!(failure, Failure::new("Panic", "boom"));
         assert_eq!(eval(&engine, "3").unwrap(), Value::Int(3));
+    }
+
+    #[test]
+    fn work_too_large_for_memory_is_an_error_and_the_session_goes_on() {
+        let engine = Engine::start().unwrap();
+        let failure = eval(&engine, "zeros(100000000, 100000000)").unwrap_err();
+        assert_eq!(failure.kind, "MemoryError", "{failure:?}");
+        let caught = eval(&engine, "try { range(0, 1 << 60) } catch e { 7 }").unwrap();
+        assert_eq!(caught, Value::Int(7));
+        assert_eq!(eval(&engine, "3").unwrap(), Value::Int(3));
+    }
+
+    #[test]
+    fn a_failed_allocation_stops_the_session_and_not_the_program() {
+        let engine = Engine::start().unwrap();
+        // More than a process can address, so it fails on every system.
+        let failure = engine
+            .run(|_| std::hint::black_box(Vec::<u8>::with_capacity(1 << 60)).len())
+            .unwrap_err();
+        assert_eq!(failure.kind, "MemoryError", "{failure:?}");
+        // So does every later call, at once.
+        assert_eq!(eval(&engine, "3").unwrap_err().kind, "MemoryError");
+        drop(engine);
+        let other = Engine::start().unwrap();
+        assert_eq!(eval(&other, "3").unwrap(), Value::Int(3));
+    }
+
+    #[test]
+    fn a_failed_allocation_on_a_worker_thread_stops_only_the_session() {
+        let engine = Engine::start().unwrap();
+        let failure = engine
+            .run(|_| {
+                let starved = bl_core::bio_core::starved::current();
+                std::thread::scope(|scope| {
+                    scope
+                        .spawn(move || {
+                            starved.install();
+                            std::hint::black_box(Vec::<u8>::with_capacity(1 << 60)).len()
+                        })
+                        .join()
+                        .unwrap()
+                })
+            })
+            .unwrap_err();
+        assert_eq!(failure.kind, "MemoryError", "{failure:?}");
     }
 
     #[test]

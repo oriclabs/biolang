@@ -119,6 +119,11 @@ class BioLang {
       throw StateError('the BioLang library returned no result');
     try {
       return result.toDartString();
+    } on OutOfMemoryError {
+      throw BioLangException(
+          'MemoryError',
+          'the result is larger than Dart can hold, or than the memory left; '
+              'take the part of it you need');
     } finally {
       _free(result);
     }

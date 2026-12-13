@@ -1358,7 +1358,11 @@ pub fn sctransform(data: &GeneColumns, options: &SctOptions) -> SctResult {
                     residuals.chunks_mut(rows_per_worker * width).enumerate()
                 {
                     let fill = &fill;
-                    scope.spawn(move || fill(block_index * rows_per_worker, block));
+                    let starved = crate::starved::current();
+                    scope.spawn(move || {
+                        starved.install();
+                        fill(block_index * rows_per_worker, block)
+                    });
                 }
             });
         }
@@ -1448,7 +1452,9 @@ where
             let end = (start + chunk).min(count);
             let items = &items;
             let f = &f;
+            let starved = crate::starved::current();
             handles.push(scope.spawn(move || {
+                starved.install();
                 (start..end)
                     .map(|index| f(index, items[index]))
                     .collect::<Vec<R>>()

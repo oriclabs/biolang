@@ -222,6 +222,7 @@ fn builtin_load_maxquant(args: Vec<Value>) -> Result<Value> {
         "LFQ intensity ".to_string()
     };
 
+    bl_core::memory::ensure_file(&path, "load_maxquant()")?;
     let content = std::fs::read_to_string(&path).map_err(|e| {
         BioLangError::runtime(ErrorKind::IOError, format!("load_maxquant(): {e}"), None)
     })?;

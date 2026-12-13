@@ -161,7 +161,10 @@ fn from_python(object: &Bound<'_, PyAny>, depth: usize) -> PyResult<Value> {
     if object.is_instance(&m.getattr("Table")?)? {
         let columns: Vec<String> = object.getattr("columns")?.extract()?;
         let mut rows = Vec::new();
-        for row in object.getattr("rows")?.try_iter()? {
+        let given = object.getattr("rows")?;
+        let cells = given.len().unwrap_or(0).saturating_mul(columns.len());
+        bl_embed::ensure_values(cells).map_err(|f| error(py, f))?;
+        for row in given.try_iter()? {
             let row = row?;
             let cells = row
                 .try_iter()?
@@ -206,10 +209,13 @@ fn from_python(object: &Bound<'_, PyAny>, depth: usize) -> PyResult<Value> {
         return Ok(Value::Record(fields.into()));
     }
     let all = |items: Bound<'_, PyAny>| -> PyResult<Vec<Value>> {
-        items
-            .try_iter()?
-            .map(|item| from_python(&item?, depth + 1))
-            .collect()
+        let count = items.len()?;
+        bl_embed::ensure_values(count).map_err(|f| error(py, f))?;
+        let mut values = Vec::with_capacity(count);
+        for item in items.try_iter()? {
+            values.push(from_python(&item?, depth + 1)?);
+        }
+        Ok(values)
     };
     if object.is_instance_of::<PyList>() {
         return Ok(Value::List(all(object.clone())?.into()));
@@ -434,6 +440,7 @@ impl Session {
         let engine = self.engine(py)?;
         let pending = engine.submit(job);
         let value = wait(py, &engine, pending)?.map_err(|f| error(py, f))?;
+        bl_embed::ensure_copy(&value).map_err(|f| error(py, f))?;
         to_python(py, &value, &Arc::downgrade(&engine))
     }
 }

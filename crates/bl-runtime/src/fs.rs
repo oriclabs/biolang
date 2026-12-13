@@ -112,6 +112,7 @@ fn builtin_file_exists(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_read_text(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "read_text")?;
+    bl_core::memory::ensure_file(path, "read_text()")?;
     let content = std::fs::read_to_string(path).map_err(|e| {
         BioLangError::runtime(ErrorKind::IOError, format!("read_text() failed: {e}"), None)
     })?;
@@ -193,14 +194,20 @@ fn builtin_dirname(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_read_lines(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "read_lines")?;
-    let content = std::fs::read_to_string(path).map_err(|e| {
+    let failed = |e: std::io::Error| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("read_lines() failed: {e}"),
             None,
         )
-    })?;
-    let lines: Vec<Value> = content.lines().map(|l| Value::Str(l.to_string())).collect();
+    };
+    let file = std::fs::File::open(path).map_err(failed)?;
+    let mut lines = Vec::new();
+    // Line by line, so the file's text is not held twice.
+    for line in std::io::BufRead::lines(std::io::BufReader::new(file)) {
+        let line = Value::Str(line.map_err(failed)?);
+        bl_core::memory::push(&mut lines, line, "the list of lines")?;
+    }
     Ok(Value::List((lines).into()))
 }
 

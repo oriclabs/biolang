@@ -1,5 +1,6 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::matrix::Matrix;
+use bl_core::memory::ensure_matrix;
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 use std::fs::File;
@@ -236,6 +237,17 @@ fn require_int(val: &Value, func: &str) -> Result<i64> {
     }
 }
 
+/// How many rows or columns a matrix is to have.
+fn require_size(val: &Value, func: &str) -> Result<usize> {
+    let n = require_int(val, func)?;
+    usize::try_from(n).map_err(|_| {
+        BioLangError::type_error(
+            format!("{func}(): a matrix cannot have {n} rows or columns"),
+            None,
+        )
+    })
+}
+
 fn require_num(val: &Value, func: &str) -> Result<f64> {
     match val {
         Value::Int(n) => Ok(*n as f64),
@@ -409,13 +421,15 @@ fn builtin_matrix_to_table(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_zeros(args: Vec<Value>) -> Result<Value> {
-    let nrow = require_int(&args[0], "zeros")? as usize;
-    let ncol = require_int(&args[1], "zeros")? as usize;
+    let nrow = require_size(&args[0], "zeros")?;
+    let ncol = require_size(&args[1], "zeros")?;
+    ensure_matrix(nrow, ncol, "zeros()")?;
     Ok(Value::Matrix(Matrix::zeros(nrow, ncol).into()))
 }
 
 fn builtin_eye(args: Vec<Value>) -> Result<Value> {
-    let n = require_int(&args[0], "eye")? as usize;
+    let n = require_size(&args[0], "eye")?;
+    ensure_matrix(n, n, "eye()")?;
     Ok(Value::Matrix(Matrix::identity(n).into()))
 }
 
@@ -428,11 +442,13 @@ fn builtin_dim(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_transpose(args: Vec<Value>) -> Result<Value> {
     let m = require_matrix(&args[0], "transpose")?;
+    ensure_matrix(m.ncol, m.nrow, "transpose()")?;
     Ok(Value::Matrix(m.transpose().into()))
 }
 
 fn builtin_mat_add(args: Vec<Value>) -> Result<Value> {
     let a = require_matrix(&args[0], "mat_add")?;
+    ensure_matrix(a.nrow, a.ncol, "mat_add()")?;
     let b = require_matrix(&args[1], "mat_add")?;
     let result = a
         .add(b)
@@ -442,6 +458,7 @@ fn builtin_mat_add(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_mat_sub(args: Vec<Value>) -> Result<Value> {
     let a = require_matrix(&args[0], "mat_sub")?;
+    ensure_matrix(a.nrow, a.ncol, "mat_sub()")?;
     let b = require_matrix(&args[1], "mat_sub")?;
     let result = a
         .sub(b)
@@ -451,6 +468,7 @@ fn builtin_mat_sub(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_mat_mul(args: Vec<Value>) -> Result<Value> {
     let a = require_matrix(&args[0], "mat_mul")?;
+    ensure_matrix(a.nrow, a.ncol, "mat_mul()")?;
     let b = require_matrix(&args[1], "mat_mul")?;
     let result = a
         .dot(b)
@@ -460,6 +478,7 @@ fn builtin_mat_mul(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_mat_scale(args: Vec<Value>) -> Result<Value> {
     let m = require_matrix(&args[0], "mat_scale")?;
+    ensure_matrix(m.nrow, m.ncol, "mat_scale()")?;
     let s = require_num(&args[1], "mat_scale")?;
     Ok(Value::Matrix(m.scale(s).into()))
 }
@@ -467,6 +486,7 @@ fn builtin_mat_scale(args: Vec<Value>) -> Result<Value> {
 fn builtin_dot(args: Vec<Value>) -> Result<Value> {
     let a = require_matrix(&args[0], "dot")?;
     let b = require_matrix(&args[1], "dot")?;
+    ensure_matrix(a.nrow, b.ncol, "dot()")?;
     let result = a
         .dot(b)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
@@ -583,7 +603,7 @@ fn builtin_cor_matrix(args: Vec<Value>) -> Result<Value> {
     let m = require_matrix(&args[0], "cor_matrix")?;
     let ncol = m.ncol;
     let cols: Vec<Vec<f64>> = (0..ncol).map(|j| m.col(j)).collect();
-    let mut data = vec![0.0; ncol * ncol];
+    let mut data = vec![0.0; ensure_matrix(ncol, ncol, "cor_matrix()")?];
     for i in 0..ncol {
         for j in 0..ncol {
             data[i * ncol + j] =
@@ -604,7 +624,7 @@ fn builtin_cov_matrix(args: Vec<Value>) -> Result<Value> {
         .iter()
         .map(|c| c.iter().sum::<f64>() / nrow as f64)
         .collect();
-    let mut data = vec![0.0; ncol * ncol];
+    let mut data = vec![0.0; ensure_matrix(ncol, ncol, "cov_matrix()")?];
     for i in 0..ncol {
         for j in 0..ncol {
             let cov: f64 = (0..nrow)
@@ -632,7 +652,7 @@ fn builtin_dist_matrix(args: Vec<Value>) -> Result<Value> {
     };
 
     let nrow = m.nrow;
-    let mut data = vec![0.0; nrow * nrow];
+    let mut data = vec![0.0; ensure_matrix(nrow, nrow, "dist_matrix()")?];
     for i in 0..nrow {
         let ri = m.row(i);
         for j in (i + 1)..nrow {
@@ -824,9 +844,9 @@ fn builtin_rank(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_ones(args: Vec<Value>) -> Result<Value> {
-    let nrow = require_int(&args[0], "ones")? as usize;
-    let ncol = require_int(&args[1], "ones")? as usize;
-    let data = vec![1.0; nrow * ncol];
+    let nrow = require_size(&args[0], "ones")?;
+    let ncol = require_size(&args[1], "ones")?;
+    let data = vec![1.0; ensure_matrix(nrow, ncol, "ones()")?];
     let m = Matrix::new(data, nrow, ncol)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
     Ok(Value::Matrix(m.into()))
@@ -858,7 +878,7 @@ fn builtin_diag(args: Vec<Value>) -> Result<Value> {
         }
     };
     let n = values.len();
-    let mut data = vec![0.0; n * n];
+    let mut data = vec![0.0; ensure_matrix(n, n, "diag()")?];
     for (i, &v) in values.iter().enumerate() {
         data[i * n + i] = v;
     }

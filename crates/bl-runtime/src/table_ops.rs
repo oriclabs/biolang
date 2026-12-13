@@ -414,6 +414,7 @@ fn builtin_distinct(args: Vec<Value>) -> Result<Value> {
             let key = format!("{}", row[ci]);
             if !seen.contains(&key) {
                 seen.push(key);
+                bl_core::memory::room(&mut rows, "the result")?;
                 rows.push(row.clone());
             }
         }
@@ -432,6 +433,7 @@ fn builtin_distinct(args: Vec<Value>) -> Result<Value> {
                 .join("\t");
             if !seen.contains(&key) {
                 seen.push(key);
+                bl_core::memory::room(&mut rows, "the result")?;
                 rows.push(row.clone());
             }
         }
@@ -1378,6 +1380,7 @@ fn builtin_from_records(args: Vec<Value>) -> Result<Value> {
             .iter()
             .map(|c| map.get(c).cloned().unwrap_or(Value::Nil))
             .collect();
+        bl_core::memory::room(&mut rows, "the result")?;
         rows.push(row);
     }
     Ok(Value::Table(Table::new(columns, rows)))
@@ -1609,6 +1612,7 @@ fn builtin_describe(args: Vec<Value>) -> Result<Value> {
         } else {
             "mixed"
         };
+        bl_core::memory::room(&mut out_rows, "the result")?;
         out_rows.push(vec![
             Value::Str(col.clone()),
             Value::Str(dtype.into()),
@@ -1681,6 +1685,7 @@ fn builtin_bind_cols(args: Vec<Value>) -> Result<Value> {
         for data in &col_data {
             row.extend(data[i].clone());
         }
+        bl_core::memory::room(&mut rows, "the result")?;
         rows.push(row);
     }
     Ok(Value::Table(Table::new(all_cols, rows)))
@@ -1719,6 +1724,7 @@ fn builtin_cross_join(args: Vec<Value>) -> Result<Value> {
         for rrow in right.rows.iter() {
             let mut row = lrow.clone();
             row.extend(rrow.clone());
+            bl_core::memory::room(&mut out_rows, "the result")?;
             out_rows.push(row);
         }
     }
@@ -1808,10 +1814,14 @@ fn builtin_explode(args: Vec<Value>) -> Result<Value> {
                 for item in items.iter() {
                     let mut new_row = row.clone();
                     new_row[ci] = item.clone();
+                    bl_core::memory::room(&mut out_rows, "the result")?;
                     out_rows.push(new_row);
                 }
             }
-            _ => out_rows.push(row.clone()),
+            _ => {
+                bl_core::memory::room(&mut out_rows, "the result")?;
+                out_rows.push(row.clone());
+            }
         }
     }
     Ok(Value::Table(Table::new(table.columns.clone(), out_rows)))
@@ -2422,6 +2432,7 @@ fn builtin_group_stats(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_read_delimited(args: Vec<Value>, delim: char) -> Result<Value> {
     let path = require_str(&args[0], if delim == ',' { "csv" } else { "tsv" })?;
+    bl_core::memory::ensure_file(&path, if delim == ',' { "csv()" } else { "tsv()" })?;
     let content = std::fs::read_to_string(&path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
@@ -2449,6 +2460,7 @@ fn builtin_read_delimited(args: Vec<Value>, delim: char) -> Result<Value> {
         }
         let fields = parse_delimited_line(line, delim);
         let row: Vec<Value> = fields.into_iter().map(infer_value).collect();
+        bl_core::memory::room(&mut rows, "the result")?;
         rows.push(row);
     }
 
@@ -2683,10 +2695,14 @@ fn key_join(args: Vec<Value>, func: &str, kind: JoinKind) -> Result<Value> {
             match join_key(&rrow[right_ki]).and_then(|k| left_index.get(&k)) {
                 Some(matches) => {
                     for &li in matches {
+                        bl_core::memory::room(&mut out_rows, "the result")?;
                         out_rows.push(joined(&left.rows[li], rrow));
                     }
                 }
-                None => out_rows.push(right_only(rrow)),
+                None => {
+                    bl_core::memory::room(&mut out_rows, "the result")?;
+                    out_rows.push(right_only(rrow));
+                }
             }
         }
     } else {
@@ -2696,17 +2712,22 @@ fn key_join(args: Vec<Value>, func: &str, kind: JoinKind) -> Result<Value> {
             match join_key(&lrow[left_ki]).and_then(|k| right_index.get(&k)) {
                 Some(matches) => {
                     for &ri in matches {
+                        bl_core::memory::room(&mut out_rows, "the result")?;
                         out_rows.push(joined(lrow, &right.rows[ri]));
                         right_matched[ri] = true;
                     }
                 }
-                None if kind != JoinKind::Inner => out_rows.push(left_only(lrow)),
+                None if kind != JoinKind::Inner => {
+                    bl_core::memory::room(&mut out_rows, "the result")?;
+                    out_rows.push(left_only(lrow));
+                }
                 None => {}
             }
         }
         if kind == JoinKind::Outer {
             for (ri, rrow) in right.rows.iter().enumerate() {
                 if !right_matched[ri] {
+                    bl_core::memory::room(&mut out_rows, "the result")?;
                     out_rows.push(right_only(rrow));
                 }
             }
@@ -2764,6 +2785,7 @@ fn builtin_pivot_longer(args: Vec<Value>) -> Result<Value> {
             let mut new_row: Vec<Value> = id_indices.iter().map(|&i| row[i].clone()).collect();
             new_row.push(Value::Str(pname.clone()));
             new_row.push(row[*pi].clone());
+            bl_core::memory::room(&mut out_rows, "the result")?;
             out_rows.push(new_row);
         }
     }
@@ -2833,6 +2855,7 @@ fn builtin_pivot_wider(args: Vec<Value>) -> Result<Value> {
         for col_name in &new_col_names {
             row.push(name_vals.get(col_name).cloned().unwrap_or(Value::Nil));
         }
+        bl_core::memory::room(&mut out_rows, "the result")?;
         out_rows.push(row);
     }
 
@@ -2906,6 +2929,7 @@ fn coerce_to_table(val: &Value, func: &str) -> Result<Table> {
                     .iter()
                     .map(|c| map.get(c).cloned().unwrap_or(Value::Nil))
                     .collect();
+                bl_core::memory::room(&mut rows, "the result")?;
                 rows.push(row);
             }
             Ok(Table::new(columns, rows))
@@ -3039,6 +3063,7 @@ fn builtin_bio_join(args: Vec<Value>) -> Result<Value> {
                 for &i in &right_col_indices {
                     new_row.push(rrow[i].clone());
                 }
+                bl_core::memory::room(&mut out_rows, "the result")?;
                 out_rows.push(new_row);
             }
         } else if join_type == "left" || join_type == "outer" {
@@ -3046,6 +3071,7 @@ fn builtin_bio_join(args: Vec<Value>) -> Result<Value> {
             for _ in 0..right_fill_count {
                 new_row.push(Value::Nil);
             }
+            bl_core::memory::room(&mut out_rows, "the result")?;
             out_rows.push(new_row);
         }
         // inner/right: skip unmatched left rows
@@ -3068,6 +3094,7 @@ fn builtin_bio_join(args: Vec<Value>) -> Result<Value> {
                 for &i in &right_col_indices {
                     new_row.push(rrow[i].clone());
                 }
+                bl_core::memory::room(&mut out_rows, "the result")?;
                 out_rows.push(new_row);
             }
         }
@@ -3243,6 +3270,7 @@ fn builtin_bed_intersect(args: Vec<Value>) -> Result<Value> {
                     row.push(Value::Int(ov_start));
                     row.push(Value::Int(ov_end));
                     row.push(Value::Int(ov_len));
+                    bl_core::memory::room(&mut out_rows, "the result")?;
                     out_rows.push(row);
                 }
             }
@@ -3308,6 +3336,7 @@ fn builtin_bed_subtract(args: Vec<Value>) -> Result<Value> {
 
         if masks.is_empty() {
             // Nothing to subtract — keep the row as-is
+            bl_core::memory::room(&mut out_rows, "the result")?;
             out_rows.push(base_row.clone());
             continue;
         }
@@ -3333,6 +3362,7 @@ fn builtin_bed_subtract(args: Vec<Value>) -> Result<Value> {
                 let mut row = base_row.clone();
                 row[start_ci] = Value::Int(cursor);
                 row[end_ci] = Value::Int(*ms);
+                bl_core::memory::room(&mut out_rows, "the result")?;
                 out_rows.push(row);
             }
             cursor = cursor.max(*me);
@@ -3342,6 +3372,7 @@ fn builtin_bed_subtract(args: Vec<Value>) -> Result<Value> {
             let mut row = base_row.clone();
             row[start_ci] = Value::Int(cursor);
             row[end_ci] = Value::Int(*a_end);
+            bl_core::memory::room(&mut out_rows, "the result")?;
             out_rows.push(row);
         }
         // If cursor >= a_end the interval was fully covered — emit nothing
@@ -3412,6 +3443,7 @@ fn builtin_bed_merge(args: Vec<Value>) -> Result<Value> {
         let mut row = a.rows[first_ri].clone();
         row[start_ci] = Value::Int(cur_start);
         row[end_ci] = Value::Int(cur_end);
+        bl_core::memory::room(&mut out_rows, "the result")?;
         out_rows.push(row);
         i = j;
     }
@@ -3662,17 +3694,22 @@ fn builtin_unnest(args: Vec<Value>) -> Result<Value> {
                     // Keep row with Nil for the list column
                     let mut new_row = row.clone();
                     new_row[ci] = Value::Nil;
+                    bl_core::memory::room(&mut out_rows, "the result")?;
                     out_rows.push(new_row);
                 } else {
                     for item in items.iter() {
                         let mut new_row = row.clone();
                         new_row[ci] = item.clone();
+                        bl_core::memory::room(&mut out_rows, "the result")?;
                         out_rows.push(new_row);
                     }
                 }
             }
             // Non-list values: keep as-is (treat as single element)
-            _ => out_rows.push(row.clone()),
+            _ => {
+                bl_core::memory::room(&mut out_rows, "the result")?;
+                out_rows.push(row.clone());
+            }
         }
     }
 
@@ -3760,6 +3797,7 @@ fn builtin_bed_closest(args: Vec<Value>) -> Result<Value> {
             }
             row.push(Value::Nil);
         }
+        bl_core::memory::room(&mut out_rows, "the result")?;
         out_rows.push(row);
     }
 

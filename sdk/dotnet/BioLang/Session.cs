@@ -141,11 +141,22 @@ public sealed partial class Session : IDisposable
         {
             return Refused(e);
         }
+        catch (OutOfMemoryException e)
+        {
+            return TooLarge("The value is", e);
+        }
         return Run(id => Native.Call(id, function, json.Span));
     }
 
     // A value with no wire form fails the call, as BioLang's own refusals do.
     private static Result Refused(ArgumentException e) => new(false, null, "", "ArgumentError", e.Message);
+
+    // .NET's own limits: 2 GB for one buffer and 1,073,741,791 characters for
+    // one string, whatever memory there is.
+    internal static Result TooLarge(string what, Exception e) =>
+        new(false, null, "", "MemoryError",
+            $"{what} larger than .NET can hold or than the memory left ({e.Message}). "
+            + "Give BioLang the path of a file, and take the part of the result you need.");
 
     // The generated methods (Builtins.g.cs) call through these two. Optional
     // arguments not given are trailing nulls, left off the call.
@@ -183,6 +194,10 @@ public sealed partial class Session : IDisposable
         catch (ArgumentException e)
         {
             return Refused(e);
+        }
+        catch (OutOfMemoryException e)
+        {
+            return TooLarge("The value is", e);
         }
         return Run(id => Native.Set(id, name, json.Span));
     }

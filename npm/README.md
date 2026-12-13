@@ -370,8 +370,9 @@ const total = bl.evalValue(`
 ```
 
 A batch over 1 MB stays in the session as a `BioValueHandle`, so `dispose()` of
-each one keeps memory level. One record has to fit in memory, of which WebAssembly has 4 GB, and a sequence
-given as a JavaScript string can have 536,870,888 letters, Node's longest string.
+each one keeps memory level. Work that does not fit in memory is a `BioLangError`
+of kind `MemoryError`. Two limits are JavaScript's own: WebAssembly has 4 GB of
+memory, and a string in Node at most 536,870,888 characters.
 
 Browser applications should provide a synchronous reader backed by files that
 were prepared before evaluation. Run the interpreter in a Worker so synchronous

@@ -284,6 +284,7 @@ fn sparse_from_table(table: &bl_core::value::Table) -> Result<Value> {
 fn builtin_to_dense(args: Vec<Value>) -> Result<Value> {
     match &args[0] {
         Value::SparseMatrix(sm) => {
+            bl_core::memory::ensure_matrix(sm.nrow, sm.ncol, "to_dense()")?;
             let dense = sm.to_dense();
             let data: Vec<f64> = dense.iter().flat_map(|row| row.iter().copied()).collect();
             let mut m = Matrix::new(data, sm.nrow, sm.ncol).map_err(|e| {

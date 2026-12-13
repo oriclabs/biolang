@@ -638,7 +638,8 @@ fn format_for_print(val: &Value) -> String {
 /// as its first argument used to see an empty stream, so `count()` said 0 the
 /// second time while `collect()` raised; every consumer now raises the same
 /// error. `next()` keeps answering nil at the end, which is how a loop over a
-/// stream stops, and the builtins that only describe a value still work.
+/// stream stops, and `stream_take()` gives an empty list for the same reason.
+/// The builtins that only describe a value still work.
 fn refuse_consumed_stream(name: &str, args: &[Value]) -> Result<()> {
     let Some(Value::Stream(stream)) = args.first() else {
         return Ok(());
@@ -647,6 +648,7 @@ fn refuse_consumed_stream(name: &str, args: &[Value]) -> Result<()> {
         || matches!(
             name,
             "next"
+                | "stream_take"
                 | "print"
                 | "println"
                 | "type"
@@ -777,17 +779,12 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             } else {
                 ((start - end).max(0) as u64).div_ceil((-step) as u64)
             };
-            if count > 10_000_000 {
-                return Err(BioLangError::runtime(
-                    ErrorKind::TypeError,
-                    format!(
-                        "range() would produce {count} elements (limit: 10,000,000). \
-                         Use a smaller range or process data with streams."
-                    ),
-                    None,
-                ));
-            }
-            let mut result = Vec::with_capacity(count as usize);
+            let count = usize::try_from(count).unwrap_or(usize::MAX);
+            bl_core::memory::ensure(
+                count.saturating_mul(std::mem::size_of::<Value>()),
+                &format!("range() of {count} numbers"),
+            )?;
+            let mut result = Vec::with_capacity(count);
             let mut i = start;
             if step > 0 {
                 while i < end {
@@ -983,6 +980,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                         let mut result = Vec::new();
                         for item in items.iter() {
                             if !result.contains(item) {
+                                bl_core::memory::room(&mut result, "the result")?;
                                 result.push(item.clone());
                             }
                         }
@@ -1330,10 +1328,13 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     Ok(Value::Table(Table::new(t.columns.clone(), rows)))
                 }
                 Value::Stream(s) => {
-                    let mut items = Vec::with_capacity(n);
+                    let mut items = Vec::new();
                     for _ in 0..n {
                         match s.next_checked()? {
-                            Some(v) => items.push(v),
+                            Some(v) => {
+                                bl_core::memory::room(&mut items, "the result")?;
+                                items.push(v);
+                            }
                             None => break,
                         }
                     }
@@ -1460,10 +1461,13 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             let n = require_int(&args[1], "take")? as usize;
             match args.into_iter().next().unwrap() {
                 Value::Stream(s) => {
-                    let mut items = Vec::with_capacity(n);
+                    let mut items = Vec::new();
                     for _ in 0..n {
                         match s.next_checked()? {
-                            Some(v) => items.push(v),
+                            Some(v) => {
+                                bl_core::memory::room(&mut items, "the result")?;
+                                items.push(v);
+                            }
                             None => break,
                         }
                     }
@@ -1737,7 +1741,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 bl_bio::region::bgzip_file(input, output)?;
                 return Ok(Value::Str(output.to_string()));
             }
-            let data = std::fs::read(input).map_err(|e| {
+            let mut data = std::fs::File::open(input).map_err(|e| {
                 BioLangError::runtime(
                     ErrorKind::IOError,
                     format!("{name}() read failed: {e}"),
@@ -1752,7 +1756,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 )
             })?;
             let mut encoder = flate2::write::GzEncoder::new(file, flate2::Compression::default());
-            encoder.write_all(&data).map_err(|e| {
+            std::io::copy(&mut data, &mut encoder).map_err(|e| {
                 BioLangError::runtime(
                     ErrorKind::IOError,
                     format!("{name}() compress failed: {e}"),
@@ -1795,30 +1799,19 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     None,
                 )
             })?;
-            let decoder = flate2::read::MultiGzDecoder::new(file);
-            // Cap decompressed size at 2 GB to prevent decompression bombs
-            const MAX_DECOMPRESS: u64 = 2_000_000_000;
-            let mut limited = std::io::Read::take(decoder, MAX_DECOMPRESS + 1);
-            let mut data = Vec::new();
-            std::io::Read::read_to_end(&mut limited, &mut data).map_err(|e| {
+            let mut decoder = flate2::read::MultiGzDecoder::new(file);
+            let mut out = std::fs::File::create(output).map_err(|e| {
                 BioLangError::runtime(
                     ErrorKind::IOError,
-                    format!("gunzip() decompress failed: {e}"),
+                    format!("gunzip() create failed: {e}"),
                     None,
                 )
             })?;
-            if data.len() as u64 > MAX_DECOMPRESS {
-                return Err(BioLangError::runtime(
-                    ErrorKind::IOError,
-                    "gunzip() decompressed data exceeds 2 GB limit — possible decompression bomb"
-                        .to_string(),
-                    None,
-                ));
-            }
-            std::fs::write(output, &data).map_err(|e| {
+            // A piece at a time, so a file of any size can be unpacked.
+            std::io::copy(&mut decoder, &mut out).map_err(|e| {
                 BioLangError::runtime(
                     ErrorKind::IOError,
-                    format!("gunzip() write failed: {e}"),
+                    format!("gunzip() decompress failed: {e}"),
                     None,
                 )
             })?;
@@ -2139,27 +2132,18 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "repeat" => match (&args[0], &args[1]) {
             (Value::Str(s), Value::Int(n)) => {
-                let n = (*n).max(0) as usize;
+                let n = usize::try_from((*n).max(0)).unwrap_or(usize::MAX);
                 let total = s.len().saturating_mul(n);
-                if total > 100_000_000 {
-                    return Err(BioLangError::runtime(
-                        ErrorKind::TypeError,
-                        format!("repeat() would produce {total} bytes (limit: 100 MB)"),
-                        None,
-                    ));
-                }
+                bl_core::memory::ensure(total, "repeat()")?;
                 Ok(Value::Str(s.repeat(n)))
             }
             (Value::List(l), Value::Int(n)) => {
-                let n = (*n).max(0) as usize;
+                let n = usize::try_from((*n).max(0)).unwrap_or(usize::MAX);
                 let total = l.len().saturating_mul(n);
-                if total > 10_000_000 {
-                    return Err(BioLangError::runtime(
-                        ErrorKind::TypeError,
-                        format!("repeat() would produce {total} elements (limit: 10,000,000)"),
-                        None,
-                    ));
-                }
+                bl_core::memory::ensure(
+                    total.saturating_mul(std::mem::size_of::<Value>()),
+                    &format!("repeat() to {total} items"),
+                )?;
                 let mut result = Vec::with_capacity(total);
                 for _ in 0..n {
                     result.extend(l.iter().cloned());
@@ -2437,6 +2421,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 let mut result = Vec::new();
                 for item in items.iter() {
                     if !result.contains(item) {
+                        bl_core::memory::room(&mut result, "the result")?;
                         result.push(item.clone());
                     }
                 }
@@ -2453,6 +2438,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             let mut result = a;
             for item in b {
                 if !result.contains(&item) {
+                    bl_core::memory::room(&mut result, "the result")?;
                     result.push(item);
                 }
             }
@@ -2474,6 +2460,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 a.iter().filter(|item| !b.contains(item)).cloned().collect();
             for item in &b {
                 if !a.contains(item) {
+                    bl_core::memory::room(&mut result, "the result")?;
                     result.push(item.clone());
                 }
             }
@@ -5777,7 +5764,7 @@ fn builtin_stream_chunks(args: Vec<Value>) -> Result<Value> {
     let inner = Arc::new(Mutex::new(stream));
     let chunk_iter = std::iter::from_fn(move || {
         let s = inner.lock().unwrap();
-        let mut chunk = Vec::with_capacity(n);
+        let mut chunk = Vec::new();
         for _ in 0..n {
             match s.next() {
                 Some(v) => chunk.push(v),
@@ -5809,10 +5796,13 @@ fn builtin_stream_take(args: Vec<Value>) -> Result<Value> {
         }
     };
     let n = require_int(&args[1], "stream_take")? as usize;
-    let mut result = Vec::with_capacity(n);
+    let mut result = Vec::new();
     for _ in 0..n {
         match stream.next_checked()? {
-            Some(v) => result.push(v),
+            Some(v) => {
+                bl_core::memory::room(&mut result, "the result")?;
+                result.push(v);
+            }
             None => break,
         }
     }
