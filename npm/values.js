@@ -1,4 +1,6 @@
 const TYPE_KEY = "__biolangType";
+/** The most rows or items the engine copies in one page. */
+const MAXIMUM_PAGE = 1_000;
 
 /** A small BioLang table copied into JavaScript. */
 export class BioTableValue {
@@ -147,14 +149,69 @@ export class BioValueHandle {
     return this.#host.decode(this.#host.field(this, name));
   }
 
+  /** Rows or items from `offset`: 100 unless `limit` says how many. */
   page(options = {}) {
     this.#assertLive();
-    return this.#host.decode(this.#host.page(
-      this.id,
-      this.generation,
-      options.offset ?? 0,
-      options.limit ?? 100,
-    ));
+    const offset = options.offset ?? 0;
+    const limit = options.limit ?? 100;
+    // The engine copies at most 1,000 at a time, so a larger page is joined.
+    const pages = [this.#read(offset, limit)];
+    for (let read = MAXIMUM_PAGE; read < limit; read += MAXIMUM_PAGE) {
+      if (pageSize(pages[pages.length - 1]) < MAXIMUM_PAGE) break;
+      pages.push(this.#read(offset + read, limit - read));
+    }
+    return pages.length === 1 ? pages[0] : joinPages(pages);
+  }
+
+  /** Every row of a table as an object, as `toRows()` of a small table gives. */
+  toRows() { return [...this.#tableRows("toRows")]; }
+
+  /** One whole column of a table, as `column()` of a small table gives. */
+  column(name) {
+    this.#requireTable("column");
+    const values = this.field(name);
+    if (!(values instanceof BioValueHandle)) return values;
+    try {
+      return values.page({ limit: values.length });
+    } finally {
+      values.dispose();
+    }
+  }
+
+  /** The rows of a table, or the items of a list, copied a part at a time. */
+  *[Symbol.iterator]() {
+    if (this.valueType === "Table") {
+      yield* this.#tableRows("iteration");
+      return;
+    }
+    if (this.valueType !== "List") {
+      throw new TypeError(`A ${this.valueType} handle cannot be iterated`);
+    }
+    for (let offset = 0; offset < this.length; offset += MAXIMUM_PAGE) {
+      yield* this.page({ offset, limit: MAXIMUM_PAGE });
+    }
+  }
+
+  #read(offset, limit) {
+    return this.#host.decode(
+      this.#host.page(this.id, this.generation, offset, Math.min(limit, MAXIMUM_PAGE)),
+    );
+  }
+
+  #requireTable(method) {
+    this.#assertLive();
+    if (this.valueType !== "Table") {
+      throw new TypeError(`${method}() needs a Table, and this handle holds a ${this.valueType}`);
+    }
+  }
+
+  *#tableRows(method) {
+    this.#requireTable(method);
+    // Fewer rows at a time when there are many columns, to keep a part small.
+    const limit = Math.max(1, Math.min(MAXIMUM_PAGE, Math.floor(1_000_000 / (this.columns || 1))));
+    for (let offset = 0; offset < this.rows; offset += limit) {
+      yield* this.page({ offset, limit }).toRows();
+    }
   }
 
   toFloat64Array() {
@@ -348,6 +405,41 @@ export function encodeBioValue(value, seen = new WeakSet()) {
   for (const [key, item] of Object.entries(value)) entries[key] = encodeBioValue(item, seen);
   seen.delete(value);
   return { [TYPE_KEY]: "record", entries };
+}
+
+function pageSize(page) {
+  if (page instanceof BioTableValue) return page.rows.length;
+  if (page instanceof BioMatrixValue) return page.nrow;
+  if (page instanceof Map || page instanceof Set) return page.size;
+  if (Array.isArray(page)) return page.length;
+  return Object.keys(page).length;
+}
+
+function joinPages(pages) {
+  const [first] = pages;
+  if (first instanceof BioTableValue) {
+    return new BioTableValue(first.columns, pages.flatMap((page) => page.rows));
+  }
+  if (first instanceof BioMatrixValue) {
+    const nrow = pages.reduce((sum, page) => sum + page.nrow, 0);
+    const data = new Float64Array(nrow * first.ncol);
+    let filled = 0;
+    for (const page of pages) {
+      data.set(page.data, filled);
+      filled += page.data.length;
+    }
+    return new BioMatrixValue({
+      nrow,
+      ncol: first.ncol,
+      data,
+      rowNames: first.rowNames && pages.flatMap((page) => page.rowNames),
+      columnNames: first.columnNames,
+    });
+  }
+  if (first instanceof Map) return new Map(pages.flatMap((page) => [...page]));
+  if (first instanceof Set) return new Set(pages.flatMap((page) => [...page]));
+  if (Array.isArray(first)) return pages.flat();
+  return Object.assign(Object.create(null), ...pages);
 }
 
 function hasValueMember(target, property) {

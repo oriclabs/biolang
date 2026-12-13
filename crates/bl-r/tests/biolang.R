@@ -41,6 +41,20 @@ stopifnot(identical(
 stopifnot(identical(bl_eval("type(x)", bindings = list(x = 5L)), "Int"))
 stopifnot(identical(bl_eval("type(x)", bindings = list(x = 5)), "Float"))
 stopifnot(isTRUE(bl_eval("x == nil", bindings = list(x = NA))))
+# 2 is a double in R. As an argument, or an option in a named list, one whole
+# number is an Int, so a count needs no L; other numbers and vectors stay.
+stopifnot(
+  identical(bl_call("type", 5), "Int"), identical(bl_call("type", 5.5), "Float"),
+  identical(bl_call("type", 1e300), "Float"), identical(bl_call("type", Inf), "Float"),
+  identical(bl$head(c(1.5, 2.5, 3.5), 2), c(1.5, 2.5)),
+  identical(bl$kmers(bl_dna("ACGTA"), 3), c("ACG", "CGT", "GTA")),
+  identical(bl$round(3.14159, 2), 3.14),
+  identical(bl$mean(c(1, 2, 4)), bl$mean(c(1L, 2L, 4L)))
+)
+two_groups <- data.frame(gene = c("a", "b"), c1 = c(1, 5), c2 = c(2, 6), t1 = c(9, 5), t2 = c(8, 7))
+stopifnot(identical(
+  bl$diff_expr(two_groups, c(0, 0, 1, 1)), bl$diff_expr(two_groups, c(0L, 0L, 1L, 1L))
+))
 stopifnot(identical(bl_eval("3000000000"), 3e9))   # past R's 32-bit integers
 
 # Records and lists.

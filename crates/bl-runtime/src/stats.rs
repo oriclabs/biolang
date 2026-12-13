@@ -4339,18 +4339,10 @@ fn builtin_kmeans(args: Vec<Value>) -> Result<Value> {
 
 // ── Distribution Functions ──────────────────────────────────────────────────
 
-fn opt_float(args: &[Value], idx: usize, default: f64) -> f64 {
-    if idx < args.len() {
-        to_f64(&args[idx]).unwrap_or(default)
-    } else {
-        default
-    }
-}
-
 fn builtin_dnorm(args: Vec<Value>) -> Result<Value> {
     let x = require_num(&args[0], "dnorm")?;
-    let mean = opt_float(&args, 1, 0.0);
-    let sd = opt_float(&args, 2, 1.0);
+    let mean = crate::arguments::number_or(args.get(1), 0.0, "dnorm", "mean")?;
+    let sd = crate::arguments::number_or(args.get(2), 1.0, "dnorm", "sd")?;
     if sd <= 0.0 {
         return Err(BioLangError::type_error(
             "dnorm() sd must be positive",
@@ -4365,8 +4357,8 @@ fn builtin_dnorm(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_pnorm(args: Vec<Value>) -> Result<Value> {
     let x = require_num(&args[0], "pnorm")?;
-    let mean = opt_float(&args, 1, 0.0);
-    let sd = opt_float(&args, 2, 1.0);
+    let mean = crate::arguments::number_or(args.get(1), 0.0, "pnorm", "mean")?;
+    let sd = crate::arguments::number_or(args.get(2), 1.0, "pnorm", "sd")?;
     if sd <= 0.0 {
         return Err(BioLangError::type_error(
             "pnorm() sd must be positive",
@@ -4379,8 +4371,8 @@ fn builtin_pnorm(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_qnorm(args: Vec<Value>) -> Result<Value> {
     let p = require_num(&args[0], "qnorm")?;
-    let mean = opt_float(&args, 1, 0.0);
-    let sd = opt_float(&args, 2, 1.0);
+    let mean = crate::arguments::number_or(args.get(1), 0.0, "qnorm", "mean")?;
+    let sd = crate::arguments::number_or(args.get(2), 1.0, "qnorm", "sd")?;
     if sd <= 0.0 {
         return Err(BioLangError::type_error(
             "qnorm() sd must be positive",
@@ -4470,8 +4462,8 @@ fn builtin_ppois(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_dunif(args: Vec<Value>) -> Result<Value> {
     let x = require_num(&args[0], "dunif")?;
-    let a = opt_float(&args, 1, 0.0);
-    let b = opt_float(&args, 2, 1.0);
+    let a = crate::arguments::number_or(args.get(1), 0.0, "dunif", "a")?;
+    let b = crate::arguments::number_or(args.get(2), 1.0, "dunif", "b")?;
     Ok(Value::Float(bl_core::bio_core::stats_ops::uniform_pdf(
         x, a, b,
     )))
@@ -4479,8 +4471,8 @@ fn builtin_dunif(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_punif(args: Vec<Value>) -> Result<Value> {
     let x = require_num(&args[0], "punif")?;
-    let a = opt_float(&args, 1, 0.0);
-    let b = opt_float(&args, 2, 1.0);
+    let a = crate::arguments::number_or(args.get(1), 0.0, "punif", "a")?;
+    let b = crate::arguments::number_or(args.get(2), 1.0, "punif", "b")?;
     Ok(Value::Float(bl_core::bio_core::stats_ops::uniform_cdf(
         x, a, b,
     )))
@@ -4488,7 +4480,7 @@ fn builtin_punif(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_dexp(args: Vec<Value>) -> Result<Value> {
     let x = require_num(&args[0], "dexp")?;
-    let rate = opt_float(&args, 1, 1.0);
+    let rate = crate::arguments::number_or(args.get(1), 1.0, "dexp", "rate")?;
     Ok(Value::Float(bl_core::bio_core::stats_ops::exponential_pdf(
         x, rate,
     )))
@@ -4496,7 +4488,7 @@ fn builtin_dexp(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_pexp(args: Vec<Value>) -> Result<Value> {
     let x = require_num(&args[0], "pexp")?;
-    let rate = opt_float(&args, 1, 1.0);
+    let rate = crate::arguments::number_or(args.get(1), 1.0, "pexp", "rate")?;
     Ok(Value::Float(bl_core::bio_core::stats_ops::exponential_cdf(
         x, rate,
     )))
@@ -4506,8 +4498,8 @@ fn builtin_pexp(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_rnorm(args: Vec<Value>) -> Result<Value> {
     let n = require_int(&args[0], "rnorm")? as usize;
-    let mean = opt_float(&args, 1, 0.0);
-    let sd = opt_float(&args, 2, 1.0);
+    let mean = crate::arguments::number_or(args.get(1), 0.0, "rnorm", "mean")?;
+    let sd = crate::arguments::number_or(args.get(2), 1.0, "rnorm", "sd")?;
     if sd <= 0.0 {
         return Err(BioLangError::type_error(
             "rnorm() sd must be positive",
@@ -4626,8 +4618,8 @@ pub fn set_random_seed(seed: u64) {
 /// earlier large-sample approximation.
 fn builtin_power_t_test(args: Vec<Value>) -> Result<Value> {
     let d = require_num(&args[0], "power_t_test")?;
-    let alpha = opt_float(&args, 1, 0.05);
-    let power = opt_float(&args, 2, 0.80);
+    let alpha = crate::arguments::number_or(args.get(1), 0.05, "power_t_test", "alpha")?;
+    let power = crate::arguments::number_or(args.get(2), 0.80, "power_t_test", "power")?;
 
     if d <= 0.0 {
         return Err(BioLangError::type_error(
@@ -5606,15 +5598,7 @@ fn builtin_pca(args: Vec<Value>) -> Result<Value> {
         ));
     }
 
-    let n_components_arg = if args.len() > 1 {
-        match &args[1] {
-            Value::Int(n) => *n as usize,
-            Value::Float(f) => *f as usize,
-            _ => 50,
-        }
-    } else {
-        50
-    };
+    let n_components_arg = crate::arguments::whole_or(args.get(1), 50, "pca", "n_components")?;
     let n_components = n_components_arg.min(n_features).min(n_samples);
 
     // Compute column means and center the matrix
@@ -6209,15 +6193,7 @@ fn builtin_batch_correct(args: Vec<Value>) -> Result<Value> {
 fn builtin_bootstrap(args: Vec<Value>) -> Result<Value> {
     let data = require_num_list(&args[0], "bootstrap")?;
     let statistic = require_str(&args[1], "bootstrap")?;
-    let n_samples = if args.len() > 2 {
-        match &args[2] {
-            Value::Int(n) => *n as usize,
-            Value::Float(f) => *f as usize,
-            _ => 1000,
-        }
-    } else {
-        1000
-    };
+    let n_samples = crate::arguments::whole_or(args.get(2), 1000, "bootstrap", "n_samples")?;
 
     let n = data.len();
     if n == 0 {
@@ -6308,15 +6284,7 @@ fn builtin_permutation_test(args: Vec<Value>) -> Result<Value> {
     let a = require_num_list(&args[0], "permutation_test")?;
     let b = require_num_list(&args[1], "permutation_test")?;
     let statistic = require_str(&args[2], "permutation_test")?;
-    let n_perms = if args.len() > 3 {
-        match &args[3] {
-            Value::Int(n) => *n as usize,
-            Value::Float(f) => *f as usize,
-            _ => 10000,
-        }
-    } else {
-        10000
-    };
+    let n_perms = crate::arguments::whole_or(args.get(3), 10000, "permutation_test", "n_perms")?;
 
     let na = a.len();
     let nb = b.len();

@@ -550,14 +550,7 @@ fn builtin_gc_bias(args: Vec<Value>) -> Result<Value> {
         Value::DNA(s) | Value::RNA(s) => s.data.as_str(),
         other => require_str(other, "gc_bias")?,
     };
-    let window: usize = if args.len() > 1 {
-        match &args[1] {
-            Value::Int(n) => (*n).max(1) as usize,
-            _ => 100,
-        }
-    } else {
-        100
-    };
+    let window: usize = crate::arguments::whole_or(args.get(1), 100, "gc_bias", "window")?.max(1);
 
     let bytes = seq.as_bytes();
     let step = (window / 2).max(1);

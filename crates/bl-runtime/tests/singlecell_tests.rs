@@ -439,6 +439,50 @@ fn pca_explained_variance_never_increases() {
     }
 }
 
+/// The trailing components must be as right as the leading ones. The block
+/// solver stopped at its ceiling on spectra as flat as this one and returned
+/// what it had, with only `converged: false` to say so. Asking for 110 of 120
+/// components gives it the whole space, which is the exact answer.
+#[test]
+fn pca_finishes_where_the_spectrum_is_flat() {
+    let rows: Vec<Vec<f64>> = (0..400)
+        .map(|cell| {
+            (0..120)
+                .map(|gene| {
+                    let phase = (cell as f64 + 1.0) * (gene as f64 + 1.0) * 0.7;
+                    let other = (cell as f64 + 3.0) * (gene as f64 + 2.0) * 1.3;
+                    (1.2 - 0.002 * gene as f64) * phase.sin() + 0.4 * other.cos()
+                })
+                .collect()
+        })
+        .collect();
+    let exact = get_list(&pca_of(rows.clone(), 110), "explained_variance");
+    let pca = pca_of(rows, 30);
+    assert!(matches!(&pca, Value::Record(fields)
+        if matches!(fields.get("converged"), Some(Value::Bool(true)))));
+    let found = get_list(&pca, "explained_variance");
+    assert_eq!(found.len(), 30);
+    for (component, (found, exact)) in found.iter().zip(&exact).enumerate() {
+        let (found, exact) = (as_float(found), as_float(exact));
+        assert!(
+            (found / exact - 1.0).abs() < 1e-6,
+            "component {component}: {found}, exactly {exact}"
+        );
+    }
+    // Signs follow the block solver's rule: the heaviest loading is positive.
+    let loadings = get_list(&pca, "loadings");
+    for component in 0..30 {
+        let heaviest = loadings
+            .iter()
+            .map(|row| match row {
+                Value::List(values) => as_float(&values[component]),
+                other => panic!("expected a row, got {other:?}"),
+            })
+            .fold(0.0f64, |acc, v| if v.abs() > acc.abs() { v } else { acc });
+        assert!(heaviest > 0.0, "component {component}");
+    }
+}
+
 /// Loadings must be orthonormal. A single Gram-Schmidt pass drifts exactly
 /// where the spectrum is flat, so this is the same failure seen from the other
 /// side: components that are supposed to describe independent directions and

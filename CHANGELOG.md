@@ -9,13 +9,63 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Fixed
+### Check earlier results
+
+These gave a wrong answer in 1.9.0 without an error. Results that came from one
+of them need to be worked out again.
 
 - `nb_fit()` found too many genes in studies with few samples left over after
   the design. Genes that vary no more than chance by their variance no longer
   pull the dispersion trend down. Genes with an adjusted p-value below 0.05 in
   airway (8 samples): 3,858, where DESeq2 finds 4,000 and 1.9.0 found 5,361. In
   pasilla (7 samples): 1,064, where DESeq2 finds 1,080 and 1.9.0 found 1,329.
+- `sc_pca()` could stop before its last components were right, on data whose
+  later components explain about as much as each other, as in real single-cell
+  data. It said so in `converged`. It now goes on until they are right. On the
+  PBMC 3k cells, with 50 components, the space they span went from 0.69 to 1.0
+  of the exact one, and with 30 from 0.91 to 1.0.
+- `variant_summary(variants, "filter")` grouped by chromosome, whichever field
+  was named. It now groups by that field, which may be an INFO field, and gives
+  an error when no variant has it.
+- `normalize_variant()` changed some sites with several ALT alleles into another
+  variant: REF `TA`, ALT `T,TAA` became `T` and `T,TA`. It now removes only the
+  bases that all the alleles share, and leaves `*` and `<DEL>` alone.
+- `classify_variants()`, `variant_summary()`, `filter_by()`, `multi_filter_by()`
+  and `count_where()` counted a `*` allele as a SNP, and the first two counted a
+  substitution of several bases as an indel. They now give the same kinds as
+  `variant_type()`. `variant_summary()` has a new last column, `other`, for
+  variants that are neither SNPs nor indels.
+- Some functions used their default, without a word, when an optional count was
+  given as a decimal such as `4.0`. **From R that is every plain number**, so
+  `bl$filter_low_counts(counts, 10, 4)` asked for 2 samples instead of 4, unless
+  it was written `4L`. The others are `kmer_count` (`top_n`), `sketch`,
+  `consensus_peaks` (`min_overlap`), `gc_bias` (`window`), `read_length_hist`
+  (`bins`), `slice`, and the options of `umap`, `tsne` and `primer_design` that
+  are whole numbers.
+
+### Fixed
+
+- An optional argument that cannot be used is now an error in the functions
+  above and in `vcf_filter`, `pwm_scan`, `cpg_islands`, `leiden`,
+  `leiden_cluster`, `load_ppi`, `pca`, `bootstrap`, `permutation_test` and the
+  distribution functions such as `pnorm`: `vcf_filter(t, "30")` kept every
+  variant. `nil` still means the default, and a decimal without a fraction
+  counts as a whole number. In JavaScript, where sizes have 32 bits, a count
+  above 4,294,967,295 is an error instead of being cut to a small number, and
+  the `seed` of `umap` keeps all its digits.
+- JavaScript: a table over 1 MB, which stays in the session as a
+  `BioValueHandle`, now has `toRows()` and `column()` as a small one does, and a
+  table or list handle can be used in `for...of`. `page()` gives as many rows as
+  `limit` asks for; it stopped at 1,000 without saying so.
+- R: `bl$head(x, 2)` works. A single whole number was sent as a Float, so a
+  function that needs a count gave an error unless it was written `2L`. Numbers
+  in vectors and data frames are sent as before.
+- `diff_expr()` takes group labels given as `0.0` and `1.0`, as R's
+  `c(0, 0, 1, 1)` are.
+- The variant functions take both what `read_vcf()` gives and a table, with the
+  REF column named `ref`, `REF` or `ref_`. `variant_stats`, `normalize_variant`,
+  `decompose_mnp`, `filter_pass`, `vcf_filter`, `allele_freq` and `titv_ratio`
+  took only a table, and `tstv_ratio` and `classify_variants` only a list.
 
 ## [1.9.0] - 2026-12-13
 

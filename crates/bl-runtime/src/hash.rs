@@ -133,23 +133,9 @@ fn builtin_sketch(args: Vec<Value>) -> Result<Value> {
         }
     };
 
-    let k = if args.len() > 1 {
-        match &args[1] {
-            Value::Int(n) => *n as usize,
-            _ => 21,
-        }
-    } else {
-        21
-    };
+    let k = crate::arguments::whole_or(args.get(1), 21, "sketch", "k")?;
 
-    let n = if args.len() > 2 {
-        match &args[2] {
-            Value::Int(n) => *n as usize,
-            _ => 1000,
-        }
-    } else {
-        1000
-    };
+    let n = crate::arguments::whole_or(args.get(2), 1000, "sketch", "n")?;
 
     if seq.len() < k {
         return Ok(Value::List((vec![]).into()));

@@ -121,7 +121,7 @@ def all(list: Any, fn: Any, /) -> Any:
 def allele_freq(variants: Any, field: Any = ..., /) -> Any:
     """allele_freq(variants, field="AF") → List
 
-    Returns, for each row of a vcf_parse table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent."""
+    Returns, for each variant of a list or table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent."""
 
 def allele_freq_spectrum(allele_counts: Any, n_sequences: Any = ..., /) -> Any:
     """allele_freq_spectrum(allele_counts, n_sequences?) → Table
@@ -739,7 +739,7 @@ def clamp(value: Any, min: Any, max: Any, /) -> Any:
 def classify_variants(variants: Any, /) -> Any:
     """classify_variants(variants) → List[Record{chrom, variant_type}]
 
-    Label each Variant in a list as SNP or INDEL: a list of records {chrom, variant_type}."""
+    Label each variant of a list or table as SNP, INDEL, MNP or OTHER, by its first ALT allele: a list of records {chrom, variant_type}. A * allele is OTHER."""
 
 def clinvar_gene(gene: Any, max: Any = ..., /) -> Any:
     """clinvar_gene(gene, max?) → List[Record]
@@ -1257,7 +1257,7 @@ def decode_labels(table: Any, cols: Any = ..., /) -> Any:
 def decompose_mnp(variants: Any, /) -> Any:
     """decompose_mnp(variants) → Table
 
-    Returns the variant table with each multi-nucleotide substitution (ref and alt of equal length > 1) split into one SNP row per differing base, pos shifted by the offset; other rows are kept as they are."""
+    Returns the variants as a table with each multi-nucleotide substitution (ref and alt of equal length > 1) split into one SNP row per differing base, pos shifted by the offset; other rows are kept as they are."""
 
 def deconvolve(bulk: Any, reference: Any, /) -> Any:
     """deconvolve(bulk, reference) → Table
@@ -1858,7 +1858,7 @@ def filter_low_counts(counts: Any, min_count: Any = ..., min_samples: Any = ...,
 def filter_pass(variants: Any, /) -> Any:
     """filter_pass(variants) → Table
 
-    Returns the rows of a variant table whose FILTER column is PASS, "." or empty; a table without a FILTER column comes back whole. The table needs a ref or REF column."""
+    Returns the variants whose FILTER is PASS, "." or empty, as a table; a table without a FILTER column comes back whole. Takes a list of Variants or a table with a ref column."""
 
 def filter_reads(fastq_path: Any, output_path: Any, arg3: Any, /) -> Any:
     """filter_reads(fastq_path, output_path, {min_len, max_len, min_quality, max_n, complexity}) → Record
@@ -3930,7 +3930,7 @@ def normalize_total(matrix: Any, target: Any = ..., /) -> Any:
 def normalize_variant(variants: Any, /) -> Any:
     """normalize_variant(variants) → Table
 
-    Returns the variant table with shared trailing and then leading bases trimmed from ref and alt (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done."""
+    Returns the variants as a table with the trailing and then leading bases that ref and every alt share trimmed (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done."""
 
 def notify(message: Any, /) -> Any:
     """notify(message) → Nil
@@ -5439,7 +5439,7 @@ def sc_merge_objects(left: Any, right: Any, left_batch: Any, right_batch: Any, /
 def sc_pca(matrix: Any, n_components: Any = ..., center: Any = ..., arg4: Any = ..., /) -> Any:
     """sc_pca(matrix, n_components?, center?, {solver, initial, compact}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean, n_components, converged, sweeps}
 
-    Runs PCA on a cells x genes matrix (dense or sparse) by block subspace iteration, or Lanczos with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true.
+    Runs PCA on a cells x genes matrix (dense or sparse) by block subspace iteration, finished by Lanczos where that is slow to settle, or Lanczos alone with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true.
 
     Example (BioLang):
 
@@ -6526,7 +6526,7 @@ def timestamp_ms() -> Any:
 def titv_ratio(variants: Any, /) -> Any:
     """titv_ratio(variants) → Float
 
-    Returns the transition/transversion ratio of the single-base substitutions in a vcf_parse table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions."""
+    Returns the transition/transversion ratio of the single-base substitutions in a list of Variants or a table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions."""
 
 def tm(seq: Any, arg2: Any = ..., /) -> Any:
     """tm(seq, {method, table, complement, shift, conc, template_conc, self_complementary, na, k, tris, mg, dntps, salt_correction, formula}?) → Float
@@ -6817,7 +6817,7 @@ def tss_enrichment_score(lengths: Any, distances: Any, flank: Any, /) -> Any:
 def tstv_ratio(variants: Any, /) -> Any:
     """tstv_ratio(variants) → Float
 
-    Returns the transition/transversion ratio over the SNP alleles of a list of Variants (multi-allelic ALTs counted per allele); 0.0 when there are no transversions.
+    Returns the transition/transversion ratio over the SNP alleles of a list of Variants or a table (multi-allelic ALTs counted per allele); 0.0 when there are no transversions.
 
     Example (BioLang):
 
@@ -7038,12 +7038,12 @@ def variant(chrom_or_record: Any, pos: Any = ..., ref: Any = ..., alt: Any = ...
 def variant_stats(variants: Any, /) -> Any:
     """variant_stats(variants) → Record{total, snp, indel, mnp, other, transitions, transversions, ts_tv_ratio, multiallelic}
 
-    Returns counts by variant class (per ALT allele), transitions, transversions, Ts/Tv ratio and multi-allelic sites for a table with ref and alt columns."""
+    Returns counts by variant class (per ALT allele), transitions, transversions, Ts/Tv ratio and multi-allelic sites, for a list of Variants or a table with ref and alt columns."""
 
 def variant_summary(variants: Any, group_field: Any = ..., /) -> Any:
     """variant_summary(variants, group_field?) → Table
 
-    Counts of SNPs and indels per group, by chromosome unless another field is named."""
+    Counts of SNPs, indels and other variants per group, with their mean QUAL, by chromosome unless another column or INFO field is named. A vcf_parse table with no field named gives counts by kind instead."""
 
 def variant_type(variant: Any, /) -> Any:
     """variant_type(variant) → Str
@@ -7062,7 +7062,7 @@ def vcf(path: Any, region_or_options: Any = ..., /) -> Any:
 def vcf_filter(table: Any, min_qual: Any = ..., require_pass: Any = ..., /) -> Any:
     """vcf_filter(table, min_qual?, require_pass?) → Table
 
-    Returns the rows of a variant table with qual at least min_qual and, when require_pass is true, FILTER exactly PASS; with only the table it is returned unchanged. Needs qual and filter columns.
+    Returns the variants, a list or a table, with qual at least min_qual and, when require_pass is true, FILTER exactly PASS, as a table; with only the variants, all of them. Needs qual and filter columns.
 
     Example (BioLang):
 
@@ -7153,9 +7153,9 @@ def where(collection: Any, predicate: Any, /) -> Any:
     Cannot be called: where is a reserved word, so where(...) is a parse error; use filter instead."""
 
 def wilcoxon(a: Any, b: Any, arg3: Any = ..., /) -> Any:
-    """wilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, p_value, effect_size, rank_biserial, method}
+    """wilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, u_group_a, p_value, effect_size, rank_biserial, method}
 
-    Runs a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. Returns U and rank-biserial r.
+    Runs a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. u_statistic is the smaller U; u_group_a is the first group's, as SciPy and R give.
 
     Example (BioLang):
 

@@ -4405,36 +4405,43 @@ fn builtin_variant_type(args: &[Value]) -> Result<Value> {
 }
 
 fn builtin_tstv_ratio(args: &[Value]) -> Result<Value> {
-    let items = match &args[0] {
-        Value::List(items) => items,
-        other => {
-            return Err(BioLangError::type_error(
-                format!(
-                    "tstv_ratio() requires List of Variants, got {}",
-                    other.type_of()
-                ),
-                None,
-            ))
+    let refuse = |got: String| {
+        BioLangError::type_error(
+            format!("tstv_ratio() requires a List of Variants or a VCF Table, got {got}"),
+            None,
+        )
+    };
+    let alleles: Vec<(&str, &str)> = match &args[0] {
+        Value::List(items) => items
+            .iter()
+            .filter_map(|item| match item {
+                Value::Variant(v) => Some((v.ref_allele.as_str(), v.alt_allele.as_str())),
+                _ => None,
+            })
+            .collect(),
+        Value::Table(table) => {
+            let (Some(reference), Some(alt)) = (table.vcf_col("ref"), table.vcf_col("alt")) else {
+                return Err(refuse("a Table without ref and alt columns".to_string()));
+            };
+            table
+                .rows
+                .iter()
+                .filter_map(|row| Some((row[reference].as_str()?, row[alt].as_str()?)))
+                .collect()
         }
+        other => return Err(refuse(other.type_of().to_string())),
     };
     let mut transitions = 0u64;
     let mut transversions = 0u64;
-    for item in items.iter() {
-        if let Value::Variant(variant_) = item {
-            let bl_core::value::VariantValue {
-                ref_allele,
-                alt_allele,
-                ..
-            } = &**variant_;
-            for alt in alt_allele.split(',') {
-                if bl_core::bio_core::vcf_ops::classify_variant(ref_allele, alt)
-                    == bl_core::bio_core::VariantType::Snp
-                {
-                    if bl_core::bio_core::vcf_ops::is_transition(ref_allele, alt) {
-                        transitions += 1;
-                    } else {
-                        transversions += 1;
-                    }
+    for (ref_allele, alt_allele) in alleles {
+        for alt in alt_allele.split(',') {
+            if bl_core::bio_core::vcf_ops::classify_variant(ref_allele, alt)
+                == bl_core::bio_core::VariantType::Snp
+            {
+                if bl_core::bio_core::vcf_ops::is_transition(ref_allele, alt) {
+                    transitions += 1;
+                } else {
+                    transversions += 1;
                 }
             }
         }
@@ -4825,15 +4832,7 @@ fn builtin_pwm_scan(args: &[Value]) -> Result<Value> {
             ))
         }
     };
-    let threshold = if args.len() > 2 {
-        match &args[2] {
-            Value::Float(f) => *f,
-            Value::Int(n) => *n as f64,
-            _ => 0.0,
-        }
-    } else {
-        0.0
-    };
+    let threshold = crate::arguments::number_or(args.get(2), 0.0, "pwm_scan", "threshold")?;
 
     let pwm_len = pwm.len();
     if pwm_len == 0 || seq.len() < pwm_len {
@@ -5317,14 +5316,13 @@ fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
     };
 
     // Optional 3rd arg: top N (bounded memory mode)
-    let top_n: Option<usize> = if args.len() >= 3 {
-        match &args[2] {
-            Value::Int(n) if *n > 0 => Some(*n as usize),
-            _ => None,
-        }
-    } else {
-        None
-    };
+    let top_n = Some(crate::arguments::whole_or(
+        args.get(2),
+        0,
+        "kmer_count",
+        "top_n",
+    )?)
+    .filter(|n| *n > 0);
 
     // Stream mode: iterate without collecting into memory — fast u64 path
     if let Value::Stream(stream) = &args[0] {

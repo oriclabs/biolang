@@ -264,30 +264,17 @@ fn builtin_size_factors(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_filter_low_counts(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "filter_low_counts")?.clone();
-    let min_count = if args.len() > 1 {
-        match &args[1] {
-            Value::Int(n) => *n,
-            Value::Float(f) => *f as i64,
-            _ => 10,
-        }
-    } else {
-        10
-    };
-    let min_samples = if args.len() > 2 {
-        match &args[2] {
-            Value::Int(n) => *n as usize,
-            _ => 2,
-        }
-    } else {
-        2
-    };
+    let min_count =
+        crate::arguments::number_or(args.get(1), 10.0, "filter_low_counts", "min_count")?;
+    let min_samples =
+        crate::arguments::whole_or(args.get(2), 2, "filter_low_counts", "min_samples")?;
 
     let columns = table.columns.clone();
     let rows = table
         .into_rows()
         .into_iter()
         .filter(|row| {
-            let passing = row.iter().filter(|v| to_f64(v) >= min_count as f64).count();
+            let passing = row.iter().filter(|v| to_f64(v) >= min_count).count();
             passing >= min_samples
         })
         .collect();

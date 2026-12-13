@@ -166,6 +166,28 @@ test("large values stay in Rust and handles remain session-bound", async (contex
   assert.equal(handle.dispose(), true);
   assert.throws(() => handle.page(), /disposed/);
 
+  // A large table is read as a small one is, and no page stops short.
+  const table = first.evalValue(
+    'range(0, 2500) |> map(|i| {id: i, gene: "g" + str(i)}) |> to_table()',
+    { maximumInlineBytes: 1 },
+  );
+  assert.ok(table instanceof BioValueHandle);
+  assert.equal(table.toRows().length, 2500);
+  assert.deepEqual({ ...table.toRows()[2499] }, { id: 2499, gene: "g2499" });
+  assert.deepEqual([...table].map((row) => row.id), table.column("id"));
+  assert.equal(table.column("gene")[2499], "g2499");
+  assert.throws(() => table.column("nope"), /nope/);
+  assert.equal(table.page().length, 100);
+  assert.equal(table.page({ limit: 5000 }).length, 2500);
+  assert.equal(table.page({ offset: 400, limit: 1500 }).rows[1499][0], 1899);
+  const items = first.evalValue("range(0, 2500)", { maximumInlineBytes: 1 });
+  assert.equal([...items].length, 2500);
+  assert.throws(() => items.toRows(), /needs a Table/);
+  const matrix = first.evalValue(
+    "matrix(range(0, 1200) |> map(|i| [i, i * 2]))", { maximumInlineBytes: 1 },
+  ).page({ limit: 2000 });
+  assert.deepEqual([matrix.shape, matrix.at(1199, 1)], [[1200, 2], 2398]);
+
   const stale = first.evalValue("[5, 6, 7]", { maximumInlineBytes: 1 });
   first.reset();
   assert.throws(() => stale.page(), (error) => {

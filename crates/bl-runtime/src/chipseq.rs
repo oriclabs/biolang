@@ -162,14 +162,7 @@ fn builtin_consensus_peaks(args: Vec<Value>) -> Result<Value> {
         }
     };
 
-    let min_overlap = if args.len() > 1 {
-        match &args[1] {
-            Value::Int(n) => *n as usize,
-            _ => 2,
-        }
-    } else {
-        2
-    };
+    let min_overlap = crate::arguments::whole_or(args.get(1), 2, "consensus_peaks", "min_overlap")?;
 
     let n_samples = tables.len();
 

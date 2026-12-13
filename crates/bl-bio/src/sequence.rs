@@ -2218,31 +2218,40 @@ fn opt_bool(opts: &RecordMap, key: &str, default: bool) -> bool {
 // Variant Analysis Builtins
 // ══════════════════════════════════════════════════════════════════════
 
-/// Helper: extract a VCF Table and return (ref_col_idx, alt_col_idx, filter_col_idx, table_ref)
-fn require_vcf_table<'a>(val: &'a Value, func: &str) -> Result<&'a bl_core::value::Table> {
+/// The variants of an argument as a table: a table with a ref column, or the
+/// list of Variants that read_vcf() gives.
+fn require_vcf_table<'a>(
+    val: &'a Value,
+    func: &str,
+) -> Result<std::borrow::Cow<'a, bl_core::value::Table>> {
+    use std::borrow::Cow;
     match val {
-        Value::Table(t) => {
-            if t.col_index("ref").is_none() && t.col_index("REF").is_none() {
-                return Err(BioLangError::type_error(
-                    format!("{func}() table needs 'ref' or 'REF' column"),
+        Value::Table(t) if t.vcf_col("ref").is_some() => Ok(Cow::Borrowed(t)),
+        Value::Table(_) => Err(BioLangError::type_error(
+            format!("{func}() table needs a 'ref' or 'REF' column"),
+            None,
+        )),
+        Value::List(items) => bl_core::value::Table::from_variants(items)
+            .map(Cow::Owned)
+            .ok_or_else(|| {
+                BioLangError::type_error(
+                    format!("{func}() requires a List of Variants or a VCF Table; the list holds other values"),
                     None,
-                ));
-            }
-            Ok(t)
-        }
+                )
+            }),
         other => Err(BioLangError::type_error(
-            format!("{func}() requires a VCF Table, got {}", other.type_of()),
+            format!(
+                "{func}() requires a List of Variants or a VCF Table, got {}",
+                other.type_of()
+            ),
             None,
         )),
     }
 }
 
 fn vcf_ref_alt_cols(t: &bl_core::value::Table) -> (usize, usize) {
-    let ref_ci = t.col_index("ref").or_else(|| t.col_index("REF")).unwrap();
-    let alt_ci = t
-        .col_index("alt")
-        .or_else(|| t.col_index("ALT"))
-        .unwrap_or(ref_ci + 1);
+    let ref_ci = t.vcf_col("ref").unwrap();
+    let alt_ci = t.vcf_col("alt").unwrap_or(ref_ci + 1);
     (ref_ci, alt_ci)
 }
 
@@ -2257,7 +2266,7 @@ fn val_as_str(v: &Value) -> &str {
 /// Left-align and trim variant alleles: remove common suffixes, then common prefixes.
 fn builtin_normalize_variant(args: Vec<Value>) -> Result<Value> {
     let t = require_vcf_table(&args[0], "normalize_variant")?;
-    let (ref_ci, alt_ci) = vcf_ref_alt_cols(t);
+    let (ref_ci, alt_ci) = vcf_ref_alt_cols(&t);
     let pos_ci = t.col_index("pos").or_else(|| t.col_index("POS"));
 
     let mut new_rows: Vec<Vec<Value>> = Vec::with_capacity(t.rows.len());
@@ -2266,30 +2275,45 @@ fn builtin_normalize_variant(args: Vec<Value>) -> Result<Value> {
         let ref_allele = val_as_str(&row[ref_ci]).to_string();
         let alt_allele = val_as_str(&row[alt_ci]).to_string();
 
-        let ref_bytes = ref_allele.as_bytes();
-        let alt_bytes = alt_allele.as_bytes();
-
-        // Trim common suffix
-        let mut r_end = ref_bytes.len();
-        let mut a_end = alt_bytes.len();
-        while r_end > 1 && a_end > 1 && ref_bytes[r_end - 1] == alt_bytes[a_end - 1] {
-            r_end -= 1;
-            a_end -= 1;
+        // A site with several ALT alleles (ALT = T,TAA) loses only what all of
+        // them share with REF, as one position holds for all of them. An
+        // allele that is not bases (`*`, `<DEL>`, `.`) leaves the row as it is.
+        let alts: Vec<&str> = alt_allele.split(',').collect();
+        let bases =
+            |allele: &str| !allele.is_empty() && allele.bytes().all(|b| b.is_ascii_alphabetic());
+        if !bases(&ref_allele) || !alts.iter().all(|alt| bases(alt)) {
+            new_rows.push(row);
+            continue;
         }
-
-        // Trim common prefix (keep at least 1 base)
+        let alleles: Vec<&[u8]> = std::iter::once(ref_allele.as_bytes())
+            .chain(alts.iter().map(|alt| alt.as_bytes()))
+            .collect();
+        let shortest = alleles.iter().map(|a| a.len()).min().unwrap_or(1);
+        // Trim the common suffix, then the common prefix, and keep a base.
+        let mut suffix_trim = 0;
+        while suffix_trim + 1 < shortest
+            && alleles.iter().all(|a| {
+                a[a.len() - 1 - suffix_trim] == alleles[0][alleles[0].len() - 1 - suffix_trim]
+            })
+        {
+            suffix_trim += 1;
+        }
         let mut prefix_trim = 0;
-        while prefix_trim + 1 < r_end
-            && prefix_trim + 1 < a_end
-            && ref_bytes[prefix_trim] == alt_bytes[prefix_trim]
+        while prefix_trim + 1 + suffix_trim < shortest
+            && alleles
+                .iter()
+                .all(|a| a[prefix_trim] == alleles[0][prefix_trim])
         {
             prefix_trim += 1;
         }
-
-        let new_ref = &ref_allele[prefix_trim..r_end];
-        let new_alt = &alt_allele[prefix_trim..a_end];
-        row[ref_ci] = Value::Str(new_ref.to_string());
-        row[alt_ci] = Value::Str(new_alt.to_string());
+        let trimmed = |allele: &str| allele[prefix_trim..allele.len() - suffix_trim].to_string();
+        row[ref_ci] = Value::Str(trimmed(&ref_allele));
+        row[alt_ci] = Value::Str(
+            alts.iter()
+                .map(|alt| trimmed(alt))
+                .collect::<Vec<_>>()
+                .join(","),
+        );
 
         // Adjust position if we trimmed prefix
         if prefix_trim > 0 {
@@ -2313,7 +2337,7 @@ fn builtin_normalize_variant(args: Vec<Value>) -> Result<Value> {
 /// Compute transition/transversion ratio from a VCF table.
 fn builtin_tstv_ratio(args: Vec<Value>) -> Result<Value> {
     let t = require_vcf_table(&args[0], "tstv_ratio")?;
-    let (ref_ci, alt_ci) = vcf_ref_alt_cols(t);
+    let (ref_ci, alt_ci) = vcf_ref_alt_cols(&t);
 
     let mut transitions: u64 = 0;
     let mut transversions: u64 = 0;
@@ -2380,7 +2404,7 @@ fn builtin_het_hom_ratio(args: Vec<Value>) -> Result<Value> {
 /// Comprehensive variant summary: SNP/indel/MNP counts, Ts/Tv, multiallelic count.
 fn builtin_variant_stats(args: Vec<Value>) -> Result<Value> {
     let t = require_vcf_table(&args[0], "variant_stats")?;
-    let (ref_ci, alt_ci) = vcf_ref_alt_cols(t);
+    let (ref_ci, alt_ci) = vcf_ref_alt_cols(&t);
 
     let variant_data: Vec<(String, Vec<String>)> = t
         .rows
@@ -2436,7 +2460,7 @@ fn builtin_variant_stats(args: Vec<Value>) -> Result<Value> {
 /// Decompose multi-nucleotide polymorphisms into individual SNPs.
 fn builtin_decompose_mnp(args: Vec<Value>) -> Result<Value> {
     let t = require_vcf_table(&args[0], "decompose_mnp")?;
-    let (ref_ci, alt_ci) = vcf_ref_alt_cols(t);
+    let (ref_ci, alt_ci) = vcf_ref_alt_cols(&t);
     let pos_ci = t.col_index("pos").or_else(|| t.col_index("POS"));
 
     let mut new_rows = Vec::new();
@@ -2444,7 +2468,8 @@ fn builtin_decompose_mnp(args: Vec<Value>) -> Result<Value> {
         let ref_a = val_as_str(&row[ref_ci]);
         let alt_a = val_as_str(&row[alt_ci]);
 
-        if ref_a.len() == alt_a.len() && ref_a.len() > 1 {
+        // With several ALT alleles the text has the length of none of them.
+        if ref_a.len() == alt_a.len() && ref_a.len() > 1 && !alt_a.contains(',') {
             // Decompose: create one SNP per differing position
             let base_pos: Option<i64> = pos_ci.and_then(|pi| match &row[pi] {
                 Value::Int(p) => Some(*p),

@@ -19,6 +19,11 @@ What the function returned, as an R value.
 \description{
 Call a BioLang builtin, or a function a session defined, with R values
 }
+\details{
+A single whole number is sent as a BioLang Int, so \code{2} works where a count
+is needed and \code{2L} is not necessary. The numbers in a vector or a data frame
+keep their R type.
+}
 \examples{
 bl_call("gc_content", bl_dna("ATGCGC"))  # 0.667
 }

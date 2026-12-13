@@ -185,9 +185,12 @@ pub fn call_table_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "filter_by" => builtin_filter_by(args),
         "multi_filter_by" => builtin_multi_filter_by(args),
         "count_where" => builtin_count_where(args),
-        // A parsed VCF table goes to the table implementation; a list of
-        // Variant values is summarised here.
-        "variant_summary" if matches!(args.first(), Some(Value::Table(_))) => {
+        // vcf_parse() names REF `ref_`, and its tables have had a summary of
+        // their own, by kind. Other variants are summarised here.
+        "variant_summary"
+            if args.len() == 1
+                && matches!(args.first(), Some(Value::Table(t)) if t.col_index("ref_").is_some()) =>
+        {
             crate::variants::call_variants_builtin("variant_summary", args)
         }
         "variant_summary" => builtin_variant_summary(args),
@@ -763,96 +766,6 @@ fn builtin_filter_by(args: Vec<Value>) -> Result<Value> {
     let op = require_str(&args[2], "filter_by")?;
     let cmp_val = &args[3];
 
-    // Extract field value from a Variant
-    fn variant_field(v: &Value, field: &str) -> Option<Value> {
-        if let Value::Variant(variant_) = v {
-            let bl_core::value::VariantValue {
-                chrom,
-                pos,
-                id,
-                ref_allele,
-                alt_allele,
-                filter,
-                info,
-                genotype,
-                ..
-            } = &**variant_;
-            Some(match field {
-                "chrom" => Value::Str(chrom.clone()),
-                "pos" => Value::Int(*pos),
-                "id" => Value::Str(id.clone()),
-                "ref_allele" | "ref" => Value::Str(ref_allele.clone()),
-                "alt_allele" | "alt" => Value::Str(alt_allele.clone()),
-                "quality" | "qual" => variant_.quality_value(),
-                "filter" => Value::Str(filter.clone()),
-                "genotype" | "gt" if genotype.is_empty() => Value::Nil,
-                "genotype" | "gt" => Value::Str(genotype.clone()),
-                "is_het" | "is_hom_ref" | "is_hom_alt" => {
-                    use bl_core::value::Zygosity;
-                    let want = match field {
-                        "is_het" => Zygosity::Het,
-                        "is_hom_ref" => Zygosity::HomRef,
-                        _ => Zygosity::HomAlt,
-                    };
-                    Value::Bool(variant_.zygosity() == Some(want))
-                }
-                "is_snp" => {
-                    let first_alt = alt_allele.split(',').next().unwrap_or("");
-                    Value::Bool(ref_allele.len() == 1 && first_alt.len() == 1)
-                }
-                "is_indel" => {
-                    let first_alt = alt_allele.split(',').next().unwrap_or("");
-                    Value::Bool(ref_allele.len() != first_alt.len())
-                }
-                "variant_type" => {
-                    let first_alt = alt_allele.split(',').next().unwrap_or("");
-                    let t = if ref_allele.len() == 1 && first_alt.len() == 1 {
-                        "SNP"
-                    } else if ref_allele.len() != first_alt.len() {
-                        "INDEL"
-                    } else {
-                        "MNP"
-                    };
-                    Value::Str(t.to_string())
-                }
-                _ => {
-                    // Check direct info keys first
-                    if let Some(v) = info.get(field) {
-                        if field != "_raw" {
-                            return Some(v.clone());
-                        }
-                    }
-                    // Lazy INFO: parse _raw and look up field
-                    if info.len() == 1 {
-                        if let Some(Value::Str(raw)) = info.get("_raw") {
-                            for part in raw.split(';') {
-                                if part.is_empty() {
-                                    continue;
-                                }
-                                if let Some((key, val)) = part.split_once('=') {
-                                    if key == field {
-                                        if val == "." {
-                                            return Some(Value::Nil);
-                                        } else if let Ok(n) = val.parse::<i64>() {
-                                            return Some(Value::Int(n));
-                                        } else if let Ok(f) = val.parse::<f64>() {
-                                            return Some(Value::Float(f));
-                                        } else {
-                                            return Some(Value::Str(val.to_string()));
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    return None;
-                }
-            })
-        } else {
-            None
-        }
-    }
-
     // Extract field from Record/Map
     fn record_field(v: &Value, field: &str) -> Option<Value> {
         match v {
@@ -979,94 +892,6 @@ fn builtin_multi_filter_by(args: Vec<Value>) -> Result<Value> {
         i += 3;
     }
 
-    // Reuse the same field/compare logic from filter_by
-    fn variant_field(v: &Value, field: &str) -> Option<Value> {
-        if let Value::Variant(variant_) = v {
-            let bl_core::value::VariantValue {
-                chrom,
-                pos,
-                id,
-                ref_allele,
-                alt_allele,
-                filter,
-                info,
-                genotype,
-                ..
-            } = &**variant_;
-            Some(match field {
-                "chrom" => Value::Str(chrom.clone()),
-                "pos" => Value::Int(*pos),
-                "id" => Value::Str(id.clone()),
-                "ref_allele" | "ref" => Value::Str(ref_allele.clone()),
-                "alt_allele" | "alt" => Value::Str(alt_allele.clone()),
-                "quality" | "qual" => variant_.quality_value(),
-                "filter" => Value::Str(filter.clone()),
-                "genotype" | "gt" if genotype.is_empty() => Value::Nil,
-                "genotype" | "gt" => Value::Str(genotype.clone()),
-                "is_het" | "is_hom_ref" | "is_hom_alt" => {
-                    use bl_core::value::Zygosity;
-                    let want = match field {
-                        "is_het" => Zygosity::Het,
-                        "is_hom_ref" => Zygosity::HomRef,
-                        _ => Zygosity::HomAlt,
-                    };
-                    Value::Bool(variant_.zygosity() == Some(want))
-                }
-                "is_snp" => {
-                    let first_alt = alt_allele.split(',').next().unwrap_or("");
-                    Value::Bool(ref_allele.len() == 1 && first_alt.len() == 1)
-                }
-                "is_indel" => {
-                    let first_alt = alt_allele.split(',').next().unwrap_or("");
-                    Value::Bool(ref_allele.len() != first_alt.len())
-                }
-                "variant_type" => {
-                    let first_alt = alt_allele.split(',').next().unwrap_or("");
-                    let t = if ref_allele.len() == 1 && first_alt.len() == 1 {
-                        "SNP"
-                    } else if ref_allele.len() != first_alt.len() {
-                        "INDEL"
-                    } else {
-                        "MNP"
-                    };
-                    Value::Str(t.to_string())
-                }
-                _ => {
-                    if let Some(v) = info.get(field) {
-                        if field != "_raw" {
-                            return Some(v.clone());
-                        }
-                    }
-                    if info.len() == 1 {
-                        if let Some(Value::Str(raw)) = info.get("_raw") {
-                            for part in raw.split(';') {
-                                if part.is_empty() {
-                                    continue;
-                                }
-                                if let Some((key, val)) = part.split_once('=') {
-                                    if key == field {
-                                        if val == "." {
-                                            return Some(Value::Nil);
-                                        } else if let Ok(n) = val.parse::<i64>() {
-                                            return Some(Value::Int(n));
-                                        } else if let Ok(f) = val.parse::<f64>() {
-                                            return Some(Value::Float(f));
-                                        } else {
-                                            return Some(Value::Str(val.to_string()));
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    return None;
-                }
-            })
-        } else {
-            None
-        }
-    }
-
     fn record_field(v: &Value, field: &str) -> Option<Value> {
         match v {
             Value::Record(m) | Value::Map(m) => m.get(field).cloned(),
@@ -1167,92 +992,8 @@ fn builtin_count_where(args: Vec<Value>) -> Result<Value> {
     let op = require_str(&args[2], "count_where")?;
     let cmp_val = &args[3];
 
-    // Reuse field extraction and comparison from filter_by
-    fn variant_field_fast(v: &Value, field: &str) -> Option<Value> {
-        if let Value::Variant(variant_) = v {
-            let bl_core::value::VariantValue {
-                chrom,
-                pos,
-                ref_allele,
-                alt_allele,
-                filter,
-                info,
-                genotype,
-                ..
-            } = &**variant_;
-            Some(match field {
-                "chrom" => Value::Str(chrom.clone()),
-                "pos" => Value::Int(*pos),
-                "quality" | "qual" => variant_.quality_value(),
-                "filter" => Value::Str(filter.clone()),
-                "genotype" | "gt" if genotype.is_empty() => Value::Nil,
-                "genotype" | "gt" => Value::Str(genotype.clone()),
-                "is_het" | "is_hom_ref" | "is_hom_alt" => {
-                    use bl_core::value::Zygosity;
-                    let want = match field {
-                        "is_het" => Zygosity::Het,
-                        "is_hom_ref" => Zygosity::HomRef,
-                        _ => Zygosity::HomAlt,
-                    };
-                    Value::Bool(variant_.zygosity() == Some(want))
-                }
-                "is_snp" => {
-                    let first_alt = alt_allele.split(',').next().unwrap_or("");
-                    Value::Bool(ref_allele.len() == 1 && first_alt.len() == 1)
-                }
-                "is_indel" => {
-                    let first_alt = alt_allele.split(',').next().unwrap_or("");
-                    Value::Bool(ref_allele.len() != first_alt.len())
-                }
-                "variant_type" => {
-                    let first_alt = alt_allele.split(',').next().unwrap_or("");
-                    let t = if ref_allele.len() == 1 && first_alt.len() == 1 {
-                        "SNP"
-                    } else if ref_allele.len() != first_alt.len() {
-                        "INDEL"
-                    } else {
-                        "MNP"
-                    };
-                    Value::Str(t.to_string())
-                }
-                _ => {
-                    if let Some(v) = info.get(field) {
-                        if field != "_raw" {
-                            return Some(v.clone());
-                        }
-                    }
-                    if info.len() == 1 {
-                        if let Some(Value::Str(raw)) = info.get("_raw") {
-                            for part in raw.split(';') {
-                                if part.is_empty() {
-                                    continue;
-                                }
-                                if let Some((key, val)) = part.split_once('=') {
-                                    if key == field {
-                                        if val == "." {
-                                            return Some(Value::Nil);
-                                        } else if let Ok(n) = val.parse::<i64>() {
-                                            return Some(Value::Int(n));
-                                        } else if let Ok(f) = val.parse::<f64>() {
-                                            return Some(Value::Float(f));
-                                        } else {
-                                            return Some(Value::Str(val.to_string()));
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    return None;
-                }
-            })
-        } else {
-            None
-        }
-    }
-
     fn get_field(v: &Value, field: &str) -> Option<Value> {
-        variant_field_fast(v, field).or_else(|| match v {
+        variant_field(v, field).or_else(|| match v {
             Value::Record(m) | Value::Map(m) => m.get(field).cloned(),
             _ => None,
         })
@@ -1322,31 +1063,173 @@ fn builtin_count_where(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Int(count as i64))
 }
 
-/// variant_summary(variants) or variant_summary(variants, group_field)
-/// Single-pass summary: groups variants by field (default "chrom") and counts SNPs/indels.
-/// Returns Table with columns: group, total, snps, indels, mean_qual.
-/// Entirely native — no interpreter dispatch, no cloning.
-fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
-    let items = match &args[0] {
-        Value::List(items) => items,
-        other => {
-            return Err(BioLangError::type_error(
-                format!(
-                    "variant_summary() requires List of Variants, got {}",
-                    other.type_of()
-                ),
-                None,
-            ))
-        }
-    };
+/// The kind of a variant, by its first ALT allele. `*`, a base an upstream
+/// deletion took away, is none of the first three.
+fn variant_kind(ref_allele: &str, alt_allele: &str) -> &'static str {
+    use bl_core::bio_core::VariantType;
+    let first_alt = alt_allele.split(',').next().unwrap_or("");
+    match bl_core::bio_core::vcf_ops::classify_variant(ref_allele, first_alt) {
+        VariantType::Snp => "SNP",
+        VariantType::Indel => "INDEL",
+        VariantType::Mnp => "MNP",
+        VariantType::Other => "OTHER",
+    }
+}
 
+/// A field of a Variant, by the names field access uses, or one of its INFO
+/// fields.
+fn variant_field(v: &Value, field: &str) -> Option<Value> {
+    if let Value::Variant(variant_) = v {
+        let bl_core::value::VariantValue {
+            chrom,
+            pos,
+            id,
+            ref_allele,
+            alt_allele,
+            filter,
+            info,
+            genotype,
+            ..
+        } = &**variant_;
+        Some(match field {
+            "chrom" => Value::Str(chrom.clone()),
+            "pos" => Value::Int(*pos),
+            "id" => Value::Str(id.clone()),
+            "ref_allele" | "ref" => Value::Str(ref_allele.clone()),
+            "alt_allele" | "alt" => Value::Str(alt_allele.clone()),
+            "quality" | "qual" => variant_.quality_value(),
+            "filter" => Value::Str(filter.clone()),
+            "genotype" | "gt" if genotype.is_empty() => Value::Nil,
+            "genotype" | "gt" => Value::Str(genotype.clone()),
+            "is_het" | "is_hom_ref" | "is_hom_alt" => {
+                use bl_core::value::Zygosity;
+                let want = match field {
+                    "is_het" => Zygosity::Het,
+                    "is_hom_ref" => Zygosity::HomRef,
+                    _ => Zygosity::HomAlt,
+                };
+                Value::Bool(variant_.zygosity() == Some(want))
+            }
+            "is_snp" => Value::Bool(variant_kind(ref_allele, alt_allele) == "SNP"),
+            "is_indel" => Value::Bool(variant_kind(ref_allele, alt_allele) == "INDEL"),
+            "variant_type" => Value::Str(variant_kind(ref_allele, alt_allele).to_string()),
+            _ => {
+                // Check direct info keys first
+                if let Some(v) = info.get(field) {
+                    if field != "_raw" {
+                        return Some(v.clone());
+                    }
+                }
+                // Lazy INFO: parse _raw and look up field
+                if info.len() == 1 {
+                    if let Some(Value::Str(raw)) = info.get("_raw") {
+                        for part in raw.split(';') {
+                            if part.is_empty() {
+                                continue;
+                            }
+                            if let Some((key, val)) = part.split_once('=') {
+                                if key == field {
+                                    if val == "." {
+                                        return Some(Value::Nil);
+                                    } else if let Ok(n) = val.parse::<i64>() {
+                                        return Some(Value::Int(n));
+                                    } else if let Ok(f) = val.parse::<f64>() {
+                                        return Some(Value::Float(f));
+                                    } else {
+                                        return Some(Value::Str(val.to_string()));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                return None;
+            }
+        })
+    } else {
+        None
+    }
+}
+
+/// What the variant summaries read of one variant.
+struct VariantRow {
+    chrom: String,
+    kind: &'static str,
+    quality: Option<f64>,
+    group: Option<Value>,
+}
+
+/// The rows of a list of Variants, or of a table of them. `group` is the field
+/// to group by: a column, or an INFO field.
+fn variant_rows(value: &Value, group: &str, func: &str) -> Result<Vec<VariantRow>> {
+    let refuse = |got: String| {
+        BioLangError::type_error(
+            format!("{func}() requires a List of Variants or a VCF Table, got {got}"),
+            None,
+        )
+    };
+    match value {
+        Value::List(items) => items
+            .iter()
+            .map(|item| match item {
+                Value::Variant(variant) => Ok(VariantRow {
+                    chrom: variant.chrom.clone(),
+                    kind: variant_kind(&variant.ref_allele, &variant.alt_allele),
+                    quality: variant.quality,
+                    group: variant_field(item, group),
+                }),
+                other => Err(refuse(format!("a List holding {}", other.type_of()))),
+            })
+            .collect(),
+        Value::Table(table) => {
+            let (Some(reference), Some(alt)) = (table.vcf_col("ref"), table.vcf_col("alt")) else {
+                return Err(refuse("a Table without ref and alt columns".to_string()));
+            };
+            let chrom = table.vcf_col("chrom");
+            let qual = table.vcf_col("qual").or_else(|| table.col_index("quality"));
+            let group_col = table.vcf_col(group);
+            let info = table.vcf_col("info");
+            let text = |v: &Value| v.as_str().unwrap_or("").to_string();
+            Ok(table
+                .rows
+                .iter()
+                .map(|row| VariantRow {
+                    chrom: chrom.map(|c| text(&row[c])).unwrap_or_default(),
+                    kind: variant_kind(&text(&row[reference]), &text(&row[alt])),
+                    quality: qual.and_then(|c| row[c].as_float()),
+                    group: match (group_col, info.map(|c| &row[c])) {
+                        (Some(c), _) => Some(row[c].clone()),
+                        (None, Some(raw @ Value::Str(_))) => {
+                            let raw = RecordMap::from([("_raw".to_string(), raw.clone())]);
+                            crate::value_fields::variant_info(&raw).get(group).cloned()
+                        }
+                        _ => None,
+                    },
+                })
+                .collect())
+        }
+        other => Err(refuse(other.type_of().to_string())),
+    }
+}
+
+/// variant_summary(variants) or variant_summary(variants, group_field)
+/// Groups variants by a field (default "chrom") and counts each kind.
+/// Returns a Table with columns group, total, snps, indels, mean_qual, other.
+fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
     let group_field = if args.len() > 1 {
         require_str(&args[1], "variant_summary")?
     } else {
         "chrom".to_string()
     };
+    let variants = variant_rows(&args[0], &group_field, "variant_summary")?;
+    if !variants.is_empty() && variants.iter().all(|v| v.group.is_none()) {
+        return Err(BioLangError::type_error(
+            format!("variant_summary(): no variant has a field '{group_field}' to group by"),
+            None,
+        ));
+    }
 
-    // Single pass: accumulate stats per group
+    #[derive(Default)]
     struct GroupStats {
         total: i64,
         snps: i64,
@@ -1357,63 +1240,39 @@ fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
     }
     // Groups in the order first seen, so that groups with equal totals keep
     // it: sorted out of a HashMap, they came in a different order each run.
-    let mut groups: Vec<(String, GroupStats)> = Vec::new();
-    let mut group_of: HashMap<String, usize> = HashMap::new();
-
-    for item in items.iter() {
-        if let Value::Variant(variant_) = item {
-            let bl_core::value::VariantValue {
-                chrom,
-                ref_allele,
-                alt_allele,
-                quality,
-                ..
-            } = &**variant_;
-            let key = match group_field.as_str() {
-                "chrom" => chrom.clone(),
-                _ => chrom.clone(), // Default to chrom for now
-            };
-            let at = *group_of.entry(key.clone()).or_insert_with(|| {
-                groups.push((
-                    key,
-                    GroupStats {
-                        total: 0,
-                        snps: 0,
-                        indels: 0,
-                        qual_sum: 0.0,
-                        qual_count: 0,
-                    },
-                ));
-                groups.len() - 1
-            });
-            let stats = &mut groups[at].1;
-            stats.total += 1;
-            if let Some(q) = quality {
-                stats.qual_sum += q;
-                stats.qual_count += 1;
-            }
-            let first_alt = alt_allele.split(',').next().unwrap_or("");
-            if ref_allele.len() == 1 && first_alt.len() == 1 {
-                stats.snps += 1;
-            } else {
-                stats.indels += 1;
-            }
+    // A variant without the field is counted in a group of its own, nil.
+    let mut groups: Vec<(Option<String>, GroupStats)> = Vec::new();
+    let mut group_of: HashMap<Option<String>, usize> = HashMap::new();
+    for variant in variants {
+        let key = match variant.group {
+            None | Some(Value::Nil) => None,
+            Some(value) => Some(value.to_string()),
+        };
+        let at = *group_of.entry(key.clone()).or_insert_with(|| {
+            groups.push((key, GroupStats::default()));
+            groups.len() - 1
+        });
+        let stats = &mut groups[at].1;
+        stats.total += 1;
+        if let Some(q) = variant.quality {
+            stats.qual_sum += q;
+            stats.qual_count += 1;
+        }
+        match variant.kind {
+            "SNP" => stats.snps += 1,
+            "INDEL" => stats.indels += 1,
+            _ => {}
         }
     }
 
-    // Build result Table sorted by total descending
-    let columns = vec![
-        "group".to_string(),
-        "total".to_string(),
-        "snps".to_string(),
-        "indels".to_string(),
-        "mean_qual".to_string(),
-    ];
-    let mut rows: Vec<Vec<Value>> = groups
+    // Largest first.
+    groups.sort_by_key(|(_, stats)| std::cmp::Reverse(stats.total));
+    let columns = ["group", "total", "snps", "indels", "mean_qual", "other"];
+    let rows = groups
         .into_iter()
         .map(|(key, stats)| {
             vec![
-                Value::Str(key),
+                key.map_or(Value::Nil, Value::Str),
                 Value::Int(stats.total),
                 Value::Int(stats.snps),
                 Value::Int(stats.indels),
@@ -1422,57 +1281,34 @@ fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
                 } else {
                     Value::Nil
                 },
+                Value::Int(stats.total - stats.snps - stats.indels),
             ]
         })
         .collect();
-    rows.sort_by(|a, b| {
-        let ta = if let Value::Int(n) = &a[1] { *n } else { 0 };
-        let tb = if let Value::Int(n) = &b[1] { *n } else { 0 };
-        tb.cmp(&ta)
-    });
-
-    Ok(Value::Table(Table::new(columns, rows)))
+    Ok(Value::Table(Table::new(
+        columns.iter().map(|c| c.to_string()).collect(),
+        rows,
+    )))
 }
 
 // ── classify_variants(variants) → List<Record{chrom, variant_type}> ──
 // Native variant classification avoiding interpreter dispatch per element.
 
 fn builtin_classify_variants(args: Vec<Value>) -> Result<Value> {
-    let items = match &args[0] {
-        Value::List(items) => items,
-        other => {
-            return Err(BioLangError::type_error(
-                format!(
-                    "classify_variants() requires List of Variants, got {}",
-                    other.type_of()
-                ),
-                None,
-            ))
-        }
-    };
-
-    let mut result = Vec::with_capacity(items.len());
-    for item in items.iter() {
-        if let Value::Variant(variant_) = item {
-            let bl_core::value::VariantValue {
-                chrom,
-                ref_allele,
-                alt_allele,
-                ..
-            } = &**variant_;
-            let first_alt = alt_allele.split(',').next().unwrap_or("");
-            let vtype = if ref_allele.len() == 1 && first_alt.len() == 1 {
-                "SNP"
-            } else {
-                "INDEL"
-            };
+    let variants = variant_rows(&args[0], "chrom", "classify_variants")?;
+    let labelled: Vec<Value> = variants
+        .into_iter()
+        .map(|variant| {
             let mut rec = RecordMap::with_capacity(2);
-            rec.insert("chrom".to_string(), Value::Str(chrom.clone()));
-            rec.insert("variant_type".to_string(), Value::Str(vtype.to_string()));
-            result.push(Value::Record((rec).into()));
-        }
-    }
-    Ok(Value::List((result).into()))
+            rec.insert("chrom".to_string(), Value::Str(variant.chrom));
+            rec.insert(
+                "variant_type".to_string(),
+                Value::Str(variant.kind.to_string()),
+            );
+            Value::Record(rec.into())
+        })
+        .collect();
+    Ok(Value::List(labelled.into()))
 }
 
 // ── drop_cols(table, col1, col2, ...) ────────────────────────────────
@@ -1553,14 +1389,7 @@ fn builtin_from_records(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_head(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "head")?;
-    let n = if args.len() > 1 {
-        match &args[1] {
-            Value::Int(n) => *n as usize,
-            _ => 5,
-        }
-    } else {
-        5
-    };
+    let n = crate::arguments::whole_or(args.get(1), 5, "head", "n")?;
     let rows = table.rows.iter().take(n).cloned().collect();
     Ok(Value::Table(
         Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
@@ -1569,14 +1398,7 @@ fn builtin_head(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_tail(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "tail")?;
-    let n = if args.len() > 1 {
-        match &args[1] {
-            Value::Int(n) => *n as usize,
-            _ => 5,
-        }
-    } else {
-        5
-    };
+    let n = crate::arguments::whole_or(args.get(1), 5, "tail", "n")?;
     let skip = table.num_rows().saturating_sub(n);
     let rows = table.rows.iter().skip(skip).cloned().collect();
     Ok(Value::Table(
@@ -1589,14 +1411,8 @@ fn builtin_tail(args: Vec<Value>) -> Result<Value> {
 fn builtin_slice(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "slice")?;
     let nrows = table.num_rows();
-    let start = match &args[1] {
-        Value::Int(n) => (*n as usize).min(nrows),
-        _ => 0,
-    };
-    let end = match &args[2] {
-        Value::Int(n) => (*n as usize).min(nrows),
-        _ => nrows,
-    };
+    let start = crate::arguments::whole_or(args.get(1), 0, "slice", "start")?.min(nrows);
+    let end = crate::arguments::whole_or(args.get(2), nrows, "slice", "end")?.min(nrows);
     // Clamp so start never exceeds end (handles reversed or out-of-range arguments).
     let end = end.max(start);
     let rows = table.rows[start..end].to_vec();

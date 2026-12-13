@@ -285,7 +285,7 @@
       "name": "allele_freq",
       "signature": "allele_freq(variants, field=\"AF\") → List",
       "category": "bio",
-      "summary": "Returns, for each row of a vcf_parse table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent.",
+      "summary": "Returns, for each variant of a list or table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent.",
       "parameters": [
         "variants",
         "field=\"AF\""
@@ -2422,7 +2422,7 @@
       "name": "classify_variants",
       "signature": "classify_variants(variants) → List[Record{chrom, variant_type}]",
       "category": "table",
-      "summary": "Label each Variant in a list as SNP or INDEL: a list of records {chrom, variant_type}.",
+      "summary": "Label each variant of a list or table as SNP, INDEL, MNP or OTHER, by its first ALT allele: a list of records {chrom, variant_type}. A * allele is OTHER.",
       "parameters": [
         "variants"
       ],
@@ -4222,7 +4222,7 @@
       "name": "decompose_mnp",
       "signature": "decompose_mnp(variants) → Table",
       "category": "bio",
-      "summary": "Returns the variant table with each multi-nucleotide substitution (ref and alt of equal length > 1) split into one SNP row per differing base, pos shifted by the offset; other rows are kept as they are.",
+      "summary": "Returns the variants as a table with each multi-nucleotide substitution (ref and alt of equal length > 1) split into one SNP row per differing base, pos shifted by the offset; other rows are kept as they are.",
       "parameters": [
         "variants"
       ],
@@ -6217,7 +6217,7 @@
       "name": "filter_pass",
       "signature": "filter_pass(variants) → Table",
       "category": "bio",
-      "summary": "Returns the rows of a variant table whose FILTER column is PASS, \".\" or empty; a table without a FILTER column comes back whole. The table needs a ref or REF column.",
+      "summary": "Returns the variants whose FILTER is PASS, \".\" or empty, as a table; a table without a FILTER column comes back whole. Takes a list of Variants or a table with a ref column.",
       "parameters": [
         "variants"
       ],
@@ -13029,7 +13029,7 @@
       "name": "normalize_variant",
       "signature": "normalize_variant(variants) → Table",
       "category": "bio",
-      "summary": "Returns the variant table with shared trailing and then leading bases trimmed from ref and alt (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done.",
+      "summary": "Returns the variants as a table with the trailing and then leading bases that ref and every alt share trimmed (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done.",
       "parameters": [
         "variants"
       ],
@@ -17979,7 +17979,7 @@
       "name": "sc_pca",
       "signature": "sc_pca(matrix, n_components?, center?, {solver, initial, compact}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean, n_components, converged, sweeps}",
       "category": "singlecell",
-      "summary": "Runs PCA on a cells x genes matrix (dense or sparse) by block subspace iteration, or Lanczos with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true.",
+      "summary": "Runs PCA on a cells x genes matrix (dense or sparse) by block subspace iteration, finished by Lanczos where that is slow to settle, or Lanczos alone with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true.",
       "parameters": [
         "matrix",
         "n_components?",
@@ -21108,7 +21108,7 @@
       "name": "titv_ratio",
       "signature": "titv_ratio(variants) → Float",
       "category": "bio",
-      "summary": "Returns the transition/transversion ratio of the single-base substitutions in a vcf_parse table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions.",
+      "summary": "Returns the transition/transversion ratio of the single-base substitutions in a list of Variants or a table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions.",
       "parameters": [
         "variants"
       ],
@@ -21969,7 +21969,7 @@
       "name": "tstv_ratio",
       "signature": "tstv_ratio(variants) → Float",
       "category": "bio",
-      "summary": "Returns the transition/transversion ratio over the SNP alleles of a list of Variants (multi-allelic ALTs counted per allele); 0.0 when there are no transversions.",
+      "summary": "Returns the transition/transversion ratio over the SNP alleles of a list of Variants or a table (multi-allelic ALTs counted per allele); 0.0 when there are no transversions.",
       "parameters": [
         "variants"
       ],
@@ -22630,7 +22630,7 @@
       "name": "variant_stats",
       "signature": "variant_stats(variants) → Record{total, snp, indel, mnp, other, transitions, transversions, ts_tv_ratio, multiallelic}",
       "category": "bio",
-      "summary": "Returns counts by variant class (per ALT allele), transitions, transversions, Ts/Tv ratio and multi-allelic sites for a table with ref and alt columns.",
+      "summary": "Returns counts by variant class (per ALT allele), transitions, transversions, Ts/Tv ratio and multi-allelic sites, for a list of Variants or a table with ref and alt columns.",
       "parameters": [
         "variants"
       ],
@@ -22647,7 +22647,7 @@
       "name": "variant_summary",
       "signature": "variant_summary(variants, group_field?) → Table",
       "category": "table",
-      "summary": "Counts of SNPs and indels per group, by chromosome unless another field is named.",
+      "summary": "Counts of SNPs, indels and other variants per group, with their mean QUAL, by chromosome unless another column or INFO field is named. A vcf_parse table with no field named gives counts by kind instead.",
       "parameters": [
         "variants",
         "group_field?"
@@ -22700,7 +22700,7 @@
       "name": "vcf_filter",
       "signature": "vcf_filter(table, min_qual?, require_pass?) → Table",
       "category": "bio",
-      "summary": "Returns the rows of a variant table with qual at least min_qual and, when require_pass is true, FILTER exactly PASS; with only the table it is returned unchanged. Needs qual and filter columns.",
+      "summary": "Returns the variants, a list or a table, with qual at least min_qual and, when require_pass is true, FILTER exactly PASS, as a table; with only the variants, all of them. Needs qual and filter columns.",
       "parameters": [
         "table",
         "min_qual?",
@@ -23003,9 +23003,9 @@
     },
     {
       "name": "wilcoxon",
-      "signature": "wilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, p_value, effect_size, rank_biserial, method}",
+      "signature": "wilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, u_group_a, p_value, effect_size, rank_biserial, method}",
       "category": "stats",
-      "summary": "Runs a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. Returns U and rank-biserial r.",
+      "summary": "Runs a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. u_statistic is the smaller U; u_group_a is the first group's, as SciPy and R give.",
       "parameters": [
         "a",
         "b",

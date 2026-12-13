@@ -288,6 +288,10 @@ Handles are session-bound and become stale after `reset()`. Passing one to a
 different session is rejected instead of resolving an unrelated value with the
 same internal ID.
 
+A table over 1 MB is a handle too, and is read as a small one is: `toRows()`
+gives every row, `column("gene")` one column, and `for (const row of table)`
+reads it a part at a time. `page()` gives 100 rows unless `limit` asks for more.
+
 Synchronous JavaScript functions can be registered for use inside BioLang,
 including higher-order operations such as `map`:
 

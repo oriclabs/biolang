@@ -1438,26 +1438,19 @@ fn builtin_primer_design(args: &[Value]) -> Result<Value> {
     // Parse options
     let (min_len, max_len, min_tm, max_tm, min_gc, max_gc) = match args.get(3) {
         Some(Value::Record(opts)) => {
-            let get_f = |k: &str, def: f64| -> f64 {
-                match opts.get(k) {
-                    Some(Value::Float(f)) => *f,
-                    Some(Value::Int(n)) => *n as f64,
-                    _ => def,
-                }
+            let get_f = |k: &str, def: f64| {
+                crate::arguments::number_or(opts.get(k), def, "primer_design", k)
             };
-            let get_i = |k: &str, def: usize| -> usize {
-                match opts.get(k) {
-                    Some(Value::Int(n)) => *n as usize,
-                    _ => def,
-                }
+            let get_i = |k: &str, def: usize| {
+                crate::arguments::whole_or(opts.get(k), def, "primer_design", k)
             };
             (
-                get_i("min_length", 18),
-                get_i("max_length", 25),
-                get_f("min_tm", 55.0),
-                get_f("max_tm", 65.0),
-                get_f("min_gc", 0.4),
-                get_f("max_gc", 0.6),
+                get_i("min_length", 18)?,
+                get_i("max_length", 25)?,
+                get_f("min_tm", 55.0)?,
+                get_f("max_tm", 65.0)?,
+                get_f("min_gc", 0.4)?,
+                get_f("max_gc", 0.6)?,
             )
         }
         _ => (18, 25, 55.0, 65.0, 0.4, 0.6),
@@ -4673,24 +4666,10 @@ fn builtin_cpg_islands(args: Vec<Value>) -> Result<Value> {
     } else {
         200
     };
-    let gc_threshold = if args.len() > 2 {
-        match &args[2] {
-            Value::Float(f) => *f,
-            Value::Int(n) => *n as f64,
-            _ => 0.5,
-        }
-    } else {
-        0.5
-    };
-    let obs_exp_threshold = if args.len() > 3 {
-        match &args[3] {
-            Value::Float(f) => *f,
-            Value::Int(n) => *n as f64,
-            _ => 0.6,
-        }
-    } else {
-        0.6
-    };
+    let gc_threshold =
+        crate::arguments::number_or(args.get(2), 0.5, "cpg_islands", "gc_threshold")?;
+    let obs_exp_threshold =
+        crate::arguments::number_or(args.get(3), 0.6, "cpg_islands", "obs_exp_threshold")?;
 
     let window = 200usize;
     let step = 100usize;

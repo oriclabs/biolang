@@ -2006,9 +2006,31 @@ fn builtin_sc_pca(args: Vec<Value>) -> Result<Value> {
     }
     if matches!(opts.get("solver"), Some(Value::Str(name)) if name.eq_ignore_ascii_case("lanczos"))
     {
-        return builtin_sc_pca_matrix_lanczos(&matrix, requested, center, &opts);
+        return builtin_sc_pca_matrix_lanczos(&matrix, requested, center, &opts, false);
     }
-    builtin_sc_pca_matrix(&matrix, requested, center)
+    // The block solver settles in a few sweeps or, on the nearly flat spectrum
+    // of real single-cell data, not within any ceiling worth waiting for: on
+    // PBMC 3k with 30 components it stopped after 50 with its last components
+    // well outside the right subspace. Lanczos finishes there in the same
+    // time, but refuses small and rank-deficient matrices, which the block
+    // solver handles exactly. So each does the part it is good at.
+    let quick = builtin_sc_pca_matrix(&matrix, requested, center, PCA_QUICK_SWEEPS)?;
+    if pca_converged(&quick) {
+        return Ok(quick);
+    }
+    match builtin_sc_pca_matrix_lanczos(&matrix, requested, center, &RecordMap::new(), true) {
+        Ok(finished) if pca_converged(&finished) => Ok(finished),
+        _ => builtin_sc_pca_matrix(&matrix, requested, center, PCA_MAX_SWEEPS),
+    }
+}
+
+/// Sweeps of the block solver before sc_pca() hands over to Lanczos.
+const PCA_QUICK_SWEEPS: usize = 15;
+/// The ceiling of the block solver where nothing takes over from it.
+const PCA_MAX_SWEEPS: usize = 50;
+
+fn pca_converged(pca: &Value) -> bool {
+    matches!(pca, Value::Record(fields) if matches!(fields.get("converged"), Some(Value::Bool(true))))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -2160,15 +2182,15 @@ fn builtin_sc_pca_matrix_external(
     ))
 }
 
-/// Direct-matrix truncated SVD compatibility path. This is opt-in because the
-/// ordinary block PCA is faster and needs no random start; the restarted
-/// Lanczos path exists for workflows that must reproduce an IRLBA-style
-/// stopping point rather than the more fully converged principal subspace.
+/// Direct-matrix truncated SVD. `solver: "lanczos"` asks for it, to reproduce
+/// an IRLBA-style stopping point, and sc_pca() uses it where the block solver
+/// has not converged. `orient` gives the components the block solver's signs.
 fn builtin_sc_pca_matrix_lanczos(
     matrix: &SingleCellMatrix<'_>,
     requested: usize,
     center: bool,
     opts: &RecordMap,
+    orient: bool,
 ) -> Result<Value> {
     let (n_cells, n_genes) = matrix.dimensions();
     let n_components = requested.min(n_genes).min(n_cells.saturating_sub(1));
@@ -2255,7 +2277,7 @@ fn builtin_sc_pca_matrix_lanczos(
             .collect();
         (columns, false)
     };
-    let (left, loadings, singular, _, iterations, converged) = restarted_lanczos_svd_with(
+    let (mut left, mut loadings, singular, _, iterations, converged) = restarted_lanczos_svd_with(
         n_cells,
         n_genes,
         n_genes,
@@ -2268,6 +2290,19 @@ fn builtin_sc_pca_matrix_lanczos(
         forward,
         reverse,
     )?;
+    if orient {
+        for component in 0..singular.len() {
+            let pivot = loadings
+                .iter()
+                .map(|row| row[component])
+                .fold(0.0f64, |acc, v| if v.abs() > acc.abs() { v } else { acc });
+            if pivot < 0.0 {
+                for row in loadings.iter_mut().chain(left.iter_mut()) {
+                    row[component] = -row[component];
+                }
+            }
+        }
+    }
     let scores: Vec<Vec<f64>> = left
         .into_iter()
         .map(|row| {
@@ -2361,6 +2396,7 @@ fn builtin_sc_pca_matrix(
     matrix: &SingleCellMatrix<'_>,
     requested: usize,
     center: bool,
+    sweep_ceiling: usize,
 ) -> Result<Value> {
     let (n_cells, n_genes) = matrix.dimensions();
     let n_components = requested.min(n_genes).min(n_cells.saturating_sub(1));
@@ -2419,7 +2455,7 @@ fn builtin_sc_pca_matrix(
     let max_sweeps: usize = std::env::var("BIOLANG_PCA_MAX_SWEEPS")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(50);
+        .unwrap_or(sweep_ceiling);
     const OVERSAMPLE: usize = 10;
 
     let block_width = (n_components + OVERSAMPLE).min(n_genes).min(n_cells);
@@ -5250,7 +5286,7 @@ fn pca_projection_parts_from_matrix(
     dimensions: usize,
     func: &str,
 ) -> Result<(Vec<Vec<f64>>, Vec<Vec<f64>>, Vec<f64>)> {
-    let pca = builtin_sc_pca_matrix(matrix, dimensions, true)?;
+    let pca = builtin_sc_pca_matrix(matrix, dimensions, true, PCA_MAX_SWEEPS)?;
     let scores = record_matrix(&pca, "scores", func)?;
     let loadings = record_matrix(&pca, "loadings", func)?;
     let means = match &pca {
@@ -7719,15 +7755,7 @@ fn builtin_snn_graph(args: Vec<Value>) -> Result<Value> {
 fn builtin_leiden_cluster(args: Vec<Value>) -> Result<Value> {
     let embeddings = require_matrix(&args[0], "leiden_cluster")?;
     let k = require_int(&args[1], "leiden_cluster")? as usize;
-    let resolution = if args.len() > 2 {
-        match &args[2] {
-            Value::Float(f) => *f,
-            Value::Int(n) => *n as f64,
-            _ => 1.0,
-        }
-    } else {
-        1.0
-    };
+    let resolution = crate::arguments::number_or(args.get(2), 1.0, "leiden_cluster", "resolution")?;
 
     let n = embeddings.len();
     if n == 0 {
