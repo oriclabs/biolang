@@ -7,10 +7,12 @@
 //! sequence.
 
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::line_reader::LineReader;
+use bl_core::new_file::NewFile;
 use bl_core::value::{BioSequence, RecordMap, StreamValue, Table, Value};
 use noodles_core::{Position, Region};
 use noodles_csi::binning_index::index::reference_sequence::bin::Chunk;
@@ -426,12 +428,22 @@ fn tabix_lines(path: &str, region: &str, func: &str, format: &str) -> Result<Reg
     })
 }
 
+/// The lines an index query selected, for the readers of whole files. Errors
+/// count the lines from the region's start.
+fn region_lines(lines: RegionLines, func: &str, path: &str, region: &str) -> LineReader {
+    LineReader::new(
+        Box::new(BufReader::new(lines)),
+        func,
+        &format!("{path} {region}"),
+    )
+}
+
 /// Variants overlapping `region` as a stream, read as they are asked for.
 pub fn vcf_region_stream(path: &str, region: &str) -> Result<Value> {
     let lines = tabix_lines(path, region, "vcf", "vcf")?;
     Ok(crate::io::vcf_stream_from(
         format!("vcf:{path}:{region}"),
-        Box::new(BufReader::new(lines)),
+        region_lines(lines, "vcf", path, region),
     ))
 }
 
@@ -440,7 +452,7 @@ pub fn bed_region_stream(path: &str, region: &str) -> Result<Value> {
     let lines = tabix_lines(path, region, "bed", "bed")?;
     Ok(crate::io::bed_stream_from(
         format!("bed:{path}:{region}"),
-        Box::new(BufReader::new(lines)),
+        region_lines(lines, "bed", path, region),
     ))
 }
 
@@ -449,26 +461,26 @@ pub fn gff_region_stream(path: &str, region: &str) -> Result<Value> {
     let lines = tabix_lines(path, region, "gff", "gff")?;
     Ok(crate::io::gff_stream_from(
         format!("gff:{path}:{region}"),
-        Box::new(BufReader::new(lines)),
+        region_lines(lines, "gff", path, region),
     ))
 }
 
 /// Variants overlapping `region`, as `read_vcf` returns them.
 pub fn read_vcf_region(path: &str, region: &str) -> Result<Value> {
     let lines = tabix_lines(path, region, "read_vcf", "vcf")?;
-    crate::io::vcf_from_reader(Box::new(lines))
+    crate::io::vcf_list(region_lines(lines, "read_vcf", path, region))
 }
 
 /// BED records overlapping `region`, as `read_bed` returns them.
 pub fn read_bed_region(path: &str, region: &str) -> Result<Value> {
     let lines = tabix_lines(path, region, "read_bed", "bed")?;
-    crate::io::bed_from_reader(Box::new(lines))
+    crate::io::bed_table(region_lines(lines, "read_bed", path, region))
 }
 
 /// GFF features overlapping `region`, as `read_gff` returns them.
 pub fn read_gff_region(path: &str, region: &str) -> Result<Value> {
     let lines = tabix_lines(path, region, "read_gff", "gff")?;
-    crate::io::gff_from_reader(Box::new(lines))
+    crate::io::gff_table(region_lines(lines, "read_gff", path, region))
 }
 
 // ── FASTA ───────────────────────────────────────
@@ -567,15 +579,13 @@ pub fn bgzip_file(input: &str, output: &str) -> Result<()> {
     let mut source =
         File::open(input).map_err(|e| io_error(format!("{func}() read failed: {e}")))?;
     let file =
-        File::create(output).map_err(|e| io_error(format!("{func}() create failed: {e}")))?;
+        NewFile::create(output).map_err(|e| io_error(format!("{func}() create failed: {e}")))?;
     let mut writer = noodles_bgzf::io::Writer::new(file);
     std::io::copy(&mut source, &mut writer)
         .map_err(|e| io_error(format!("{func}() compress failed: {e}")))?;
     writer
-        .flush()
-        .map_err(|e| io_error(format!("{func}() compress failed: {e}")))?;
-    writer
         .finish()
+        .and_then(NewFile::finish)
         .map_err(|e| io_error(format!("{func}() finish failed: {e}")))?;
     Ok(())
 }

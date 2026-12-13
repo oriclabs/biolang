@@ -1,6 +1,7 @@
 //! Rows of the bio formats, built the same way by the native readers, the
 //! browser readers and anything that turns a value back into a record.
 
+use crate::line_reader::{columns, whole, Line, Parsed};
 use crate::value::{RecordMap, Value};
 
 /// The fields of a SAM/BAM record as the readers give them: the eleven SAM
@@ -117,36 +118,272 @@ pub fn bed_column_name(i: usize) -> String {
     }
 }
 
+fn int_or_text(text: &str) -> Value {
+    text.parse::<i64>()
+        .map(Value::Int)
+        .unwrap_or_else(|_| Value::Str(text.to_string()))
+}
+
+/// A number, or nil for `.`, or the text if it is neither.
+fn number_or_text(text: &str) -> Value {
+    if text == "." {
+        Value::Nil
+    } else if let Ok(n) = text.parse::<i64>() {
+        Value::Int(n)
+    } else if let Ok(f) = text.parse::<f64>() {
+        Value::Float(f)
+    } else {
+        Value::Str(text.to_string())
+    }
+}
+
+fn is_bed_comment(line: &str) -> bool {
+    line.trim().is_empty()
+        || line.starts_with('#')
+        || bio_core::bed_header::is_bed_header_line(line)
+}
+
 /// One BED line as values: chrom, start and end, then as many of the other
-/// columns as the line has. The positions and the block count are Int (text
-/// that is not a number stays text), the score a number (`.` is nil);
-/// `item_rgb`, `block_sizes` and `block_starts` stay text as the file has
-/// them (`255,0,0`, `10,20,`). `None` for a line with fewer than three
-/// columns.
-pub fn bed_values(line: &str) -> Option<Vec<Value>> {
-    let int = |s: &str| {
-        s.parse::<i64>()
-            .map(Value::Int)
-            .unwrap_or_else(|_| Value::Str(s.to_string()))
-    };
-    let number = |s: &str| {
-        if s == "." {
-            Value::Nil
-        } else if let Ok(n) = s.parse::<i64>() {
-            Value::Int(n)
-        } else if let Ok(f) = s.parse::<f64>() {
-            Value::Float(f)
-        } else {
-            Value::Str(s.to_string())
-        }
-    };
+/// columns as the line has. The positions and the block count are Int, the
+/// score a number (`.` is nil); `item_rgb`, `block_sizes` and `block_starts`
+/// stay text as the file has them (`255,0,0`, `10,20,`). A line without tabs
+/// is split at its spaces, as the format allows.
+pub fn bed_values(line: &str) -> Parsed<Vec<Value>> {
+    if is_bed_comment(line) {
+        return Ok(Line::Skip);
+    }
+    let line = line.trim_end();
     let mut row = Vec::with_capacity(12);
-    for (i, field) in line.split('\t').enumerate() {
+    let mut add = |(i, field): (usize, &str)| -> Result<(), String> {
         row.push(match i {
-            1 | 2 | 6 | 7 | 9 => int(field),
-            4 => number(field),
+            1 => Value::Int(whole(field, "start")?),
+            2 => Value::Int(whole(field, "end")?),
+            6 | 7 | 9 => int_or_text(field),
+            4 => number_or_text(field),
             _ => Value::Str(field.to_string()),
         });
+        Ok(())
+    };
+    if line.contains('\t') {
+        line.split('\t').enumerate().try_for_each(&mut add)?;
+    } else {
+        line.split_whitespace().enumerate().try_for_each(&mut add)?;
     }
-    (row.len() >= 3).then_some(row)
+    if row.len() < 3 {
+        return Err(format!(
+            "it has {} column{}, and BED has at least 3. The file may be cut short",
+            row.len(),
+            if row.len() == 1 { "" } else { "s" }
+        ));
+    }
+    Ok(Line::Record(row))
+}
+
+/// One bedGraph line: chrom, start, end and value.
+pub fn bedgraph_values(line: &str) -> Parsed<Vec<Value>> {
+    if is_bed_comment(line) {
+        return Ok(Line::Skip);
+    }
+    let mut fields: Vec<&str> = line.split('\t').collect();
+    // Some tools write spaces.
+    if fields.len() < 4 {
+        fields = line.split_whitespace().collect();
+    }
+    if fields.len() < 4 {
+        return Err(format!(
+            "it has {} column{}, and bedGraph has 4. The file may be cut short",
+            fields.len(),
+            if fields.len() == 1 { "" } else { "s" }
+        ));
+    }
+    let value = match number_or_text(fields[3].trim()) {
+        Value::Str(text) => return Err(format!("the value is '{text}', not a number")),
+        value => value,
+    };
+    Ok(Line::Record(vec![
+        Value::Str(fields[0].to_string()),
+        Value::Int(whole(fields[1], "start")?),
+        Value::Int(whole(fields[2], "end")?),
+        value,
+    ]))
+}
+
+/// The nine GFF3 and GTF columns, under the names the readers give them.
+pub const GFF_COLUMNS: [&str; 9] = [
+    "seqid",
+    "source",
+    "type",
+    "start",
+    "end",
+    "score",
+    "strand",
+    "phase",
+    "attributes",
+];
+
+/// One GFF line's nine values; `attributes` is the text as the file has it,
+/// and empty when the line leaves it out. The sequences that may follow the
+/// features (`##FASTA`) end them.
+pub fn gff_values(line: &str) -> Parsed<Vec<Value>> {
+    let line = line.trim_end();
+    if line == "##FASTA" || line.starts_with('>') {
+        return Ok(Line::End);
+    }
+    if line.is_empty() || line.starts_with('#') {
+        return Ok(Line::Skip);
+    }
+    let [seqid, source, kind, start, end, score, strand, phase, attributes] =
+        columns::<9>(line, 8, "GFF")?;
+    let text = |s: &str| Value::Str(s.to_string());
+    Ok(Line::Record(vec![
+        text(seqid),
+        text(source),
+        text(kind),
+        Value::Int(whole(start, "start")?),
+        Value::Int(whole(end, "end")?),
+        number_or_text(score),
+        text(strand),
+        text(phase),
+        text(attributes),
+    ]))
+}
+
+/// One VCF line as a variant. INFO is kept as text, and parsed when asked for.
+pub fn vcf_variant(line: &str) -> Parsed<Value> {
+    let line = line.trim_end();
+    if line.is_empty() || line.starts_with('#') {
+        return Ok(Line::Skip);
+    }
+    let [chrom, pos, id, ref_allele, alt_allele, qual, filter, info, format, sample] =
+        columns::<10>(line, 8, "VCF")?;
+    let quality = match qual.trim() {
+        "." | "" => None,
+        text => Some(whole::<f64>(text, "QUAL")?),
+    };
+    let info = if info == "." {
+        RecordMap::new()
+    } else {
+        RecordMap::from([("_raw".to_string(), Value::Str(info.to_string()))])
+    };
+    let genotype = if sample.is_empty() {
+        String::new()
+    } else {
+        crate::value::sample_genotype(format, sample)
+    };
+    Ok(Line::Record(Value::Variant(std::sync::Arc::new(
+        crate::value::VariantValue {
+            chrom: chrom.to_string(),
+            pos: whole(pos, "POS")?,
+            id: id.to_string(),
+            ref_allele: ref_allele.to_string(),
+            alt_allele: alt_allele.to_string(),
+            quality,
+            filter: filter.to_string(),
+            info,
+            genotype,
+        },
+    ))))
+}
+
+/// One SAM line as a read.
+pub fn sam_read(line: &str) -> Parsed<bio_core::AlignedRead> {
+    if line.trim().is_empty() || line.starts_with('@') {
+        return Ok(Line::Skip);
+    }
+    let [qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual] =
+        columns::<11>(line, 11, "SAM")?;
+    if seq != "*" && qual != "*" && seq.len() != qual.len() {
+        return Err(format!(
+            "the read '{qname}' has {} bases but {} quality scores",
+            seq.len(),
+            qual.len()
+        ));
+    }
+    Ok(Line::Record(bio_core::AlignedRead {
+        qname: qname.to_string(),
+        flag: whole(flag, "FLAG")?,
+        rname: rname.to_string(),
+        pos: whole(pos, "POS")?,
+        mapq: whole(mapq, "MAPQ")?,
+        cigar: cigar.to_string(),
+        rnext: rnext.to_string(),
+        pnext: whole(pnext, "PNEXT")?,
+        tlen: whole(tlen, "TLEN")?,
+        seq: seq.to_string(),
+        qual: qual.to_string(),
+    }))
+}
+
+/// A row's values under their columns' names.
+pub fn named(names: impl IntoIterator<Item = String>, row: Vec<Value>) -> Value {
+    Value::Record(names.into_iter().zip(row).collect::<RecordMap>().into())
+}
+
+/// [`named`] for a whole line: what a stream gives for each record.
+pub fn as_record(parsed: Parsed<Vec<Value>>, name: impl Fn(usize) -> String) -> Parsed<Value> {
+    Ok(parsed?.map(|row| named((0..row.len()).map(name), row)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn why<T: std::fmt::Debug>(parsed: Parsed<T>) -> String {
+        parsed.unwrap_err()
+    }
+
+    #[test]
+    fn a_line_cut_short_is_an_error_in_every_format() {
+        for why in [
+            why(sam_read("r1\t0\tchr1\t5\t60\t4M\t*\t0\t0\tACGT")),
+            why(vcf_variant("chr1\t5\t.\tA")),
+            why(bed_values("chr1\t5")),
+            why(bedgraph_values("chr1\t5\t9")),
+            why(gff_values("chr1\t.\tgene\t1")),
+        ] {
+            assert!(why.contains("may be cut short"), "{why}");
+        }
+    }
+
+    #[test]
+    fn text_in_the_place_of_a_number_is_an_error() {
+        assert!(why(sam_read("r\tx\tchr1\t5\t60\t*\t*\t0\t0\t*\t*")).contains("FLAG is 'x'"));
+        assert!(why(vcf_variant("1\tx\t.\tA\tG\t.\t.\t.")).contains("POS is 'x'"));
+        assert!(why(vcf_variant("1\t5\t.\tA\tG\thigh\t.\t.")).contains("QUAL is 'high'"));
+        assert!(why(bed_values("chr1\ta\t9")).contains("start is 'a'"));
+        assert!(why(bedgraph_values("chr1\t1\t9\tx")).contains("value is 'x'"));
+        assert!(why(gff_values("1\t.\tgene\t1\tx\t.\t+\t.\tID=a")).contains("end is 'x'"));
+    }
+
+    #[test]
+    fn a_read_and_its_qualities_have_one_length() {
+        let why = why(sam_read("r1\t0\tc\t5\t60\t4M\t*\t0\t0\tACGT\tII"));
+        assert!(why.contains("4 bases but 2 quality scores"), "{why}");
+    }
+
+    #[test]
+    fn headers_comments_and_blank_lines_are_skipped() {
+        assert_eq!(sam_read("@HD\tVN:1.6"), Ok(Line::Skip));
+        assert_eq!(vcf_variant("#CHROM\tPOS"), Ok(Line::Skip));
+        for line in ["", "  ", "#x", "track name=x", "browser position chr1"] {
+            assert_eq!(bed_values(line), Ok(Line::Skip), "{line}");
+            assert_eq!(bedgraph_values(line), Ok(Line::Skip), "{line}");
+        }
+        assert_eq!(gff_values("###"), Ok(Line::Skip));
+        assert_eq!(gff_values("##FASTA"), Ok(Line::End));
+        assert_eq!(gff_values(">chr1"), Ok(Line::End));
+    }
+
+    #[test]
+    fn a_bed_line_may_have_spaces_for_tabs() {
+        let Ok(Line::Record(row)) = bed_values("chr1 5  9 a") else {
+            panic!("a record");
+        };
+        assert_eq!(row[1..3], [Value::Int(5), Value::Int(9)]);
+        // With tabs, a name keeps its spaces.
+        let Ok(Line::Record(row)) = bed_values("chr1\t5\t9\ta b") else {
+            panic!("a record");
+        };
+        assert_eq!(row[3], Value::Str("a b".into()));
+    }
 }

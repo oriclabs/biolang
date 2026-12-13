@@ -936,6 +936,33 @@ impl StreamValue {
         }
     }
 
+    /// A stream of results: it ends at the first error, and gives it. What a
+    /// reader returns when a file may turn out to be damaged half way.
+    pub fn from_results(
+        label: impl Into<String>,
+        mut results: impl Iterator<Item = Result<Value, crate::error::BioLangError>> + Send + 'static,
+    ) -> Self {
+        let failure = StreamFailure::new();
+        let report = failure.clone();
+        let mut done = false;
+        let values = std::iter::from_fn(move || {
+            if done {
+                return None;
+            }
+            let value = match results.next() {
+                Some(Ok(value)) => Some(value),
+                Some(Err(error)) => {
+                    report.report_error(error);
+                    None
+                }
+                None => None,
+            };
+            done = value.is_none();
+            value
+        });
+        Self::with_failure(label, Box::new(values), failure)
+    }
+
     /// A stream made from this one (`iter` pulls from it), sharing its failure.
     pub fn derive(
         &self,

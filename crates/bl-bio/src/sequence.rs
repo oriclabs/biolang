@@ -699,25 +699,16 @@ fn open_fastq_reader(path: &str) -> Result<Box<dyn std::io::BufRead>> {
     }
 }
 
-/// Create a FASTQ writer to a file.
-fn create_fastq_writer(
-    path: &str,
-) -> Result<noodles_fastq::io::Writer<std::io::BufWriter<std::fs::File>>> {
-    let file = std::fs::File::create(path).map_err(|e| {
-        BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("cannot create '{path}': {e}"),
-            None,
-        )
-    })?;
-    Ok(noodles_fastq::io::Writer::new(std::io::BufWriter::new(
-        file,
-    )))
+type FastqWriter = noodles_fastq::io::Writer<crate::io::OutputFile>;
+
+/// Create a FASTQ writer to a file, compressed when its name ends in `.gz`.
+fn create_fastq_writer(path: &str) -> Result<FastqWriter> {
+    crate::io::OutputFile::create(path).map(noodles_fastq::io::Writer::new)
 }
 
 /// Write a trimmed FASTQ record given name, sequence slice, and quality slice.
 fn write_trimmed_record(
-    writer: &mut noodles_fastq::io::Writer<std::io::BufWriter<std::fs::File>>,
+    writer: &mut FastqWriter,
     name: &[u8],
     seq: &[u8],
     qual: &[u8],
@@ -886,6 +877,7 @@ fn builtin_trim_reads(path: &str, output: &str, opts: &RecordMap) -> Result<Valu
 
         write_trimmed_record(&mut writer, record.name(), trimmed_seq, trimmed_qual)?;
     }
+    writer.into_inner().finish()?;
 
     let mean_before = if total_reads > 0 {
         total_len_before as f64 / total_reads as f64
@@ -1027,6 +1019,7 @@ fn builtin_trim_adapters(path: &str, output: &str, adapters: &[String]) -> Resul
 
         write_trimmed_record(&mut writer, record.name(), out_seq, out_qual)?;
     }
+    writer.into_inner().finish()?;
 
     let adapter_rate = if total_reads > 0 {
         trimmed_reads as f64 / total_reads as f64
@@ -1071,10 +1064,16 @@ fn builtin_detect_adapters(path: &str) -> Result<Value> {
         if total_reads >= max_reads {
             break;
         }
-        match reader.read_record(&mut record) {
-            Ok(0) => break,
-            Ok(_) => {}
-            Err(_) => break,
+        let damaged = |error: std::io::Error| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!("'{path}' has a record that is not valid FASTQ: {error}"),
+                None,
+            )
+        };
+        crate::io::skip_blank_lines(reader.get_mut()).map_err(damaged)?;
+        if reader.read_record(&mut record).map_err(damaged)? == 0 {
+            break;
         }
 
         let seq = record.sequence();
@@ -1174,6 +1173,7 @@ fn builtin_trim_quality(path: &str, output: &str, threshold: f64) -> Result<Valu
         passed_reads += 1;
         write_trimmed_record(&mut writer, record.name(), &seq[..end], &qual[..end])?;
     }
+    writer.into_inner().finish()?;
 
     let mut result = RecordMap::new();
     result.insert("total_reads".to_string(), Value::Int(total_reads));
@@ -1283,6 +1283,7 @@ fn builtin_filter_reads(path: &str, output: &str, opts: &RecordMap) -> Result<Va
         passed += 1;
         write_trimmed_record(&mut writer, record.name(), seq, qual)?;
     }
+    writer.into_inner().finish()?;
 
     let mut result = RecordMap::new();
     result.insert("total".to_string(), Value::Int(total));
@@ -1331,10 +1332,16 @@ fn builtin_read_stats(path: &str) -> Result<Value> {
 
     let mut record = noodles_fastq::Record::default();
     loop {
-        match reader.read_record(&mut record) {
-            Ok(0) => break,
-            Ok(_) => {}
-            Err(_) => break,
+        let damaged = |error: std::io::Error| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!("'{path}' has a record that is not valid FASTQ: {error}"),
+                None,
+            )
+        };
+        crate::io::skip_blank_lines(reader.get_mut()).map_err(damaged)?;
+        if reader.read_record(&mut record).map_err(damaged)? == 0 {
+            break;
         }
 
         let seq = record.sequence();
@@ -3305,27 +3312,13 @@ fn builtin_on_target(args: Vec<Value>) -> Result<Value> {
     let bed_path = require_str(&args[1], "on_target")?;
 
     // Load BED regions
-    let bed_content = std::fs::read_to_string(&bed_path).map_err(|e| {
-        BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("cannot read '{bed_path}': {e}"),
-            None,
-        )
-    })?;
+    let targets =
+        crate::io::open_lines(&bed_path, "on_target", "bed")?.all(bl_core::bio_rows::bed_values)?;
     let mut regions: HashMap<String, Vec<(i64, i64)>> = HashMap::new();
-    for line in bed_content.lines() {
-        if line.starts_with('#')
-            || bio_core::bed_header::is_bed_header_line(line)
-            || line.is_empty()
-        {
-            continue;
-        }
-        let fields: Vec<&str> = line.split('\t').collect();
-        if fields.len() >= 3 {
-            let chrom = fields[0].to_string();
-            let start: i64 = fields[1].parse().unwrap_or(0);
-            let end: i64 = fields[2].parse().unwrap_or(0);
-            regions.entry(chrom).or_default().push((start, end));
+    for target in targets {
+        if let [Value::Str(chrom), Value::Int(start), Value::Int(end), ..] = target.as_slice() {
+            let region = regions.entry(chrom.clone()).or_default();
+            region.push((*start, *end));
         }
     }
     for intervals in regions.values_mut() {

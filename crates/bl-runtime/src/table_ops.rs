@@ -144,10 +144,6 @@ pub fn is_table_builtin(name: &str) -> bool {
             | "col_max"
             | "group_stats"
             | "col_width"
-            | "csv"
-            | "tsv"
-            | "write_csv"
-            | "write_tsv"
             | "bed_intersect"
             | "bed_subtract"
             | "bed_merge"
@@ -228,10 +224,6 @@ pub fn call_table_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "col_max" => builtin_col_max(args),
         "group_stats" => builtin_group_stats(args),
         "col_width" => builtin_col_width(args),
-        "csv" => builtin_read_delimited(args, ','),
-        "tsv" => builtin_read_delimited(args, '\t'),
-        "write_csv" => builtin_write_delimited(args, ','),
-        "write_tsv" => builtin_write_delimited(args, '\t'),
         "bed_intersect" => builtin_bed_intersect(args),
         "bed_subtract" => builtin_bed_subtract(args),
         "bed_merge" => builtin_bed_merge(args),
@@ -2426,151 +2418,6 @@ fn builtin_group_stats(args: Vec<Value>) -> Result<Value> {
         results.push(Value::Record((rec).into()));
     }
     Ok(Value::List((results).into()))
-}
-
-// ── CSV/TSV I/O ─────────────────────────────────────────────────────
-
-fn builtin_read_delimited(args: Vec<Value>, delim: char) -> Result<Value> {
-    let path = require_str(&args[0], if delim == ',' { "csv" } else { "tsv" })?;
-    bl_core::memory::ensure_file(&path, if delim == ',' { "csv()" } else { "tsv()" })?;
-    let content = std::fs::read_to_string(&path).map_err(|e| {
-        BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("cannot read file '{path}': {e}"),
-            None,
-        )
-    })?;
-
-    let mut lines = content.lines();
-
-    // Parse header
-    let header_line = lines
-        .next()
-        .ok_or_else(|| BioLangError::runtime(ErrorKind::TypeError, "empty file", None))?;
-    let columns: Vec<String> = parse_delimited_line(header_line, delim)
-        .into_iter()
-        .map(|s| s.to_string())
-        .collect();
-
-    // Parse rows with type inference
-    let mut rows: Vec<Vec<Value>> = Vec::new();
-    for line in lines {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let fields = parse_delimited_line(line, delim);
-        let row: Vec<Value> = fields.into_iter().map(infer_value).collect();
-        bl_core::memory::room(&mut rows, "the result")?;
-        rows.push(row);
-    }
-
-    Ok(Value::Table(Table::new(columns, rows)))
-}
-
-/// Parse a delimited line, handling quoted fields.
-fn parse_delimited_line(line: &str, delim: char) -> Vec<String> {
-    let mut fields = Vec::new();
-    let mut current = String::new();
-    let mut in_quotes = false;
-    let mut chars = line.chars().peekable();
-
-    while let Some(c) = chars.next() {
-        if in_quotes {
-            if c == '"' {
-                if chars.peek() == Some(&'"') {
-                    // Escaped quote
-                    current.push('"');
-                    chars.next();
-                } else {
-                    in_quotes = false;
-                }
-            } else {
-                current.push(c);
-            }
-        } else if c == '"' {
-            in_quotes = true;
-        } else if c == delim {
-            fields.push(current.clone());
-            current.clear();
-        } else {
-            current.push(c);
-        }
-    }
-    fields.push(current);
-    fields
-}
-
-/// Infer a Value type from a string field: Int > Float > Bool > Str.
-fn infer_value(s: String) -> Value {
-    if s.is_empty() || s == "NA" || s == "na" || s == "." {
-        return Value::Nil;
-    }
-    if let Ok(n) = s.parse::<i64>() {
-        return Value::Int(n);
-    }
-    if let Ok(f) = s.parse::<f64>() {
-        return Value::Float(f);
-    }
-    match s.as_str() {
-        "true" | "TRUE" | "True" => Value::Bool(true),
-        "false" | "FALSE" | "False" => Value::Bool(false),
-        _ => Value::Str(s),
-    }
-}
-
-fn builtin_write_delimited(args: Vec<Value>, delim: char) -> Result<Value> {
-    let table = require_table(
-        &args[0],
-        if delim == ',' {
-            "write_csv"
-        } else {
-            "write_tsv"
-        },
-    )?;
-    let path = require_str(
-        &args[1],
-        if delim == ',' {
-            "write_csv"
-        } else {
-            "write_tsv"
-        },
-    )?;
-    let d = if delim == ',' { "," } else { "\t" };
-
-    let mut output = String::new();
-    // Header
-    output.push_str(&table.columns.join(d));
-    output.push('\n');
-    // Rows
-    for row in table.rows.iter() {
-        let fields: Vec<String> = row.iter().map(|v| format_csv_value(v, delim)).collect();
-        output.push_str(&fields.join(d));
-        output.push('\n');
-    }
-
-    std::fs::write(&path, &output).map_err(|e| {
-        BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("cannot write file '{path}': {e}"),
-            None,
-        )
-    })?;
-
-    Ok(Value::Nil)
-}
-
-fn format_csv_value(val: &Value, delim: char) -> String {
-    match val {
-        Value::Nil => String::new(),
-        Value::Str(s) => {
-            if s.contains(delim) || s.contains('"') || s.contains('\n') {
-                format!("\"{}\"", s.replace('"', "\"\""))
-            } else {
-                s.clone()
-            }
-        }
-        other => format!("{other}"),
-    }
 }
 
 // ── Join operations ─────────────────────────────────────────────────

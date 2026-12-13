@@ -518,9 +518,16 @@ pub fn bigwig_stream(path: &str, region: Option<&str>) -> Result<Value> {
         Some(region) => format!("bigwig:{path}:{region}"),
         None => format!("bigwig:{path}"),
     };
+    let file = path.to_string();
     let records = std::iter::from_fn(move || {
-        // A read error ends a stream, as it does for the other readers.
-        let raw = source.next()?.ok()?;
+        let raw = match source.next()? {
+            Ok(raw) => raw,
+            Err(why) => {
+                return Some(Err(io_error(format!(
+                    "bigwig(): cannot read '{file}': {why}"
+                ))))
+            }
+        };
         let chrom = source
             .bigwig
             .names
@@ -532,9 +539,9 @@ pub fn bigwig_stream(path: &str, region: Option<&str>) -> Result<Value> {
         record.insert("start".to_string(), Value::Int(raw.start as i64));
         record.insert("end".to_string(), Value::Int(raw.end as i64));
         record.insert("value".to_string(), Value::Float(widen(raw.value)));
-        Some(Value::Record(record.into()))
+        Some(Ok(Value::Record(record.into())))
     });
-    Ok(Value::Stream(StreamValue::new(label, Box::new(records))))
+    Ok(Value::Stream(StreamValue::from_results(label, records)))
 }
 
 #[cfg(test)]

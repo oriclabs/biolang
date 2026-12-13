@@ -1,4 +1,5 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::line_reader::{Line, LineReader};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
 
@@ -28,7 +29,7 @@ pub fn call_enrich_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "running_enrichment" => crate::gsea::running_enrichment(&args),
         "parse_gmt" => {
             let text = crate::text_files::str_arg(&args, 0, "parse_gmt", "the text of a GMT file")?;
-            Ok(gene_sets_of(text))
+            gene_sets_of(LineReader::of_text(text, "parse_gmt"))
         }
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
@@ -51,35 +52,48 @@ fn builtin_read_gmt(args: Vec<Value>) -> Result<Value> {
     };
 
     bl_core::memory::ensure_file(&path, "read_gmt()")?;
-    let content = std::fs::read_to_string(&path).map_err(|e| {
+    let file = std::fs::File::open(&path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("read_gmt() failed to read '{}': {}", path, e),
             None,
         )
     })?;
-
-    Ok(gene_sets_of(&content))
+    let reader = Box::new(std::io::BufReader::new(file));
+    gene_sets_of(LineReader::new(reader, "read_gmt", &path))
 }
 
 /// The sets of a GMT file: a name, a description and the genes, between tabs.
-fn gene_sets_of(content: &str) -> Value {
-    let mut map = RecordMap::new();
-    for line in content.lines() {
-        let fields: Vec<&str> = line.split('\t').collect();
-        if fields.len() < 3 {
-            continue;
+fn gene_sets_of(lines: LineReader) -> Result<Value> {
+    let sets = lines.all(|line| {
+        // Notes at the top, as some files have; no set is only a name.
+        if line.trim().is_empty() || (line.starts_with('#') && !line.contains('\t')) {
+            return Ok(Line::Skip);
         }
-        let name = fields[0].to_string();
-        let genes: Vec<Value> = fields[2..]
-            .iter()
-            .filter(|s| !s.is_empty())
-            .map(|s| Value::Str(s.to_string()))
+        let mut fields = line.split('\t');
+        let name = fields.next().unwrap_or_default().to_string();
+        if fields.next().is_none() {
+            return Err(
+                "it has no tabs, and GMT has them between a set's name, its \
+                        description and its genes"
+                    .to_string(),
+            );
+        }
+        let genes: Vec<Value> = fields
+            .filter(|gene| !gene.is_empty())
+            .map(|gene| Value::Str(gene.to_string()))
             .collect();
-        map.insert(name, Value::List((genes).into()));
+        // A set without genes is left out.
+        Ok(match genes.is_empty() {
+            true => Line::Skip,
+            false => Line::Record((name, Value::List(genes.into()))),
+        })
+    })?;
+    let mut map = RecordMap::new();
+    for (name, genes) in sets {
+        map.insert(name, genes);
     }
-
-    Value::Map((map).into())
+    Ok(Value::Map(map.into()))
 }
 
 /// Over-Representation Analysis using hypergeometric test.

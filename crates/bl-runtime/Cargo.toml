@@ -43,7 +43,9 @@ bl-apis = { workspace = true, optional = true }
 bl-compiler = { workspace = true, optional = true }
 bl-jit = { workspace = true, optional = true }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+# Without float_roundtrip a number can come out one digit off in its last
+# place. Cargo turns a feature on for the whole build, so the SDKs have it too.
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 roxmltree = "0.21"
 # Streaming XML for mzML (already built for calamine).
 quick-xml = "0.42"

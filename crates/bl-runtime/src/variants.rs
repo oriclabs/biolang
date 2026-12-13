@@ -3,6 +3,7 @@
 //! Functions: vcf_parse, vcf_filter, titv_ratio, variant_summary, allele_freq.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::line_reader::{columns as columns_of, whole, Line, LineReader};
 use bl_core::value::{Arity, Table, Value};
 use std::borrow::Cow;
 
@@ -116,33 +117,26 @@ fn builtin_vcf_parse(args: Vec<Value>) -> Result<Value> {
     .map(|s| s.to_string())
     .collect::<Vec<_>>();
 
-    let mut rows: Vec<Vec<Value>> = Vec::new();
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
+    let rows = LineReader::of_text(text, "vcf_parse").all(|line| {
+        if line.trim().is_empty() || line.starts_with('#') {
+            return Ok(Line::Skip);
         }
-        let fields: Vec<&str> = line.splitn(9, '\t').collect();
-        if fields.len() < 8 {
-            continue;
-        }
-        let pos: i64 = fields[1].parse().unwrap_or(0);
-        let qual: f64 = if fields[5] == "." {
-            0.0
-        } else {
-            fields[5].parse().unwrap_or(0.0)
-        };
-        rows.push(vec![
-            Value::Str(fields[0].to_string()),
-            Value::Int(pos),
-            Value::Str(fields[2].to_string()),
-            Value::Str(fields[3].to_string()),
-            Value::Str(fields[4].to_string()),
-            Value::Float(qual),
-            Value::Str(fields[6].to_string()),
-            Value::Str(fields[7].to_string()),
-        ]);
-    }
+        let [chrom, pos, id, reference, alt, qual, filter, info] = columns_of(line, 8, "VCF")?;
+        let text = |text: &str| Value::Str(text.to_string());
+        Ok(Line::Record(vec![
+            text(chrom),
+            Value::Int(whole(pos, "position")?),
+            text(id),
+            text(reference),
+            text(alt),
+            Value::Float(match qual {
+                "." => 0.0,
+                _ => whole(qual, "quality")?,
+            }),
+            text(filter),
+            text(info),
+        ]))
+    })?;
     Ok(Value::Table(Table::new(columns, rows)))
 }
 

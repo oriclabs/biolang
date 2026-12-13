@@ -2,6 +2,7 @@
 //! min-value imputation, per-protein t-test, and volcano-plot data preparation.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::line_reader::whole;
 use bl_core::value::{Arity, Table, Value};
 
 // ── Registry ──────────────────────────────────────────────────────────
@@ -227,6 +228,10 @@ fn builtin_load_maxquant(args: Vec<Value>) -> Result<Value> {
         BioLangError::runtime(ErrorKind::IOError, format!("load_maxquant(): {e}"), None)
     })?;
     let mut lines = content.lines();
+    let bad_file = |line: usize, why: &str| {
+        let message = format!("load_maxquant(): '{path}', line {line}: {why}");
+        BioLangError::runtime(ErrorKind::IOError, message, None)
+    };
 
     let header = lines.next().ok_or_else(|| {
         BioLangError::runtime(ErrorKind::NameError, "load_maxquant(): empty file", None)
@@ -236,7 +241,12 @@ fn builtin_load_maxquant(args: Vec<Value>) -> Result<Value> {
     let protein_col = cols
         .iter()
         .position(|c| c.contains("Protein IDs"))
-        .unwrap_or(0);
+        .ok_or_else(|| {
+            bad_file(
+                1,
+                "there is no \"Protein IDs\" column, so this is not a proteinGroups.txt",
+            )
+        })?;
     let gene_col = cols
         .iter()
         .position(|c| c.contains("Gene names"))
@@ -247,6 +257,15 @@ fn builtin_load_maxquant(args: Vec<Value>) -> Result<Value> {
         .filter(|(_, c)| c.starts_with(prefix.as_str()))
         .map(|(i, _)| i)
         .collect();
+    if sample_indices.is_empty() {
+        return Err(bad_file(
+            1,
+            &format!(
+                "no column starts with \"{prefix}\". Without label-free quantification, use \
+                 load_maxquant(path, \"Intensity \")"
+            ),
+        ));
+    }
     let sample_names: Vec<String> = sample_indices
         .iter()
         .map(|&i| cols[i].trim_start_matches(prefix.as_str()).to_string())
@@ -268,10 +287,18 @@ fn builtin_load_maxquant(args: Vec<Value>) -> Result<Value> {
     col_names.extend(sample_names);
 
     let mut rows: Vec<Vec<Value>> = Vec::new();
-    for line in lines {
-        let fields: Vec<&str> = line.split('\t').collect();
-        if fields.is_empty() {
+    for (line, text) in lines.enumerate().map(|(i, text)| (i + 2, text)) {
+        if text.trim().is_empty() {
             continue;
+        }
+        let fields: Vec<&str> = text.split('\t').collect();
+        if fields.len() < cols.len() {
+            let why = format!(
+                "it has {} columns, and the header has {}. The file may be cut short",
+                fields.len(),
+                cols.len()
+            );
+            return Err(bad_file(line, &why));
         }
         // Skip contaminants, reverse (decoy) hits and proteins identified
         // only by a modification site. MaxQuant marks them with a "+" in a
@@ -291,7 +318,11 @@ fn builtin_load_maxquant(args: Vec<Value>) -> Result<Value> {
         let gene = fields.get(gene_col).copied().unwrap_or("").to_string();
         let mut row: Vec<Value> = vec![Value::Str(protein.to_string()), Value::Str(gene)];
         for &idx in &sample_indices {
-            let val: f64 = fields.get(idx).and_then(|s| s.parse().ok()).unwrap_or(0.0);
+            let val = match fields[idx].trim() {
+                "" => 0.0,
+                text => whole(text, &format!("value of \"{}\"", cols[idx]))
+                    .map_err(|why| bad_file(line, &why))?,
+            };
             row.push(Value::Float(val));
         }
         rows.push(row);

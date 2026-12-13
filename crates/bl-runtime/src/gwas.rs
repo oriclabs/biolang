@@ -205,11 +205,22 @@ fn builtin_parse_sumstats(args: Vec<Value>) -> Result<Value> {
 
     let mut rows: Vec<Vec<Value>> = vec![];
     for line in &lines[1..] {
-        let line = line.trim();
-        if line.is_empty() {
+        if line.trim().is_empty() {
             continue;
         }
         let fields = split(line);
+        if fields.len() < header.len() {
+            return Err(BioLangError::runtime(
+                ErrorKind::IOError,
+                format!(
+                    "parse_sumstats(): a row has {} columns, and the header has {}. The text may \
+                     be cut short: {line}",
+                    fields.len(),
+                    header.len()
+                ),
+                None,
+            ));
+        }
         let row: Vec<Value> = col_indices
             .iter()
             .zip(&out_cols)

@@ -564,8 +564,19 @@ fn builtin_count_lines(args: Vec<Value>) -> Result<Value> {
         )
     })?;
     let reader = BufReader::new(file);
-    let count = reader.lines().count();
-    Ok(Value::Int(count as i64))
+    // Bytes, so that it counts a file in any encoding.
+    let mut count = 0;
+    for line in reader.split(b'\n') {
+        line.map_err(|e| {
+            BioLangError::runtime(
+                ErrorKind::IOError,
+                format!("count_lines() cannot read '{path}': {e}"),
+                None,
+            )
+        })?;
+        count += 1;
+    }
+    Ok(Value::Int(count))
 }
 
 // ── stream_lines (native only) ──────────────────────────────────
@@ -573,7 +584,7 @@ fn builtin_count_lines(args: Vec<Value>) -> Result<Value> {
 #[cfg(feature = "native")]
 fn builtin_stream_lines(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "stream_lines")?;
-    use std::io::{BufRead, BufReader};
+    use bl_core::line_reader::{Line, LineReader};
     let file = std::fs::File::open(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
@@ -581,45 +592,40 @@ fn builtin_stream_lines(args: Vec<Value>) -> Result<Value> {
             None,
         )
     })?;
-    let reader = BufReader::new(file);
-    let iter = reader.lines().filter_map(|l| l.ok()).map(Value::Str);
-    Ok(Value::Stream(StreamValue::new("lines", Box::new(iter))))
+    let reader = LineReader::new(
+        Box::new(std::io::BufReader::new(file)),
+        "stream_lines",
+        path,
+    );
+    Ok(reader.stream("lines".to_string(), |line| {
+        Ok(Line::Record(Value::Str(line.to_string())))
+    }))
 }
 
 // ── stream_concat ───────────────────────────────────────────────
 
 fn builtin_stream_concat(args: Vec<Value>) -> Result<Value> {
-    let iter_a = match args[0].clone() {
-        Value::Stream(s) => s.try_collect_all()?.into_iter(),
-        Value::List(l) => l.as_ref().clone().into_iter(),
-        other => {
-            return Err(BioLangError::type_error(
-                format!(
-                    "stream_concat() requires Stream or List, got {}",
-                    other.type_of()
-                ),
-                None,
-            ))
-        }
-    };
-    let iter_b = match args[1].clone() {
-        Value::Stream(s) => s.try_collect_all()?.into_iter(),
-        Value::List(l) => l.as_ref().clone().into_iter(),
-        other => {
-            return Err(BioLangError::type_error(
-                format!(
-                    "stream_concat() requires Stream or List, got {}",
-                    other.type_of()
-                ),
-                None,
-            ))
-        }
-    };
-    let combined = iter_a.chain(iter_b);
-    Ok(Value::Stream(StreamValue::new(
-        "concat",
-        Box::new(combined),
-    )))
+    // Each is read as it is asked for: neither has to fit in memory.
+    let mut parts = Vec::with_capacity(2);
+    for arg in args {
+        parts.push(match arg {
+            Value::Stream(stream) => stream,
+            Value::List(items) => StreamValue::from_list("list", items.as_ref().clone()),
+            other => {
+                return Err(BioLangError::type_error(
+                    format!(
+                        "stream_concat() requires Stream or List, got {}",
+                        other.type_of()
+                    ),
+                    None,
+                ))
+            }
+        });
+    }
+    let items = parts
+        .into_iter()
+        .flat_map(|stream| std::iter::from_fn(move || stream.next_checked().transpose()));
+    Ok(Value::Stream(StreamValue::from_results("concat", items)))
 }
 
 #[cfg(test)]

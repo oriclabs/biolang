@@ -10,7 +10,9 @@
 
 use std::io::{BufRead, BufReader, Cursor, Read};
 
+use bl_core::bio_rows::sam_read;
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::line_reader::LineReader;
 use bl_core::value::{StreamFailure, StreamValue, Table, Value};
 
 use crate::browser_files::ChunkReader;
@@ -357,36 +359,6 @@ fn decode_read(bytes: &[u8], references: &[String]) -> std::result::Result<Value
     ))
 }
 
-// ── SAM ─────────────────────────────────────────────────────────
-
-/// A SAM alignment line as the native reader gives it; headers and short
-/// lines give `None`.
-fn sam_line(line: &str) -> Option<Value> {
-    if line.is_empty() || line.starts_with('@') {
-        return None;
-    }
-    let fields: Vec<&str> = line.trim_end_matches('\r').split('\t').collect();
-    if fields.len() < 11 {
-        return None;
-    }
-    let read = bl_core::bio_core::AlignedRead {
-        qname: fields[0].to_string(),
-        flag: fields[1].parse().unwrap_or(0),
-        rname: fields[2].to_string(),
-        pos: fields[3].parse().unwrap_or(0),
-        mapq: fields[4].parse().unwrap_or(255),
-        cigar: fields[5].to_string(),
-        rnext: fields[6].to_string(),
-        pnext: fields[7].parse().unwrap_or(0),
-        tlen: fields[8].parse().unwrap_or(0),
-        seq: fields[9].to_string(),
-        qual: fields[10].to_string(),
-    };
-    Some(Value::Record(
-        bl_core::value::aligned_read_record(&read).into(),
-    ))
-}
-
 // ── Entry points ────────────────────────────────────────────────
 
 fn read_row(value: &Value) -> Vec<Value> {
@@ -425,19 +397,17 @@ pub fn bam_table(path: &str) -> Result<Value> {
 }
 
 /// `sam(path)` (`stream`) or `read_sam(path)`, from the file's lines.
-pub fn sam(path: &str, lines: crate::bio_wasm::Lines, stream: bool) -> Result<Value> {
-    let failure = lines.failure();
-    let reads = lines.filter_map(|line| sam_line(&line));
+pub fn sam(path: &str, lines: LineReader, stream: bool) -> Result<Value> {
     if stream {
-        return Ok(Value::Stream(StreamValue::with_failure(
-            format!("sam:{path}"),
-            Box::new(reads),
-            failure,
-        )));
+        return Ok(lines.stream(format!("sam:{path}"), |line| {
+            Ok(sam_read(line)?
+                .map(|read| Value::Record(bl_core::value::aligned_read_record(&read).into())))
+        }));
     }
-    let reads: Vec<Value> = reads.collect();
-    match failure.error() {
-        Some(error) => Err(error),
-        None => Ok(table_of(reads)),
-    }
+    let rows = lines
+        .all(|line| Ok(sam_read(line)?.map(|read| bl_core::value::aligned_read_row(&read))))?;
+    Ok(Value::Table(Table::new(
+        READ_COLUMNS.iter().map(|c| c.to_string()).collect(),
+        rows,
+    )))
 }

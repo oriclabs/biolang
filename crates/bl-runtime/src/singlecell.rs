@@ -9,6 +9,7 @@
 //! wnn_graph, velocity_estimate.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::line_reader::{columns as columns_of, whole, Line, LineReader};
 use bl_core::sparse_matrix::SparseMatrix;
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
@@ -8203,7 +8204,7 @@ fn read_lines_from_path(path: &std::path::Path) -> Result<Vec<String>> {
 }
 
 /// Open a text file for reading, transparently decompressing `.gz`.
-fn open_text_reader(path: &std::path::Path) -> Result<Box<dyn BufRead>> {
+fn open_text_reader(path: &std::path::Path) -> Result<Box<dyn BufRead + Send>> {
     let file = std::fs::File::open(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
@@ -8247,77 +8248,92 @@ type MtxEntry = (u32, u32, f64);
 /// that is genuinely required can be sized exactly instead of doubled into
 /// place.
 fn parse_mtx_streaming(path: &std::path::Path) -> Result<(usize, usize, Vec<MtxEntry>)> {
-    let mut reader = open_text_reader(path)?;
-    let mut line = String::new();
-    let read = |reader: &mut Box<dyn BufRead>, line: &mut String| -> Result<usize> {
-        line.clear();
-        reader.read_line(line).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("read_10x(): read error: {e}"),
-                None,
-            )
-        })
+    let name = path.display().to_string();
+    let bad = |why: String| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("read_10x(): '{name}' {why}"),
+            None,
+        )
     };
+    let mut lines = LineReader::new(open_text_reader(path)?, "read_10x", &name);
 
     // The banner and any comments come first; the first bare line is the size
     // line, `rows columns entries`.
-    let (n_rows, n_cols, declared) = loop {
-        if read(&mut reader, &mut line)? == 0 {
-            return Err(BioLangError::runtime(
-                ErrorKind::IOError,
-                "read_10x(): malformed matrix.mtx (no size line)",
-                None,
-            ));
+    let mut pattern = false;
+    let size = lines.next_record(|line| {
+        if let Some(banner) = line.strip_prefix("%%MatrixMarket") {
+            let banner = banner.to_ascii_lowercase();
+            // A pattern matrix names the entries that are not 0 and no more.
+            pattern = banner.contains("pattern");
+            for word in ["array", "symmetric", "hermitian", "complex"] {
+                if banner.contains(word) {
+                    return Err(format!(
+                        "the matrix is {word}, and a 10x matrix is \"coordinate\" and \"general\""
+                    ));
+                }
+            }
         }
-        let text = line.trim();
-        if text.is_empty() || text.starts_with('%') {
-            continue;
+        if line.trim().is_empty() || line.starts_with('%') {
+            return Ok(Line::Skip);
         }
-        let mut parts = text.split_ascii_whitespace();
-        let rows = parts
-            .next()
-            .and_then(|s| s.parse::<usize>().ok())
-            .unwrap_or(0);
-        let columns = parts
-            .next()
-            .and_then(|s| s.parse::<usize>().ok())
-            .unwrap_or(0);
-        let declared = parts
-            .next()
-            .and_then(|s| s.parse::<usize>().ok())
-            .unwrap_or(0);
-        break (rows, columns, declared);
+        let [rows, columns, entries] = words(line, "rows, columns and entries")?;
+        Ok(Line::Record((
+            whole::<u32>(rows, "number of rows")?,
+            whole::<u32>(columns, "number of columns")?,
+            whole::<usize>(entries, "number of entries")?,
+        )))
+    })?;
+    let Some((n_rows, n_cols, declared)) = size else {
+        return Err(bad("has no size line".to_string()));
     };
-    if n_rows > u32::MAX as usize || n_cols > u32::MAX as usize {
-        return Err(BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("read_10x(): matrix is {n_rows} x {n_cols}, beyond this reader's range"),
-            None,
-        ));
-    }
 
+    bl_core::memory::ensure(
+        declared.saturating_mul(std::mem::size_of::<MtxEntry>()),
+        "the matrix",
+    )?;
     let mut entries: Vec<MtxEntry> = Vec::with_capacity(declared);
-    loop {
-        if read(&mut reader, &mut line)? == 0 {
-            break;
+    while let Some(entry) = lines.next_record(|line| {
+        if line.trim().is_empty() || line.starts_with('%') {
+            return Ok(Line::Skip);
         }
-        let text = line.trim();
-        if text.is_empty() || text.starts_with('%') {
-            continue;
-        }
-        let mut parts = text.split_ascii_whitespace();
-        let (Some(row), Some(column), Some(value)) = (parts.next(), parts.next(), parts.next())
-        else {
-            continue;
+        let (row, column, value) = if pattern {
+            let [row, column] = words(line, "row and column")?;
+            (row, column, 1.0)
+        } else {
+            let [row, column, value] = words(line, "row, column and value")?;
+            (row, column, whole(value, "value")?)
         };
-        entries.push((
-            row.parse().unwrap_or(0),
-            column.parse().unwrap_or(0),
-            value.parse().unwrap_or(0.0),
-        ));
+        let within = |text: &str, name: &str, most: u32| match whole::<u32>(text, name)? {
+            n if (1..=most).contains(&n) => Ok(n),
+            n => Err(format!("the {name} is {n}, and the matrix has 1 to {most}")),
+        };
+        Ok(Line::Record((
+            within(row, "row", n_rows)?,
+            within(column, "column", n_cols)?,
+            value,
+        )))
+    })? {
+        entries.push(entry);
     }
-    Ok((n_rows, n_cols, entries))
+    if entries.len() != declared {
+        return Err(bad(format!(
+            "has {} entries, and says it has {declared}. The file may be cut short",
+            entries.len()
+        )));
+    }
+    Ok((n_rows as usize, n_cols as usize, entries))
+}
+
+/// The `N` words of a line.
+fn words<'a, const N: usize>(
+    line: &'a str,
+    what: &str,
+) -> std::result::Result<[&'a str; N], String> {
+    let words: Vec<&str> = line.split_ascii_whitespace().collect();
+    words
+        .try_into()
+        .map_err(|_| format!("'{line}' should hold {what}. The file may be cut short"))
 }
 
 /// Transpose gene-major Matrix Market entries into a cell-major CSR matrix.
@@ -8474,7 +8490,7 @@ fn read_10x_impl(args: Vec<Value>, sparse: bool) -> Result<Value> {
         )
     })?;
 
-    let mut barcodes: Vec<String> = read_lines_from_path(&barcodes_path)?
+    let barcodes: Vec<String> = read_lines_from_path(&barcodes_path)?
         .into_iter()
         .filter(|l| !l.is_empty())
         .collect();
@@ -8514,20 +8530,29 @@ fn read_10x_impl(args: Vec<Value>, sparse: bool) -> Result<Value> {
     };
 
     let feature_lines = read_lines_from_path(&features_path)?;
-    let peak_ranges: Option<Vec<(String, i64, i64)>> = is_peak_bed.then(|| {
+    type Ranges = Vec<(String, i64, i64)>;
+    let peak_ranges: Option<std::result::Result<Ranges, String>> = is_peak_bed.then(|| {
         feature_lines
             .iter()
             .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .filter_map(|line| {
-                let mut columns = line.split('\t');
-                let chrom = columns.next()?.trim().to_string();
-                let start = columns.next()?.trim().parse::<i64>().ok()?;
-                let end = columns.next()?.trim().parse::<i64>().ok()?;
-                Some((chrom, start, end))
+            .map(|line| {
+                let [chrom, start, end] = columns_of(line, 3, "BED")?;
+                Ok((
+                    chrom.trim().to_string(),
+                    whole(start.trim(), "start")?,
+                    whole(end.trim(), "end")?,
+                ))
             })
-            .collect()
+            .collect::<std::result::Result<_, String>>()
     });
-    let mut genes: Vec<String> = if let Some(ranges) = &peak_ranges {
+    let peak_ranges = peak_ranges.transpose().map_err(|why| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("read_10x(): a line of '{}': {why}", features_path.display()),
+            None,
+        )
+    })?;
+    let genes: Vec<String> = if let Some(ranges) = &peak_ranges {
         ranges
             .iter()
             .map(|(chrom, start, end)| format!("{chrom}:{start}-{end}"))
@@ -8557,26 +8582,24 @@ fn read_10x_impl(args: Vec<Value>, sparse: bool) -> Result<Value> {
 
     let (n_genes_mtx, n_cells_mtx, entries) = parse_mtx_streaming(&matrix_path)?;
 
-    if is_peak_bed && genes.len() != n_genes_mtx {
-        return Err(BioLangError::runtime(
-            ErrorKind::IOError,
-            format!(
-                "read_10x(): peaks.bed has {} rows but matrix.mtx has {n_genes_mtx} features",
-                genes.len()
-            ),
-            None,
-        ));
+    // Names that do not match the matrix would put every count on another
+    // gene or cell.
+    for (path, names, count, what) in [
+        (&features_path, genes.len(), n_genes_mtx, "rows"),
+        (&barcodes_path, barcodes.len(), n_cells_mtx, "columns"),
+    ] {
+        if names != count {
+            return Err(BioLangError::runtime(
+                ErrorKind::IOError,
+                format!(
+                    "read_10x(): '{}' has {names} names, but the matrix has {count} {what}",
+                    path.display()
+                ),
+                None,
+            ));
+        }
     }
-
-    let n_g = genes.len().max(n_genes_mtx);
-    let n_c = barcodes.len().max(n_cells_mtx);
-
-    while genes.len() < n_g {
-        genes.push(format!("gene_{}", genes.len() + 1));
-    }
-    while barcodes.len() < n_c {
-        barcodes.push(format!("cell_{}", barcodes.len() + 1));
-    }
+    let (n_g, n_c) = (n_genes_mtx, n_cells_mtx);
 
     let matrix_value = if sparse {
         let mut matrix = csr_from_mtx_entries(&entries, n_c, n_g);

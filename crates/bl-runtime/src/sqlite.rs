@@ -334,8 +334,8 @@ fn builtin_sql_tables(args: Vec<Value>) -> Result<Value> {
             Ok(Value::Str(name))
         })
         .map_err(sql_err)?
-        .filter_map(|r| r.ok())
-        .collect();
+        .collect::<std::result::Result<_, _>>()
+        .map_err(sql_err)?;
     Ok(Value::List((names).into()))
 }
 
@@ -380,8 +380,8 @@ fn builtin_sql_schema(args: Vec<Value>) -> Result<Value> {
             ])
         })
         .map_err(sql_err)?
-        .filter_map(|r| r.ok())
-        .collect();
+        .collect::<std::result::Result<_, _>>()
+        .map_err(sql_err)?;
 
     Ok(Value::Table(Table::new(columns, rows)))
 }

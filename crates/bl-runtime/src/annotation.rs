@@ -4,6 +4,7 @@
 //! annotate_peaks, gene_id_map.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::line_reader::{columns as columns_of, whole, Line, LineReader};
 use bl_core::value::{Arity, Table, Value};
 use std::collections::HashMap;
 
@@ -151,24 +152,17 @@ fn builtin_parse_gtf(args: Vec<Value>) -> Result<Value> {
         .map(|attr| attr.contains('='))
         .unwrap_or(false);
 
-    let mut rows: Vec<Vec<Value>> = vec![];
-    for line in text.lines() {
-        let line = line.trim();
-        if line.starts_with('#') || line.is_empty() {
-            continue;
+    let rows = LineReader::of_text(&text, "parse_gtf").all(|line| {
+        if line.starts_with("##FASTA") || line.starts_with('>') {
+            return Ok(Line::End);
         }
-        let fields: Vec<&str> = line.split('\t').collect();
-        if fields.len() < 9 {
-            continue;
+        if line.starts_with('#') || line.trim().is_empty() {
+            return Ok(Line::Skip);
         }
-
-        let chrom = fields[0].to_string();
-        let source = fields[1].to_string();
-        let feature = fields[2].to_string();
-        let start: i64 = fields[3].parse().unwrap_or(0);
-        let end: i64 = fields[4].parse().unwrap_or(0);
-        let strand = fields[6].to_string();
-        let attr_str = fields[8];
+        let [chrom, source, feature, start, end, _, strand, _, attr_str] =
+            columns_of(line, 9, "GTF")?;
+        let start: i64 = whole(start, "start")?;
+        let end: i64 = whole(end, "end")?;
 
         let attrs = if is_gff3 {
             parse_gff3_attrs(attr_str)
@@ -189,19 +183,19 @@ fn builtin_parse_gtf(args: Vec<Value>) -> Result<Value> {
         let gene_name = get_or("gene_name", "name");
         let gene_type = get_or("gene_type", "gene_biotype");
 
-        rows.push(vec![
-            Value::Str(chrom),
-            Value::Str(source),
-            Value::Str(feature),
+        Ok(Line::Record(vec![
+            Value::Str(chrom.to_string()),
+            Value::Str(source.to_string()),
+            Value::Str(feature.to_string()),
             Value::Int(start),
             Value::Int(end),
-            Value::Str(strand),
+            Value::Str(strand.to_string()),
             Value::Str(gene_id),
             Value::Str(transcript_id),
             Value::Str(gene_name),
             Value::Str(gene_type),
-        ]);
-    }
+        ]))
+    })?;
 
     Ok(Value::Table(Table::new(out_cols, rows)))
 }

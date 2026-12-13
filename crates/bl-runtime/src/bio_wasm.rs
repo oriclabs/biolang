@@ -14,7 +14,11 @@
 
 use std::io::{BufRead, BufReader, Cursor};
 
+use bl_core::bio_rows::{
+    as_record, bed_column_name, bed_values, gff_values, named, vcf_variant, GFF_COLUMNS,
+};
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::line_reader::LineReader;
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, BioSequence, StreamFailure, StreamValue, Table, Value};
 
@@ -81,7 +85,7 @@ pub fn call_bio_wasm_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "read_bam" => crate::bam_wasm::bam_table(&require_str(&args, name)?),
         "read_sam" => {
             let path = require_str(&args, name)?;
-            let lines = Lines::open(&path, "read_sam", StreamFailure::new())?;
+            let lines = open_lines(&path, "read_sam")?;
             crate::bam_wasm::sam(&path, lines, false)
         }
         "fasta" | "fastq" | "vcf" | "bed" | "gff" | "bam" | "sam" => stream_reader(name, args),
@@ -234,6 +238,11 @@ impl Iterator for Lines {
     }
 }
 
+/// The lines of a format with one record on each.
+fn open_lines(path: &str, fn_name: &str) -> Result<LineReader> {
+    Ok(LineReader::new(open_source(path, fn_name)?, fn_name, path))
+}
+
 /// Every value a reader yields, or the error that stopped it.
 fn collect_all(
     records: impl Iterator<Item = Value>,
@@ -290,11 +299,11 @@ fn stream_reader(name: &str, args: Vec<Value>) -> Result<Value> {
         return crate::bam_wasm::bam_stream(&path);
     }
     if name == "sam" {
-        let lines = Lines::open(&path, "sam", StreamFailure::new())?;
+        let lines = open_lines(&path, "sam")?;
         return crate::bam_wasm::sam(&path, lines, true);
     }
-    let failure = StreamFailure::new();
     let label = format!("{name}:{path}");
+    let failure = StreamFailure::new();
     let records: Box<dyn Iterator<Item = Value> + Send> = match name {
         "fasta" => Box::new(FastaRecords::new(
             Lines::open(&path, "fasta", failure.clone())?,
@@ -305,47 +314,20 @@ fn stream_reader(name: &str, args: Vec<Value>) -> Result<Value> {
             "fastq",
             failure.clone(),
         )?)),
-        "vcf" => Box::new(LineRecords::new(
-            Lines::open(&path, "vcf", failure.clone())?,
-            vcf_line,
-        )),
-        "bed" => Box::new(LineRecords::new(
-            Lines::open(&path, "bed", failure.clone())?,
-            bed_record,
-        )),
-        _ => Box::new(LineRecords::new(
-            Lines::open(&path, "gff", failure.clone())?,
-            gff_record,
-        )),
+        "vcf" => return Ok(open_lines(&path, name)?.stream(label, vcf_variant)),
+        "bed" => {
+            return Ok(open_lines(&path, name)?
+                .stream(label, |line| as_record(bed_values(line), bed_column_name)))
+        }
+        _ => {
+            return Ok(open_lines(&path, name)?.stream(label, |line| {
+                as_record(gff_values(line), |i| GFF_COLUMNS[i].to_string())
+            }))
+        }
     };
     Ok(Value::Stream(StreamValue::with_failure(
         label, records, failure,
     )))
-}
-
-/// One value per line that `parse` accepts; other lines are skipped.
-struct LineRecords {
-    lines: Lines,
-    parse: fn(&str) -> Option<Value>,
-}
-
-impl LineRecords {
-    fn new(lines: Lines, parse: fn(&str) -> Option<Value>) -> Self {
-        Self { lines, parse }
-    }
-}
-
-impl Iterator for LineRecords {
-    type Item = Value;
-
-    fn next(&mut self) -> Option<Value> {
-        loop {
-            let line = self.lines.next_line()?;
-            if let Some(value) = (self.parse)(&line) {
-                return Some(value);
-            }
-        }
-    }
 }
 
 // ── FASTA ───────────────────────────────────────────────────────
@@ -372,13 +354,20 @@ impl Iterator for FastaRecords {
     type Item = Value;
 
     fn next(&mut self) -> Option<Value> {
-        // Text before the first header is ignored, as it always has been.
         let header = match self.header.take() {
             Some(header) => header,
             None => loop {
                 let line = self.lines.next_line()?;
                 if let Some(header) = line.strip_prefix('>') {
                     break header.to_string();
+                }
+                if !line.trim().is_empty() {
+                    self.lines.failure.report(format!(
+                        "{}: a record starts with a line that begins with '>', and the file \
+                         does not",
+                        self.lines.fn_name
+                    ));
+                    return None;
                 }
             },
         };
@@ -388,7 +377,8 @@ impl Iterator for FastaRecords {
                 self.header = Some(next.to_string());
                 break;
             }
-            sequence.push_str(line.trim());
+            // Spaces are not part of a sequence.
+            sequence.extend(line.split_whitespace());
         }
         sequence.make_ascii_uppercase();
 
@@ -527,181 +517,40 @@ fn parse_fastq(args: Vec<Value>) -> Result<Value> {
     )))
 }
 
-// ── VCF ─────────────────────────────────────────────────────────
-
-/// A VCF data line as a variant; headers and short lines give `None`.
-fn vcf_line(line: &str) -> Option<Value> {
-    if line.starts_with('#') {
-        return None;
-    }
-    let cols: Vec<&str> = line.split('\t').collect();
-    if cols.len() < 8 {
-        return None;
-    }
-    let info = if cols[7] == "." {
-        RecordMap::new()
-    } else {
-        RecordMap::from([("_raw".to_string(), Value::Str(cols[7].to_string()))])
-    };
-    let quality = match cols[5] {
-        "." => None,
-        value => value.parse::<f64>().ok(),
-    };
-    Some(Value::Variant(std::sync::Arc::new(
-        bl_core::value::VariantValue {
-            chrom: cols[0].to_string(),
-            pos: cols[1].parse::<i64>().unwrap_or(0),
-            id: cols[2].to_string(),
-            ref_allele: cols[3].to_string(),
-            alt_allele: cols[4].to_string(),
-            quality,
-            filter: cols[6].to_string(),
-            info,
-            genotype: match (cols.get(8), cols.get(9)) {
-                (Some(format), Some(sample)) => bl_core::value::sample_genotype(format, sample),
-                _ => String::new(),
-            },
-        },
-    )))
-}
+// ── VCF, BED, GFF ───────────────────────────────────────────────
 
 fn parse_vcf(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args, "read_vcf")?;
-    let failure = StreamFailure::new();
-    let lines = Lines::open(&path, "read_vcf", failure.clone())?;
-    let records = collect_all(LineRecords::new(lines, vcf_line), &failure)?;
-    Ok(Value::List(records.into()))
-}
-
-// ── BED ─────────────────────────────────────────────────────────
-
-/// A BED line's columns, typed as the native reader types them; headers and
-/// short lines give `None`.
-fn bed_fields(line: &str) -> Option<Vec<Value>> {
-    let line = line.trim_end();
-    if line.is_empty()
-        || line.starts_with('#')
-        || bl_core::bio_core::bed_header::is_bed_header_line(line)
-    {
-        return None;
-    }
-    bl_core::bio_rows::bed_values(line)
-}
-
-fn bed_record(line: &str) -> Option<Value> {
-    let row = bed_fields(line)?;
-    let mut map = bl_core::value::RecordMap::with_capacity(row.len());
-    for (i, value) in row.into_iter().enumerate() {
-        map.insert(bl_core::bio_rows::bed_column_name(i), value);
-    }
-    Some(Value::Record(map.into()))
+    let variants = open_lines(&path, "read_vcf")?.all(vcf_variant)?;
+    Ok(Value::List(variants.into()))
 }
 
 fn parse_bed(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args, "read_bed")?;
-    let failure = StreamFailure::new();
-    let mut lines = Lines::open(&path, "read_bed", failure.clone())?;
-    let mut rows: Vec<Vec<Value>> = Vec::new();
-    let mut num_fields = 0usize;
-    while let Some(line) = lines.next_line() {
-        if let Some(row) = bed_fields(&line) {
-            num_fields = num_fields.max(row.len());
-            rows.push(row);
-        }
-    }
-    if let Some(error) = failure.error() {
-        return Err(error);
-    }
+    let mut rows = open_lines(&path, "read_bed")?.all(bed_values)?;
+    let num_fields = rows.iter().map(Vec::len).max().unwrap_or(0);
     for row in &mut rows {
         row.resize(num_fields, Value::Nil);
     }
-    let columns = (0..num_fields.max(3))
-        .map(bl_core::bio_rows::bed_column_name)
-        .collect();
+    let columns = (0..num_fields.max(3)).map(bed_column_name).collect();
     Ok(Value::Table(Table::new(columns, rows)))
-}
-
-// ── GFF ─────────────────────────────────────────────────────────
-
-const GFF_COLUMNS: [&str; 9] = [
-    "seqid",
-    "source",
-    "type",
-    "start",
-    "end",
-    "score",
-    "strand",
-    "phase",
-    "attributes",
-];
-
-/// A GFF feature line's nine fields; comments and short lines give `None`.
-fn gff_fields(line: &str) -> Option<Vec<Value>> {
-    let line = line.trim();
-    if line.is_empty() || line.starts_with('#') {
-        return None;
-    }
-    let cols: Vec<&str> = line.split('\t').collect();
-    if cols.len() < 9 {
-        return None;
-    }
-    Some(vec![
-        Value::Str(cols[0].to_string()),
-        Value::Str(cols[1].to_string()),
-        Value::Str(cols[2].to_string()),
-        Value::Int(cols[3].parse::<i64>().unwrap_or(0)),
-        Value::Int(cols[4].parse::<i64>().unwrap_or(0)),
-        match cols[5] {
-            "." => Value::Nil,
-            value => Value::Float(value.parse::<f64>().unwrap_or(0.0)),
-        },
-        Value::Str(cols[6].to_string()),
-        Value::Str(cols[7].to_string()),
-        Value::Str(cols[8].to_string()),
-    ])
-}
-
-fn gff_record(line: &str) -> Option<Value> {
-    let row = gff_fields(line)?;
-    Some(record(GFF_COLUMNS.iter().copied().zip(row).collect()))
 }
 
 fn parse_gff(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args, "read_gff")?;
-    let failure = StreamFailure::new();
-    let mut lines = Lines::open(&path, "read_gff", failure.clone())?;
-    let mut rows: Vec<Vec<Value>> = Vec::new();
-    while let Some(line) = lines.next_line() {
-        if let Some(row) = gff_fields(&line) {
-            rows.push(row);
-        }
-    }
-    if let Some(error) = failure.error() {
-        return Err(error);
-    }
-    Ok(Value::Table(Table::new(
-        GFF_COLUMNS.iter().map(|c| c.to_string()).collect(),
-        rows,
-    )))
+    let rows = open_lines(&path, "read_gff")?.all(gff_values)?;
+    let columns = GFF_COLUMNS.iter().map(|c| c.to_string()).collect();
+    Ok(Value::Table(Table::new(columns, rows)))
 }
 
 // ── GTF ─────────────────────────────────────────────────────────
 
-/// A GTF feature line as a record with parsed attributes.
-fn gtf_line(line: &str) -> Option<Value> {
-    let line = line.trim();
-    if line.is_empty() || line.starts_with('#') {
-        return None;
-    }
-    let cols: Vec<&str> = line.split('\t').collect();
-    if cols.len() < 9 {
-        return None;
-    }
-
+/// A GTF line's attributes: `gene_id "BRCA1"; transcript_id "NM_007294";`.
+fn gtf_attributes(text: &str) -> RecordMap {
     // Parse GTF attributes (col 8): key "value"; pairs
     // Format: gene_id "BRCA1"; transcript_id "NM_007294";
     let mut attrs: RecordMap = RecordMap::new();
-    for item in cols[8].split(';') {
+    for item in text.split(';') {
         let item = item.trim();
         if item.is_empty() {
             continue;
@@ -715,25 +564,19 @@ fn gtf_line(line: &str) -> Option<Value> {
             attrs.insert(item.to_string(), Value::Bool(true));
         }
     }
-
-    Some(record(vec![
-        ("seqid", Value::Str(cols[0].to_string())),
-        ("source", Value::Str(cols[1].to_string())),
-        ("type", Value::Str(cols[2].to_string())),
-        ("start", Value::Int(cols[3].parse::<i64>().unwrap_or(0))),
-        ("end", Value::Int(cols[4].parse::<i64>().unwrap_or(0))),
-        ("score", Value::Str(cols[5].to_string())),
-        ("strand", Value::Str(cols[6].to_string())),
-        ("phase", Value::Str(cols[7].to_string())),
-        ("attributes", Value::Record(attrs.into())),
-    ]))
+    attrs
 }
 
 fn parse_gtf(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args, "read_gtf")?;
-    let failure = StreamFailure::new();
-    let lines = Lines::open(&path, "read_gtf", failure.clone())?;
-    let records = collect_all(LineRecords::new(lines, gtf_line), &failure)?;
+    let records = open_lines(&path, "read_gtf")?.all(|line| {
+        Ok(gff_values(line)?.map(|mut row| {
+            if let Some(Value::Str(text)) = row.pop() {
+                row.push(Value::Record(gtf_attributes(&text).into()));
+            }
+            named(GFF_COLUMNS.iter().map(|c| c.to_string()), row)
+        }))
+    })?;
     Ok(Value::List(records.into()))
 }
 
