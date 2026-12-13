@@ -149,15 +149,7 @@ fn builtin_load_ppi(args: Vec<Value>) -> Result<Value> {
         Value::Str(s) => s.clone(),
         _ => return Err(BioLangError::type_error("load_ppi() requires Str", None)),
     };
-    let min_score: f64 = if args.len() > 1 {
-        match &args[1] {
-            Value::Float(f) => *f,
-            Value::Int(n) => *n as f64,
-            _ => 400.0,
-        }
-    } else {
-        400.0
-    };
+    let min_score: f64 = crate::arguments::number_or(args.get(1), 400.0, "load_ppi", "min_score")?;
     let mut rows: Vec<Vec<Value>> = Vec::new();
     for line in text.lines() {
         if line.starts_with('#') || line.trim().is_empty() {

@@ -442,30 +442,30 @@ fn matrix_from_value(val: &Value) -> Result<Vec<Vec<f64>>> {
     }
 }
 
-fn extract_record_float(args: &[Value], idx: usize, key: &str, default: f64) -> f64 {
-    if args.len() > idx {
-        if let Value::Record(map) = &args[idx] {
-            if let Some(v) = map.get(key) {
-                return match v {
-                    Value::Float(f) => *f,
-                    Value::Int(n) => *n as f64,
-                    _ => default,
-                };
-            }
-        }
+fn extract_record_float(
+    args: &[Value],
+    idx: usize,
+    key: &str,
+    default: f64,
+    func: &str,
+) -> Result<f64> {
+    match args.get(idx) {
+        Some(Value::Record(map)) => crate::arguments::number_or(map.get(key), default, func, key),
+        _ => Ok(default),
     }
-    default
 }
 
-fn extract_record_usize(args: &[Value], idx: usize, key: &str, default: usize) -> usize {
-    if args.len() > idx {
-        if let Value::Record(map) = &args[idx] {
-            if let Some(Value::Int(n)) = map.get(key) {
-                return *n as usize;
-            }
-        }
+fn extract_record_usize(
+    args: &[Value],
+    idx: usize,
+    key: &str,
+    default: usize,
+    func: &str,
+) -> Result<usize> {
+    match args.get(idx) {
+        Some(Value::Record(map)) => crate::arguments::whole_or(map.get(key), default, func, key),
+        _ => Ok(default),
     }
-    default
 }
 
 fn extract_record_string(args: &[Value], idx: usize, key: &str, default: &str) -> String {
@@ -488,12 +488,12 @@ fn builtin_umap(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let n_neighbors = extract_record_usize(&args, 2, "n_neighbors", 15);
-    let n_epochs = extract_record_usize(&args, 2, "n_epochs", 200);
-    let min_dist = extract_record_float(&args, 2, "min_dist", 0.1);
-    let spread = extract_record_float(&args, 2, "spread", 1.0);
-    let seed = extract_record_usize(&args, 2, "seed", 42) as u64;
-    let negative_sample_rate = extract_record_usize(&args, 2, "negative_sample_rate", 5);
+    let n_neighbors = extract_record_usize(&args, 2, "n_neighbors", 15, "umap")?;
+    let n_epochs = extract_record_usize(&args, 2, "n_epochs", 200, "umap")?;
+    let min_dist = extract_record_float(&args, 2, "min_dist", 0.1, "umap")?;
+    let spread = extract_record_float(&args, 2, "spread", 1.0, "umap")?;
+    let seed = extract_record_usize(&args, 2, "seed", 42, "umap")? as u64;
+    let negative_sample_rate = extract_record_usize(&args, 2, "negative_sample_rate", 5, "umap")?;
     let metric = extract_record_string(&args, 2, "metric", "euclidean");
 
     let embeddings = bl_core::bio_core::dimreduce_ops::umap_configured(
@@ -527,9 +527,9 @@ fn builtin_tsne(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let perplexity = extract_record_float(&args, 2, "perplexity", 30.0);
-    let n_iter = extract_record_usize(&args, 2, "n_iter", 1000);
-    let learning_rate = extract_record_float(&args, 2, "learning_rate", 200.0);
+    let perplexity = extract_record_float(&args, 2, "perplexity", 30.0, "tsne")?;
+    let n_iter = extract_record_usize(&args, 2, "n_iter", 1000, "tsne")?;
+    let learning_rate = extract_record_float(&args, 2, "learning_rate", 200.0, "tsne")?;
 
     let embeddings = bl_core::bio_core::dimreduce_ops::tsne(
         &data,
@@ -549,15 +549,7 @@ fn builtin_tsne(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_leiden(args: Vec<Value>) -> Result<Value> {
     let adj = matrix_from_value(&args[0])?;
-    let resolution = if args.len() > 1 {
-        match &args[1] {
-            Value::Float(f) => *f,
-            Value::Int(n) => *n as f64,
-            _ => 1.0,
-        }
-    } else {
-        1.0
-    };
+    let resolution = crate::arguments::number_or(args.get(1), 1.0, "leiden", "resolution")?;
 
     let clusters = bl_core::bio_core::cluster_ops::leiden(&adj, resolution);
     Ok(Value::List(

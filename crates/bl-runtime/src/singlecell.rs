@@ -7755,15 +7755,7 @@ fn builtin_snn_graph(args: Vec<Value>) -> Result<Value> {
 fn builtin_leiden_cluster(args: Vec<Value>) -> Result<Value> {
     let embeddings = require_matrix(&args[0], "leiden_cluster")?;
     let k = require_int(&args[1], "leiden_cluster")? as usize;
-    let resolution = if args.len() > 2 {
-        match &args[2] {
-            Value::Float(f) => *f,
-            Value::Int(n) => *n as f64,
-            _ => 1.0,
-        }
-    } else {
-        1.0
-    };
+    let resolution = crate::arguments::number_or(args.get(2), 1.0, "leiden_cluster", "resolution")?;
 
     let n = embeddings.len();
     if n == 0 {

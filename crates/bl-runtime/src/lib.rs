@@ -9,6 +9,7 @@
 pub mod aliases;
 pub mod alignment_files;
 pub mod annotation;
+mod arguments;
 pub mod atac;
 pub mod bam_wasm;
 pub mod bio_ops;

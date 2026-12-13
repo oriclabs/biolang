@@ -4832,15 +4832,7 @@ fn builtin_pwm_scan(args: &[Value]) -> Result<Value> {
             ))
         }
     };
-    let threshold = if args.len() > 2 {
-        match &args[2] {
-            Value::Float(f) => *f,
-            Value::Int(n) => *n as f64,
-            _ => 0.0,
-        }
-    } else {
-        0.0
-    };
+    let threshold = crate::arguments::number_or(args.get(2), 0.0, "pwm_scan", "threshold")?;
 
     let pwm_len = pwm.len();
     if pwm_len == 0 || seq.len() < pwm_len {
@@ -5324,14 +5316,13 @@ fn builtin_kmer_count(args: Vec<Value>) -> Result<Value> {
     };
 
     // Optional 3rd arg: top N (bounded memory mode)
-    let top_n: Option<usize> = if args.len() >= 3 {
-        match &args[2] {
-            Value::Int(n) if *n > 0 => Some(*n as usize),
-            _ => None,
-        }
-    } else {
-        None
-    };
+    let top_n = Some(crate::arguments::whole_or(
+        args.get(2),
+        0,
+        "kmer_count",
+        "top_n",
+    )?)
+    .filter(|n| *n > 0);
 
     // Stream mode: iterate without collecting into memory — fast u64 path
     if let Value::Stream(stream) = &args[0] {

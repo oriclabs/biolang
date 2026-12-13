@@ -35,9 +35,22 @@ of them need to be worked out again.
   substitution of several bases as an indel. They now give the same kinds as
   `variant_type()`. `variant_summary()` has a new last column, `other`, for
   variants that are neither SNPs nor indels.
+- Some functions used their default, without a word, when an optional count was
+  given as a decimal such as `4.0`. **From R that is every plain number**, so
+  `bl$filter_low_counts(counts, 10, 4)` asked for 2 samples instead of 4, unless
+  it was written `4L`. The others are `kmer_count` (`top_n`), `sketch`,
+  `consensus_peaks` (`min_overlap`), `gc_bias` (`window`), `read_length_hist`
+  (`bins`), `slice`, and the options of `umap`, `tsne` and `primer_design` that
+  are whole numbers.
 
 ### Fixed
 
+- An optional argument that cannot be used is now an error in the functions
+  above and in `vcf_filter`, `pwm_scan`, `cpg_islands`, `leiden`,
+  `leiden_cluster`, `load_ppi`, `pca`, `bootstrap`, `permutation_test` and the
+  distribution functions such as `pnorm`: `vcf_filter(t, "30")` kept every
+  variant. `nil` still means the default, and a decimal without a fraction
+  counts as a whole number.
 - JavaScript: a table over 1 MB, which stays in the session as a
   `BioValueHandle`, now has `toRows()` and `column()` as a small one does, and a
   table or list handle can be used in `for...of`. `page()` gives as many rows as

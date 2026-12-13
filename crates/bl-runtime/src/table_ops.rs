@@ -1389,14 +1389,7 @@ fn builtin_from_records(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_head(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "head")?;
-    let n = if args.len() > 1 {
-        match &args[1] {
-            Value::Int(n) => *n as usize,
-            _ => 5,
-        }
-    } else {
-        5
-    };
+    let n = crate::arguments::whole_or(args.get(1), 5, "head", "n")?;
     let rows = table.rows.iter().take(n).cloned().collect();
     Ok(Value::Table(
         Table::new(table.columns.clone(), rows).with_meta(table.meta.clone()),
@@ -1405,14 +1398,7 @@ fn builtin_head(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_tail(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "tail")?;
-    let n = if args.len() > 1 {
-        match &args[1] {
-            Value::Int(n) => *n as usize,
-            _ => 5,
-        }
-    } else {
-        5
-    };
+    let n = crate::arguments::whole_or(args.get(1), 5, "tail", "n")?;
     let skip = table.num_rows().saturating_sub(n);
     let rows = table.rows.iter().skip(skip).cloned().collect();
     Ok(Value::Table(
@@ -1425,14 +1411,8 @@ fn builtin_tail(args: Vec<Value>) -> Result<Value> {
 fn builtin_slice(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "slice")?;
     let nrows = table.num_rows();
-    let start = match &args[1] {
-        Value::Int(n) => (*n as usize).min(nrows),
-        _ => 0,
-    };
-    let end = match &args[2] {
-        Value::Int(n) => (*n as usize).min(nrows),
-        _ => nrows,
-    };
+    let start = crate::arguments::whole_or(args.get(1), 0, "slice", "start")?.min(nrows);
+    let end = crate::arguments::whole_or(args.get(2), nrows, "slice", "end")?.min(nrows);
     // Clamp so start never exceeds end (handles reversed or out-of-range arguments).
     let end = end.max(start);
     let rows = table.rows[start..end].to_vec();

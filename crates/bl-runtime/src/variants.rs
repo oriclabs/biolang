@@ -150,23 +150,8 @@ fn builtin_vcf_parse(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_vcf_filter(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "vcf_filter")?.into_owned();
-    let min_qual = if args.len() > 1 {
-        match &args[1] {
-            Value::Float(f) => *f,
-            Value::Int(n) => *n as f64,
-            _ => 0.0,
-        }
-    } else {
-        0.0
-    };
-    let require_pass = if args.len() > 2 {
-        match &args[2] {
-            Value::Bool(b) => *b,
-            _ => false,
-        }
-    } else {
-        false
-    };
+    let min_qual = crate::arguments::number_or(args.get(1), 0.0, "vcf_filter", "min_qual")?;
+    let require_pass = crate::arguments::flag_or(args.get(2), false, "vcf_filter", "require_pass")?;
 
     if args.len() == 1 {
         return Ok(Value::Table(table));

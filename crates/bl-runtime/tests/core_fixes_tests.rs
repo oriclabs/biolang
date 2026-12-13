@@ -908,3 +908,41 @@ fn variant_functions_take_a_list_or_a_table() {
     }
     assert_eq!(shown(&format!("{VARIANTS}nrow(decompose_mnp(v))")), "6");
 }
+
+/// A default was used for any value of another type: 4.0 samples meant 2.
+#[test]
+fn an_optional_argument_is_used_or_refused_but_never_ignored() {
+    let setup = r#"let t = table({gene: ["a", "b", "c"], s1: [20, 20, 1], s2: [20, 20, 1], s3: [20, 1, 1], s4: [20, 1, 1]})
+let s = dna"ACGTTGCAACGGTTAACCGGATATCGACGTTGCAACGG"
+"#;
+    let of = |call: &str| shown(&format!("{setup}{call}"));
+    for (call, whole, default) in [
+        ("nrow(filter_low_counts(t, 10, X))", "4", "2"),
+        ("len(kmer_count(s, 2, X))", "3", "0"),
+        ("len(sketch(s, X, 5))", "4", "21"),
+        ("len(sketch(s, 4, X))", "5", "1000"),
+        ("nrow(gc_bias(s, X))", "10", "100"),
+        ("nrow(read_length_hist([1, 5, 9, 12], X))", "3", "20"),
+        ("nrow(slice(t, X, 3))", "2", "0"),
+        ("nrow(slice(t, 0, X))", "1", "3"),
+    ] {
+        let with = |value: &str| of(&call.replace('X', value));
+        assert_eq!(with(whole), with(&format!("{whole}.0")), "{call}");
+        assert_eq!(with("nil"), with(default), "{call} with nil");
+        for bad in ["1.5", "-1", "\"4\""] {
+            let code = format!("{setup}{}", call.replace('X', bad));
+            assert!(run(&code).is_err(), "{call} took {bad}");
+        }
+    }
+    assert_eq!(of("nrow(filter_low_counts(t, 10, 4))"), "1");
+    for call in [
+        "pnorm(1.0, \"0\", 1.0)",
+        "cpg_islands(s, 200, \"0.5\")",
+        "pwm_scan(s, [[1.0, 0.0, 0.0, 0.0]], \"x\")",
+        "primer_design(s, 2, 30, {min_tm: \"50\"})",
+        "bootstrap([1.0, 2.0], \"mean\", \"many\")",
+    ] {
+        assert!(run(&format!("{setup}{call}")).is_err(), "{call}");
+    }
+    assert_eq!(of("pnorm(0.0, nil, nil)"), of("pnorm(0.0)"));
+}
