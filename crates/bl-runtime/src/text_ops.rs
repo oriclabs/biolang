@@ -119,6 +119,7 @@ fn resolve_input_lines(input: &Value, func: &str) -> Result<Vec<String>> {
             {
                 let path = std::path::Path::new(s.as_str());
                 if path.is_file() {
+                    bl_core::memory::ensure_file(path, &format!("{func}()"))?;
                     let content = std::fs::read_to_string(path).map_err(|e| {
                         BioLangError::runtime(
                             ErrorKind::IOError,
@@ -451,6 +452,7 @@ fn resolve_input_text(input: &Value, func: &str) -> Result<String> {
             {
                 let path = std::path::Path::new(s.as_str());
                 if path.is_file() {
+                    bl_core::memory::ensure_file(path, &format!("{func}()"))?;
                     return std::fs::read_to_string(path).map_err(|e| {
                         BioLangError::runtime(
                             ErrorKind::IOError,

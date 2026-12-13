@@ -521,7 +521,7 @@ impl Interpreter {
     /// Convert a value to an iterable list of items (F1 helper).
     fn value_to_iter(&self, val: &Value, span: bl_core::span::Span) -> Result<Vec<Value>> {
         match val {
-            Value::List(items) => Ok((items).as_ref().clone()),
+            Value::List(items) => bl_core::memory::copy(items),
             Value::Str(s) => Ok(s.chars().map(|c| Value::Str(c.to_string())).collect()),
             Value::Table(t) => Ok((0..t.num_rows())
                 .map(|i| Value::Record((t.row_to_record(i)).into()))
@@ -549,16 +549,11 @@ impl Interpreter {
                 let count = end_val
                     .checked_sub(*start)
                     .map_or(u64::MAX, |length| length.max(0) as u64);
-                if count > 10_000_000 {
-                    return Err(BioLangError::runtime(
-                        ErrorKind::TypeError,
-                        format!(
-                            "range too large to materialize ({count} elements). \
-                             Use a stream or reduce the range. Max: 10,000,000 elements."
-                        ),
-                        Some(span),
-                    ));
-                }
+                let count = usize::try_from(count).unwrap_or(usize::MAX);
+                bl_core::memory::ensure(
+                    count.saturating_mul(std::mem::size_of::<Value>()),
+                    &format!("a list of the range's {count} numbers"),
+                )?;
                 Ok((*start..end_val).map(Value::Int).collect())
             }
             Value::Stream(s) => {
@@ -2275,6 +2270,7 @@ impl Interpreter {
                         true
                     };
                     if include {
+                        bl_core::memory::room(&mut result, "the result")?;
                         result.push(self.eval_expr(body_expr)?);
                     }
                     self.env.pop_scope(prev);
@@ -2342,6 +2338,7 @@ impl Interpreter {
                 for item in items {
                     let val = self.eval_expr(item)?;
                     if !result.contains(&val) {
+                        bl_core::memory::room(&mut result, "the result")?;
                         result.push(val);
                     }
                 }
@@ -3415,7 +3412,24 @@ impl Interpreter {
             return Ok(last);
         }
 
-        let items = self.value_to_iter(&iterable, iter.span)?;
+        // A range is counted through, not built as a list first.
+        let items: Box<dyn Iterator<Item = Value>> = match iterable {
+            // Longer than an Int can count: a mistake, and it would never end.
+            Value::Range { start, end, .. } if end > start && end.checked_sub(start).is_none() => {
+                return Err(BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!("the range {start}..{end} is too large to count through"),
+                    Some(iter.span),
+                ));
+            }
+            Value::Range {
+                start,
+                end,
+                inclusive: false,
+            } => Box::new((start..end).map(Value::Int)),
+            Value::Range { start, end, .. } => Box::new((start..=end).map(Value::Int)),
+            ref other => Box::new(self.value_to_iter(other, iter.span)?.into_iter()),
+        };
 
         let mut last = Value::Nil;
         let mut did_break = false;
@@ -4065,16 +4079,18 @@ impl Interpreter {
                 let collection = args.pop().unwrap();
                 match collection {
                     Value::Table(t) => {
-                        let mut result = Vec::with_capacity(t.num_rows());
+                        let mut result = bl_core::memory::list(t.num_rows())?;
                         for i in 0..t.num_rows() {
                             let row_rec = Value::Record((t.row_to_record(i)).into());
+                            bl_core::memory::room(&mut result, "the result")?;
                             result.push(self.call_value(&func, vec![row_rec], span)?);
                         }
                         Ok(Value::List((result).into()))
                     }
                     Value::List(items) => {
-                        let mut result = Vec::with_capacity(items.len());
+                        let mut result = bl_core::memory::list(items.len())?;
                         for item in items.iter().cloned() {
+                            bl_core::memory::room(&mut result, "the result")?;
                             result.push(self.call_value(&func, vec![item], span)?);
                         }
                         Ok(Value::List((result).into()))
@@ -4196,6 +4212,7 @@ impl Interpreter {
                         for item in items.iter().cloned() {
                             let keep = self.call_value(&func, vec![item.clone()], span)?;
                             if keep.is_truthy() {
+                                bl_core::memory::room(&mut result, "the result")?;
                                 result.push(item);
                             }
                         }
@@ -4317,9 +4334,10 @@ impl Interpreter {
                 match &args[0] {
                     Value::List(l) => {
                         let mut acc = initial;
-                        let mut result = Vec::with_capacity(l.len());
+                        let mut result = bl_core::memory::list(l.len())?;
                         for item in l.iter().cloned() {
                             acc = self.call_value(&func, vec![acc, item], span)?;
+                            bl_core::memory::room(&mut result, "the result")?;
                             result.push(acc.clone());
                         }
                         Ok(Value::List((result).into()))
@@ -4930,6 +4948,7 @@ impl Interpreter {
                     if !test.is_truthy() {
                         break;
                     }
+                    bl_core::memory::room(&mut result, "the result")?;
                     result.push(item);
                 }
                 Ok(Value::List((result).into()))
@@ -5033,8 +5052,9 @@ impl Interpreter {
                 let func = args[1].clone();
                 #[cfg(target_arch = "wasm32")]
                 {
-                    let mut results = Vec::with_capacity(items.len());
+                    let mut results = bl_core::memory::list(items.len())?;
                     for item in items.iter().cloned() {
+                        bl_core::memory::room(&mut results, "the result")?;
                         results.push(self.call_value(&func, vec![item], span)?);
                     }
                     return Ok(Value::List(results.into()));
@@ -5067,7 +5087,7 @@ impl Interpreter {
                         handles.into_iter().map(|h| h.join().unwrap()).collect()
                     });
 
-                let mut results = Vec::with_capacity(items.len());
+                let mut results = bl_core::memory::list(items.len())?;
                 for chunk_result in chunk_results {
                     results.extend(chunk_result?);
                 }
@@ -5225,8 +5245,9 @@ impl Interpreter {
                         })
                     };
 
-                let mut results = Vec::with_capacity(thread_results.len());
+                let mut results = bl_core::memory::list(thread_results.len())?;
                 for r in thread_results {
+                    bl_core::memory::room(&mut results, "the result")?;
                     results.push(r?);
                 }
                 Ok(Value::List((results).into()))
@@ -5242,9 +5263,10 @@ impl Interpreter {
                 }
                 let stream = match &args[0] {
                     Value::Stream(s) => s.clone(),
-                    Value::List(items) => {
-                        bl_core::value::StreamValue::from_list("list", (items).as_ref().clone())
-                    }
+                    Value::List(items) => bl_core::value::StreamValue::from_list(
+                        "list",
+                        bl_core::memory::copy(items)?,
+                    ),
                     other => {
                         return Err(BioLangError::type_error(
                             format!(
@@ -5267,7 +5289,7 @@ impl Interpreter {
                 let func = args[2].clone();
                 let mut results = Vec::new();
                 loop {
-                    let mut batch = Vec::with_capacity(n);
+                    let mut batch = Vec::new();
                     for _ in 0..n {
                         match stream.next_checked()? {
                             Some(v) => batch.push(v),
@@ -5279,6 +5301,7 @@ impl Interpreter {
                     }
                     let batch_val = Value::List((batch).into());
                     let result = self.call_value(&func, vec![batch_val], span)?;
+                    bl_core::memory::room(&mut results, "the result")?;
                     results.push(result);
                 }
                 Ok(Value::List((results).into()))
@@ -5326,7 +5349,7 @@ impl Interpreter {
                 }
                 let func = args[0].clone();
                 let call_args = match &args[1] {
-                    Value::List(l) => l.as_ref().clone(),
+                    Value::List(l) => bl_core::memory::copy(l)?,
                     _ => vec![args[1].clone()],
                 };
                 let iterations = match &args[2] {
@@ -5411,6 +5434,7 @@ impl Interpreter {
                                 vec![Value::Str(key.clone()), Value::List((group.clone()).into())],
                                 span,
                             )?;
+                            bl_core::memory::room(&mut results, "the result")?;
                             results.push(result);
                         }
                         return Ok(Value::List((results).into()));
@@ -5459,6 +5483,7 @@ impl Interpreter {
                         vec![Value::Str(key.clone()), Value::List((group_list).into())],
                         span,
                     )?;
+                    bl_core::memory::room(&mut results, "the result")?;
                     results.push(result);
                 }
                 Ok(Value::List((results).into()))
@@ -5560,6 +5585,7 @@ impl Interpreter {
                                 {
                                     eprint!("\r\x1b[2K  Collected {} items...", items.len());
                                 }
+                                bl_core::memory::room(&mut items, "the result")?;
                                 items.push(v);
                             }
                             None => break,
@@ -5601,7 +5627,7 @@ impl Interpreter {
                     // 2-arg comparator mode: sort_by(coll, |a, b| a.x - b.x)
                     let coll_to_items = |coll: &Value| -> Result<(Vec<Value>, bool, Vec<String>)> {
                         match coll {
-                            Value::List(l) => Ok(((l).as_ref().clone(), false, vec![])),
+                            Value::List(l) => Ok((bl_core::memory::copy(l)?, false, vec![])),
                             Value::Table(tbl) => {
                                 let cols = tbl.columns.clone();
                                 let items: Vec<Value> = tbl
@@ -5659,7 +5685,7 @@ impl Interpreter {
                     }
                     if is_table {
                         // Convert records back to table rows
-                        let mut rows = Vec::with_capacity(items.len());
+                        let mut rows = bl_core::memory::list(items.len())?;
                         for item in &items {
                             if let Value::Record(rec) = item {
                                 let row: Vec<Value> = cols
@@ -5705,7 +5731,8 @@ impl Interpreter {
                     match &args[0] {
                         Value::List(l) => {
                             let items = l.clone();
-                            let mut keyed: Vec<(Value, Value)> = Vec::with_capacity(items.len());
+                            let mut keyed: Vec<(Value, Value)> =
+                                bl_core::memory::list(items.len())?;
                             for item in items.iter().cloned() {
                                 let key = self.call_value(&func, vec![item.clone()], span)?;
                                 keyed.push((key, item));
@@ -5816,7 +5843,7 @@ impl Interpreter {
                         Some(span),
                     ));
                 }
-                let mut out = Vec::with_capacity(items.len());
+                let mut out = bl_core::memory::list(items.len())?;
                 for item in items.iter().cloned() {
                     let mut value = item;
                     for step in steps {
@@ -5999,10 +6026,11 @@ impl Interpreter {
         // @vectorize: auto-map over List first argument
         if self.env.has(&format!("__vectorize_{name}")) {
             if let Some(Value::List(items)) = args.first().cloned() {
-                let mut results = Vec::with_capacity(items.len());
+                let mut results = bl_core::memory::list(items.len())?;
                 for item in items.iter().cloned() {
                     let mut item_args = vec![item];
                     item_args.extend(args[1..].iter().cloned());
+                    bl_core::memory::room(&mut results, "the result")?;
                     results.push(self.call_function(
                         params,
                         body,
@@ -6356,6 +6384,7 @@ impl Interpreter {
                     let mut result = Vec::new();
                     for i in 0..t.num_rows() {
                         let row_rec = Value::Record((t.row_to_record(i)).into());
+                        bl_core::memory::room(&mut result, "the result")?;
                         result.push(self.call_value(&func, vec![row_rec], span)?);
                     }
                     return Ok(Value::List((result).into()));
@@ -6365,11 +6394,13 @@ impl Interpreter {
                 match list {
                     Value::List(l) => {
                         for item in l.iter() {
+                            bl_core::memory::room(&mut result, "the result")?;
                             result.push(self.call_value(&func, vec![item.clone()], span)?);
                         }
                     }
                     Value::Stream(s) => {
                         while let Some(item) = s.next_checked()? {
+                            bl_core::memory::room(&mut result, "the result")?;
                             result.push(self.call_value(&func, vec![item], span)?);
                         }
                     }
@@ -6420,6 +6451,7 @@ impl Interpreter {
                         for item in l.iter() {
                             let keep = self.call_value(&func, vec![item.clone()], span)?;
                             if keep.is_truthy() {
+                                bl_core::memory::room(&mut result, "the result")?;
                                 result.push(item.clone());
                             }
                         }
@@ -6428,6 +6460,7 @@ impl Interpreter {
                         while let Some(item) = s.next_checked()? {
                             let keep = self.call_value(&func, vec![item.clone()], span)?;
                             if keep.is_truthy() {
+                                bl_core::memory::room(&mut result, "the result")?;
                                 result.push(item);
                             }
                         }
@@ -6641,9 +6674,17 @@ impl Interpreter {
                 (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a + b)),
                 (Value::Int(a), Value::Float(b)) => Ok(Value::Float(*a as f64 + b)),
                 (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a + *b as f64)),
-                (Value::Str(a), Value::Str(b)) => Ok(Value::Str(format!("{a}{b}"))),
+                (Value::Str(a), Value::Str(b)) => {
+                    bl_core::memory::ensure(a.len() + b.len(), "the joined text")?;
+                    Ok(Value::Str([a.as_str(), b.as_str()].concat()))
+                }
                 (Value::List(a), Value::List(b)) => {
-                    let mut result: Vec<Value> = a.as_ref().clone();
+                    let items = a.len() + b.len();
+                    bl_core::memory::ensure(
+                        items.saturating_mul(std::mem::size_of::<Value>()),
+                        "the joined list",
+                    )?;
+                    let mut result = bl_core::memory::copy(a)?;
                     result.extend(b.iter().cloned());
                     Ok(Value::List(result.into()))
                 }
@@ -6669,19 +6710,10 @@ impl Interpreter {
             BinaryOp::Mul => match (lhs, rhs) {
                 // String repeat: "ATG" * 3
                 (Value::Str(s), Value::Int(n)) | (Value::Int(n), Value::Str(s)) if *n >= 0 => {
-                    let total = s.len().saturating_mul(*n as usize);
-                    if total > 100_000_000 {
-                        return Err(BioLangError::runtime(
-                            ErrorKind::TypeError,
-                            format!(
-                                "string repeat would produce {} bytes (limit: 100 MB). \
-                                 Reduce the repeat count.",
-                                total
-                            ),
-                            Some(span),
-                        ));
-                    }
-                    Ok(Value::Str(s.repeat(*n as usize)))
+                    let n = usize::try_from(*n).unwrap_or(usize::MAX);
+                    let total = s.len().saturating_mul(n);
+                    bl_core::memory::ensure(total, "the repeated text")?;
+                    Ok(Value::Str(s.repeat(n)))
                 }
                 _ => numeric_op(lhs, rhs, i64::checked_mul, |a, b| a * b, "*", span),
             },
@@ -6791,7 +6823,7 @@ impl Interpreter {
             },
             BinaryOp::Concat => match (lhs, rhs) {
                 (Value::List(a), Value::List(b)) => {
-                    let mut result: Vec<Value> = a.as_ref().clone();
+                    let mut result = bl_core::memory::copy(a)?;
                     result.extend(b.iter().cloned());
                     Ok(Value::List(result.into()))
                 }

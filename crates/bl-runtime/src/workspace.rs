@@ -295,6 +295,7 @@ pub fn save<'a>(
 
 /// Read bindings back. Returns them sorted by name.
 pub fn load(path: &str) -> Result<Vec<(String, Value)>> {
+    bl_core::memory::ensure_file(path, "load()")?;
     let raw = std::fs::read(path).map_err(|e| err(format!("cannot read '{path}': {e}")))?;
     let text = if path.ends_with(".gz") || raw.starts_with(&[0x1f, 0x8b]) {
         let mut d = flate2::read::GzDecoder::new(&raw[..]);

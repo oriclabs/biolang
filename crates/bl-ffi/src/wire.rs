@@ -49,8 +49,10 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
+use std::io::Write;
 
 use bl_core::matrix::Matrix;
+use bl_core::memory;
 use bl_core::value::{RecordMap, Table, Value};
 use serde::de::{
     self, DeserializeSeed, Deserializer, Error as _, IgnoredAny, MapAccess, SeqAccess, Visitor,
@@ -58,6 +60,8 @@ use serde::de::{
 use serde::ser::{SerializeMap, SerializeSeq, Serializer};
 use serde::Serialize;
 use serde_json::Value as Json;
+
+use bl_embed::Failure;
 
 /// The values a session has sent out by handle.
 #[derive(Default)]
@@ -95,43 +99,74 @@ impl Handles {
 // ── Encoding ───────────────────────────────────────────────────────────
 
 /// A value as JSON text. Values without a wire form are kept in `handles`.
-pub fn to_text(value: &Value, handles: &mut Handles) -> String {
+/// The error is a `MemoryError`: there is no room for the text.
+pub fn to_text(value: &Value, handles: &mut Handles) -> Result<String, Failure> {
     let cell = RefCell::new(handles);
-    let mut out = Vec::new();
-    write_value(&mut out, value, &cell);
-    into_string(out)
+    let mut out = JsonText::default();
+    write_value(&mut out, value, &cell)?;
+    Ok(out.into_string())
 }
 
 /// A successful result, `{"ok": true, "value": ..., "output": ...}`, as text.
-pub fn reply(value: &Value, output: &str, handles: &mut Handles) -> String {
+pub fn reply(value: &Value, output: &str, handles: &mut Handles) -> Result<String, Failure> {
     let cell = RefCell::new(handles);
-    let mut out = Vec::with_capacity(64);
-    out.extend_from_slice(b"{\"ok\":true,\"value\":");
-    write_value(&mut out, value, &cell);
-    out.extend_from_slice(b",\"output\":");
-    serde_json::to_writer(&mut out, output).expect("a string always serializes");
-    out.push(b'}');
-    into_string(out)
+    let mut out = JsonText::default();
+    out.0.extend_from_slice(b"{\"ok\":true,\"value\":");
+    write_value(&mut out, value, &cell)?;
+    out.write_all(b",\"output\":").map_err(no_room)?;
+    serde_json::to_writer(&mut out, output).map_err(no_room)?;
+    // The second byte is for the NUL a C string ends with.
+    out.write_all(b"} ").map_err(no_room)?;
+    out.0.pop();
+    Ok(out.into_string())
 }
 
-fn write_value(out: &mut Vec<u8>, value: &Value, handles: &RefCell<&mut Handles>) {
+/// JSON text being written, which is an error when memory runs short.
+#[derive(Default)]
+struct JsonText(Vec<u8>);
+
+impl Write for JsonText {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        memory::room_for(&mut self.0, bytes.len(), "the result as JSON")
+            .map_err(|e| std::io::Error::other(e.message))?;
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl JsonText {
+    fn into_string(self) -> String {
+        String::from_utf8(self.0).expect("serde_json writes UTF-8")
+    }
+}
+
+/// Writing into memory fails only for want of it, and for a map key that is
+/// not a string, which a BioLang value never has.
+fn no_room(error: impl std::fmt::Display) -> Failure {
+    Failure::new("MemoryError", error.to_string())
+}
+
+fn write_value(
+    out: &mut JsonText,
+    value: &Value,
+    handles: &RefCell<&mut Handles>,
+) -> Result<(), Failure> {
     let wire = Wire {
         value,
         handles,
         display: false,
     };
-    // Writing into memory fails only for a map key that is not a string,
-    // which a BioLang value never has.
-    serde_json::to_writer(out, &wire).expect("a wire value always serializes");
-}
-
-fn into_string(out: Vec<u8>) -> String {
-    String::from_utf8(out).expect("serde_json writes UTF-8")
+    serde_json::to_writer(out, &wire).map_err(no_room)
 }
 
 /// A value as a JSON tree, keeping no handles: for tests and small values.
 pub fn encode(value: &Value) -> Json {
-    serde_json::from_str(&to_text(value, &mut Handles::default())).expect("the wire text is JSON")
+    let text = to_text(value, &mut Handles::default()).expect("there is memory for a small value");
+    serde_json::from_str(&text).expect("the wire text is JSON")
 }
 
 struct Wire<'a, 'h> {
@@ -675,6 +710,12 @@ impl<'de> Visitor<'de> for ItemsSeed<'_> {
         }
         let mut gathered = Gathered::Ints(Vec::new());
         while let Some(item) = seq.next_element_seed(self.0)? {
+            match &mut gathered {
+                Gathered::Ints(ints) => memory::room(ints, "a list"),
+                Gathered::Floats(floats) => memory::room(floats, "a list"),
+                Gathered::Values(values) => memory::room(values, "a list"),
+            }
+            .map_err(A::Error::custom)?;
             gathered = match (gathered, item) {
                 (Gathered::Ints(mut ints), Value::Int(int)) => {
                     ints.push(int);
@@ -703,6 +744,16 @@ impl<'de> Visitor<'de> for ItemsSeed<'_> {
                 }
             };
         }
+        let count = match &gathered {
+            Gathered::Ints(ints) => ints.len(),
+            Gathered::Floats(floats) => floats.len(),
+            Gathered::Values(_) => 0,
+        };
+        memory::ensure(
+            count.saturating_mul(std::mem::size_of::<Value>()),
+            &format!("a list of {count} numbers"),
+        )
+        .map_err(A::Error::custom)?;
         Ok(match gathered {
             Gathered::Ints(ints) => ints.into_iter().map(Value::Int).collect(),
             Gathered::Floats(floats) => floats.into_iter().map(Value::Float).collect(),
@@ -763,7 +814,7 @@ impl<'de> Visitor<'de> for RowsSeed<'_> {
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
         let mut rows = Vec::with_capacity(seq.size_hint().unwrap_or(0));
         while let Some(row) = seq.next_element_seed(ItemsSeed(self.0))? {
-            rows.push(row);
+            memory::push(&mut rows, row, "a table").map_err(A::Error::custom)?;
         }
         Ok(rows)
     }
@@ -1004,7 +1055,8 @@ mod tests {
         let text = to_text(
             &Value::List(vec![range.clone(), Value::Int(2)].into()),
             &mut handles,
-        );
+        )
+        .unwrap();
         let json: Json = serde_json::from_str(&text).unwrap();
         assert_eq!(json[0]["$handle"], 1, "{json}");
         assert_eq!(json[0]["type"], "Range", "{json}");
@@ -1033,7 +1085,7 @@ mod tests {
         )
         .unwrap_or_else(|e| panic!("{}", e.message));
         let mut handles = Handles::default();
-        let json: Json = serde_json::from_str(&to_text(&interval, &mut handles)).unwrap();
+        let json: Json = serde_json::from_str(&to_text(&interval, &mut handles).unwrap()).unwrap();
         assert_eq!(json["type"], "Interval", "{json}");
         assert_eq!(json["fields"]["chrom"], "chr1", "{json}");
         assert_eq!(json["fields"]["end"], 10, "{json}");
@@ -1060,7 +1112,7 @@ mod tests {
     #[test]
     fn a_reply_is_written_as_one_object() {
         let mut handles = Handles::default();
-        let text = reply(&Value::Float(2.0), "hi\n", &mut handles);
+        let text = reply(&Value::Float(2.0), "hi\n", &mut handles).unwrap();
         assert_eq!(text, r#"{"ok":true,"value":2.0,"output":"hi\n"}"#);
     }
 

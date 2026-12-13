@@ -80,6 +80,9 @@ pub enum ErrorKind {
     /// deliberately so a runaway recursion reports a span instead of aborting
     /// the process with "overflowed its stack".
     RecursionLimit,
+    /// The work needs more memory than there is. Raised before the memory
+    /// runs out, which would end the process (see [`crate::memory`]).
+    MemoryError,
     /// A capability policy refused the call. Distinct from `IOError` because
     /// nothing went wrong: the operation was well-formed and was declined, and
     /// the fix is a flag rather than a change to the script.
@@ -266,6 +269,7 @@ impl BioLangError {
             ErrorKind::ImportError => "ImportError",
             ErrorKind::PluginError => "PluginError",
             ErrorKind::RecursionLimit => "RecursionLimit",
+            ErrorKind::MemoryError => "MemoryError",
             ErrorKind::PermissionDenied => "PermissionDenied",
             ErrorKind::Interrupted => "Interrupted",
             ErrorKind::ControlFlow => "SyntaxError",

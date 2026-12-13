@@ -58,6 +58,7 @@ fn require_path(value: &Value, func: &str) -> Result<String> {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
+    bl_core::memory::ensure_file(path, &format!("{func}()"))?;
     std::fs::read(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,

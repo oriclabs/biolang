@@ -1184,7 +1184,10 @@ fn require_matrix(val: &Value, func: &str) -> Result<Vec<Vec<f64>>> {
 /// mathematical working representation is dense.
 fn require_dense_matrix(val: &Value, func: &str) -> Result<Vec<Vec<f64>>> {
     match val {
-        Value::SparseMatrix(matrix) => Ok(matrix.to_dense()),
+        Value::SparseMatrix(matrix) => {
+            bl_core::memory::ensure_matrix(matrix.nrow, matrix.ncol, "a dense copy")?;
+            Ok(matrix.to_dense())
+        }
         other => require_matrix(other, func),
     }
 }
@@ -6489,7 +6492,11 @@ where
             let take = (span * stride).min(rest.len());
             let (head, tail) = rest.split_at_mut(take);
             let body = &body;
-            scope.spawn(move || body(first, head));
+            let starved = bl_core::bio_core::starved::current();
+            scope.spawn(move || {
+                starved.install();
+                body(first, head)
+            });
             first += take / stride;
             rest = tail;
         }

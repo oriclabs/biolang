@@ -50,6 +50,7 @@ fn builtin_read_gmt(args: Vec<Value>) -> Result<Value> {
         }
     };
 
+    bl_core::memory::ensure_file(&path, "read_gmt()")?;
     let content = std::fs::read_to_string(&path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,

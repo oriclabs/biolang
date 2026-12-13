@@ -252,23 +252,32 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
     }
 }
 
+/// A file's digest, read a piece at a time, so the file can be of any size.
+#[cfg(feature = "native")]
+fn file_digest<D: Digest + std::io::Write>(path: &str) -> Result<String> {
+    let mut hasher = D::new();
+    std::fs::File::open(path)
+        .and_then(|mut file| std::io::copy(&mut file, &mut hasher))
+        .map_err(|e| {
+            BioLangError::runtime(
+                bl_core::error::ErrorKind::IOError,
+                format!("verify_checksum() failed to read file: {e}"),
+                None,
+            )
+        })?;
+    Ok(hex::encode(hasher.finalize()))
+}
+
 #[cfg(feature = "native")]
 fn builtin_verify_checksum(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "verify_checksum")?;
     let expected = require_str(&args[1], "verify_checksum")?;
-    let content = std::fs::read(path).map_err(|e| {
-        BioLangError::runtime(
-            bl_core::error::ErrorKind::IOError,
-            format!("verify_checksum() failed to read file: {e}"),
-            None,
-        )
-    })?;
     // Auto-detect algorithm from hash length
     let actual = match expected.len() {
-        32 => hex::encode(Md5::digest(&content)),       // MD5
-        40 => hex::encode(Sha1::digest(&content)),      // SHA-1
-        64 => hex::encode(Sha256::digest(&content)),    // SHA-256
-        128 => hex::encode(Sha512::digest(&content)),   // SHA-512
+        32 => file_digest::<Md5>(path)?,     // MD5
+        40 => file_digest::<Sha1>(path)?,    // SHA-1
+        64 => file_digest::<Sha256>(path)?,  // SHA-256
+        128 => file_digest::<Sha512>(path)?, // SHA-512
         _ => {
             return Err(BioLangError::runtime(
                 bl_core::error::ErrorKind::TypeError,

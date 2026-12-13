@@ -88,6 +88,10 @@ The methods are generated from the builtins the library has
 `Call` does the same for any builtin, or a function the session defined,
 by name, and `Eval` runs BioLang source.
 
+Work that does not fit in memory is an `*biolang.Error` of kind `MemoryError`,
+and the program goes on. Go through a large file as a stream (`s.Fastq(path)`),
+and bring back only what you need of it.
+
 ## Running BioLang code
 
 You don't need this to use the methods. `Eval` runs BioLang source in the

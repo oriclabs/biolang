@@ -95,6 +95,9 @@ with bl.Session() as s:
   Warnings are Python warnings of category `bl.BioLangWarning`.
 - **Ctrl-C** stops a running call (`KeyboardInterrupt`), and the session
   stays usable. Another thread can call `session.interrupt()`.
+- **Memory:** work that does not fit is a `bl.BioLangError` of kind
+  `MemoryError`, and Python goes on. Go through a large file as a stream
+  (`bl.fastq(path)`), and bring back only what you need of it.
 - **Threads:** a call releases the GIL. Each session runs on an engine
   thread of its own with the stack `bl run` has, so calls to one session
   from several threads take turns, and a deep recursion is an error, not a

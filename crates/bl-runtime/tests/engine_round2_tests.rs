@@ -635,6 +635,26 @@ fn a_used_up_stream_is_an_error_for_every_consumer() {
     }
     // next() still says nil at the end.
     assert_eq!(shown(&format!("{code}next(st)")), "nil");
+    // And stream_take() an empty list, so a loop that takes batches stops after
+    // a last batch that was not full.
+    assert_eq!(shown(&format!("{code}len(stream_take(st, 2))")), "0");
+    assert_eq!(
+        shown("let s = to_stream([1, 2, 3])\n[len(stream_take(s, 2)), len(stream_take(s, 2)), len(stream_take(s, 2))]"),
+        "[2, 1, 0]"
+    );
+}
+
+#[test]
+fn a_huge_count_does_not_reserve_memory_for_it() {
+    for take in [
+        "stream_take(s, n)",
+        "take(s, n)",
+        "head(s, n)",
+        "collect(stream_chunks(s, n))[0]",
+    ] {
+        let code = format!("let n = 1 << 60\nlet s = to_stream([1, 2, 3])\nlen({take})");
+        assert_eq!(shown(&code), "3", "{take}");
+    }
 }
 
 // ── 5. to_record ───────────────────────────────────────────────────────

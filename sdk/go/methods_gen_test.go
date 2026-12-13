@@ -57,6 +57,11 @@ var methodCases = map[string]methodCase{
 		1,
 		func(s *Session, a []any) (any, error) { return s.ReverseComplement(a[0]) },
 	},
+	"str_repeat": {
+		2,
+		2,
+		func(s *Session, a []any) (any, error) { return s.StrRepeat(a[0], a[1]) },
+	},
 	"tm": {
 		1,
 		2,

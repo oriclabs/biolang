@@ -971,7 +971,7 @@ impl StreamValue {
     pub fn try_collect_all(&self) -> Result<Vec<Value>, crate::error::BioLangError> {
         let mut items = Vec::new();
         while let Some(value) = self.next_checked()? {
-            items.push(value);
+            crate::memory::push(&mut items, value, &self.label)?;
         }
         Ok(items)
     }
@@ -981,7 +981,14 @@ impl StreamValue {
         self.state
             .started
             .store(true, std::sync::atomic::Ordering::Relaxed);
-        let result = self.inner.lock().unwrap().next();
+        // What the caller keeps of the stream may be all of it.
+        let result = match crate::memory::check() {
+            Ok(()) => self.inner.lock().unwrap().next(),
+            Err(error) => {
+                self.state.failure.report_error(error);
+                None
+            }
+        };
         if result.is_none() {
             self.state
                 .exhausted

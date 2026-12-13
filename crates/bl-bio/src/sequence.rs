@@ -227,13 +227,19 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "kmers" => {
             let seq = get_seq_data(&args[0], "kmers")?;
             let k = require_int(&args[1], "kmers")? as usize;
+            let count = if k == 0 {
+                0
+            } else {
+                (seq.len() + 1).saturating_sub(k)
+            };
+            bl_core::memory::ensure(
+                count.saturating_mul(std::mem::size_of::<&str>()),
+                &format!("kmers(): a list of {count} k-mers"),
+            )?;
             let result = bio_core::seq_ops::kmers(&seq, k);
+            let kmers = result.into_iter().map(|s| Value::Str(s.to_string()));
             Ok(Value::List(
-                result
-                    .into_iter()
-                    .map(|s| Value::Str(s.to_string()))
-                    .collect::<Vec<_>>()
-                    .into(),
+                bl_core::memory::collect(kmers, "the list of k-mers")?.into(),
             ))
         }
         "find_orfs" => {

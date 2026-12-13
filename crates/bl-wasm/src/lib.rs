@@ -210,6 +210,48 @@ fn install_host_callback_hooks() {
     bl_runtime::host_callback::set_host_callback_hook(Some(hook));
 }
 
+/// The system's allocator, which notes when it had no memory to give. Rust
+/// then stops the module with a trap that does not say why.
+struct Noting;
+
+static RAN_OUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[global_allocator]
+static ALLOCATOR: Noting = Noting;
+
+fn noted(memory: *mut u8) -> *mut u8 {
+    if memory.is_null() {
+        RAN_OUT.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    memory
+}
+
+// SAFETY: every call goes to the system's allocator with what it was given,
+// and its answer comes back.
+unsafe impl std::alloc::GlobalAlloc for Noting {
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        noted(std::alloc::System.alloc(layout))
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
+        noted(std::alloc::System.alloc_zeroed(layout))
+    }
+
+    unsafe fn realloc(&self, memory: *mut u8, layout: std::alloc::Layout, size: usize) -> *mut u8 {
+        noted(std::alloc::System.realloc(memory, layout, size))
+    }
+
+    unsafe fn dealloc(&self, memory: *mut u8, layout: std::alloc::Layout) {
+        std::alloc::System.dealloc(memory, layout)
+    }
+}
+
+/// Whether an allocation has failed: after a trap, whether that is why.
+#[wasm_bindgen]
+pub fn memory_ran_out() -> bool {
+    RAN_OUT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Initialize the WASM module (set panic hook for better error messages).
 #[wasm_bindgen]
 pub fn init() {

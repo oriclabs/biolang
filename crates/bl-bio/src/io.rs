@@ -155,6 +155,7 @@ pub fn fasta_stats(path: &str) -> Result<Value> {
                 Some(Value::Float(f)) => *f,
                 _ => 0.0,
             };
+            bl_core::memory::room(&mut lengths, "the result")?;
             lengths.push(len);
             gc_values.push(gc);
             total_bp += len;
@@ -247,6 +248,7 @@ pub fn read_fasta_table(path: &str) -> Result<Value> {
     let mut rows = Vec::with_capacity(items.len());
     for item in items {
         if let Value::Record(map) = item {
+            bl_core::memory::room(&mut rows, "the result")?;
             rows.push(vec![
                 map.get("id").cloned().unwrap_or(Value::Nil),
                 map.get("description").cloned().unwrap_or(Value::Nil),
@@ -495,6 +497,7 @@ pub fn read_fastq_table(path: &str) -> Result<Value> {
             eprint!("\r\x1b[2Kread_fastq: loading {}/{} reads...", i, total);
         }
         if let Value::Record(map) = item {
+            bl_core::memory::room(&mut rows, "the result")?;
             rows.push(vec![
                 map.get("id").cloned().unwrap_or(Value::Nil),
                 map.get("description").cloned().unwrap_or(Value::Nil),
@@ -816,6 +819,7 @@ pub(crate) fn bed_from_reader(reader: Box<dyn std::io::Read>) -> Result<Value> {
             continue;
         };
         num_fields = num_fields.max(row.len());
+        bl_core::memory::room(&mut rows, "the result")?;
         rows.push(row);
     }
 
@@ -951,6 +955,7 @@ pub(crate) fn gff_from_reader(reader: Box<dyn std::io::Read>) -> Result<Value> {
         row.push(intern_val(phase));
         // Attributes are unique per row — no interning
         row.push(Value::Str(attrs.to_string()));
+        bl_core::memory::room(&mut rows, "the result")?;
         rows.push(row);
     }
 
@@ -1062,6 +1067,7 @@ pub(crate) fn vcf_from_reader(reader: Box<dyn std::io::Read>) -> Result<Value> {
             m.insert("_raw".into(), Value::Str(info_s.to_string()));
             m
         };
+        bl_core::memory::room(&mut variants, "the result")?;
         variants.push(Value::Variant(std::sync::Arc::new(
             bl_core::value::VariantValue {
                 chrom: intern_str(chrom),
@@ -1096,21 +1102,7 @@ fn read_file_content(path: &str, func: &str) -> Result<String> {
             None,
         ));
     }
-    // Guard against reading very large files into memory
-    if let Ok(meta) = std::fs::metadata(&path) {
-        let size = meta.len();
-        if size > 500_000_000 {
-            return Err(BioLangError::runtime(
-                ErrorKind::IOError,
-                format!(
-                    "{func}(): file is too large to read eagerly ({} MB). \
-                     Use a streaming reader instead (e.g. read_fasta(), read_vcf_stream()).",
-                    size / 1_000_000
-                ),
-                None,
-            ));
-        }
-    }
+    bl_core::memory::ensure_file(&path, &format!("{func}()"))?;
     check_format_mismatch(&path, func)?;
     std::fs::read_to_string(&path).map_err(|e| {
         BioLangError::runtime(
@@ -1475,6 +1467,7 @@ pub fn vcf_filter(path: &str, expr: &str) -> Result<Value> {
                 Value::Record(m) => (*m).clone(),
                 _ => RecordMap::new(),
             };
+            bl_core::memory::room(&mut variants, "the result")?;
             variants.push(Value::Variant(std::sync::Arc::new(
                 bl_core::value::VariantValue {
                     chrom: fields[0].to_string(),
@@ -1875,7 +1868,10 @@ pub fn read_bam(path: &str) -> Result<Value> {
     loop {
         match reader.read_record_buf(&header, &mut record) {
             Ok(0) => break, // EOF
-            Ok(_) => rows.push(bam_row(&record, &ref_names)),
+            Ok(_) => {
+                bl_core::memory::room(&mut rows, "the result")?;
+                rows.push(bam_row(&record, &ref_names));
+            }
             Err(e) => {
                 return Err(BioLangError::runtime(
                     ErrorKind::IOError,
@@ -1928,6 +1924,7 @@ pub fn read_maf(path: &str) -> Result<Value> {
                 }
             })
             .collect();
+        bl_core::memory::room(&mut rows, "the result")?;
         rows.push(row);
     }
 
@@ -1978,6 +1975,7 @@ pub fn read_bedgraph(path: &str) -> Result<Value> {
             parse_int_field(fields[2]),        // end
             parse_numeric_field(fields[3]),    // value (float or int)
         ];
+        bl_core::memory::room(&mut rows, "the result")?;
         rows.push(row);
     }
 

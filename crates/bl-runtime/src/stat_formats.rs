@@ -268,6 +268,7 @@ fn builtin_read_dta(args: Vec<Value>) -> Result<Value> {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn read_file_bytes(path: &str, func: &str) -> Result<Vec<u8>> {
+    bl_core::memory::ensure_file(path, &format!("{func}()"))?;
     std::fs::read(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
@@ -1177,6 +1178,7 @@ fn decode_sav_uncompressed(
             let chunk: [u8; 8] = data[base + s * 8..base + (s + 1) * 8].try_into().unwrap();
             cells[s] = SavSlotCell::Bytes(chunk);
         }
+        bl_core::memory::room(&mut rows, "the result")?;
         rows.push(assemble_sav_row(&cells, le, sysmis, cols));
     }
     Ok(rows)
@@ -1240,6 +1242,7 @@ fn decode_sav_bytecode(
         cells[slot_pos] = cell;
         slot_pos += 1;
         if slot_pos == case_slots {
+            bl_core::memory::room(&mut rows, "the result")?;
             rows.push(assemble_sav_row(&cells, le, sysmis, cols));
             slot_pos = 0;
         }
@@ -1643,6 +1646,7 @@ fn parse_dta_modern(bytes: &[u8]) -> Result<Table> {
             };
             row.push(val);
         }
+        bl_core::memory::room(&mut rows, "the result")?;
         rows.push(row);
     }
 
@@ -1770,6 +1774,7 @@ fn parse_dta_classic(bytes: &[u8]) -> Result<Table> {
             };
             row.push(val);
         }
+        bl_core::memory::room(&mut rows, "the result")?;
         rows.push(row);
     }
 

@@ -204,6 +204,13 @@ class Sessions(unittest.TestCase):
                 s.eval("depth(100000)")
             self.assertEqual(caught.exception.kind, "RecursionLimit")
 
+    def test_work_too_large_for_memory_is_an_error_not_a_crash(self):
+        with bl.Session() as s:
+            with self.assertRaises(bl.BioLangError) as caught:
+                s.eval("zeros(100000000, 100000000)")
+            self.assertEqual(caught.exception.kind, "MemoryError")
+            self.assertEqual(s.eval("1 + 1"), 2)
+
     def test_another_thread_can_interrupt_a_call(self):
         with bl.Session() as s:
             timer = threading.Timer(0.3, s.interrupt)
