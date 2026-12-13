@@ -42,6 +42,32 @@ of them need to be worked out again.
   `consensus_peaks` (`min_overlap`), `gc_bias` (`window`), `read_length_hist`
   (`bins`), `slice`, and the options of `umap`, `tsne` and `primer_design` that
   are whole numbers.
+- **A damaged file could read as a shorter one.** `read_sam`, `read_vcf`,
+  `read_bed`, `read_gff`, `read_maf`, `read_bedgraph` and their streams left out
+  lines with too few columns, and put 0 or nil where a number was not one. The
+  streams `bam`, `cram`, `bigwig`, `csv` and `stream_lines`, and
+  `detect_adapters` and `fastq_qc`, stopped at the first thing they could not
+  read, so half of a `.bam` or `.gz` whose copy had failed looked like a whole
+  file. All of these are now errors that name the line and what is wrong with
+  it. A BAM without the block that ends every complete one is read, with a
+  warning, as samtools does. `read_fasta`, `read_fastq`, `fasta` and `fastq`
+  already gave an error for a file cut short.
+- **`parse_featurecounts` read fractions as 0.** featureCounts writes them with
+  `--fraction`, and every such count became 0. In
+  the same way `parse_salmon` gave a `length` of 0 for a gene in
+  `quant.genes.sf`, whose lengths are means.
+- Other tables left out lines that were not whole and read text as 0:
+  `parse_gtf`, `vcf_parse`, `vcf_filter` on a file, `load_ppi`, `read_gmt`,
+  `load_maxquant`, `parse_sumstats` and the targets of `on_target`. `read_10x`
+  and `read_10x_sparse` read a matrix cut short as one with fewer counts, and
+  made up names such as `gene_7` when the names did not match the matrix. These
+  are now errors that say what is wrong.
+- **`read_csv` and `read_tsv` misread some files.** A quoted value with a line
+  break in it became two rows. Values beyond the last column were dropped, which
+  for a table written by R's `write.table` with row names put every value under
+  the wrong column: the row names now have the column `row_names`. A quote
+  inside a value, as in `5" end`, could join two values. And a text column kept
+  only some of its text: in one with `007` and `ABC`, the first became `7`.
 
 ### Added
 
@@ -93,6 +119,37 @@ of them need to be worked out again.
 - `zeros()`, `ones()` and `eye()` with a negative size give an error that says
   so, and `str_repeat()` with a negative count gives an empty text. Both stopped
   with an internal error.
+- `read_csv`, `csv` with `stream: true`, and a CSV from a URL or in the browser
+  follow the same rules: the same texts mean "no value" (nothing, `NA`, `na`,
+  `N/A`, `null` and `.`), and columns without names are `col1`, `col2` and so on.
+  A row with more values than there are columns, and a quote that is never
+  closed, are errors that name the line. `write_csv` puts quotes around a column
+  name that needs them.
+- FASTA: spaces inside a sequence are not bases, and a file that does not start
+  with `>` is an error. FASTQ: blank lines between records or at the end are
+  passed. `read_sam`, `read_bed`, `read_gff` and `read_maf` read `.gz` files,
+  `read_bed` takes columns set apart by spaces, and `read_gff` stops at the
+  sequences some GFF3 files end with. In the browser the readers do the same.
+- `read_csv`, `read_tsv` and their streams have the option `comment`, such as
+  `{comment: "#"}`, for files with notes between the lines. `sep` must be one
+  character: a longer one was cut to its first, without a word. An option with
+  another name gives a warning.
+- **A stream can be written to the file it is read from.**
+  `fastq("a.fastq") |> filter(...) |> write_fastq("a.fastq")` emptied the file,
+  and its reads were lost. The writers now put the new file in its place when it
+  is complete, so a write that fails also leaves the old file as it was. The
+  same goes for `write_csv`, `write_tsv`, `gzip`, `gunzip` and the functions that
+  trim and filter FASTQ files.
+- `write_csv`, `write_tsv` and the functions that trim and filter FASTQ files
+  compress their output when its name ends in `.gz`. They wrote plain text under
+  that name, which `read_csv` and other programs then could not read. A full
+  disk at the end of trimming is an error.
+- Numbers read from JSON, and those the SDKs pass to BioLang, are exact. Some
+  with 16 or 17 digits came out different in their last digit.
+- `validate()` checks every line of a SAM and a GFF file. It only looked whether
+  the file was empty.
+- `stream_concat()` reads its streams as their values are asked for. It read both
+  into memory first.
 - R: `bl$head(x, 2)` works. A single whole number was sent as a Float, so a
   function that needs a count gave an error unless it was written `2L`. Numbers
   in vectors and data frames are sent as before.

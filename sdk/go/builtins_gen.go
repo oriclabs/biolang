@@ -2078,11 +2078,11 @@ func (s *Session) CrossTab(table any, rowCol any, colCol any, options ...any) (T
 	return asTable("cross_tab")(s.Call("cross_tab", append([]any{table, rowCol, colCol}, options...)...))
 }
 
-// Csv calls the BioLang builtin csv. Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
+// Csv calls the BioLang builtin csv. Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
 //
-//	csv(path, {sep, header, stream}?) → Table|Stream
+//	csv(path, {sep, header, comment, stream}?) → Table|Stream
 //
-// options is optional (a record of options, {sep, header, stream}): pass one value or none.
+// options is optional (a record of options, {sep, header, comment, stream}): pass one value or none.
 func (s *Session) Csv(path any, options ...any) (any, error) {
 	return s.Call("csv", append([]any{path}, options...)...)
 }
@@ -8797,11 +8797,11 @@ func (s *Session) ReadCram(path any, regionOrOptions ...any) (Table, error) {
 	return asTable("read_cram")(s.Call("read_cram", append([]any{path}, regionOrOptions...)...))
 }
 
-// ReadCsv calls the BioLang builtin read_csv. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
+// ReadCsv calls the BioLang builtin read_csv. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
 //
-//	read_csv(path, {sep, header, stream}?) → Table|Stream
+//	read_csv(path, {sep, header, comment, stream}?) → Table|Stream
 //
-// options is optional (a record of options, {sep, header, stream}): pass one value or none.
+// options is optional (a record of options, {sep, header, comment, stream}): pass one value or none.
 func (s *Session) ReadCsv(path any, options ...any) (any, error) {
 	return s.Call("read_csv", append([]any{path}, options...)...)
 }

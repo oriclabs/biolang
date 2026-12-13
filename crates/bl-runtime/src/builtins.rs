@@ -1,4 +1,6 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
+#[cfg(feature = "native")]
+use bl_core::new_file::NewFile;
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, GenomicInterval, Strand, StreamValue, Table, Value};
 
@@ -1748,7 +1750,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     None,
                 )
             })?;
-            let file = std::fs::File::create(output).map_err(|e| {
+            let file = NewFile::create(output).map_err(|e| {
                 BioLangError::runtime(
                     ErrorKind::IOError,
                     format!("{name}() create failed: {e}"),
@@ -1763,7 +1765,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     None,
                 )
             })?;
-            encoder.finish().map_err(|e| {
+            encoder.finish().and_then(NewFile::finish).map_err(|e| {
                 BioLangError::runtime(
                     ErrorKind::IOError,
                     format!("{name}() finish failed: {e}"),
@@ -1800,7 +1802,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 )
             })?;
             let mut decoder = flate2::read::MultiGzDecoder::new(file);
-            let mut out = std::fs::File::create(output).map_err(|e| {
+            let mut out = NewFile::create(output).map_err(|e| {
                 BioLangError::runtime(
                     ErrorKind::IOError,
                     format!("gunzip() create failed: {e}"),
@@ -1808,13 +1810,15 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 )
             })?;
             // A piece at a time, so a file of any size can be unpacked.
-            std::io::copy(&mut decoder, &mut out).map_err(|e| {
-                BioLangError::runtime(
-                    ErrorKind::IOError,
-                    format!("gunzip() decompress failed: {e}"),
-                    None,
-                )
-            })?;
+            std::io::copy(&mut decoder, &mut out)
+                .and_then(|_| out.finish())
+                .map_err(|e| {
+                    BioLangError::runtime(
+                        ErrorKind::IOError,
+                        format!("gunzip() decompress failed: {e}"),
+                        None,
+                    )
+                })?;
             Ok(Value::Str(output.to_string()))
         }
         #[cfg(feature = "native")]

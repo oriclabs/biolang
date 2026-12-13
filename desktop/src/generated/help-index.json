@@ -3350,13 +3350,13 @@
       "title": "csv",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
-      "body": "# csv\n\nAlias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.\n\n## Signature\n\n```biolang\ncsv(path, {sep, header, stream}?) → Table|Stream\n```\n\n**Returns:** `Table|Stream`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "csv(path, {sep, header, stream}?) → Table|Stream",
+      "summary": "Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
+      "body": "# csv\n\nAlias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.\n\n## Signature\n\n```biolang\ncsv(path, {sep, header, comment, stream}?) → Table|Stream\n```\n\n**Returns:** `Table|Stream`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "csv(path, {sep, header, comment, stream}?) → Table|Stream",
       "example": null,
       "returnType": "Table|Stream",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "csv csv(path, {sep, header, stream}?) → table|stream table alias of `read_csv`. read a comma-separated file into a table, taking column names from the first row. options: sep, header, and stream: true to read row by row instead of loading the file. also reads http(s) urls."
+      "keywords": "csv csv(path, {sep, header, comment, stream}?) → table|stream table alias of `read_csv`. read a comma-separated file into a table, taking column names from the first row. options: sep, header, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. also reads http(s) urls."
     },
     {
       "id": "builtin:cummax",
@@ -12982,13 +12982,13 @@
       "title": "read_csv",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
-      "body": "# read_csv\n\nRead a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.\n\nAlso callable as `csv`.\n\n## Signature\n\n```biolang\nread_csv(path, {sep, header, stream}?) → Table|Stream\n```\n\n**Returns:** `Table|Stream`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "read_csv(path, {sep, header, stream}?) → Table|Stream",
+      "summary": "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
+      "body": "# read_csv\n\nRead a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.\n\nAlso callable as `csv`.\n\n## Signature\n\n```biolang\nread_csv(path, {sep, header, comment, stream}?) → Table|Stream\n```\n\n**Returns:** `Table|Stream`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "read_csv(path, {sep, header, comment, stream}?) → Table|Stream",
       "example": null,
       "returnType": "Table|Stream",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_csv read_csv(path, {sep, header, stream}?) → table|stream table read a comma-separated file into a table, taking column names from the first row. options: sep, header, and stream: true to read row by row instead of loading the file. also reads http(s) urls."
+      "keywords": "read_csv read_csv(path, {sep, header, comment, stream}?) → table|stream table read a comma-separated file into a table, taking column names from the first row. options: sep, header, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. also reads http(s) urls."
     },
     {
       "id": "builtin:read_dta",

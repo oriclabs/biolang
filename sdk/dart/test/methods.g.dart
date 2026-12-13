@@ -20,8 +20,10 @@ final methodCases =
   'parse_alignment': (1, 2, (s, a) => s.parseAlignment(a[0], _at(a, 1))),
   'parse_blast': (1, 2, (s, a) => s.parseBlast(a[0], _at(a, 1))),
   'parse_genbank': (1, 1, (s, a) => s.parseGenbank(a[0])),
+  'parse_salmon': (1, 1, (s, a) => s.parseSalmon(a[0])),
   'protein_properties': (1, 2, (s, a) => s.proteinProperties(a[0], _at(a, 1))),
   'reverse_complement': (1, 1, (s, a) => s.reverseComplement(a[0])),
+  'str': (1, 1, (s, a) => s.str(a[0])),
   'str_repeat': (2, 2, (s, a) => s.strRepeat(a[0], a[1])),
   'tm': (1, 2, (s, a) => s.tm(a[0], _at(a, 1))),
 };

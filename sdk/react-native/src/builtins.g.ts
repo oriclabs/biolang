@@ -1451,10 +1451,10 @@ export interface BioLangBuiltins {
    */
   crossTab(table: unknown, rowCol: unknown, colCol: unknown, options?: unknown): BioJsValue;
   /**
-   * Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
+   * Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
    *
-   * BioLang: `csv(path, {sep, header, stream}?) → Table|Stream`
-   * @param options Optional: a record of options, {sep, header, stream}.
+   * BioLang: `csv(path, {sep, header, comment, stream}?) → Table|Stream`
+   * @param options Optional: a record of options, {sep, header, comment, stream}.
    */
   csv(path: unknown, options?: unknown): BioJsValue;
   /**
@@ -6146,10 +6146,10 @@ export interface BioLangBuiltins {
    */
   readCram(path: unknown, regionOrOptions?: unknown): BioJsValue;
   /**
-   * Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
+   * Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
    *
-   * BioLang: `read_csv(path, {sep, header, stream}?) → Table|Stream`
-   * @param options Optional: a record of options, {sep, header, stream}.
+   * BioLang: `read_csv(path, {sep, header, comment, stream}?) → Table|Stream`
+   * @param options Optional: a record of options, {sep, header, comment, stream}.
    */
   readCsv(path: unknown, options?: unknown): BioJsValue;
   /**

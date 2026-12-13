@@ -772,3 +772,64 @@ fn a_bam_region_stream_that_has_ended_stays_ended() {
         assert!(stream.next().is_none());
     }
 }
+
+// ── Damaged files ─────────────────────────────────────────────────────
+
+/// Reads a BAM both ways: how many reads or what error, and whether there was
+/// a warning that the file may be cut short.
+fn read_both_ways(path: &std::path::Path) -> ([Result<usize, String>; 2], bool) {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(false));
+    let into = seen.clone();
+    bl_core::warnings::set_sink(Some(std::sync::Arc::new(move |message: &str| {
+        *into.lock().unwrap() |= message.contains("no end marker")
+    })));
+    let whole = read_bam(&s(path))
+        .map(|value| table(value).rows.len())
+        .map_err(|e| e.message);
+    let stream = bl_bio::io::read_bam_stream(&s(path))
+        .and_then(|value| match value {
+            Value::Stream(stream) => stream.try_collect_all(),
+            other => panic!("expected a stream, got {}", other.type_of()),
+        })
+        .map(|reads| reads.len())
+        .map_err(|e| e.message);
+    bl_core::warnings::set_sink(None);
+    let warned = *seen.lock().unwrap();
+    ([whole, stream], warned)
+}
+
+#[test]
+fn a_damaged_bam_never_reads_as_a_shorter_one() {
+    let dir = dir("damaged_bam");
+    let path = dir.join("whole.bam");
+    write_bam(&path, true);
+    let bytes = std::fs::read(&path).unwrap();
+    assert_eq!(read_both_ways(&path), ([Ok(4000), Ok(4000)], false));
+
+    // Without the empty block at its end, as a copy cut between two blocks.
+    let path = dir.join("no_end.bam");
+    let end = &bytes[bytes.len() - 28..];
+    let mut blocks = &bytes[..];
+    while let Some(before) = blocks.strip_suffix(end) {
+        blocks = before;
+    }
+    std::fs::write(&path, blocks).unwrap();
+    assert_eq!(read_both_ways(&path), ([Ok(4000), Ok(4000)], true));
+
+    let path = dir.join("cut.bam");
+    std::fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
+    let (reads, warned) = read_both_ways(&path);
+    assert!(warned);
+    for result in reads {
+        let message = result.unwrap_err();
+        assert!(message.contains("cut short"), "{message}");
+    }
+
+    let path = dir.join("changed.bam");
+    let mut changed = bytes.clone();
+    changed[bytes.len() / 2] ^= 0xff;
+    std::fs::write(&path, changed).unwrap();
+    for result in read_both_ways(&path).0 {
+        assert!(result.is_err(), "{result:?}");
+    }
+}

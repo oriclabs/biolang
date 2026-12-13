@@ -13,8 +13,9 @@ use std::fs::File;
 use std::io;
 use std::path::Path;
 
+use bl_core::bio_rows::named;
 use bl_core::error::{BioLangError, ErrorKind, Result};
-use bl_core::value::{RecordMap, StreamValue, Table, Value};
+use bl_core::value::{StreamValue, Table, Value};
 use noodles_core::region::Interval;
 use noodles_core::Region;
 use noodles_cram as cram;
@@ -385,33 +386,6 @@ pub fn read_cram(path: &str, options: &CramOptions) -> Result<Value> {
     Ok(Value::Table(Table::new(bam_columns(), rows)))
 }
 
-struct CramStream {
-    reads: CramReads,
-    names: Vec<String>,
-    columns: Vec<String>,
-}
-
-impl Iterator for CramStream {
-    type Item = Value;
-    fn next(&mut self) -> Option<Value> {
-        match self.reads.next_read() {
-            Ok(Some(read)) => {
-                let mut record = RecordMap::new();
-                for (column, value) in self.columns.iter().zip(bam_row(&read, &self.names)) {
-                    record.insert(column.clone(), value);
-                }
-                Some(Value::Record(record.into()))
-            }
-            Ok(None) => None,
-            Err(e) => {
-                // A stream cannot hand back an error, so say why it ended.
-                eprintln!("{} {}", bl_core::term::warning_label(), e.message);
-                None
-            }
-        }
-    }
-}
-
 /// The reads of a CRAM as a stream of records, decoded a container at a
 /// time. The first container is decoded before the stream is handed back, so
 /// a missing or wrong reference is an error here and not an empty stream.
@@ -429,12 +403,7 @@ pub fn cram_stream(path: &str, options: &CramOptions) -> Result<Value> {
         Some(region) => format!("cram:{path}:{region}"),
         None => format!("cram:{path}"),
     };
-    Ok(Value::Stream(StreamValue::new(
-        label,
-        Box::new(CramStream {
-            reads,
-            names,
-            columns: bam_columns(),
-        }),
-    )))
+    let records = std::iter::from_fn(move || reads.next_read().transpose())
+        .map(move |read| read.map(|read| named(bam_columns(), bam_row(&read, &names))));
+    Ok(Value::Stream(StreamValue::from_results(label, records)))
 }

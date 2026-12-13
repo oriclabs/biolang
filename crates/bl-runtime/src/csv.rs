@@ -95,10 +95,8 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
     }
 }
 
-/// Optimized buffered CSV reader: single-pass line-by-line, no full-file string allocation.
-fn read_delimited_buffered(path: &str, sep: &str, has_header: bool) -> Result<Value> {
-    use std::io::BufRead;
-
+/// A CSV or TSV file open for reading, decompressed if its name ends in `.gz`.
+fn open_delimited(path: &str) -> Result<Box<dyn BufRead + Send>> {
     let file = std::fs::File::open(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
@@ -106,146 +104,281 @@ fn read_delimited_buffered(path: &str, sep: &str, has_header: bool) -> Result<Va
             None,
         )
     })?;
-    let mut reader: Box<dyn BufRead> =
-        if path.ends_with(".gz") || path.ends_with(".csv.gz") || path.ends_with(".tsv.gz") {
-            #[cfg(feature = "native")]
-            {
-                Box::new(std::io::BufReader::with_capacity(
-                    128 * 1024,
-                    flate2::read::MultiGzDecoder::new(file),
-                ))
-            }
-            #[cfg(not(feature = "native"))]
-            {
-                return Err(BioLangError::runtime(
-                    ErrorKind::IOError,
-                    format!("csv: gzip support requires native feature: '{path}'"),
-                    None,
-                ));
-            }
-        } else {
-            Box::new(std::io::BufReader::with_capacity(128 * 1024, file))
-        };
-    let sep_char = sep.chars().next().unwrap_or(',');
-
-    let mut line_buf = String::new();
-
-    // Read first line (header or first data row)
-    line_buf.clear();
-    let bytes = reader.read_line(&mut line_buf).map_err(|e| {
-        BioLangError::runtime(ErrorKind::IOError, format!("csv: read error: {e}"), None)
-    })?;
-    if bytes == 0 {
-        return Ok(Value::Table(Table::empty()));
+    if path.ends_with(".gz") || path.ends_with(".bgz") {
+        #[cfg(feature = "native")]
+        return Ok(Box::new(std::io::BufReader::with_capacity(
+            128 * 1024,
+            flate2::read::MultiGzDecoder::new(file),
+        )));
+        #[cfg(not(feature = "native"))]
+        return Err(BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("csv: gzip support requires native feature: '{path}'"),
+            None,
+        ));
     }
-
-    let first_clean = {
-        let trimmed = line_buf.trim_end();
-        if trimmed.starts_with('\u{feff}') {
-            &trimmed[3..]
-        } else {
-            trimmed
-        }
-    };
-
-    let col_names: Vec<String>;
-    let mut rows: Vec<Vec<Value>> = Vec::new();
-
-    if has_header {
-        col_names = parse_csv_line_char(first_clean, sep_char);
-    } else {
-        let fields = parse_csv_line_char(first_clean, sep_char);
-        let ncols = fields.len();
-        col_names = (0..ncols).map(|i| format!("col{}", i + 1)).collect();
-        let mut row = Vec::with_capacity(ncols);
-        for f in &fields {
-            row.push(parse_field(f));
-        }
-        rows.push(row);
-    }
-
-    let ncols = col_names.len();
-
-    // Fast path: check if file likely has no quoted fields
-    // For simple CSVs, we can use split directly instead of char-by-char parsing
-    loop {
-        line_buf.clear();
-        let bytes = reader.read_line(&mut line_buf).map_err(|e| {
-            BioLangError::runtime(ErrorKind::IOError, format!("csv: read error: {e}"), None)
-        })?;
-        if bytes == 0 {
-            break;
-        }
-        let line = line_buf.trim_end();
-        if line.is_empty() {
-            continue;
-        }
-
-        // Fast path: no quotes in line — use split directly
-        if !line.contains('"') {
-            let mut row = Vec::with_capacity(ncols);
-            let mut count = 0;
-            for field in line.split(sep_char) {
-                if count < ncols {
-                    row.push(parse_field(field));
-                    count += 1;
-                }
-            }
-            // Pad with Nil if fewer fields
-            while count < ncols {
-                row.push(Value::Nil);
-                count += 1;
-            }
-            bl_core::memory::room(&mut rows, "the result")?;
-            rows.push(row);
-        } else {
-            // Slow path: handle quoted fields
-            let fields = parse_csv_line_char(line, sep_char);
-            let mut row = Vec::with_capacity(ncols);
-            for i in 0..ncols {
-                let val = fields.get(i).map(|s| s.as_str()).unwrap_or("");
-                row.push(parse_field(val));
-            }
-            bl_core::memory::room(&mut rows, "the result")?;
-            rows.push(row);
-        }
-    }
-
-    text_columns_stay_text(&mut rows);
-    let table = Table::new(col_names, rows);
-    Ok(Value::Table(table))
+    Ok(Box::new(std::io::BufReader::with_capacity(
+        128 * 1024,
+        file,
+    )))
 }
 
-fn parse_csv_line_char(line: &str, sep: char) -> Vec<String> {
-    let mut fields = Vec::new();
-    let mut current = String::new();
-    let mut in_quotes = false;
-    let mut chars = line.chars().peekable();
+/// Splits a row into its fields. A quote opens a quoted field only where the
+/// field starts, so the one in `5" end` is a character like any other. A
+/// quoted field may hold the separator, `""` for a quote, and line breaks.
+#[derive(Default)]
+struct Fields {
+    done: Vec<String>,
+    current: String,
+    quoted: bool,
+}
 
-    while let Some(c) = chars.next() {
-        if in_quotes {
-            if c == '"' {
-                if chars.peek() == Some(&'"') {
-                    // Escaped quote
+impl Fields {
+    /// Takes in one line of the file. `true` when the row ends with it, and
+    /// `false` when a quoted field goes on to the next.
+    fn add(&mut self, line: &str, sep: char) -> bool {
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            if self.quoted {
+                if c != '"' {
+                    self.current.push(c);
+                } else if chars.peek() == Some(&'"') {
                     chars.next();
-                    current.push('"');
+                    self.current.push('"');
                 } else {
-                    in_quotes = false;
+                    self.quoted = false;
                 }
+            } else if c == '"' && self.current.trim().is_empty() {
+                self.current.clear();
+                self.quoted = true;
+            } else if c == sep {
+                self.done.push(std::mem::take(&mut self.current));
             } else {
-                current.push(c);
+                self.current.push(c);
             }
-        } else if c == '"' {
-            in_quotes = true;
-        } else if c == sep {
-            fields.push(current.clone());
-            current.clear();
-        } else {
-            current.push(c);
+        }
+        if self.quoted {
+            self.current.push('\n');
+            return false;
+        }
+        self.done.push(std::mem::take(&mut self.current));
+        true
+    }
+}
+
+/// How a file is written: what `read_csv`'s options say.
+#[derive(Clone)]
+struct Layout {
+    sep: char,
+    header: bool,
+    /// What a line that is a comment starts with.
+    comment: Option<String>,
+}
+
+/// The rows of a CSV or TSV, for the table and the stream alike.
+struct CsvReader {
+    reader: Box<dyn BufRead + Send>,
+    /// Where the rows are from, for errors.
+    source: String,
+    layout: Layout,
+    columns: Vec<String>,
+    line: String,
+    number: usize,
+    /// The first row, read to learn how many columns there are.
+    first: Option<(usize, Vec<String>)>,
+}
+
+impl CsvReader {
+    fn new(reader: Box<dyn BufRead + Send>, source: &str, layout: &Layout) -> Result<Self> {
+        let mut csv = Self {
+            reader,
+            source: source.to_string(),
+            layout: layout.clone(),
+            columns: Vec::new(),
+            line: String::new(),
+            number: 0,
+            first: None,
+        };
+        let header = csv.fields()?;
+        if !layout.header {
+            let columns = header.as_ref().map_or(0, |(_, fields)| fields.len());
+            csv.columns = (1..=columns).map(|i| format!("col{i}")).collect();
+            csv.first = header;
+            return Ok(csv);
+        }
+        csv.columns = header.map(|(_, names)| names).unwrap_or_default();
+        csv.first = csv.fields()?;
+        // R writes a table's row names without a name for their column. R and
+        // pandas read such a file this way too.
+        let values = csv.first.as_ref().map_or(0, |(_, fields)| fields.len());
+        let comment = csv.columns.first().is_some_and(|c| c.starts_with('#'));
+        if !csv.columns.is_empty() && !comment && values == csv.columns.len() + 1 {
+            let named = csv
+                .first
+                .as_ref()
+                .is_some_and(|(_, f)| !f[values - 1].is_empty());
+            if named {
+                csv.columns.insert(0, "row_names".to_string());
+            }
+        }
+        Ok(csv)
+    }
+
+    fn error(&self, line: usize, why: impl std::fmt::Display) -> BioLangError {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("csv: '{}', line {line}: {why}", self.source),
+            None,
+        )
+    }
+
+    /// Reads the next line into `self.line`, without its end. `false` at the
+    /// end of the file.
+    fn next_line(&mut self) -> Result<bool> {
+        self.line.clear();
+        self.number += 1;
+        match self.reader.read_line(&mut self.line) {
+            Ok(0) => return Ok(false),
+            Ok(_) => {}
+            Err(error) => {
+                let why = bl_core::line_reader::unreadable(&error);
+                return Err(self.error(self.number, why));
+            }
+        }
+        if self.number == 1 && self.line.starts_with('\u{feff}') {
+            self.line.drain(..'\u{feff}'.len_utf8());
+        }
+        let length = self.line.trim_end_matches(['\n', '\r']).len();
+        self.line.truncate(length);
+        Ok(true)
+    }
+
+    /// Reads up to the next line that is not blank. `false` at the end.
+    fn next_row_line(&mut self) -> Result<bool> {
+        loop {
+            if !self.next_line()? {
+                return Ok(false);
+            }
+            let comment = self.layout.comment.as_ref();
+            let skip = self.line.trim().is_empty()
+                || comment.is_some_and(|mark| self.line.starts_with(mark.as_str()));
+            if !skip {
+                return Ok(true);
+            }
         }
     }
-    fields.push(current);
-    fields
+
+    /// The fields of the row that starts on the line just read, and that
+    /// line's number.
+    fn split(&mut self) -> Result<(usize, Vec<String>)> {
+        let start = self.number;
+        let mut fields = Fields::default();
+        while !fields.add(&self.line, self.layout.sep) {
+            if !self.next_line()? {
+                return Err(self.error(
+                    start,
+                    "a value opens with a quote that is never closed. Two quotes (\"\") \
+                     stand for one inside a quoted value",
+                ));
+            }
+        }
+        Ok((start, fields.done))
+    }
+
+    fn fields(&mut self) -> Result<Option<(usize, Vec<String>)>> {
+        if !self.next_row_line()? {
+            return Ok(None);
+        }
+        self.split().map(Some)
+    }
+
+    /// The next row's texts given to `make`, with the line the row starts on.
+    fn next_row<T>(
+        &mut self,
+        make: impl FnOnce(&Self, usize, &mut dyn Iterator<Item = &str>) -> Result<T>,
+    ) -> Result<Option<T>> {
+        if let Some((line, fields)) = self.first.take() {
+            return make(self, line, &mut fields.iter().map(String::as_str)).map(Some);
+        }
+        if !self.next_row_line()? {
+            return Ok(None);
+        }
+        // Most rows have no quotes, and need no copy of their text.
+        if !self.line.contains('"') {
+            return make(self, self.number, &mut self.line.split(self.layout.sep)).map(Some);
+        }
+        let (line, fields) = self.split()?;
+        make(self, line, &mut fields.iter().map(String::as_str)).map(Some)
+    }
+
+    /// A row's values, with nil for those it leaves out at its end.
+    fn values(&self, line: usize, texts: &mut dyn Iterator<Item = &str>) -> Result<Vec<Value>> {
+        let count = self.columns.len();
+        let mut row = Vec::with_capacity(count);
+        for text in texts {
+            if row.len() < count {
+                row.push(parse_field(text));
+            } else if !text.trim().is_empty() {
+                // The usual reason, in files of bioinformatics programs.
+                let hint = match self.columns.first() {
+                    Some(name) if name.starts_with('#') && self.layout.comment.is_none() => {
+                        ". If the lines that start with # are comments, use {comment: \"#\"}"
+                    }
+                    _ => "",
+                };
+                return Err(self.error(
+                    line,
+                    format!("the row has more values than there are columns ({count}){hint}"),
+                ));
+            }
+        }
+        row.resize(count, Value::Nil);
+        Ok(row)
+    }
+}
+
+/// The whole of a CSV or TSV. `open` gives the text from its start, and may
+/// be asked twice.
+fn read_delimited(
+    open: impl Fn() -> Result<Box<dyn BufRead + Send>>,
+    source: &str,
+    layout: &Layout,
+) -> Result<Value> {
+    let mut csv = CsvReader::new(open()?, source, layout)?;
+    let mut rows: Vec<Vec<Value>> = Vec::new();
+    while let Some(row) = csv.next_row(CsvReader::values)? {
+        bl_core::memory::push(&mut rows, row, "the result")?;
+    }
+
+    // Each cell's type is guessed on its own, so a chromosome column holding
+    // 7, 17 and X reads as two Ints and a Str. A column with text in it is a
+    // text column, as R and pandas read it.
+    let mixed: Vec<usize> = (0..csv.columns.len())
+        .filter(|&column| {
+            let cells = || rows.iter().map(|row| &row[column]);
+            cells().any(|v| matches!(v, Value::Str(_)))
+                && cells().any(|v| !matches!(v, Value::Str(_) | Value::Nil))
+        })
+        .collect();
+    if !mixed.is_empty() {
+        // Its numbers get back the text the file has: 007 and 1e5 are not 7
+        // and 100000. Most files have none, and are read once.
+        let mut csv = CsvReader::new(open()?, source, layout)?;
+        for row in &mut rows {
+            csv.next_row(|_, _, texts| {
+                let mut at = 0;
+                for &column in &mixed {
+                    let text = texts.nth(column - at).unwrap_or("");
+                    at = column + 1;
+                    if !matches!(row[column], Value::Str(_) | Value::Nil) {
+                        row[column] = Value::Str(text.trim().to_string());
+                    }
+                }
+                Ok(())
+            })?;
+        }
+    }
+    Ok(Value::Table(Table::new(csv.columns, rows)))
 }
 
 /// Parse a field value, auto-detecting type.
@@ -254,6 +387,7 @@ fn parse_field(s: &str) -> Value {
     if trimmed.is_empty()
         || trimmed == "NA"
         || trimmed == "na"
+        || trimmed == "N/A"
         || trimmed == "null"
         || trimmed == "."
     {
@@ -278,25 +412,17 @@ fn parse_field(s: &str) -> Value {
 /// errors use it.
 fn builtin_read_csv(name: &str, args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], name)?;
-    let (sep, has_header) = if args.len() > 1 {
-        let opts = extract_csv_options(&args[1], path)?;
-        // `{stream: true}` reads row by row instead of loading the file.
-        if wants_stream_csv(&args[1]) {
-            return read_csv_stream(path, &opts.0, opts.1);
-        }
-        opts
-    } else {
-        let sep = if path.ends_with(".tsv") || path.ends_with(".tab") || path.ends_with(".tsv.gz") {
-            "\t".to_string()
-        } else {
-            ",".to_string()
-        };
-        (sep, true)
-    };
+    let options =
+        crate::text_files::options_arg(&args, 1, name, &["sep", "header", "comment", "stream"])?;
+    let layout = layout_of(&options, path, name)?;
+    // `{stream: true}` reads row by row instead of loading the file.
+    if options.get("stream").is_some_and(Value::is_truthy) {
+        return read_csv_stream(path, &layout);
+    }
 
     // HTTP/HTTPS URL: use fetch hook (WASM) or ureq (native)
     if path.starts_with("http://") || path.starts_with("https://") {
-        return read_csv_from_url(path, &sep, has_header);
+        return read_csv_from_url(path, &layout);
     }
 
     // For local paths, try the fetch hook first (enables WASM local file access
@@ -304,16 +430,16 @@ fn builtin_read_csv(name: &str, args: Vec<Value>) -> Result<Value> {
     if let Some(result) = try_fetch_url(path) {
         match result {
             Ok(text) if !text.starts_with("ERROR:") => {
-                return parse_csv_text(&text, &sep, has_header);
+                return parse_csv_text(text, path, &layout);
             }
             _ => {} // Fall through to filesystem
         }
     }
 
-    read_delimited_buffered(path, &sep, has_header)
+    read_delimited(|| open_delimited(path), path, &layout)
 }
 
-fn read_csv_from_url(url: &str, sep: &str, has_header: bool) -> Result<Value> {
+fn read_csv_from_url(url: &str, layout: &Layout) -> Result<Value> {
     // Try the WASM fetch hook first
     if let Some(result) = try_fetch_url(url) {
         let text = result.map_err(|e| {
@@ -323,7 +449,7 @@ fn read_csv_from_url(url: &str, sep: &str, has_header: bool) -> Result<Value> {
                 None,
             )
         })?;
-        return parse_csv_text(&text, sep, has_header);
+        return parse_csv_text(text, url, layout);
     }
 
     // Native fallback: try ureq if available
@@ -345,7 +471,7 @@ fn read_csv_from_url(url: &str, sep: &str, has_header: bool) -> Result<Value> {
                 None,
             )
         })?;
-        parse_csv_text(&text, sep, has_header)
+        parse_csv_text(text, url, layout)
     }
 
     #[cfg(not(feature = "native"))]
@@ -358,96 +484,14 @@ fn read_csv_from_url(url: &str, sep: &str, has_header: bool) -> Result<Value> {
     }
 }
 
-/// Parse CSV from an in-memory string.
-fn parse_csv_text(text: &str, sep: &str, has_header: bool) -> Result<Value> {
-    let sep_char = sep.chars().next().unwrap_or(',');
-    let mut lines = text.lines();
-
-    let first_line = match lines.next() {
-        Some(l) => l,
-        None => return Ok(Value::Table(Table::empty())),
-    };
-    let first_clean = if first_line.starts_with('\u{feff}') {
-        &first_line[3..]
-    } else {
-        first_line
-    };
-
-    let col_names: Vec<String>;
-    let mut rows: Vec<Vec<Value>> = Vec::new();
-
-    if has_header {
-        col_names = parse_csv_line_char(first_clean, sep_char);
-    } else {
-        let fields = parse_csv_line_char(first_clean, sep_char);
-        col_names = (0..fields.len())
-            .map(|i| format!("col_{}", i + 1))
-            .collect();
-        rows.push(fields.iter().map(|f| infer_value(f)).collect());
-    }
-
-    for line in lines {
-        let trimmed = line.trim_end();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let fields = parse_csv_line_char(trimmed, sep_char);
-        let mut row: Vec<Value> = fields.iter().map(|f| infer_value(f)).collect();
-        row.resize(col_names.len(), Value::Nil);
-        row.truncate(col_names.len());
-        bl_core::memory::room(&mut rows, "the result")?;
-        rows.push(row);
-    }
-
-    text_columns_stay_text(&mut rows);
-    Ok(Value::Table(Table::new(col_names, rows)))
-}
-
-/// Each cell's type is guessed on its own, so a chromosome column holding 7,
-/// 17 and X reads as two Ints and a Str. A column with text in it is a text
-/// column, as R and pandas read it: its numbers and booleans become text too.
-/// Missing cells stay nil. A float is written back in its shortest form.
-fn text_columns_stay_text(rows: &mut [Vec<Value>]) {
-    let ncols = rows.iter().map(|row| row.len()).max().unwrap_or(0);
-    for col in 0..ncols {
-        let cells = || rows.iter().filter_map(|row| row.get(col));
-        let has_text = cells().any(|v| matches!(v, Value::Str(_)));
-        let has_other = cells().any(|v| !matches!(v, Value::Str(_) | Value::Nil));
-        if has_text && has_other {
-            for row in rows.iter_mut() {
-                if let Some(cell) = row.get_mut(col) {
-                    if !matches!(cell, Value::Str(_) | Value::Nil) {
-                        *cell = Value::Str(cell.to_string());
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn infer_value(s: &str) -> Value {
-    let trimmed = s.trim();
-    if trimmed.is_empty()
-        || trimmed == "NA"
-        || trimmed == "na"
-        || trimmed == "N/A"
-        || trimmed == "."
-    {
-        return Value::Nil;
-    }
-    if let Ok(i) = trimmed.parse::<i64>() {
-        return Value::Int(i);
-    }
-    if let Ok(f) = trimmed.parse::<f64>() {
-        return Value::Float(f);
-    }
-    if trimmed == "true" || trimmed == "TRUE" {
-        return Value::Bool(true);
-    }
-    if trimmed == "false" || trimmed == "FALSE" {
-        return Value::Bool(false);
-    }
-    Value::Str(trimmed.to_string())
+/// A CSV whose text is in memory already.
+fn parse_csv_text(text: String, source: &str, layout: &Layout) -> Result<Value> {
+    let text: Arc<[u8]> = text.into_bytes().into();
+    read_delimited(
+        || Ok(Box::new(std::io::Cursor::new(text.clone()))),
+        source,
+        layout,
+    )
 }
 
 /// `read_tsv`, and its alias `tsv`.
@@ -477,49 +521,39 @@ fn builtin_read_tsv(name: &str, mut args: Vec<Value>) -> Result<Value> {
     builtin_read_csv(name, args)
 }
 
-fn wants_stream_csv(opts: &Value) -> bool {
-    match opts {
-        Value::Record(m) | Value::Map(m) => m.get("stream").map(|v| v.is_truthy()).unwrap_or(false),
-        _ => false,
-    }
-}
-
-fn extract_csv_options(opts: &Value, path: &str) -> Result<(String, bool)> {
-    match opts {
-        Value::Record(m) | Value::Map(m) => {
-            let sep = m
-                .get("sep")
-                .and_then(|v| match v {
-                    Value::Str(s) => Some(s.clone()),
-                    _ => None,
-                })
-                .unwrap_or_else(|| {
-                    if path.ends_with(".tsv") || path.ends_with(".tab") || path.ends_with(".tsv.gz")
-                    {
-                        "\t".to_string()
-                    } else {
-                        ",".to_string()
-                    }
-                });
-            let has_header = m
-                .get("header")
-                .and_then(|v| match v {
-                    Value::Bool(b) => Some(*b),
-                    _ => None,
-                })
-                .unwrap_or(true);
-            Ok((sep, has_header))
+/// What the options of `read_csv` say, and the file's name where they do not.
+fn layout_of(options: &RecordMap, path: &str, func: &str) -> Result<Layout> {
+    use crate::text_files::{bool_option, str_option};
+    let one = |text: &str| {
+        let mut letters = text.chars();
+        match (letters.next(), letters.next()) {
+            (Some(sep), None) => Ok(sep),
+            _ => Err(BioLangError::type_error(
+                format!("{func}(): sep must be one character, got \"{text}\""),
+                None,
+            )),
         }
-        _ => Err(BioLangError::type_error(
-            "csv() options must be a record like {sep: \",\", header: true}",
-            None,
-        )),
-    }
+    };
+    let name = path.trim_end_matches(".gz").trim_end_matches(".bgz");
+    let sep = match str_option(options, "sep", func)? {
+        Some(sep) => one(sep)?,
+        None if name.ends_with(".tsv") || name.ends_with(".tab") => '\t',
+        None => ',',
+    };
+    let comment = str_option(options, "comment", func)?;
+    Ok(Layout {
+        sep,
+        header: bool_option(options, "header", func)?.unwrap_or(true),
+        comment: comment.filter(|mark| !mark.is_empty()).map(str::to_string),
+    })
 }
 
 /// Write a Table to a delimited file.
 fn write_delimited(table: &Table, path: &str, sep: &str, write_header: bool) -> Result<Value> {
     use std::io::Write;
+    #[cfg(feature = "native")]
+    let mut file = bl_bio::io::OutputFile::create(path)?;
+    #[cfg(not(feature = "native"))]
     let mut file = std::fs::File::create(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
@@ -531,7 +565,11 @@ fn write_delimited(table: &Table, path: &str, sep: &str, write_header: bool) -> 
     let nrows = table.num_rows();
 
     if write_header {
-        let header_line: Vec<&str> = table.columns.iter().map(|s| s.as_str()).collect();
+        let header_line: Vec<String> = table
+            .columns
+            .iter()
+            .map(|name| quote_if_needed(name, sep))
+            .collect();
         writeln!(file, "{}", header_line.join(sep)).map_err(|e| {
             BioLangError::runtime(ErrorKind::IOError, format!("write_csv: {e}"), None)
         })?;
@@ -544,6 +582,9 @@ fn write_delimited(table: &Table, path: &str, sep: &str, write_header: bool) -> 
         })?;
     }
 
+    #[cfg(feature = "native")]
+    file.finish()?;
+
     let mut result = RecordMap::new();
     result.insert("rows".to_string(), Value::Int(nrows as i64));
     result.insert("cols".to_string(), Value::Int(table.columns.len() as i64));
@@ -551,20 +592,22 @@ fn write_delimited(table: &Table, path: &str, sep: &str, write_header: bool) -> 
     Ok(Value::Record((result).into()))
 }
 
+fn quote_if_needed(text: &str, sep: &str) -> String {
+    if text.contains(sep) || text.contains(['"', '\n', '\r']) {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text.to_string()
+    }
+}
+
 fn format_csv_field(val: &Value, sep: &str) -> String {
     match val {
         Value::Nil => String::new(),
-        Value::Str(s) => {
-            if s.contains(sep) || s.contains('"') || s.contains('\n') {
-                format!("\"{}\"", s.replace('"', "\"\""))
-            } else {
-                s.clone()
-            }
-        }
+        Value::Str(s) => quote_if_needed(s, sep),
         Value::Int(i) => i.to_string(),
         Value::Float(f) => f.to_string(),
         Value::Bool(b) => b.to_string(),
-        other => format!("{other}"),
+        other => quote_if_needed(&other.to_string(), sep),
     }
 }
 
@@ -637,116 +680,15 @@ fn extract_write_options(opts: &Value) -> Result<(String, bool)> {
 
 // ── Streaming CSV/TSV iterator ──────────────────────────────────
 
-struct CsvIter {
-    lines: std::io::Lines<Box<dyn BufRead + Send>>,
-    col_names: Vec<String>,
-    sep: char,
-}
-
-impl Iterator for CsvIter {
-    type Item = Value;
-    fn next(&mut self) -> Option<Value> {
-        loop {
-            let line = self.lines.next()?.ok()?;
-            if line.is_empty() {
-                continue;
-            }
-            let fields = parse_csv_line_char(&line, self.sep);
-            let mut map = RecordMap::new();
-            for (i, col) in self.col_names.iter().enumerate() {
-                let val = fields.get(i).map(|s| s.as_str()).unwrap_or("");
-                map.insert(col.clone(), parse_field(val));
-            }
-            return Some(Value::Record((map).into()));
-        }
-    }
-}
-
-fn read_csv_stream(path: &str, sep: &str, has_header: bool) -> Result<Value> {
-    let file = std::fs::File::open(path).map_err(|e| {
-        BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("csv: cannot open '{path}': {e}"),
-            None,
-        )
-    })?;
-    let mut reader: Box<dyn BufRead + Send> = if path.ends_with(".gz") {
-        #[cfg(feature = "native")]
-        {
-            Box::new(std::io::BufReader::new(flate2::read::MultiGzDecoder::new(
-                file,
-            )))
-        }
-        #[cfg(not(feature = "native"))]
-        {
-            return Err(BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("csv: gzip support requires native feature: '{path}'"),
-                None,
-            ));
-        }
-    } else {
-        Box::new(std::io::BufReader::new(file))
-    };
-
-    let sep_char = sep.chars().next().unwrap_or(',');
-
-    let col_names = if has_header {
-        let mut header_line = String::new();
-        reader.read_line(&mut header_line).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("csv: cannot read header: {e}"),
-                None,
-            )
-        })?;
-        // Remove BOM if present
-        let trimmed = if header_line.starts_with('\u{feff}') {
-            &header_line[3..]
-        } else {
-            &header_line
-        };
-        parse_csv_line_char(
-            trimmed.trim_end_matches('\n').trim_end_matches('\r'),
-            sep_char,
-        )
-    } else {
-        // Read first line to determine column count, then chain it back
-        let mut first_line = String::new();
-        reader.read_line(&mut first_line).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("csv: cannot read first line: {e}"),
-                None,
-            )
-        })?;
-        let first_trimmed = first_line.trim_end_matches('\n').trim_end_matches('\r');
-        let ncols = parse_csv_line_char(first_trimmed, sep_char).len();
-        let cols: Vec<String> = (0..ncols).map(|i| format!("col{}", i + 1)).collect();
-        // Chain the first line back with the rest via Read::chain
-        use std::io::Read;
-        let first_bytes = first_line.into_bytes();
-        let chain = std::io::Cursor::new(first_bytes).chain(reader);
-        let chained_reader: Box<dyn BufRead + Send> = Box::new(std::io::BufReader::new(chain));
-        let label = format!("csv:{path}");
-        return Ok(Value::Stream(StreamValue::new(
-            label,
-            Box::new(CsvIter {
-                lines: chained_reader.lines(),
-                col_names: cols,
-                sep: sep_char,
-            }),
-        )));
-    };
-
-    let label = format!("csv:{path}");
-    Ok(Value::Stream(StreamValue::new(
-        label,
-        Box::new(CsvIter {
-            lines: reader.lines(),
-            col_names,
-            sep: sep_char,
-        }),
+fn read_csv_stream(path: &str, layout: &Layout) -> Result<Value> {
+    let mut csv = CsvReader::new(open_delimited(path)?, path, layout)?;
+    let records = std::iter::from_fn(move || {
+        let row = csv.next_row(CsvReader::values).transpose()?;
+        Some(row.map(|row| bl_core::bio_rows::named(csv.columns.iter().cloned(), row)))
+    });
+    Ok(Value::Stream(StreamValue::from_results(
+        format!("csv:{path}"),
+        records,
     )))
 }
 
@@ -757,9 +699,13 @@ mod tests {
     #[test]
     fn in_memory_csv_parser_preserves_rows_and_quoted_fields() {
         let parsed = parse_csv_text(
-            "gene,count,note\nBRCA1,452,\"tumor, suppressor\"\nTP53,890,guardian\n",
-            ",",
-            true,
+            "gene,count,note\nBRCA1,452,\"tumor, suppressor\"\nTP53,890,guardian\n".into(),
+            "x.csv",
+            &Layout {
+                sep: ',',
+                header: true,
+                comment: None,
+            },
         )
         .unwrap();
 

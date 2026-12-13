@@ -47,6 +47,11 @@ var methodCases = map[string]methodCase{
 		1,
 		func(s *Session, a []any) (any, error) { return s.ParseGenbank(a[0]) },
 	},
+	"parse_salmon": {
+		1,
+		1,
+		func(s *Session, a []any) (any, error) { return s.ParseSalmon(a[0]) },
+	},
 	"protein_properties": {
 		1,
 		2,
@@ -56,6 +61,11 @@ var methodCases = map[string]methodCase{
 		1,
 		1,
 		func(s *Session, a []any) (any, error) { return s.ReverseComplement(a[0]) },
+	},
+	"str": {
+		1,
+		1,
+		func(s *Session, a []any) (any, error) { return s.Str(a[0]) },
 	},
 	"str_repeat": {
 		2,

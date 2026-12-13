@@ -264,6 +264,20 @@
         {"call": "str_repeat", "args": ["ACGT", 1000000000000000], "expect": {"ok": false, "error_kind": "MemoryError"}},
         {"eval": "try { zeros(100000000, 100000000) } catch e { \"caught\" }", "expect": {"ok": true, "value": "caught"}}
       ]
+    },
+    {
+      "name": "a number arrives with all its digits",
+      "steps": [
+        { "call": "str", "args": [123456789.12345679], "expect": { "ok": true, "value": "123456789.12345679" } },
+        { "call": "str", "args": [0.1], "expect": { "ok": true, "value": "0.1" } },
+        { "eval": "parse_json(\"[123456789.12345679]\")[0] == 123456789.12345679", "expect": { "ok": true, "value": true } }
+      ]
+    },
+    {
+      "name": "a table with text that is not whole is an error that names the line",
+      "steps": [
+        { "call": "parse_salmon", "args": ["Name\tLength\tEffectiveLength\tTPM\tNumReads\nt1\t1023\t900"], "expect": { "ok": false, "error_contains": "line 2: it has 3 columns" } }
+      ]
     }
   ]
 }

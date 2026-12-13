@@ -22,8 +22,10 @@ static class Methods
         ["parse_alignment"] = (1, 2, (s, a) => Wire.From(s.ParseAlignment(a[0], a.Length > 1 ? a[1] : null))),
         ["parse_blast"] = (1, 2, (s, a) => Wire.From(s.ParseBlast(a[0], a.Length > 1 ? a[1] : null))),
         ["parse_genbank"] = (1, 1, (s, a) => Wire.From(s.ParseGenbank(a[0]))),
+        ["parse_salmon"] = (1, 1, (s, a) => Wire.From(s.ParseSalmon(a[0]))),
         ["protein_properties"] = (1, 2, (s, a) => Wire.From(s.ProteinProperties(a[0], a.Length > 1 ? a[1] : null))),
         ["reverse_complement"] = (1, 1, (s, a) => s.ReverseComplement(a[0])),
+        ["str"] = (1, 1, (s, a) => Wire.From(s.Str(a[0]))),
         ["str_repeat"] = (2, 2, (s, a) => Wire.From(s.StrRepeat(a[0], a[1]))),
         ["tm"] = (1, 2, (s, a) => Wire.From(s.Tm(a[0], a.Length > 1 ? a[1] : null))),
     };

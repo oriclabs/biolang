@@ -4,6 +4,7 @@
 //!            shortest_path, connected_components, network_enrichment.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
+use bl_core::line_reader::{whole, Line, LineReader};
 use bl_core::value::{Arity, Table, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -150,32 +151,31 @@ fn builtin_load_ppi(args: Vec<Value>) -> Result<Value> {
         _ => return Err(BioLangError::type_error("load_ppi() requires Str", None)),
     };
     let min_score: f64 = crate::arguments::number_or(args.get(1), 400.0, "load_ppi", "min_score")?;
-    let mut rows: Vec<Vec<Value>> = Vec::new();
-    for line in text.lines() {
+    let mut first = true;
+    let rows = LineReader::of_text(&text, "load_ppi").all(|line| {
         if line.starts_with('#') || line.trim().is_empty() {
-            continue;
+            return Ok(Line::Skip);
         }
+        let header = std::mem::take(&mut first);
         let cols: Vec<&str> = line.split_whitespace().collect();
-        if cols.len() < 2 {
-            continue;
-        }
-        let p1 = cols[0].to_string();
-        let p2 = cols[1].to_string();
-        // A third column that is not a number marks the header row that
-        // STRING files start with ("protein1 protein2 combined_score"). It
-        // used to be read as an edge between two proteins of those names.
+        let &[p1, p2, ..] = cols.as_slice() else {
+            return Err("it has 1 column, and an interaction has two proteins".to_string());
+        };
         let score: f64 = match cols.get(2) {
             None => 1000.0,
-            Some(text) => match text.parse() {
-                Ok(score) => score,
-                Err(_) => continue,
-            },
+            // STRING files start with "protein1 protein2 combined_score".
+            Some(text) if header && text.parse::<f64>().is_err() => return Ok(Line::Skip),
+            Some(text) => whole(text, "score")?,
         };
         if score < min_score {
-            continue;
+            return Ok(Line::Skip);
         }
-        rows.push(vec![Value::Str(p1), Value::Str(p2), Value::Float(score)]);
-    }
+        Ok(Line::Record(vec![
+            Value::Str(p1.to_string()),
+            Value::Str(p2.to_string()),
+            Value::Float(score),
+        ]))
+    })?;
     Ok(Value::Table(Table::new(
         vec![
             "protein1".to_string(),
