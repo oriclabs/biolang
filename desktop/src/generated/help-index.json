@@ -564,13 +564,13 @@
       "title": "allele_freq",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns, for each row of a vcf_parse table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent.",
-      "body": "# allele_freq\n\nReturns, for each row of a vcf_parse table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent.\n\n## Signature\n\n```biolang\nallele_freq(variants, field=\"AF\") → List\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Returns, for each variant of a list or table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent.",
+      "body": "# allele_freq\n\nReturns, for each variant of a list or table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent.\n\n## Signature\n\n```biolang\nallele_freq(variants, field=\"AF\") → List\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "allele_freq(variants, field=\"AF\") → List",
       "example": null,
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "allele_freq allele_freq(variants, field=\"af\") → list bio returns, for each row of a vcf_parse table, the first number of the info field (default af) as a float, or nil when the field is absent."
+      "keywords": "allele_freq allele_freq(variants, field=\"af\") → list bio returns, for each variant of a list or table, the first number of the info field (default af) as a float, or nil when the field is absent."
     },
     {
       "id": "builtin:allele_freq_spectrum",
@@ -2230,13 +2230,13 @@
       "title": "classify_variants",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Label each Variant in a list as SNP or INDEL: a list of records {chrom, variant_type}.",
-      "body": "# classify_variants\n\nLabel each Variant in a list as SNP or INDEL: a list of records {chrom, variant_type}.\n\n## Signature\n\n```biolang\nclassify_variants(variants) → List[Record{chrom, variant_type}]\n```\n\n**Returns:** `List[Record{chrom, variant_type}]`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Label each variant of a list or table as SNP, INDEL, MNP or OTHER, by its first ALT allele: a list of records {chrom, variant_type}. A * allele is OTHER.",
+      "body": "# classify_variants\n\nLabel each variant of a list or table as SNP, INDEL, MNP or OTHER, by its first ALT allele: a list of records {chrom, variant_type}. A * allele is OTHER.\n\n## Signature\n\n```biolang\nclassify_variants(variants) → List[Record{chrom, variant_type}]\n```\n\n**Returns:** `List[Record{chrom, variant_type}]`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "classify_variants(variants) → List[Record{chrom, variant_type}]",
       "example": null,
       "returnType": "List[Record{chrom, variant_type}]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "classify_variants classify_variants(variants) → list[record{chrom, variant_type}] table label each variant in a list as snp or indel: a list of records {chrom, variant_type}."
+      "keywords": "classify_variants classify_variants(variants) → list[record{chrom, variant_type}] table label each variant of a list or table as snp, indel, mnp or other, by its first alt allele: a list of records {chrom, variant_type}. a * allele is other."
     },
     {
       "id": "builtin:clinvar_gene",
@@ -3644,13 +3644,13 @@
       "title": "decompose_mnp",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns the variant table with each multi-nucleotide substitution (ref and alt of equal length > 1) split into one SNP row per differing base, pos shifted by the offset; other rows are kept as they are.",
-      "body": "# decompose_mnp\n\nReturns the variant table with each multi-nucleotide substitution (ref and alt of equal length > 1) split into one SNP row per differing base, pos shifted by the offset; other rows are kept as they are.\n\n## Signature\n\n```biolang\ndecompose_mnp(variants) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns the variants as a table with each multi-nucleotide substitution (ref and alt of equal length > 1) split into one SNP row per differing base, pos shifted by the offset; other rows are kept as they are.",
+      "body": "# decompose_mnp\n\nReturns the variants as a table with each multi-nucleotide substitution (ref and alt of equal length > 1) split into one SNP row per differing base, pos shifted by the offset; other rows are kept as they are.\n\n## Signature\n\n```biolang\ndecompose_mnp(variants) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "decompose_mnp(variants) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "decompose_mnp decompose_mnp(variants) → table bio returns the variant table with each multi-nucleotide substitution (ref and alt of equal length > 1) split into one snp row per differing base, pos shifted by the offset; other rows are kept as they are."
+      "keywords": "decompose_mnp decompose_mnp(variants) → table bio returns the variants as a table with each multi-nucleotide substitution (ref and alt of equal length > 1) split into one snp row per differing base, pos shifted by the offset; other rows are kept as they are."
     },
     {
       "id": "builtin:deconvolve",
@@ -5198,13 +5198,13 @@
       "title": "filter_pass",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns the rows of a variant table whose FILTER column is PASS, \".\" or empty; a table without a FILTER column comes back whole. The table needs a ref or REF column.",
-      "body": "# filter_pass\n\nReturns the rows of a variant table whose FILTER column is PASS, \".\" or empty; a table without a FILTER column comes back whole. The table needs a ref or REF column.\n\n## Signature\n\n```biolang\nfilter_pass(variants) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns the variants whose FILTER is PASS, \".\" or empty, as a table; a table without a FILTER column comes back whole. Takes a list of Variants or a table with a ref column.",
+      "body": "# filter_pass\n\nReturns the variants whose FILTER is PASS, \".\" or empty, as a table; a table without a FILTER column comes back whole. Takes a list of Variants or a table with a ref column.\n\n## Signature\n\n```biolang\nfilter_pass(variants) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "filter_pass(variants) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "filter_pass filter_pass(variants) → table bio returns the rows of a variant table whose filter column is pass, \".\" or empty; a table without a filter column comes back whole. the table needs a ref or ref column."
+      "keywords": "filter_pass filter_pass(variants) → table bio returns the variants whose filter is pass, \".\" or empty, as a table; a table without a filter column comes back whole. takes a list of variants or a table with a ref column."
     },
     {
       "id": "builtin:filter_reads",
@@ -10560,13 +10560,13 @@
       "title": "normalize_variant",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns the variant table with shared trailing and then leading bases trimmed from ref and alt (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done.",
-      "body": "# normalize_variant\n\nReturns the variant table with shared trailing and then leading bases trimmed from ref and alt (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done.\n\n## Signature\n\n```biolang\nnormalize_variant(variants) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns the variants as a table with the trailing and then leading bases that ref and every alt share trimmed (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done.",
+      "body": "# normalize_variant\n\nReturns the variants as a table with the trailing and then leading bases that ref and every alt share trimmed (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done.\n\n## Signature\n\n```biolang\nnormalize_variant(variants) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "normalize_variant(variants) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "normalize_variant normalize_variant(variants) → table bio returns the variant table with shared trailing and then leading bases trimmed from ref and alt (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done."
+      "keywords": "normalize_variant normalize_variant(variants) → table bio returns the variants as a table with the trailing and then leading bases that ref and every alt share trimmed (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done."
     },
     {
       "id": "builtin:notify",
@@ -14396,13 +14396,13 @@
       "title": "sc_pca",
       "category": "singlecell",
       "collection": "Runtime builtins",
-      "summary": "Runs PCA on a cells x genes matrix (dense or sparse) by block subspace iteration, or Lanczos with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true.",
-      "body": "# sc_pca\n\nRuns PCA on a cells x genes matrix (dense or sparse) by block subspace iteration, or Lanczos with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true.\n\n## Signature\n\n```biolang\nsc_pca(matrix, n_components?, center?, {solver, initial, compact}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean, n_components, converged, sweeps}\n```\n\n## Example\n\n```biolang\nlet pcs = sc_pca(log_counts, 30)  # pcs.scores is cells x components\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 4",
+      "summary": "Runs PCA on a cells x genes matrix (dense or sparse) by block subspace iteration, finished by Lanczos where that is slow to settle, or Lanczos alone with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true.",
+      "body": "# sc_pca\n\nRuns PCA on a cells x genes matrix (dense or sparse) by block subspace iteration, finished by Lanczos where that is slow to settle, or Lanczos alone with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true.\n\n## Signature\n\n```biolang\nsc_pca(matrix, n_components?, center?, {solver, initial, compact}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean, n_components, converged, sweeps}\n```\n\n## Example\n\n```biolang\nlet pcs = sc_pca(log_counts, 30)  # pcs.scores is cells x components\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 1, maximum 4",
       "signature": "sc_pca(matrix, n_components?, center?, {solver, initial, compact}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean, n_components, converged, sweeps}",
       "example": "let pcs = sc_pca(log_counts, 30)  # pcs.scores is cells x components",
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "sc_pca sc_pca(matrix, n_components?, center?, {solver, initial, compact}?) → record{scores, loadings, explained_variance, explained_variance_ratio, mean, n_components, converged, sweeps} singlecell runs pca on a cells x genes matrix (dense or sparse) by block subspace iteration, or lanczos with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true."
+      "keywords": "sc_pca sc_pca(matrix, n_components?, center?, {solver, initial, compact}?) → record{scores, loadings, explained_variance, explained_variance_ratio, mean, n_components, converged, sweeps} singlecell runs pca on a cells x genes matrix (dense or sparse) by block subspace iteration, finished by lanczos where that is slow to settle, or lanczos alone with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true."
     },
     {
       "id": "builtin:sc_scale",
@@ -16832,13 +16832,13 @@
       "title": "titv_ratio",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns the transition/transversion ratio of the single-base substitutions in a vcf_parse table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions.",
-      "body": "# titv_ratio\n\nReturns the transition/transversion ratio of the single-base substitutions in a vcf_parse table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions.\n\n## Signature\n\n```biolang\ntitv_ratio(variants) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns the transition/transversion ratio of the single-base substitutions in a list of Variants or a table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions.",
+      "body": "# titv_ratio\n\nReturns the transition/transversion ratio of the single-base substitutions in a list of Variants or a table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions.\n\n## Signature\n\n```biolang\ntitv_ratio(variants) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "titv_ratio(variants) → Float",
       "example": null,
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "titv_ratio titv_ratio(variants) → float bio returns the transition/transversion ratio of the single-base substitutions in a vcf_parse table (multi-allelic alts counted per allele, indels skipped); inf with no transversions."
+      "keywords": "titv_ratio titv_ratio(variants) → float bio returns the transition/transversion ratio of the single-base substitutions in a list of variants or a table (multi-allelic alts counted per allele, indels skipped); inf with no transversions."
     },
     {
       "id": "builtin:tm",
@@ -17518,13 +17518,13 @@
       "title": "tstv_ratio",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns the transition/transversion ratio over the SNP alleles of a list of Variants (multi-allelic ALTs counted per allele); 0.0 when there are no transversions.",
-      "body": "# tstv_ratio\n\nReturns the transition/transversion ratio over the SNP alleles of a list of Variants (multi-allelic ALTs counted per allele); 0.0 when there are no transversions.\n\n## Signature\n\n```biolang\ntstv_ratio(variants) → Float\n```\n\n## Example\n\n```biolang\nvcf(\"calls.vcf\") |> collect() |> tstv_ratio()  # → 2.0 for A>G, T>C and C>A\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns the transition/transversion ratio over the SNP alleles of a list of Variants or a table (multi-allelic ALTs counted per allele); 0.0 when there are no transversions.",
+      "body": "# tstv_ratio\n\nReturns the transition/transversion ratio over the SNP alleles of a list of Variants or a table (multi-allelic ALTs counted per allele); 0.0 when there are no transversions.\n\n## Signature\n\n```biolang\ntstv_ratio(variants) → Float\n```\n\n## Example\n\n```biolang\nvcf(\"calls.vcf\") |> collect() |> tstv_ratio()  # → 2.0 for A>G, T>C and C>A\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "tstv_ratio(variants) → Float",
       "example": "vcf(\"calls.vcf\") |> collect() |> tstv_ratio()  # → 2.0 for A>G, T>C and C>A",
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "tstv_ratio tstv_ratio(variants) → float bio returns the transition/transversion ratio over the snp alleles of a list of variants (multi-allelic alts counted per allele); 0.0 when there are no transversions."
+      "keywords": "tstv_ratio tstv_ratio(variants) → float bio returns the transition/transversion ratio over the snp alleles of a list of variants or a table (multi-allelic alts counted per allele); 0.0 when there are no transversions."
     },
     {
       "id": "builtin:tsv",
@@ -18036,13 +18036,13 @@
       "title": "variant_stats",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns counts by variant class (per ALT allele), transitions, transversions, Ts/Tv ratio and multi-allelic sites for a table with ref and alt columns.",
-      "body": "# variant_stats\n\nReturns counts by variant class (per ALT allele), transitions, transversions, Ts/Tv ratio and multi-allelic sites for a table with ref and alt columns.\n\n## Signature\n\n```biolang\nvariant_stats(variants) → Record{total, snp, indel, mnp, other, transitions, transversions, ts_tv_ratio, multiallelic}\n```\n\n**Returns:** `Record{total, snp, indel, mnp, other, transitions, transversions, ts_tv_ratio, multiallelic}`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns counts by variant class (per ALT allele), transitions, transversions, Ts/Tv ratio and multi-allelic sites, for a list of Variants or a table with ref and alt columns.",
+      "body": "# variant_stats\n\nReturns counts by variant class (per ALT allele), transitions, transversions, Ts/Tv ratio and multi-allelic sites, for a list of Variants or a table with ref and alt columns.\n\n## Signature\n\n```biolang\nvariant_stats(variants) → Record{total, snp, indel, mnp, other, transitions, transversions, ts_tv_ratio, multiallelic}\n```\n\n**Returns:** `Record{total, snp, indel, mnp, other, transitions, transversions, ts_tv_ratio, multiallelic}`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "variant_stats(variants) → Record{total, snp, indel, mnp, other, transitions, transversions, ts_tv_ratio, multiallelic}",
       "example": null,
       "returnType": "Record{total, snp, indel, mnp, other, transitions, transversions, ts_tv_ratio, multiallelic}",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "variant_stats variant_stats(variants) → record{total, snp, indel, mnp, other, transitions, transversions, ts_tv_ratio, multiallelic} bio returns counts by variant class (per alt allele), transitions, transversions, ts/tv ratio and multi-allelic sites for a table with ref and alt columns."
+      "keywords": "variant_stats variant_stats(variants) → record{total, snp, indel, mnp, other, transitions, transversions, ts_tv_ratio, multiallelic} bio returns counts by variant class (per alt allele), transitions, transversions, ts/tv ratio and multi-allelic sites, for a list of variants or a table with ref and alt columns."
     },
     {
       "id": "builtin:variant_summary",
@@ -18050,13 +18050,13 @@
       "title": "variant_summary",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Counts of SNPs and indels per group, by chromosome unless another field is named.",
-      "body": "# variant_summary\n\nCounts of SNPs and indels per group, by chromosome unless another field is named.\n\n## Signature\n\n```biolang\nvariant_summary(variants, group_field?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Counts of SNPs, indels and other variants per group, with their mean QUAL, by chromosome unless another column or INFO field is named. A vcf_parse table with no field named gives counts by kind instead.",
+      "body": "# variant_summary\n\nCounts of SNPs, indels and other variants per group, with their mean QUAL, by chromosome unless another column or INFO field is named. A vcf_parse table with no field named gives counts by kind instead.\n\n## Signature\n\n```biolang\nvariant_summary(variants, group_field?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "variant_summary(variants, group_field?) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "variant_summary variant_summary(variants, group_field?) → table table counts of snps and indels per group, by chromosome unless another field is named."
+      "keywords": "variant_summary variant_summary(variants, group_field?) → table table counts of snps, indels and other variants per group, with their mean qual, by chromosome unless another column or info field is named. a vcf_parse table with no field named gives counts by kind instead."
     },
     {
       "id": "builtin:variant_type",
@@ -18092,13 +18092,13 @@
       "title": "vcf_filter",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns the rows of a variant table with qual at least min_qual and, when require_pass is true, FILTER exactly PASS; with only the table it is returned unchanged. Needs qual and filter columns.",
-      "body": "# vcf_filter\n\nReturns the rows of a variant table with qual at least min_qual and, when require_pass is true, FILTER exactly PASS; with only the table it is returned unchanged. Needs qual and filter columns.\n\n## Signature\n\n```biolang\nvcf_filter(table, min_qual?, require_pass?) → Table\n```\n\n## Example\n\n```biolang\nread_vcf(\"calls.vcf\") |> table() |> vcf_filter(30.0, true)  # rows with QUAL >= 30 and FILTER PASS\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 3",
+      "summary": "Returns the variants, a list or a table, with qual at least min_qual and, when require_pass is true, FILTER exactly PASS, as a table; with only the variants, all of them. Needs qual and filter columns.",
+      "body": "# vcf_filter\n\nReturns the variants, a list or a table, with qual at least min_qual and, when require_pass is true, FILTER exactly PASS, as a table; with only the variants, all of them. Needs qual and filter columns.\n\n## Signature\n\n```biolang\nvcf_filter(table, min_qual?, require_pass?) → Table\n```\n\n## Example\n\n```biolang\nread_vcf(\"calls.vcf\") |> table() |> vcf_filter(30.0, true)  # rows with QUAL >= 30 and FILTER PASS\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 3",
       "signature": "vcf_filter(table, min_qual?, require_pass?) → Table",
       "example": "read_vcf(\"calls.vcf\") |> table() |> vcf_filter(30.0, true)  # rows with QUAL >= 30 and FILTER PASS",
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "vcf_filter vcf_filter(table, min_qual?, require_pass?) → table bio returns the rows of a variant table with qual at least min_qual and, when require_pass is true, filter exactly pass; with only the table it is returned unchanged. needs qual and filter columns."
+      "keywords": "vcf_filter vcf_filter(table, min_qual?, require_pass?) → table bio returns the variants, a list or a table, with qual at least min_qual and, when require_pass is true, filter exactly pass, as a table; with only the variants, all of them. needs qual and filter columns."
     },
     {
       "id": "builtin:vcf_parse",
@@ -18330,13 +18330,13 @@
       "title": "wilcoxon",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Runs a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. Returns U and rank-biserial r.",
-      "body": "# wilcoxon\n\nRuns a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. Returns U and rank-biserial r.\n\n## Signature\n\n```biolang\nwilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, p_value, effect_size, rank_biserial, method}\n```\n\n## Example\n\n```biolang\nwilcoxon([1.0,2.0,3.0], [4.0,5.0,6.0])  # → Record{u_statistic,p_value,effect_size}\n```\n\n**Returns:** `Record{u_statistic,p_value,effect_size}`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "wilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, p_value, effect_size, rank_biserial, method}",
+      "summary": "Runs a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. u_statistic is the smaller U; u_group_a is the first group's, as SciPy and R give.",
+      "body": "# wilcoxon\n\nRuns a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. u_statistic is the smaller U; u_group_a is the first group's, as SciPy and R give.\n\n## Signature\n\n```biolang\nwilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, u_group_a, p_value, effect_size, rank_biserial, method}\n```\n\n## Example\n\n```biolang\nwilcoxon([1.0,2.0,3.0], [4.0,5.0,6.0])  # → Record{u_statistic,p_value,effect_size}\n```\n\n**Returns:** `Record{u_statistic,p_value,effect_size}`\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "wilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, u_group_a, p_value, effect_size, rank_biserial, method}",
       "example": "wilcoxon([1.0,2.0,3.0], [4.0,5.0,6.0])  # → Record{u_statistic,p_value,effect_size}",
       "returnType": "Record{u_statistic,p_value,effect_size}",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "wilcoxon wilcoxon(a, b, {alternative, method, continuity}?) → record{u_statistic, p_value, effect_size, rank_biserial, method} stats runs a mann-whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. returns u and rank-biserial r."
+      "keywords": "wilcoxon wilcoxon(a, b, {alternative, method, continuity}?) → record{u_statistic, u_group_a, p_value, effect_size, rank_biserial, method} stats runs a mann-whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. u_statistic is the smaller u; u_group_a is the first group's, as scipy and r give."
     },
     {
       "id": "builtin:wilcoxon_paired",

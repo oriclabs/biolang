@@ -172,7 +172,7 @@ func (s *Session) All(list any, fn any) (bool, error) {
 	return asBool("all")(s.Call("all", list, fn))
 }
 
-// AlleleFreq calls the BioLang builtin allele_freq. Returns, for each row of a vcf_parse table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent.
+// AlleleFreq calls the BioLang builtin allele_freq. Returns, for each variant of a list or table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent.
 //
 //	allele_freq(variants, field="AF") → List
 //
@@ -1333,7 +1333,7 @@ func (s *Session) Clamp(value any, minArg any, maxArg any) (float64, error) {
 	return asFloat("clamp")(s.Call("clamp", value, minArg, maxArg))
 }
 
-// ClassifyVariants calls the BioLang builtin classify_variants. Label each Variant in a list as SNP or INDEL: a list of records {chrom, variant_type}.
+// ClassifyVariants calls the BioLang builtin classify_variants. Label each variant of a list or table as SNP, INDEL, MNP or OTHER, by its first ALT allele: a list of records {chrom, variant_type}. A * allele is OTHER.
 //
 //	classify_variants(variants) → List[Record{chrom, variant_type}]
 func (s *Session) ClassifyVariants(variants any) (any, error) {
@@ -2277,7 +2277,7 @@ func (s *Session) DecodeLabels(table any, cols ...any) (Table, error) {
 	return asTable("decode_labels")(s.Call("decode_labels", append([]any{table}, cols...)...))
 }
 
-// DecomposeMnp calls the BioLang builtin decompose_mnp. Returns the variant table with each multi-nucleotide substitution (ref and alt of equal length > 1) split into one SNP row per differing base, pos shifted by the offset; other rows are kept as they are.
+// DecomposeMnp calls the BioLang builtin decompose_mnp. Returns the variants as a table with each multi-nucleotide substitution (ref and alt of equal length > 1) split into one SNP row per differing base, pos shifted by the offset; other rows are kept as they are.
 //
 //	decompose_mnp(variants) → Table
 //
@@ -3352,7 +3352,7 @@ func (s *Session) FilterLowCounts(counts any, optional ...any) (Table, error) {
 	return asTable("filter_low_counts")(s.Call("filter_low_counts", append([]any{counts}, optional...)...))
 }
 
-// FilterPass calls the BioLang builtin filter_pass. Returns the rows of a variant table whose FILTER column is PASS, "." or empty; a table without a FILTER column comes back whole. The table needs a ref or REF column.
+// FilterPass calls the BioLang builtin filter_pass. Returns the variants whose FILTER is PASS, "." or empty, as a table; a table without a FILTER column comes back whole. Takes a list of Variants or a table with a ref column.
 //
 //	filter_pass(variants) → Table
 //
@@ -7064,7 +7064,7 @@ func (s *Session) NormalizeTotal(matrix any, target ...any) (any, error) {
 	return s.Call("normalize_total", append([]any{matrix}, target...)...)
 }
 
-// NormalizeVariant calls the BioLang builtin normalize_variant. Returns the variant table with shared trailing and then leading bases trimmed from ref and alt (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done.
+// NormalizeVariant calls the BioLang builtin normalize_variant. Returns the variants as a table with the trailing and then leading bases that ref and every alt share trimmed (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done.
 //
 //	normalize_variant(variants) → Table
 //
@@ -9817,7 +9817,7 @@ func (s *Session) ScMergeObjects(left any, right any, leftBatch any, rightBatch 
 	return asRecord("sc_merge_objects")(s.Call("sc_merge_objects", left, right, leftBatch, rightBatch))
 }
 
-// ScPca calls the BioLang builtin sc_pca. Runs PCA on a cells x genes matrix (dense or sparse) by block subspace iteration, or Lanczos with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true.
+// ScPca calls the BioLang builtin sc_pca. Runs PCA on a cells x genes matrix (dense or sparse) by block subspace iteration, finished by Lanczos where that is slow to settle, or Lanczos alone with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true.
 //
 //	sc_pca(matrix, n_components?, center?, {solver, initial, compact}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean, n_components, converged, sweeps}
 //
@@ -11690,7 +11690,7 @@ func (s *Session) TimestampMs() (int64, error) {
 	return asInt("timestamp_ms")(s.Call("timestamp_ms"))
 }
 
-// TitvRatio calls the BioLang builtin titv_ratio. Returns the transition/transversion ratio of the single-base substitutions in a vcf_parse table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions.
+// TitvRatio calls the BioLang builtin titv_ratio. Returns the transition/transversion ratio of the single-base substitutions in a list of Variants or a table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions.
 //
 //	titv_ratio(variants) → Float
 //
@@ -12189,7 +12189,7 @@ func (s *Session) TssEnrichmentScore(lengths any, distances any, flank any) (flo
 	return asFloat("tss_enrichment_score")(s.Call("tss_enrichment_score", lengths, distances, flank))
 }
 
-// TstvRatio calls the BioLang builtin tstv_ratio. Returns the transition/transversion ratio over the SNP alleles of a list of Variants (multi-allelic ALTs counted per allele); 0.0 when there are no transversions.
+// TstvRatio calls the BioLang builtin tstv_ratio. Returns the transition/transversion ratio over the SNP alleles of a list of Variants or a table (multi-allelic ALTs counted per allele); 0.0 when there are no transversions.
 //
 //	tstv_ratio(variants) → Float
 //
@@ -12576,7 +12576,7 @@ func (s *Session) Variant(chromOrRecord any, optional ...any) (any, error) {
 	return s.Call("variant", append([]any{chromOrRecord}, optional...)...)
 }
 
-// VariantStats calls the BioLang builtin variant_stats. Returns counts by variant class (per ALT allele), transitions, transversions, Ts/Tv ratio and multi-allelic sites for a table with ref and alt columns.
+// VariantStats calls the BioLang builtin variant_stats. Returns counts by variant class (per ALT allele), transitions, transversions, Ts/Tv ratio and multi-allelic sites, for a list of Variants or a table with ref and alt columns.
 //
 //	variant_stats(variants) → Record{total, snp, indel, mnp, other, transitions, transversions, ts_tv_ratio, multiallelic}
 //
@@ -12585,7 +12585,7 @@ func (s *Session) VariantStats(variants any) (map[string]any, error) {
 	return asRecord("variant_stats")(s.Call("variant_stats", variants))
 }
 
-// VariantSummary calls the BioLang builtin variant_summary. Counts of SNPs and indels per group, by chromosome unless another field is named.
+// VariantSummary calls the BioLang builtin variant_summary. Counts of SNPs, indels and other variants per group, with their mean QUAL, by chromosome unless another column or INFO field is named. A vcf_parse table with no field named gives counts by kind instead.
 //
 //	variant_summary(variants, group_field?) → Table
 //
@@ -12618,7 +12618,7 @@ func (s *Session) Vcf(path any, regionOrOptions ...any) (any, error) {
 	return s.Call("vcf", append([]any{path}, regionOrOptions...)...)
 }
 
-// VcfFilter calls the BioLang builtin vcf_filter. Returns the rows of a variant table with qual at least min_qual and, when require_pass is true, FILTER exactly PASS; with only the table it is returned unchanged. Needs qual and filter columns.
+// VcfFilter calls the BioLang builtin vcf_filter. Returns the variants, a list or a table, with qual at least min_qual and, when require_pass is true, FILTER exactly PASS, as a table; with only the variants, all of them. Needs qual and filter columns.
 //
 //	vcf_filter(table, min_qual?, require_pass?) → Table
 //
@@ -12785,9 +12785,9 @@ func (s *Session) Where(collection any, predicate any) (any, error) {
 	return s.Call("where", collection, predicate)
 }
 
-// Wilcoxon calls the BioLang builtin wilcoxon. Runs a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. Returns U and rank-biserial r.
+// Wilcoxon calls the BioLang builtin wilcoxon. Runs a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. u_statistic is the smaller U; u_group_a is the first group's, as SciPy and R give.
 //
-//	wilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, p_value, effect_size, rank_biserial, method}
+//	wilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, u_group_a, p_value, effect_size, rank_biserial, method}
 //
 // Example, in BioLang:
 //
