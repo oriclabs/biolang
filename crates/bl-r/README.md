@@ -1,23 +1,30 @@
 # biolang for R
 
-The BioLang engine in R: call any of BioLang's builtins with R values, or
-run BioLang code in a session. Vectors, lists, data frames and matrices go
-in and come back as the same.
+Bioinformatics functions for R, from the BioLang engine: sequences, file
+formats, intervals, statistics and more, called as `bl$name()`. Vectors,
+lists, data frames and matrices go in and come back as the same.
 
 ```r
 library(biolang)
 
-bl$gc_content(bl_dna("ATGCGC"))            # 0.666...
-bl$reverse_complement(bl_dna("ATGC"))      # DNA GCAT
-bl_call("mean", c(1, 2, 4.5))              # 2.5
+seq <- bl_dna("ATGCGA")
+bl$gc_content(seq)                         # 0.5
+bl$reverse_complement(seq)                 # DNA TCGCAT
+bl$translate(seq)                          # Protein MR
 
-counts <- data.frame(gene = c("TP53", "MYC", "EGFR"), count = c(120L, 45L, 300L))
-bl_eval("counts |> filter(|r| r.count > 100)", bindings = list(counts = counts))
-
-s <- bl_session()                          # variables and functions of its own
-bl_eval("fn top(t, n) { t |> filter(|r| r.count > n) }", session = s)
-bl_call("top", counts, 100L, session = s)
-bl_close(s)
+# Which genes changed? Two controls, two treated.
+cpm <- data.frame(
+  gene = c("TP53", "MYC", "EGFR"),
+  ctrl_1 = c(120, 45, 300), ctrl_2 = c(131, 48, 291),
+  drug_1 = c(262, 46, 305), drug_2 = c(251, 43, 298)
+)
+# Group labels are whole numbers: 0L and 1L, not 0 and 1.
+result <- bl$diff_expr(cpm, c(0L, 0L, 1L, 1L))
+print(result[c("gene", "log2fc", "padj")], digits = 3)
+#   gene  log2fc   padj
+# 1 TP53  1.0254 0.0105
+# 2  MYC -0.0621 0.4453
+# 3 EGFR  0.0289 0.4453
 ```
 
 ## Installing
@@ -65,6 +72,20 @@ type, so a `Date`, `POSIXct`, `POSIXlt` or `difftime` is refused with an
 `ArgumentError`; send dates as text with `format(x)`. Sequences are checked
 as BioLang's `dna()` checks them. An R function cannot be passed in yet:
 define the function in BioLang with `bl_eval()` and pass its name.
+
+## Running BioLang code
+
+You don't need this to use the functions above. A session keeps variables
+and functions of its own, and `bl_eval()` runs BioLang code in it:
+
+```r
+counts <- data.frame(gene = c("TP53", "MYC"), count = c(120L, 45L))
+
+s <- bl_session()
+bl_eval("fn top(t, n) { t |> filter(|r| r.count > n) }", session = s)
+bl_call("top", counts, 100L, session = s)
+bl_close(s)
+```
 
 ## Behaviour
 

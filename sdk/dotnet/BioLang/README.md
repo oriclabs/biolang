@@ -1,20 +1,35 @@
 # BioLang for .NET
 
-The BioLang bioinformatics engine, through its C interface. The package
+Bioinformatics functions for .NET, from the BioLang engine: sequences, file
+formats, intervals, statistics and more, called as methods. The package
 carries the engine's native library for Windows (x64), Linux (x64, arm64),
 macOS (x64, arm64), Android (arm64, arm, x64) and iOS (device arm64, simulator
 arm64 and x64), so it also works in .NET MAUI, .NET for Android and .NET for
 iOS apps.
 
 ```csharp
-using System.Text.Json.Nodes;
 using BioLang;
 
 using var session = new Session();
-var gc = session.GcContent(Wire.Dna("ATGCGC"));                      // 0.666...
-var first = session.Head(new JsonArray(5, 3, 9), 2);                 // [5, 3]
-session.Eval("fn double(x) { x * 2 }");
-var answer = session.Call("double", 21).ValueOrThrow();              // 42
+
+var seq = Wire.Dna("ATGCGA");
+Console.WriteLine(session.GcContent(seq));               // 0.5
+Console.WriteLine(session.Translate(seq).Seq);           // MR
+
+// Which genes changed? Two controls, two treated.
+var cpm = Wire.Table(
+    ["gene", "ctrl_1", "ctrl_2", "drug_1", "drug_2"],
+    ["TP53", 120, 131, 262, 251],
+    ["MYC", 45, 48, 46, 43],
+    ["EGFR", 300, 291, 305, 298]);
+var result = session.DiffExpr(cpm, Wire.From(new[] { 0, 0, 1, 1 }));
+for (var i = 0; i < result.RowCount; i++)
+{
+    Console.WriteLine($"{result.Column("gene")[i]}: {(double)result.Column("log2fc")[i]!:F3}");
+}
+// TP53: 1.025
+// MYC: -0.062
+// EGFR: 0.029
 ```
 
 ## Builtins as methods

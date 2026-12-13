@@ -1,21 +1,32 @@
 # biolang for Python
 
-The BioLang engine in Python: call any of BioLang's builtins with Python
-values, or run BioLang code in a session. It's one native module with no
-required dependencies; pandas, polars, pyarrow and NumPy are used when you
-pass their values in or ask for them back.
+Bioinformatics functions for Python, from the BioLang engine: sequences,
+file formats, intervals, statistics and more, called like any other Python
+function. It's one native module with no required dependencies; pandas,
+polars, pyarrow and NumPy are used when you pass their values in or ask for
+them back.
 
 ```python
 import biolang as bl
+import pandas as pd
 
-bl.gc_content(bl.DNA("ATGCGC"))          # 0.666...
-bl.DNA("ATGC").reverse_complement()      # DNA("GCAT"): any builtin is a method of a sequence
-bl.mean([1.0, 2.0, 4.5])                 # 2.5
+seq = bl.DNA("ATGCGA")
+bl.gc_content(seq)                       # 0.5
+bl.reverse_complement(seq)               # DNA("TCGCAT")
+bl.translate(seq)                        # Protein("MR")
 
-with bl.Session() as s:
-    s["counts"] = counts_frame           # a pandas, polars or Arrow table
-    s.eval("fn top(t, n) { t |> filter(|r| r.count > n) }")
-    s.call("top", s["counts"], 100).to_pandas()
+# Which genes changed? Two controls, two treated.
+cpm = pd.DataFrame({
+    "gene": ["TP53", "MYC", "EGFR"],
+    "ctrl_1": [120, 45, 300], "ctrl_2": [131, 48, 291],
+    "drug_1": [262, 46, 305], "drug_2": [251, 43, 298],
+})
+result = bl.diff_expr(cpm, [0, 0, 1, 1]).to_pandas()
+print(result[["gene", "log2fc", "padj"]].round(3))
+#    gene  log2fc   padj
+# 0  TP53   1.025  0.011
+# 1   MYC  -0.062  0.445
+# 2  EGFR   0.029  0.445
 ```
 
 ## Installing
@@ -56,13 +67,25 @@ reads them as attributes, and `.to_dict()` gives them all, as BioLang's
 `to_record()` does:
 
 ```python
-v = s.eval('variant("chr1", 100, "A", "G")')
+v = bl.variant("chr1", 100, "A", "G")
 v.pos, v.is_snp          # (100, True)
 v.to_dict()["ref"]       # "A"
 ```
 
-A stream is a Python iterator, read once: `for record in s.eval('fastq("reads.fq")')`.
+A stream is a Python iterator, read once: `for record in bl.fastq("reads.fq")`.
 A function value can be called: `s.call(s.eval("|x| x * 2"), 21)` gives 42.
+
+## Running BioLang code
+
+You don't need this to use the functions above. A session keeps variables
+and functions of its own, and `eval` runs BioLang code in it:
+
+```python
+with bl.Session() as s:
+    s["counts"] = pd.DataFrame({"gene": ["TP53", "MYC"], "count": [120, 45]})
+    s.eval("fn top(t, n) { t |> filter(|r| r.count > n) }")
+    s.call("top", s["counts"], 100).to_pandas()
+```
 
 ## Behaviour
 

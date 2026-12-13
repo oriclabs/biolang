@@ -1,22 +1,34 @@
 # biolang for Dart and Flutter
 
-The BioLang engine in Dart, through its C interface (`crates/bl-ffi`): run
-BioLang code, and call its builtins with Dart values.
+Bioinformatics functions for Dart and Flutter, from the BioLang engine:
+sequences, file formats, intervals, statistics and more, called as methods
+with Dart values.
 
 ```dart
 import 'package:biolang/biolang.dart';
 
-final bioLang = BioLang.open('path/to/biolang.dll');
-final session = bioLang.session();
+void main() {
+  final session = BioLang.open().session();
 
-session.gcContent(const Dna('ATGCGC'));                  // 0.666...
-session.head([5, 3, 9], 2);                              // [5, 3]
-session['counts'] = BlTable(['gene', 'count'], [['TP53', 120], ['MYC', 45]]);
-final top = session.eval('counts |> filter(|r| r.count > 100)') as BlTable;
+  const seq = Dna('ATGCGA');
+  print(session.gcContent(seq)); // 0.5
+  print(session.translate(seq).seq); // MR
 
-final result = await session.evalAsync(longScript);     // off the UI isolate
-session.interrupt();                                    // stops it, from here
-session.close();
+  // Which genes changed? Two controls, two treated.
+  final cpm = BlTable(
+    ['gene', 'ctrl_1', 'ctrl_2', 'drug_1', 'drug_2'],
+    [
+      ['TP53', 120, 131, 262, 251],
+      ['MYC', 45, 48, 46, 43],
+      ['EGFR', 300, 291, 305, 298],
+    ],
+  );
+  final result = session.diffExpr(cpm, [0, 0, 1, 1]);
+  print(result.columns); // [gene, log2fc, pvalue, padj, mean_a, mean_b]
+  print(result.rows.first);
+
+  session.close();
+}
 ```
 
 ## Builtins as methods
@@ -58,6 +70,19 @@ The methods are generated from the builtins the library has
 `call` does the same for any builtin, or a function the session defined, by
 name (pass `null` in its list to give a builtin an explicit nil), and `eval`
 runs BioLang source.
+
+## Running BioLang code
+
+You don't need this to use the methods. `eval` runs BioLang source in the
+session, and `evalAsync` does it off the UI isolate:
+
+```dart
+session['counts'] = BlTable(['gene', 'count'], [['TP53', 120], ['MYC', 45]]);
+final top = session.eval('counts |> filter(|r| r.count > 100)') as BlTable;
+
+final total = await session.evalAsync('sum([1, 2, 3])');
+session.interrupt(); // stops a running call, from here
+```
 
 ## Installing
 
