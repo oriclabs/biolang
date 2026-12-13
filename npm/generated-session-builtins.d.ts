@@ -90,7 +90,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "all"(list: unknown, fn: unknown): boolean;
   /**
-   * Returns, for each row of a vcf_parse table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent.
+   * Returns, for each variant of a list or table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent.
    * BioLang: `allele_freq(variants, field="AF") → List`
    * @category bio
    */
@@ -678,7 +678,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "clamp"(value: unknown, min: unknown, max: unknown): number;
   /**
-   * Label each Variant in a list as SNP or INDEL: a list of records {chrom, variant_type}.
+   * Label each variant of a list or table as SNP, INDEL, MNP or OTHER, by its first ALT allele: a list of records {chrom, variant_type}. A * allele is OTHER.
    * BioLang: `classify_variants(variants) → List[Record{chrom, variant_type}]`
    * @category table
    */
@@ -5093,7 +5093,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "scMergeObjects"(left: unknown, right: unknown, left_batch: unknown, right_batch: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Runs PCA on a cells x genes matrix (dense or sparse) by block subspace iteration, or Lanczos with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true.
+   * Runs PCA on a cells x genes matrix (dense or sparse) by block subspace iteration, finished by Lanczos where that is slow to settle, or Lanczos alone with solver 'lanczos'; returns scores, loadings, explained_variance, explained_variance_ratio, mean and convergence info. n_components defaults to 50, center to true.
    * BioLang: `sc_pca(matrix, n_components?, center?, {solver, initial, compact}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean, n_components, converged, sweeps}`
    * @category singlecell
    * @example let pcs = sc_pca(log_counts, 30)  # pcs.scores is cells x components
@@ -6052,7 +6052,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "timestampMs"(): number | bigint;
   /**
-   * Returns the transition/transversion ratio of the single-base substitutions in a vcf_parse table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions.
+   * Returns the transition/transversion ratio of the single-base substitutions in a list of Variants or a table (multi-allelic ALTs counted per allele, indels skipped); inf with no transversions.
    * BioLang: `titv_ratio(variants) → Float`
    * @category bio
    */
@@ -6297,7 +6297,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "tssEnrichmentScore"(lengths: unknown, distances: unknown, flank: unknown): number;
   /**
-   * Returns the transition/transversion ratio over the SNP alleles of a list of Variants (multi-allelic ALTs counted per allele); 0.0 when there are no transversions.
+   * Returns the transition/transversion ratio over the SNP alleles of a list of Variants or a table (multi-allelic ALTs counted per allele); 0.0 when there are no transversions.
    * BioLang: `tstv_ratio(variants) → Float`
    * @category bio
    * @example vcf("calls.vcf") |> collect() |> tstv_ratio()  # → 2.0 for A>G, T>C and C>A
@@ -6460,7 +6460,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "variant"(chrom_or_record: unknown, pos?: unknown, ref?: unknown, alt?: unknown): BioJsValue;
   /**
-   * Counts of SNPs and indels per group, by chromosome unless another field is named.
+   * Counts of SNPs, indels and other variants per group, with their mean QUAL, by chromosome unless another column or INFO field is named. A vcf_parse table with no field named gives counts by kind instead.
    * BioLang: `variant_summary(variants, group_field?) → Table`
    * @category table
    */
@@ -6479,7 +6479,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "vcf"(path: unknown, region_or_options?: unknown): BioJsValue;
   /**
-   * Returns the rows of a variant table with qual at least min_qual and, when require_pass is true, FILTER exactly PASS; with only the table it is returned unchanged. Needs qual and filter columns.
+   * Returns the variants, a list or a table, with qual at least min_qual and, when require_pass is true, FILTER exactly PASS, as a table; with only the variants, all of them. Needs qual and filter columns.
    * BioLang: `vcf_filter(table, min_qual?, require_pass?) → Table`
    * @category bio
    * @example read_vcf("calls.vcf") |> table() |> vcf_filter(30.0, true)  # rows with QUAL >= 30 and FILTER PASS
@@ -6577,8 +6577,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "where"(collection: unknown, predicate: unknown): BioJsValue;
   /**
-   * Runs a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. Returns U and rank-biserial r.
-   * BioLang: `wilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, p_value, effect_size, rank_biserial, method}`
+   * Runs a Mann-Whitney rank-sum test of two groups: exact when both have under 50 values and no ties, else normal approximation with continuity correction; `method` overrides. u_statistic is the smaller U; u_group_a is the first group's, as SciPy and R give.
+   * BioLang: `wilcoxon(a, b, {alternative, method, continuity}?) → Record{u_statistic, u_group_a, p_value, effect_size, rank_biserial, method}`
    * @category stats
    * @example wilcoxon([1.0,2.0,3.0], [4.0,5.0,6.0])  # → Record{u_statistic,p_value,effect_size}
    */
