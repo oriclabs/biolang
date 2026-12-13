@@ -4,6 +4,7 @@
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::{Arity, Table, Value};
+use std::borrow::Cow;
 
 // ── Registry ─────────────────────────────────────────────────────────
 
@@ -50,18 +51,26 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
     }
 }
 
-fn require_table<'a>(val: &'a Value, func: &str) -> Result<&'a Table> {
-    match val {
-        Value::Table(t) => Ok(t),
-        _ => Err(BioLangError::type_error(
-            format!("{func}() requires Table"),
+/// A table of variants, or the list of Variants that read_vcf() gives.
+fn require_table<'a>(val: &'a Value, func: &str) -> Result<Cow<'a, Table>> {
+    let found = match val {
+        Value::Table(t) => Some(Cow::Borrowed(t)),
+        Value::List(items) => Table::from_variants(items).map(Cow::Owned),
+        _ => None,
+    };
+    found.ok_or_else(|| {
+        BioLangError::type_error(
+            format!(
+                "{func}() requires a List of Variants or a Table, got {}",
+                val.type_of()
+            ),
             None,
-        )),
-    }
+        )
+    })
 }
 
 fn col_index(table: &Table, name: &str, func: &str) -> Result<usize> {
-    table.columns.iter().position(|c| c == name).ok_or_else(|| {
+    table.vcf_col(name).ok_or_else(|| {
         BioLangError::runtime(
             ErrorKind::NameError,
             format!("{func}(): column '{name}' not found"),
@@ -140,7 +149,7 @@ fn builtin_vcf_parse(args: Vec<Value>) -> Result<Value> {
 // ── vcf_filter ───────────────────────────────────────────────────────
 
 fn builtin_vcf_filter(args: Vec<Value>) -> Result<Value> {
-    let table = require_table(&args[0], "vcf_filter")?.clone();
+    let table = require_table(&args[0], "vcf_filter")?.into_owned();
     let min_qual = if args.len() > 1 {
         match &args[1] {
             Value::Float(f) => *f,
@@ -193,8 +202,8 @@ fn builtin_vcf_filter(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_titv_ratio(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "titv_ratio")?;
-    let ref_col = col_index(table, "ref_", "titv_ratio")?;
-    let alt_col = col_index(table, "alt", "titv_ratio")?;
+    let ref_col = col_index(&table, "ref", "titv_ratio")?;
+    let alt_col = col_index(&table, "alt", "titv_ratio")?;
 
     let mut ti = 0u64;
     let mut tv = 0u64;
@@ -235,8 +244,8 @@ fn builtin_titv_ratio(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "variant_summary")?;
-    let ref_col = col_index(table, "ref_", "variant_summary")?;
-    let alt_col = col_index(table, "alt", "variant_summary")?;
+    let ref_col = col_index(&table, "ref", "variant_summary")?;
+    let alt_col = col_index(&table, "alt", "variant_summary")?;
 
     let mut counts = std::collections::HashMap::<&'static str, i64>::new();
 
@@ -249,7 +258,13 @@ fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
             Value::Str(s) => s.as_str(),
             _ => continue,
         };
-        let kind = if r.len() == 1 && a.len() == 1 {
+        // Several ALT alleles are typed by the first, as elsewhere.
+        let a = a.split(',').next().unwrap_or("");
+        let bases = !a.is_empty() && a.bytes().all(|b| b.is_ascii_alphabetic());
+        let kind = if !bases {
+            // `*`, `.` or a symbolic allele such as `<DEL>`.
+            "other"
+        } else if r.len() == 1 && a.len() == 1 {
             "SNP"
         } else if a.len() > r.len() {
             "insertion"
@@ -262,7 +277,7 @@ fn builtin_variant_summary(args: Vec<Value>) -> Result<Value> {
     }
 
     let mut rows = Vec::new();
-    for kind in &["SNP", "insertion", "deletion", "MNV"] {
+    for kind in &["SNP", "insertion", "deletion", "MNV", "other"] {
         if let Some(&cnt) = counts.get(kind) {
             rows.push(vec![Value::Str(kind.to_string()), Value::Int(cnt)]);
         }
@@ -287,7 +302,7 @@ fn builtin_allele_freq(args: Vec<Value>) -> Result<Value> {
         "AF".to_string()
     };
 
-    let info_col = col_index(table, "info", "allele_freq")?;
+    let info_col = col_index(&table, "info", "allele_freq")?;
     let prefix = format!("{}=", field);
 
     let freqs = table

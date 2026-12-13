@@ -4405,36 +4405,43 @@ fn builtin_variant_type(args: &[Value]) -> Result<Value> {
 }
 
 fn builtin_tstv_ratio(args: &[Value]) -> Result<Value> {
-    let items = match &args[0] {
-        Value::List(items) => items,
-        other => {
-            return Err(BioLangError::type_error(
-                format!(
-                    "tstv_ratio() requires List of Variants, got {}",
-                    other.type_of()
-                ),
-                None,
-            ))
+    let refuse = |got: String| {
+        BioLangError::type_error(
+            format!("tstv_ratio() requires a List of Variants or a VCF Table, got {got}"),
+            None,
+        )
+    };
+    let alleles: Vec<(&str, &str)> = match &args[0] {
+        Value::List(items) => items
+            .iter()
+            .filter_map(|item| match item {
+                Value::Variant(v) => Some((v.ref_allele.as_str(), v.alt_allele.as_str())),
+                _ => None,
+            })
+            .collect(),
+        Value::Table(table) => {
+            let (Some(reference), Some(alt)) = (table.vcf_col("ref"), table.vcf_col("alt")) else {
+                return Err(refuse("a Table without ref and alt columns".to_string()));
+            };
+            table
+                .rows
+                .iter()
+                .filter_map(|row| Some((row[reference].as_str()?, row[alt].as_str()?)))
+                .collect()
         }
+        other => return Err(refuse(other.type_of().to_string())),
     };
     let mut transitions = 0u64;
     let mut transversions = 0u64;
-    for item in items.iter() {
-        if let Value::Variant(variant_) = item {
-            let bl_core::value::VariantValue {
-                ref_allele,
-                alt_allele,
-                ..
-            } = &**variant_;
-            for alt in alt_allele.split(',') {
-                if bl_core::bio_core::vcf_ops::classify_variant(ref_allele, alt)
-                    == bl_core::bio_core::VariantType::Snp
-                {
-                    if bl_core::bio_core::vcf_ops::is_transition(ref_allele, alt) {
-                        transitions += 1;
-                    } else {
-                        transversions += 1;
-                    }
+    for (ref_allele, alt_allele) in alleles {
+        for alt in alt_allele.split(',') {
+            if bl_core::bio_core::vcf_ops::classify_variant(ref_allele, alt)
+                == bl_core::bio_core::VariantType::Snp
+            {
+                if bl_core::bio_core::vcf_ops::is_transition(ref_allele, alt) {
+                    transitions += 1;
+                } else {
+                    transversions += 1;
                 }
             }
         }

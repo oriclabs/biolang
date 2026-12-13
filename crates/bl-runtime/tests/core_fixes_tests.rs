@@ -804,3 +804,107 @@ fn kmer_count_refuses_text_that_is_not_nucleotides() {
     // Ambiguity codes and gaps are nucleotide text: they only break windows.
     assert_eq!(shown("kmer_count(\"ACNGG-TT\", 2) |> len()"), "3");
 }
+
+// ── variant functions ────────────────────────────────────────────────────
+
+const VARIANTS: &str = r#"let v = [
+  variant({chrom: "chr1", pos: 100, ref: "A", alt: "G", quality: 50.0, filter: "PASS"}),
+  variant({chrom: "chr1", pos: 200, ref: "TA", alt: "T,TAA", quality: 20.0, filter: "LowQual"}),
+  variant({chrom: "chr2", pos: 300, ref: "AC", alt: "GT", quality: 30.0, filter: "PASS"}),
+  variant({chrom: "chr2", pos: 400, ref: "C", alt: "*", quality: 40.0, filter: "PASS"}),
+  variant({chrom: "chr2", pos: 500, ref: "GCC", alt: "GC", quality: 60.0, filter: "LowQual"})
+]
+"#;
+
+/// It grouped by chromosome whatever field was named.
+#[test]
+fn variant_summary_groups_by_the_field_named() {
+    for input in ["v", "to_table(v)"] {
+        assert_eq!(
+            shown(&format!(
+                r#"{VARIANTS}variant_summary({input}, "filter") |> map(|r| f"{{r.group}}:{{r.total}}:{{r.snps}}:{{r.indels}}:{{r.other}}") |> join(" ")"#
+            )),
+            "PASS:3:1:0:2 LowQual:2:0:2:0",
+            "{input}"
+        );
+        assert_eq!(
+            shown(&format!(
+                r#"{VARIANTS}variant_summary({input}) |> map(|r| f"{{r.group}}:{{r.total}}") |> join(" ")"#
+            )),
+            "chr2:3 chr1:2",
+            "{input}"
+        );
+        assert!(shown(&format!(
+            r#"{VARIANTS}try {{ variant_summary({input}, "nothing") }} catch e {{ str(e) }}"#
+        ))
+        .contains("no variant has a field 'nothing'"));
+    }
+}
+
+/// An MNP was an INDEL, and `*` a SNP.
+#[test]
+fn every_variant_function_gives_a_variant_the_same_kind() {
+    let kinds = "SNP INDEL MNP OTHER INDEL";
+    for input in ["v", "to_table(v)"] {
+        assert_eq!(
+            shown(&format!(
+                r#"{VARIANTS}classify_variants({input}) |> map(|r| r.variant_type) |> join(" ")"#
+            )),
+            kinds
+        );
+    }
+    assert_eq!(
+        shown(&format!(
+            r#"{VARIANTS}len(filter_by(v, "is_snp", "==", true))"#
+        )),
+        "1"
+    );
+    assert_eq!(
+        shown(&format!(
+            r#"{VARIANTS}count_where(v, "variant_type", "==", "INDEL")"#
+        )),
+        "2"
+    );
+}
+
+/// TA>T,TAA was trimmed as one text, giving T>T,TA: another variant.
+#[test]
+fn normalize_variant_trims_all_the_alleles_of_a_site_together() {
+    let normal = |reference: &str, alt: &str| {
+        shown(&format!(
+            r#"let r = normalize_variant(table({{pos: [100], ref: ["{reference}"], alt: ["{alt}"]}}))[0]
+f"{{r.pos}} {{r.ref}} {{r.alt}}""#
+        ))
+    };
+    assert_eq!(normal("TA", "T,TAA"), "100 TA T,TAA");
+    assert_eq!(normal("CTA", "CT,CTAA"), "101 TA T,TAA");
+    assert_eq!(normal("GCC", "GC"), "100 GC G");
+    assert_eq!(normal("ATG", "ACG"), "101 T C");
+    assert_eq!(normal("CAG", "*,CG"), "100 CAG *,CG");
+    assert_eq!(normal("CAG", "<DEL>"), "100 CAG <DEL>");
+}
+
+/// Some took only a table and the others only what read_vcf() gives.
+#[test]
+fn variant_functions_take_a_list_or_a_table() {
+    for call in [
+        "variant_stats(X).total",
+        "nrow(normalize_variant(X))",
+        "nrow(decompose_mnp(X))",
+        "nrow(filter_pass(X))",
+        "nrow(vcf_filter(X, 30))",
+        "len(allele_freq(X))",
+        "tstv_ratio(X)",
+        "nrow(variant_summary(X, \"chrom\"))",
+        "len(classify_variants(X))",
+    ] {
+        let of = |input: &str| shown(&format!("{VARIANTS}{}", call.replace('X', input)));
+        assert_eq!(of("v"), of("to_table(v)"), "{call}");
+        assert_eq!(
+            of("v"),
+            of("rename(to_table(v), \"ref\", \"ref_\")"),
+            "{call} with ref_"
+        );
+    }
+    assert_eq!(shown(&format!("{VARIANTS}nrow(decompose_mnp(v))")), "6");
+}

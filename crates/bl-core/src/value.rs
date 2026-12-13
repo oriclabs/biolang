@@ -778,6 +778,36 @@ impl Table {
         self.columns.iter().position(|c| c == name)
     }
 
+    /// The column of a VCF field: `ref`, `REF` as in the file, or `ref_` as
+    /// vcf_parse() names it.
+    pub fn vcf_col(&self, name: &str) -> Option<usize> {
+        self.col_index(name)
+            .or_else(|| self.col_index(&name.to_uppercase()))
+            .or_else(|| self.col_index(&format!("{name}_")))
+    }
+
+    /// The table of a list of Variants, which is what read_vcf() gives, with
+    /// the columns of [`VariantValue::to_record`]. `None` when the list holds
+    /// anything else.
+    pub fn from_variants(items: &[Value]) -> Option<Table> {
+        let mut rows = Vec::with_capacity(items.len());
+        for item in items {
+            match item {
+                Value::Variant(variant) => {
+                    rows.push(variant.to_record().into_iter().map(|(_, v)| v).collect())
+                }
+                _ => return None,
+            }
+        }
+        let columns = [
+            "chrom", "pos", "id", "ref", "alt", "qual", "filter", "info", "genotype",
+        ];
+        Some(Table::new(
+            columns.iter().map(|c| c.to_string()).collect(),
+            rows,
+        ))
+    }
+
     /// Convert row i to a Record, with its fields in column order.
     pub fn row_to_record(&self, i: usize) -> RecordMap {
         let mut map = RecordMap::new();
