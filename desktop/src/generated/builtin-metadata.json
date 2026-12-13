@@ -3840,12 +3840,12 @@
     },
     {
       "name": "csv",
-      "signature": "csv(path, {sep, header, comment, stream}?) → Table|Stream",
+      "signature": "csv(path, {sep, header, skip, comment, stream}?) → Table|Stream",
       "category": "table",
-      "summary": "Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
+      "summary": "Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
       "parameters": [
         "path",
-        "{sep, header, comment, stream}?"
+        "{sep, header, skip, comment, stream}?"
       ],
       "returnType": "Table|Stream",
       "example": null,
@@ -16152,12 +16152,12 @@
     },
     {
       "name": "read_csv",
-      "signature": "read_csv(path, {sep, header, comment, stream}?) → Table|Stream",
+      "signature": "read_csv(path, {sep, header, skip, comment, stream}?) → Table|Stream",
       "category": "table",
-      "summary": "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
+      "summary": "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
       "parameters": [
         "path",
-        "{sep, header, comment, stream}?"
+        "{sep, header, skip, comment, stream}?"
       ],
       "returnType": "Table|Stream",
       "example": null,

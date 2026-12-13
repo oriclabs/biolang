@@ -2366,12 +2366,12 @@ public sealed partial class Session
     public Table CrossTab(JsonNode? table, JsonNode? rowCol, JsonNode? colCol, JsonNode? options = null) =>
         ReturnType.Table("cross_tab", InvokeBuiltin("cross_tab", 3, [table, rowCol, colCol, options]));
 
-    /// <summary>Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.</summary>
+    /// <summary>Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>csv(path, {sep, header, comment, stream}?) → Table|Stream</c></para>
+    /// <para>BioLang: <c>csv(path, {sep, header, skip, comment, stream}?) → Table|Stream</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <param name="options">Optional: a record of options, {sep, header, comment, stream}.</param>
+    /// <param name="options">Optional: a record of options, {sep, header, skip, comment, stream}.</param>
     /// <returns>The value (Table|Stream), in the wire format.</returns>
     public JsonNode? Csv(JsonNode? path, JsonNode? options = null) =>
         InvokeBuiltin("csv", 1, [path, options]);
@@ -9972,12 +9972,12 @@ public sealed partial class Session
     public Table ReadCram(JsonNode? path, JsonNode? regionOrOptions = null) =>
         ReturnType.Table("read_cram", InvokeBuiltin("read_cram", 1, [path, regionOrOptions]));
 
-    /// <summary>Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.</summary>
+    /// <summary>Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>read_csv(path, {sep, header, comment, stream}?) → Table|Stream</c></para>
+    /// <para>BioLang: <c>read_csv(path, {sep, header, skip, comment, stream}?) → Table|Stream</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <param name="options">Optional: a record of options, {sep, header, comment, stream}.</param>
+    /// <param name="options">Optional: a record of options, {sep, header, skip, comment, stream}.</param>
     /// <returns>The value (Table|Stream), in the wire format.</returns>
     public JsonNode? ReadCsv(JsonNode? path, JsonNode? options = null) =>
         InvokeBuiltin("read_csv", 1, [path, options]);

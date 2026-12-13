@@ -2336,7 +2336,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("read_fasta", "Read a FASTA file into a table, one row per record, with columns id, description, seq and length."),
     ("read_vcf", "Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype."),
     ("read_bed", "Read a BED file into a table; columns include chrom, start and end."),
-    ("read_csv", "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs."),
+    ("read_csv", "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs."),
     ("read_tsv", "Read a tab-separated file into a table, taking column names from the first row. It takes read_csv's options, such as {header: false} and {stream: true}."),
     ("write_csv", "Write a table to a comma-separated file. Options: sep, header."),
     ("write_tsv", "Write a table to a tab-separated file."),
@@ -4883,7 +4883,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("println", "println(values...) → Nil", "core"),
     ("len", "len(collection) → Int", "core"),
     ("type", "type(value) → Str", "core"),
-    ("read_csv", "read_csv(path, {sep, header, comment, stream}?) → Table|Stream", "table"),
+    ("read_csv", "read_csv(path, {sep, header, skip, comment, stream}?) → Table|Stream", "table"),
     ("read_tsv", "read_tsv(path, options?) → Table", "table"),
     ("write_csv", "write_csv(table, path, {sep, header}?) → Record{rows, cols, output}", "table"),
     ("write_tsv", "write_tsv(table, path) → Record{rows, cols, output}", "table"),
@@ -8195,8 +8195,8 @@ mod tests {
     #[test]
     fn an_options_record_is_one_parameter() {
         let (parameters, return_type) =
-            signature_parts("read_csv(path, {sep, header, comment, stream}?) → Table|Stream");
-        assert_eq!(parameters, vec!["path", "{sep, header, comment, stream}?"]);
+            signature_parts("read_csv(path, {sep, header, skip, comment, stream}?) → Table|Stream");
+        assert_eq!(parameters, vec!["path", "{sep, header, skip, comment, stream}?"]);
         assert_eq!(return_type.as_deref(), Some("Table|Stream"));
         let (parameters, return_type) = signature_parts("f(x) → Record{a, b}");
         assert_eq!(parameters, vec!["x"]);
