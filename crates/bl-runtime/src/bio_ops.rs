@@ -655,6 +655,8 @@ fn builtin_diff_expr(args: Vec<Value>) -> Result<Value> {
             .iter()
             .map(|v| match v {
                 Value::Int(n @ (0 | 1)) => Ok(*n as usize),
+                // Labels from R and from CSV columns are often Floats.
+                Value::Float(x) if *x == 0.0 || *x == 1.0 => Ok(*x as usize),
                 Value::Int(n) => Err(BioLangError::type_error(
                     format!("diff_expr() compares two groups, labelled 0 and 1; got {n}"),
                     None,

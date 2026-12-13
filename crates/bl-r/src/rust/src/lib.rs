@@ -606,12 +606,37 @@ fn session_eval(session: Robj, source: &str) -> Robj {
     })
 }
 
+/// One argument of a builtin. `2` is a double in R, and most builtins that
+/// count take only an Int, so a single whole number is sent as one, alone or
+/// as an option in a named list. Vectors, matrices and data frames are data
+/// and stay as they are.
+fn call_argument(object: &Robj) -> std::result::Result<Value, Failure> {
+    let whole = |value: Value| match value {
+        Value::Float(x) if x.fract() == 0.0 && x.abs() < 9_007_199_254_740_992.0 => {
+            Value::Int(x as i64)
+        }
+        other => other,
+    };
+    let value = from_r(object, 0)?;
+    Ok(match (object.rtype(), value) {
+        (Rtype::Doubles, value) => whole(value),
+        (Rtype::List, Value::Record(fields)) => Value::Record(
+            fields
+                .iter()
+                .map(|(name, field)| (name.clone(), whole(field.clone())))
+                .collect::<RecordMap>()
+                .into(),
+        ),
+        (_, value) => value,
+    })
+}
+
 /// @noRd
 #[extendr]
 fn session_call(session: Robj, function: &str, arguments: List) -> Robj {
     let arguments = match arguments
         .values()
-        .map(|argument| from_r(&argument, 0))
+        .map(|argument| call_argument(&argument))
         .collect::<std::result::Result<Vec<_>, _>>()
     {
         Ok(arguments) => arguments,

@@ -177,8 +177,9 @@ export interface BioValuePageOptions {
 /**
  * A value that stays in its session, because it is larger than
  * `maximumInlineBytes` or cannot be copied (a function, for one). Pass it
- * back to `callValue()` or a builtin method as it is; read parts of it with
- * `field()` and `page()`. Reading a property it does not have reads that
+ * back to `callValue()` or a builtin method as it is. A table has `toRows()`
+ * and `column()`, as a small one does, and a table or list can be used in
+ * `for...of`; read parts of a value with `field()` and `page()`. Reading a property it does not have reads that
  * field: `handle.gene` is `handle.field("gene")`. A handle stops working when
  * its session is reset or disposed, or when it is disposed itself.
  */
@@ -210,11 +211,28 @@ export class BioValueHandle {
    */
   field(name: string): BioJsValue;
   /**
-   * Some rows of a table or items of a list, copied: by default the first 100.
+   * Some rows of a table or items of a list, copied. **Only the first 100
+   * unless `limit` asks for more**; `toRows()` gives every row.
    *
    * @throws Error when the handle was disposed.
    */
   page(options?: BioValuePageOptions): BioJsValue;
+  /**
+   * Every row of a table as an object, copied.
+   *
+   * @throws TypeError when the value is not a table.
+   * @throws Error when the handle was disposed.
+   */
+  toRows(): Array<Record<string, BioJsValue>>;
+  /**
+   * One whole column of a table, copied.
+   *
+   * @throws TypeError when the value is not a table.
+   * @throws Error when the table has no such column, or the handle was disposed.
+   */
+  column(name: string): BioJsValue[];
+  /** The rows of a table as objects, or the items of a list, a part at a time. */
+  [Symbol.iterator](): Iterator<any>;
   /**
    * The numbers of a numeric list or a matrix (row by row), copied.
    *

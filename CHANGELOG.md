@@ -16,6 +16,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   pull the dispersion trend down. Genes with an adjusted p-value below 0.05 in
   airway (8 samples): 3,858, where DESeq2 finds 4,000 and 1.9.0 found 5,361. In
   pasilla (7 samples): 1,064, where DESeq2 finds 1,080 and 1.9.0 found 1,329.
+- JavaScript: a table over 1 MB, which stays in the session as a
+  `BioValueHandle`, now has `toRows()` and `column()` as a small one does, and a
+  table or list handle can be used in `for...of`. `page()` gives as many rows as
+  `limit` asks for; it stopped at 1,000 without saying so.
+- R: `bl$head(x, 2)` works. A single whole number was sent as a Float, so a
+  function that needs a count gave an error unless it was written `2L`. Numbers
+  in vectors and data frames are sent as before.
+- `diff_expr()` takes group labels given as `0.0` and `1.0`, as R's
+  `c(0, 0, 1, 1)` are.
 
 ## [1.9.0] - 2026-12-13
 

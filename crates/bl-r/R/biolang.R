@@ -97,6 +97,10 @@ bl_eval <- function(code, bindings = NULL, session = NULL) {
 
 #' Call a BioLang builtin, or a function a session defined, with R values
 #'
+#' A single whole number is sent as a BioLang Int, so \code{2} works where a count
+#' is needed and \code{2L} is not necessary. The numbers in a vector or a data frame
+#' keep their R type.
+#'
 #' @param function_name The builtin's or function's name, as a string.
 #' @param ... The arguments, as R values.
 #' @param session A session from bl_session(); by default the shared one.

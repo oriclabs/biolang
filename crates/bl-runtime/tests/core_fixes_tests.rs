@@ -346,6 +346,19 @@ fn diff_expr_refuses_group_labels_other_than_zero_and_one() {
 }
 
 #[test]
+fn diff_expr_takes_group_labels_that_are_floats() {
+    let fit = |groups: &str| shown(&format!("{COUNTS}diff_expr(counts, {groups})"));
+    assert_eq!(
+        fit("[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]"),
+        fit("[0, 0, 0, 1, 1, 1]")
+    );
+    refuses(
+        &format!("{COUNTS}diff_expr(counts, [0, 0, 0, 1, 1, 0.5])"),
+        "got Float",
+    );
+}
+
+#[test]
 fn diff_expr_refuses_a_label_count_that_does_not_match_the_samples() {
     refuses(
         &format!("{COUNTS}diff_expr(counts, [0, 0, 1, 1])"),
