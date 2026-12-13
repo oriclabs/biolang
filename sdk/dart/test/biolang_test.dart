@@ -106,6 +106,16 @@ void main() {
     }
   });
 
+  test('releaseAll frees what a batch holds', () {
+    final batch = session.eval('[variant("chr1", 100, "A", "G"), '
+        '{v: variant("chr2", 5, "C", "T"), n: 7}]');
+    expect(session.releaseAll(batch), 2);
+    expect(() => session.isSnp((batch as List)[0]),
+        throwsA(kind('ArgumentError')));
+    expect(session.releaseAll(batch), 0);
+    expect(session.releaseAll([1, 'a', null]), 0);
+  });
+
   test('printing reaches onOutput, also before an error', () {
     session.eval('println("hello")');
     expect(printed.toString(), 'hello\n');

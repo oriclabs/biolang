@@ -223,6 +223,27 @@ public sealed partial class Session : IDisposable
             : new Result(false, null, "", "ArgumentError", "only a value sent out by handle can be released");
 
     /// <summary>
+    /// Releases every value sent out by handle in a result: a batch of variants
+    /// or reads from <c>StreamTake</c>, an array or an object. Returns how many it
+    /// released, and passes over those that were released before.
+    /// </summary>
+    public int ReleaseAll(JsonNode? value)
+    {
+        var id = Id;
+        switch (value)
+        {
+            case JsonArray items:
+                return items.Sum(ReleaseAll);
+            case JsonObject held when held["$handle"] is JsonValue handle && handle.TryGetValue(out ulong n):
+                return Native.HandleRelease(id, n) == 0 ? 1 : 0;
+            case JsonObject fields:
+                return fields.Sum(field => ReleaseAll(field.Value));
+            default:
+                return 0;
+        }
+    }
+
+    /// <summary>
     /// Sends what the session prints to <paramref name="onOutput"/> as it is
     /// printed. It runs on the session's engine thread while a call waits;
     /// null puts printing back in each result's Output. The handler must not

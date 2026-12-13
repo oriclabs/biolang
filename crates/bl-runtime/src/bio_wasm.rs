@@ -13,6 +13,7 @@
 //! `__blFetch.sync`.
 
 use std::io::{BufRead, BufReader, Cursor};
+use std::sync::Arc;
 
 use bl_core::bio_rows::{
     as_record, bed_column_name, bed_values, gff_values, named, vcf_variant, GFF_COLUMNS,
@@ -243,18 +244,30 @@ fn open_lines(path: &str, fn_name: &str) -> Result<LineReader> {
     Ok(LineReader::new(open_source(path, fn_name)?, fn_name, path))
 }
 
-/// Every value a reader yields, or the error that stopped it.
-fn collect_all(
+/// A table of every record a reader yields, or the error that stopped it.
+/// Each record becomes its row at once, so that none is held twice.
+pub(crate) fn table_of(
     records: impl Iterator<Item = Value>,
     failure: &StreamFailure,
-) -> Result<Vec<Value>> {
-    let mut values = Vec::new();
+    columns: &[&str],
+) -> Result<Value> {
+    let mut rows = Vec::new();
     for record in records {
-        bl_core::memory::push(&mut values, record, "the result")?;
+        let Value::Record(fields) = record else {
+            continue;
+        };
+        let row = match Arc::try_unwrap(fields) {
+            Ok(fields) => fields.into_values().collect(),
+            Err(shared) => shared.values().cloned().collect(),
+        };
+        bl_core::memory::push(&mut rows, row, "the table")?;
     }
     match failure.error() {
         Some(error) => Err(error),
-        None => Ok(values),
+        None => Ok(Value::Table(Table::new(
+            columns.iter().map(|c| c.to_string()).collect(),
+            rows,
+        ))),
     }
 }
 
@@ -264,13 +277,6 @@ fn record(fields: Vec<(&str, Value)>) -> Value {
         map.insert(key.to_string(), value);
     }
     Value::Record(map.into())
-}
-
-fn record_fields(value: &Value) -> Vec<Value> {
-    match value {
-        Value::Record(map) => map.values().cloned().collect(),
-        _ => Vec::new(),
-    }
 }
 
 // ── Streams ─────────────────────────────────────────────────────
@@ -412,16 +418,11 @@ fn parse_fasta(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args, "read_fasta")?;
     let failure = StreamFailure::new();
     let lines = Lines::open(&path, "read_fasta", failure.clone())?;
-    let records = collect_all(FastaRecords::new(lines, false), &failure)?;
-    Ok(Value::Table(Table::new(
-        vec![
-            "id".into(),
-            "description".into(),
-            "seq".into(),
-            "length".into(),
-        ],
-        records.iter().map(record_fields).collect(),
-    )))
+    table_of(
+        FastaRecords::new(lines, false),
+        &failure,
+        &["id", "description", "seq", "length"],
+    )
 }
 
 // ── FASTQ ───────────────────────────────────────────────────────
@@ -504,17 +505,11 @@ fn parse_fastq(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args, "read_fastq")?;
     let failure = StreamFailure::new();
     let lines = Lines::open(&path, "read_fastq", failure.clone())?;
-    let records = collect_all(FastqRecords::new(lines), &failure)?;
-    Ok(Value::Table(Table::new(
-        vec![
-            "id".into(),
-            "description".into(),
-            "seq".into(),
-            "length".into(),
-            "quality".into(),
-        ],
-        records.iter().map(record_fields).collect(),
-    )))
+    table_of(
+        FastqRecords::new(lines),
+        &failure,
+        &["id", "description", "seq", "length", "quality"],
+    )
 }
 
 // ── VCF, BED, GFF ───────────────────────────────────────────────
@@ -609,7 +604,6 @@ mod streaming_tests {
     use super::*;
     use crate::browser_files;
     use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::Arc;
 
     fn drain(value: Value) -> Result<Vec<Value>> {
         match value {

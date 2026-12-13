@@ -91,7 +91,7 @@ JavaScript values:
 | DNA, RNA, Protein | `BioSequenceValue` (`dna()`, `rna()`, `protein()`) |
 | Table | `BioTableValue` (`table(columns, rows)`) |
 | Matrix | `BioMatrixValue` |
-| anything else (a variant, an interval, a stream...) | `BioOpaqueValue`: its type, text and fields, and a handle, so passed back to the same session it is the value itself; `bl.release(value)` frees it early |
+| anything else (a variant, an interval, a stream...) | `BioOpaqueValue`: its type, text and fields, and a handle, so passed back to the same session it is the value itself; `bl.release(value)` frees it early, and `bl.releaseAll(batch)` all those in a list |
 
 ## The example app
 

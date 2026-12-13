@@ -4,7 +4,7 @@
 // speaks the same spec.
 
 import { BUILTIN_METHODS, type BioLangBuiltins } from './builtins.g';
-import { BioOpaqueValue, type BioJsValue } from './values';
+import { BioOpaqueValue, BioTableValue, type BioJsValue } from './values';
 import { decodeResult, encode, type WireResult } from './wire';
 
 /** The C interface version this package speaks. */
@@ -199,6 +199,29 @@ export class BioLang {
     if (value.handle === null || value.handle <= 0 || this._native.releaseHandle(session, value.handle) !== 0) {
       throw new BioLangError('ArgumentError', `no value with handle ${value.handle} in this session`);
     }
+  }
+
+  /**
+   * Releases every BioOpaqueValue in a value: a batch of variants or
+   * reads from streamTake(), an array, an object, a Map or a table. Returns how many it
+   * released, and passes over those that were released before.
+   */
+  releaseAll(value: unknown): number {
+    const session = this._current();
+    let released = 0;
+    const walk = (item: unknown): void => {
+      if (item instanceof BioOpaqueValue) {
+        if (item.handle !== null && item.handle > 0 && this._native.releaseHandle(session, item.handle) === 0) released += 1;
+      } else if (item instanceof BioTableValue) {
+        item.rows.forEach(walk);
+      } else if (Array.isArray(item) || item instanceof Set || item instanceof Map) {
+        for (const inner of item instanceof Map ? item.values() : item) walk(inner);
+      } else if (item !== null && typeof item === 'object' && !ArrayBuffer.isView(item)) {
+        Object.values(item).forEach(walk);
+      }
+    };
+    walk(value);
+    return released;
   }
 
   /** Closes the session and frees its engine state. Disposing again does nothing. */
