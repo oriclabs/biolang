@@ -88,19 +88,19 @@ internal static partial class Native
     internal static partial IntPtr Eval(ulong session, string source);
 
     [LibraryImport(Library, EntryPoint = "bl_call", StringMarshalling = StringMarshalling.Utf8)]
-    internal static partial IntPtr Call(ulong session, string name, string arguments);
+    internal static partial IntPtr Call(ulong session, string name, ReadOnlySpan<byte> arguments);
 
     [LibraryImport(Library, EntryPoint = "bl_get", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial IntPtr Get(ulong session, string name);
 
     [LibraryImport(Library, EntryPoint = "bl_set", StringMarshalling = StringMarshalling.Utf8)]
-    internal static partial IntPtr Set(ulong session, string name, string value);
+    internal static partial IntPtr Set(ulong session, string name, ReadOnlySpan<byte> value);
 
     [LibraryImport(Library, EntryPoint = "bl_string_free")]
     internal static partial void StringFree(IntPtr text);
 
-    /// <summary>Copies a string the library returned, then frees it.</summary>
-    internal static string Take(IntPtr text)
+    /// <summary>Reads the result JSON the library returned, then frees it.</summary>
+    internal static unsafe Result Take(IntPtr text)
     {
         if (text == IntPtr.Zero)
         {
@@ -108,7 +108,7 @@ internal static partial class Native
         }
         try
         {
-            return Marshal.PtrToStringUTF8(text) ?? "";
+            return Result.Parse(MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)text));
         }
         finally
         {

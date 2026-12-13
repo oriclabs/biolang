@@ -63,6 +63,28 @@ function createBridge(options) {
         return "ERROR:" + String(error?.message ?? error);
       }
     },
+    // One piece of a local file, so fastq(), fasta() and the other streams go
+    // through a file of any size. Null for a URL, a pipe or a file that is
+    // not there: sync() then reads it, or says what is wrong.
+    readChunk(url, offset, length) {
+      if (/^https?:\/\//.test(url)) return null;
+      let file;
+      try {
+        file = fs.openSync(path.resolve(cwd, url), "r");
+      } catch {
+        return null;
+      }
+      try {
+        // A pipe has no positions to read from; it is read whole.
+        if (!fs.fstatSync(file).isFile()) return null;
+        const piece = new Uint8Array(length);
+        return piece.subarray(0, fs.readSync(file, piece, 0, length, offset));
+      } catch (error) {
+        return "ERROR:" + String(error?.message ?? error);
+      } finally {
+        fs.closeSync(file);
+      }
+    },
     // Binary files (.sav, .dta, .xlsx, .pzfx) from the local disk.
     syncBytes(url) {
       if (/^https?:\/\//.test(url)) {

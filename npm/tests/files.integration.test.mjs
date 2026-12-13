@@ -4,11 +4,14 @@
 // native build reads the disk.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import fs, { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
 
+import { BioLang } from "../index.js";
 import { BioLangSession } from "../session.js";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -124,4 +127,30 @@ test("a page that provides neither says how to hand a file over", async () => {
   const result = bl.run('read_excel("cohort.xlsx")');
   assert.equal(result.ok, false);
   assert.match(result.error, /registerFile/);
+});
+
+test("Node reads a file in pieces, not whole", async (t) => {
+  const cwd = mkdtempSync(path.join(tmpdir(), "biolang-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  // Over two pieces of 1 MB, with records that cross from one to the next.
+  const count = 20_000;
+  const reads = Array.from({ length: count }, (_, i) =>
+    `@r${i}\n${"ACGTN".repeat(12)}\n+\n${"I".repeat(60)}\n`).join("");
+  writeFileSync(path.join(cwd, "reads.fastq"), reads);
+  writeFileSync(path.join(cwd, "reads.fastq.gz"), gzipSync(reads));
+
+  const bl = await BioLang.create({ cwd, network: false });
+  const whole = t.mock.method(fs, "readFileSync");
+  for (const file of ["reads.fastq", "reads.fastq.gz"]) {
+    const total = bl.evalValue(
+      `fastq("${file}") |> reduce({n: 0, bases: 0}, |a, r| {n: a.n + 1, bases: a.bases + len(r.seq)})`,
+    );
+    assert.deepEqual({ n: Number(total.n), bases: Number(total.bases) }, { n: count, bases: count * 60 }, file);
+  }
+  const stream = bl.fastq("reads.fastq");
+  assert.equal(bl.streamTake(stream, 2)[1].id, "r1");
+  assert.equal(bl.streamTake(stream, 2)[0].id, "r2");
+  assert.equal(whole.mock.callCount(), 0);
+
+  assert.throws(() => bl.evalValue('fastq("missing.fastq") |> collect()'), /missing\.fastq/);
 });

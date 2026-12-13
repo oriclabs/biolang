@@ -24,7 +24,7 @@ namespace BioLang;
 /// <param name="ErrorMessage">The error's message, or null when the call worked.</param>
 public sealed record Result(bool Ok, JsonNode? Value, string Output, string? ErrorKind, string? ErrorMessage)
 {
-    internal static Result Parse(string json)
+    internal static Result Parse(ReadOnlySpan<byte> json)
     {
         var node = JsonNode.Parse(json)!.AsObject();
         var error = node["error"] as JsonObject;
@@ -84,7 +84,7 @@ public sealed partial class Session : IDisposable
     {
         lock (_calls)
         {
-            return Result.Parse(Native.Take(call(Id)));
+            return Native.Take(call(Id));
         }
     }
 
@@ -127,16 +127,21 @@ public sealed partial class Session : IDisposable
         // Written out rather than put in a JsonArray, which would make each
         // node its child: a node passed to a second call would then throw
         // "the node already has a parent".
-        string json;
+        ReadOnlyMemory<byte> json;
         try
         {
-            json = "[" + string.Join(",", arguments.Select(Wire.ToJson)) + "]";
+            json = Wire.ToJson(writer =>
+            {
+                writer.WriteStartArray();
+                foreach (var argument in arguments) Wire.WriteTo(writer, argument);
+                writer.WriteEndArray();
+            });
         }
         catch (ArgumentException e)
         {
             return Refused(e);
         }
-        return Run(id => Native.Call(id, function, json));
+        return Run(id => Native.Call(id, function, json.Span));
     }
 
     // A value with no wire form fails the call, as BioLang's own refusals do.
@@ -170,16 +175,16 @@ public sealed partial class Session : IDisposable
     /// <summary>Defines a session variable from a wire value.</summary>
     public Result Set(string name, JsonNode? value)
     {
-        string json;
+        ReadOnlyMemory<byte> json;
         try
         {
-            json = Wire.ToJson(value);
+            json = Wire.ToJson(writer => Wire.WriteTo(writer, value));
         }
         catch (ArgumentException e)
         {
             return Refused(e);
         }
-        return Run(id => Native.Set(id, name, json));
+        return Run(id => Native.Set(id, name, json.Span));
     }
 
     /// <summary>
@@ -421,6 +426,7 @@ public static class Wire
     {
         if (value is null) return null;
         if (value is JsonNode node) return node;
+        if (value is string text) return JsonValue.Create(text);
         if (value is IEnumerable sequence and not string and not IDictionary && Column.TryOf(sequence) is { } column)
         {
             return Deferred(new ColumnList(column));
@@ -442,24 +448,25 @@ public static class Wire
         Converters =
         {
             new DoubleConverter(), new SingleConverter(), new DecimalConverter(), new UInt64Converter(),
-            new WireValueConverter(), new ColumnListConverter(), new ColumnTableConverter(),
+            new TextConverter(), new WireValueConverter(), new ColumnListConverter(), new ColumnTableConverter(),
         },
     };
 
-    // A wire value as JSON text. System.Text.Json writes a whole double as 2,
-    // which BioLang reads as an Int, and cannot write NaN or the infinities;
-    // here they are 2.0 and {"$float": "NaN"}.
-    internal static string ToJson(JsonNode? node)
+    // JSON text as the C interface takes it: UTF-8 that ends with a NUL.
+    internal static ReadOnlyMemory<byte> ToJson(Action<Utf8JsonWriter> write)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))
         {
-            Write(writer, node);
+            write(writer);
         }
-        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+        buffer.Write([(byte)0]);
+        return buffer.WrittenMemory;
     }
 
-    // Writes a wire value, as ToJson does, into a writer of the caller's.
+    // Writes a wire value. System.Text.Json writes a whole double as 2, which
+    // BioLang reads as an Int, and cannot write NaN or the infinities; here
+    // they are 2.0 and {"$float": "NaN"}.
     internal static void WriteTo(Utf8JsonWriter writer, JsonNode? node) => Write(writer, node);
 
     private static void Write(Utf8JsonWriter writer, JsonNode? node)
@@ -485,7 +492,10 @@ public static class Wire
                 break;
             // Parsed JSON (a result, or JsonNode.Parse) keeps its own text: 2.0 stays 2.0.
             case JsonValue value when value.TryGetValue<JsonElement>(out var element):
-                element.WriteTo(writer);
+                WriteElement(writer, element);
+                break;
+            case JsonValue value when value.TryGetValue<string>(out var text):
+                WriteText(writer, text);
                 break;
             case JsonValue value when value.TryGetValue<double>(out var number):
                 WriteFloat(writer, number);
@@ -502,6 +512,50 @@ public static class Wire
             default:
                 node.WriteTo(writer);
                 break;
+        }
+    }
+
+    // Utf8JsonWriter refuses a text of more than 166,666,666 characters, which
+    // is less than a human chromosome. A long one is written here in pieces.
+    private const int LongText = 100_000_000;
+
+    private static void WriteText(Utf8JsonWriter writer, string text)
+    {
+        if (text.Length <= LongText)
+        {
+            writer.WriteStringValue(text);
+            return;
+        }
+        const int size = 1 << 20;
+        var json = new ArrayBufferWriter<byte>(text.Length + 2);
+        var piece = new ArrayBufferWriter<byte>(size + 2);
+        using var pieces = new Utf8JsonWriter(piece);
+        json.Write("\""u8);
+        for (int start = 0, length; start < text.Length; start += length)
+        {
+            length = Math.Min(size, text.Length - start);
+            // A pair of surrogates is one character and stays in one piece.
+            if (start + length < text.Length && char.IsHighSurrogate(text[start + length - 1])) length--;
+            piece.ResetWrittenCount();
+            pieces.Reset();
+            pieces.WriteStringValue(text.AsSpan(start, length));
+            pieces.Flush();
+            json.Write(piece.WrittenSpan[1..^1]); // without its quotes
+        }
+        json.Write("\""u8);
+        writer.WriteRawValue(json.WrittenSpan, skipInputValidation: true);
+    }
+
+    private static void WriteElement(Utf8JsonWriter writer, JsonElement element)
+    {
+        try
+        {
+            element.WriteTo(writer);
+        }
+        catch (ArgumentException) when (element.ValueKind == JsonValueKind.String && element.GetString()!.Length > LongText)
+        {
+            // Refused for its length, before anything was written.
+            WriteText(writer, element.GetString()!);
         }
     }
 
@@ -604,7 +658,7 @@ public static class Wire
             public override int Count => values.Length;
             public override void Write(Utf8JsonWriter writer, int index)
             {
-                if (values[index] is { } text) writer.WriteStringValue(text);
+                if (values[index] is { } text) WriteText(writer, text);
                 else writer.WriteNullValue();
             }
         }
@@ -672,6 +726,14 @@ public static class Wire
             writer.WriteEndObject();
             writer.WriteEndObject();
         }
+    }
+
+    private sealed class TextConverter : JsonConverter<string>
+    {
+        public override string? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => reader.GetString();
+        public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) => WriteText(writer, value);
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
+            writer.WritePropertyName(value);
     }
 
     private sealed class DoubleConverter : JsonConverter<double>

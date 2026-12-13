@@ -258,6 +258,23 @@ await Check("Wire.Set and Wire.Table take nodes from an earlier result", () =>
     foreach (var w in wrong) Console.WriteLine($"  {w}");
     return Task.FromResult(wrong.Count == 0);
 });
+// Utf8JsonWriter refuses a text this long, so the SDK writes it in pieces.
+// The pairs of surrogates here fall across the first piece's end.
+await Check("A text longer than System.Text.Json writes goes both ways", () =>
+{
+    using var session = new Session();
+    var head = "a" + string.Concat(Enumerable.Repeat("\U0001F9EC", 600_000)) + "\"\\\n";
+    var text = head + new string('G', 167_000_000 - head.Length);
+    session.Set("text", JsonValue.Create(text)).ValueOrThrow();
+    return Task.FromResult(session.Get("text").Value?.GetValue<string>() == text);
+});
+await Check("A sequence of a whole chromosome's length goes both ways", () =>
+{
+    using var session = new Session();
+    var bases = new string('A', 167_000_000) + "CG";
+    return Task.FromResult(session.ReverseComplement(Wire.From(new Dna(bases))) is { } back
+        && back["$dna"]?.GetValue<string>() is { } letters && letters.Length == bases.Length && letters.StartsWith("CGT"));
+});
 await Check("EvalAsync with a token already cancelled", async () =>
 {
     using var session = new Session();
