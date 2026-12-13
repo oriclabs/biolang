@@ -55,20 +55,16 @@ fn require_table<'a>(val: &'a Value, func: &str) -> Result<&'a Table> {
     }
 }
 
-fn to_f64(v: &Value) -> f64 {
-    match v {
-        Value::Float(f) => *f,
-        Value::Int(n) => *n as f64,
-        _ => 0.0,
-    }
-}
-
 /// Extract the contact matrix as Vec<Vec<f64>> from a square Table.
-fn table_to_matrix(table: &Table) -> Vec<Vec<f64>> {
+fn table_to_matrix(table: &Table, func: &str) -> Result<Vec<Vec<f64>>> {
     table
         .rows
         .iter()
-        .map(|row| row.iter().map(to_f64).collect())
+        .map(|row| {
+            row.iter()
+                .map(|v| bl_core::bio_rows::known_number(v, func))
+                .collect()
+        })
         .collect()
 }
 
@@ -91,7 +87,7 @@ fn builtin_ice_normalize(args: Vec<Value>) -> Result<Value> {
         return Ok(Value::Table(table.clone()));
     }
 
-    let mut mat: Vec<Vec<f64>> = table_to_matrix(table);
+    let mut mat: Vec<Vec<f64>> = table_to_matrix(table, "ice_normalize")?;
 
     // Identify zero rows/cols (masked)
     let row_sum_initial: Vec<f64> = mat.iter().map(|r| r.iter().sum()).collect();
@@ -147,7 +143,7 @@ fn builtin_insulation_score(args: Vec<Value>) -> Result<Value> {
         }
     };
 
-    let mat = table_to_matrix(table);
+    let mat = table_to_matrix(table, "insulation_score")?;
     let n = mat.len();
     if n == 0 {
         return Ok(Value::List((vec![]).into()));
@@ -200,12 +196,12 @@ fn builtin_tad_boundaries(args: Vec<Value>) -> Result<Value> {
             .iter()
             .map(|v| {
                 if matches!(v, Value::Nil) {
-                    f64::NAN
+                    Ok(f64::NAN)
                 } else {
-                    to_f64(v)
+                    bl_core::bio_rows::known_number(v, "tad_boundaries")
                 }
             })
-            .collect(),
+            .collect::<Result<_>>()?,
         _ => {
             return Err(BioLangError::type_error(
                 "tad_boundaries() scores must be List",
@@ -213,7 +209,7 @@ fn builtin_tad_boundaries(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let min_delta = to_f64(&args[1]);
+    let min_delta = bl_core::bio_rows::known_number(&args[1], "tad_boundaries")?;
 
     let n = scores.len();
     let mut boundaries: Vec<Value> = Vec::new();
@@ -237,7 +233,7 @@ fn builtin_tad_boundaries(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_distance_decay(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "distance_decay")?;
-    let mat = table_to_matrix(table);
+    let mat = table_to_matrix(table, "distance_decay")?;
     let n = mat.len();
 
     let col_names = vec!["distance".to_string(), "mean_contact".to_string()];
@@ -275,7 +271,7 @@ fn builtin_expected_contacts(args: Vec<Value>) -> Result<Value> {
         ));
     }
     let col_names = table.columns.clone();
-    let mat = table_to_matrix(table);
+    let mat = table_to_matrix(table, "expected_contacts")?;
     let n = mat.len();
 
     // Compute distance decay

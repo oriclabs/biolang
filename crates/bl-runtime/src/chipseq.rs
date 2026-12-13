@@ -71,14 +71,6 @@ fn to_i64(v: &Value) -> i64 {
     }
 }
 
-fn to_f64(v: &Value) -> f64 {
-    match v {
-        Value::Float(f) => *f,
-        Value::Int(n) => *n as f64,
-        _ => 0.0,
-    }
-}
-
 /// Extract peaks as (chrom, start, end) from a Table.
 fn extract_peaks(table: &Table, func: &str) -> Result<Vec<(String, i64, i64)>> {
     let chrom_col = col_index(table, "chrom", func)?;
@@ -256,7 +248,10 @@ fn builtin_frip_score(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_tss_enrichment(args: Vec<Value>) -> Result<Value> {
     let signal = match &args[0] {
-        Value::List(l) => l.iter().map(to_f64).collect::<Vec<_>>(),
+        Value::List(l) => l
+            .iter()
+            .map(|v| bl_core::bio_rows::known_number(v, "tss_enrichment"))
+            .collect::<Result<Vec<_>>>()?,
         _ => {
             return Err(BioLangError::type_error(
                 "tss_enrichment() signal_values must be List",

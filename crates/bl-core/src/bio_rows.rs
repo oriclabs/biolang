@@ -5,6 +5,59 @@ use crate::error::BioLangError;
 use crate::line_reader::{columns, whole, Line, Parsed};
 use crate::value::{RecordMap, Value};
 
+/// A count or a position: a whole number that is not negative. A Float without
+/// a fraction counts as whole, since R and JSON both write 4 as 4.0.
+pub fn whole_number(value: &Value, func: &str) -> Result<usize, BioLangError> {
+    let n = match value {
+        Value::Int(n) => *n,
+        Value::Float(f) if f.fract() == 0.0 && f.abs() < 9e15 => *f as i64,
+        other => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "{func}() requires Int, got {}{}",
+                    other.type_of(),
+                    other.int_hint()
+                ),
+                None,
+            ))
+        }
+    };
+    usize::try_from(n).map_err(|_| {
+        let reason = if n < 0 {
+            "must not be negative"
+        } else {
+            "is too large"
+        };
+        BioLangError::type_error(format!("{func}(): the number {reason}, got {n}"), None)
+    })
+}
+
+/// The number in a value, for a method that needs every one. A missing value
+/// is refused: taken for 0, it shifts every result worked out from it.
+pub fn known_number(value: &Value, func: &str) -> Result<f64, BioLangError> {
+    match value {
+        Value::Int(n) => Ok(*n as f64),
+        Value::Float(f) if !f.is_nan() => Ok(*f),
+        Value::Float(_) | Value::Nil => Err(BioLangError::type_error(
+            format!("{func}(): the data has a missing value; remove those entries or fill them in first (drop_null, fill_null)"),
+            None,
+        )),
+        other => Err(BioLangError::type_error(
+            format!("{func}() needs a number, got {}", other.type_of()),
+            None,
+        )),
+    }
+}
+
+/// [`known_number`] for a table that may have columns of names among its
+/// numbers: these count as 0.
+pub fn known_cell(value: &Value, func: &str) -> Result<f64, BioLangError> {
+    match value {
+        Value::Int(_) | Value::Float(_) | Value::Nil => known_number(value, func),
+        _ => Ok(0.0),
+    }
+}
+
 /// The fields of a SAM/BAM record as the readers give them: the eleven SAM
 /// columns, then what the flag and CIGAR say. `aligned_read()` values answer
 /// to the same names, so code reading `r.is_mapped` or `r.end_pos` works on

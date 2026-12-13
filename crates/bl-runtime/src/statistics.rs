@@ -78,16 +78,6 @@ fn require_float_list(val: &Value, func: &str) -> Result<Vec<f64>> {
     }
 }
 
-fn require_int(val: &Value, func: &str) -> Result<i64> {
-    match val {
-        Value::Int(n) => Ok(*n),
-        _ => Err(BioLangError::type_error(
-            format!("{func}() requires Int"),
-            None,
-        )),
-    }
-}
-
 fn require_float(val: &Value, func: &str) -> Result<f64> {
     to_f64(val).ok_or_else(|| BioLangError::type_error(format!("{func}() requires a number"), None))
 }
@@ -193,7 +183,7 @@ fn builtin_bonferroni_adjust(args: Vec<Value>) -> Result<Value> {
 fn builtin_bootstrap_ci(args: Vec<Value>) -> Result<Value> {
     let vals = require_float_list(&args[0], "bootstrap_ci")?;
     let n_boot = if args.len() > 1 {
-        (require_int(&args[1], "bootstrap_ci")? as usize).min(10_000)
+        (bl_core::bio_rows::whole_number(&args[1], "bootstrap_ci")?).min(10_000)
     } else {
         1000
     };

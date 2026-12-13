@@ -1265,11 +1265,11 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "substr" => match &args[0] {
             Value::Str(s) => {
-                let start = require_int(&args[1], "substr")? as usize;
+                let start = bl_core::bio_rows::whole_number(&args[1], "substr")?;
                 let chars: Vec<char> = s.chars().collect();
                 let end = if args.len() > 2 {
                     start
-                        .saturating_add(require_int(&args[2], "substr")? as usize)
+                        .saturating_add(bl_core::bio_rows::whole_number(&args[2], "substr")?)
                         .min(chars.len())
                 } else {
                     chars.len()
@@ -1316,7 +1316,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         },
         "head" => {
             let n = if args.len() > 1 {
-                require_int(&args[1], "head")? as usize
+                bl_core::bio_rows::whole_number(&args[1], "head")?
             } else {
                 5
             };
@@ -1352,7 +1352,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "tail" => {
             let n = if args.len() > 1 {
-                require_int(&args[1], "tail")? as usize
+                bl_core::bio_rows::whole_number(&args[1], "tail")?
             } else {
                 5
             };
@@ -1459,7 +1459,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             )),
         },
         "take" => {
-            let n = require_int(&args[1], "take")? as usize;
+            let n = bl_core::bio_rows::whole_number(&args[1], "take")?;
             match args.into_iter().next().unwrap() {
                 Value::Stream(s) => {
                     let mut items = Vec::new();
@@ -1956,7 +1956,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     ))
                 }
             };
-            let size = require_int(&args[1], "chunk")? as usize;
+            let size = bl_core::bio_rows::whole_number(&args[1], "chunk")?;
             if size == 0 {
                 return Err(BioLangError::runtime(
                     ErrorKind::TypeError,
@@ -2014,7 +2014,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         },
         "drop" => {
             let n = if args.len() > 1 {
-                require_int(&args[1], "drop")? as usize
+                bl_core::bio_rows::whole_number(&args[1], "drop")?
             } else {
                 1
             };
@@ -2037,7 +2037,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "window" => {
             // Handle bio sequences: convert to list of single-char sequences
             if let Value::DNA(seq) | Value::RNA(seq) | Value::Protein(seq) = &args[0] {
-                let size = require_int(&args[1], "window")? as usize;
+                let size = bl_core::bio_rows::whole_number(&args[1], "window")?;
                 if size == 0 || size > seq.data.len() {
                     return Ok(Value::List((vec![]).into()));
                 }
@@ -2073,7 +2073,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     ))
                 }
             };
-            let size = require_int(&args[1], "window")? as usize;
+            let size = bl_core::bio_rows::whole_number(&args[1], "window")?;
             if size == 0 {
                 return Err(BioLangError::runtime(
                     ErrorKind::TypeError,
@@ -2222,9 +2222,9 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             let items = match &args[0] {
                 Value::List(l) => l,
                 Value::Str(s) => {
-                    let start = require_int(&args[1], "slice")? as usize;
+                    let start = bl_core::bio_rows::whole_number(&args[1], "slice")?;
                     let end = if args.len() > 2 {
-                        require_int(&args[2], "slice")? as usize
+                        bl_core::bio_rows::whole_number(&args[2], "slice")?
                     } else {
                         s.len()
                     };
@@ -2233,9 +2233,9 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     return Ok(Value::Str(s[start..end].to_string()));
                 }
                 Value::DNA(seq) | Value::RNA(seq) | Value::Protein(seq) => {
-                    let start = require_int(&args[1], "slice")? as usize;
+                    let start = bl_core::bio_rows::whole_number(&args[1], "slice")?;
                     let end = if args.len() > 2 {
-                        require_int(&args[2], "slice")? as usize
+                        bl_core::bio_rows::whole_number(&args[2], "slice")?
                     } else {
                         seq.data.len()
                     };
@@ -2264,9 +2264,9 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                     ))
                 }
             };
-            let start = require_int(&args[1], "slice")? as usize;
+            let start = bl_core::bio_rows::whole_number(&args[1], "slice")?;
             let end = if args.len() > 2 {
-                require_int(&args[2], "slice")? as usize
+                bl_core::bio_rows::whole_number(&args[2], "slice")?
             } else {
                 items.len()
             };
@@ -3931,7 +3931,7 @@ fn builtin_query_nearest(args: &[Value]) -> Result<Value> {
     };
     let pos = require_int(&args[2], "query_nearest")?;
     let k = if args.len() > 3 {
-        require_int(&args[3], "query_nearest")? as usize
+        bl_core::bio_rows::whole_number(&args[3], "query_nearest")?
     } else {
         1
     };
@@ -5742,7 +5742,7 @@ fn builtin_stream_chunks(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let n = require_int(&args[1], "stream_chunks")? as usize;
+    let n = bl_core::bio_rows::whole_number(&args[1], "stream_chunks")?;
     if n == 0 {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -5786,7 +5786,7 @@ fn builtin_stream_take(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let n = require_int(&args[1], "stream_take")? as usize;
+    let n = bl_core::bio_rows::whole_number(&args[1], "stream_take")?;
     let mut result = Vec::new();
     for _ in 0..n {
         match stream.next_checked()? {
@@ -5814,7 +5814,7 @@ fn builtin_stream_skip(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    let n = require_int(&args[1], "stream_skip")? as usize;
+    let n = bl_core::bio_rows::whole_number(&args[1], "stream_skip")?;
     // Skip n items
     for _ in 0..n {
         if stream.next_checked()?.is_none() {

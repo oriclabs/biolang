@@ -139,3 +139,76 @@ fn a_missing_length_or_ratio_is_not_a_number() {
         "[2, nil, 4]"
     );
 }
+
+#[test]
+fn a_missing_value_is_not_a_zero() {
+    let counts = r#"table([{gene: "a", s1: 10, s2: 22}, {gene: "b", s1: 30, s2: nil}, {gene: "c", s1: 8, s2: 13}])"#;
+    let square = r#"table([{a: 0.0, b: 2.0}, {a: nil, b: 0.0}])"#;
+    for call in [
+        format!("size_factors({counts})"),
+        format!("tpm_matrix({counts}, [1000, 2000, 500])"),
+        format!("sample_correlation({counts})"),
+        format!("beta_diversity({counts})"),
+        format!("ice_normalize({square})"),
+        format!("distance_decay({square})"),
+        format!("upgma([\"a\", \"b\"], {square})"),
+        "umap([[1.0, 2.0], [nil, 3.0], [2.0, 5.0]], 2)".to_string(),
+        "neighbor_joining([[0.0, 2.0, 3.0], [2.0, 0.0, nil], [3.0, 4.0, 0.0]])".to_string(),
+        "relative_abundance([1, nil, 3])".to_string(),
+        "relative_abundance([1.0, nan, 3.0])".to_string(),
+        "tss_enrichment([1.0, nil, 3.0], 1)".to_string(),
+        "bliss_synergy(50, nil, 20)".to_string(),
+        "bliss_synergy(50, \"60\", 20)".to_string(),
+        "upgma([\"a\", \"b\", \"c\"], table([{a: 0.0, b: 2.0}, {a: 2.0, b: 0.0}]))".to_string(),
+    ] {
+        let name = call.split('(').next().unwrap();
+        let error = run(&call).expect_err(&call);
+        assert!(error.starts_with(name), "{call}: {error}");
+    }
+}
+
+#[test]
+fn a_missing_value_has_no_rank() {
+    let drugs =
+        r#"table([{drug: "a", ic50: nil}, {drug: "b", ic50: 5.0}, {drug: "c", ic50: 0.1}])"#;
+    assert_eq!(
+        shown(&format!("rank_col({drugs}, \"ic50\").ic50_rank")),
+        "[nil, 2.0, 1.0]"
+    );
+    assert_eq!(shown(&format!("drug_rank({drugs}).drug")), "[c, b, a]");
+    assert_eq!(shown(&format!("drug_rank({drugs}).rank")), "[1, 2, nil]");
+}
+
+#[test]
+fn a_count_is_not_negative() {
+    for call in [
+        "head([1, 2, 3], -1)",
+        "tail([1, 2, 3], -1)",
+        "take([1, 2, 3], -1)",
+        "drop([1, 2, 3], -1)",
+        "chunk([1, 2, 3], -1)",
+        "stream_take(to_stream([1, 2]), -1)",
+        "find_orfs(dna\"ATGAAATTTTAA\", -5)",
+        "kmeans([[1.0], [2.0]], -1)",
+    ] {
+        let error = run(call).expect_err(call);
+        assert!(
+            error.contains("must not be negative, got -"),
+            "{call}: {error}"
+        );
+    }
+    // R writes every plain number as a decimal.
+    assert_eq!(shown("take([1, 2, 3], 2.0)"), "[1, 2]");
+    assert_eq!(shown("stream_take(to_stream([1, 2, 3]), 2.0)"), "[1, 2]");
+    assert!(run("take([1, 2, 3], 1.5)").is_err());
+}
+
+#[test]
+fn a_branch_length_is_a_number() {
+    let error = run(r#"nw_parse("(a:0.1x,b:2);")"#).unwrap_err();
+    assert!(error.contains("'0.1x' is not a number"), "{error}");
+    assert_eq!(
+        shown(r#"nw_parse("(a:1e-3,b:2[&&NHX:S=x],c);").branch_length"#),
+        "[0.0, 0.001, 2.0, 0.0]"
+    );
+}

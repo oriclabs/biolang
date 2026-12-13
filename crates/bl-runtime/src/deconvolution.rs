@@ -53,11 +53,12 @@ fn require_table<'a>(val: &'a Value, func: &str) -> Result<&'a Table> {
     }
 }
 
-fn to_f64(v: &Value) -> f64 {
+/// A number as a Float; anything else is missing.
+fn float_or_nil(v: &Value) -> Value {
     match v {
-        Value::Float(f) => *f,
-        Value::Int(n) => *n as f64,
-        _ => 0.0,
+        Value::Float(f) => Value::Float(*f),
+        Value::Int(n) => Value::Float(*n as f64),
+        _ => Value::Nil,
     }
 }
 
@@ -152,7 +153,7 @@ fn select_columns(table: &Table, cols: &[usize]) -> Table {
 /// Non-negative least squares by coordinate descent.
 /// reference: Table with rows = genes, columns = cell types.
 /// mixture: List<Float> with one value per gene (row).
-fn nnls_solve(mixture: &[f64], reference: &Table) -> Vec<f64> {
+fn nnls_solve(mixture: &[f64], reference: &Table, func: &str) -> Result<Vec<f64>> {
     let n_genes = mixture.len();
     let n_types = reference.columns.len();
 
@@ -161,16 +162,13 @@ fn nnls_solve(mixture: &[f64], reference: &Table) -> Vec<f64> {
     let a: Vec<Vec<f64>> = (0..n_genes)
         .map(|g| {
             (0..n_types)
-                .map(|t| {
-                    if g < reference.rows.len() && t < reference.rows[g].len() {
-                        to_f64(&reference.rows[g][t])
-                    } else {
-                        0.0
-                    }
+                .map(|t| match reference.rows.get(g).and_then(|row| row.get(t)) {
+                    Some(value) => bl_core::bio_rows::known_cell(value, func),
+                    None => Ok(0.0),
                 })
                 .collect()
         })
-        .collect();
+        .collect::<Result<_>>()?;
 
     // Precompute AᵀA and Aᵀb
     let mut ata = vec![vec![0.0f64; n_types]; n_types];
@@ -217,14 +215,24 @@ fn nnls_solve(mixture: &[f64], reference: &Table) -> Vec<f64> {
     if total > 0.0 {
         x.iter_mut().for_each(|v| *v /= total);
     }
-    x
+    Ok(x)
 }
 
 fn builtin_nnls(args: Vec<Value>) -> Result<Value> {
     let mixture = require_float_list(&args[0], "nnls")?;
     let reference = require_table(&args[1], "nnls")?;
 
-    let fracs = nnls_solve(&mixture, reference);
+    if mixture.len() != reference.rows.len() {
+        return Err(BioLangError::type_error(
+            format!(
+                "nnls(): the mixture has {} genes and the reference {}; they must list the same genes in the same order",
+                mixture.len(),
+                reference.rows.len()
+            ),
+            None,
+        ));
+    }
+    let fracs = nnls_solve(&mixture, reference, "nnls")?;
     Ok(Value::List(
         fracs
             .into_iter()
@@ -264,7 +272,7 @@ fn builtin_deconvolve(args: Vec<Value>) -> Result<Value> {
         .collect();
     for &s in &sample_cols {
         let mixture = numeric_column(bulk, s, "deconvolve")?;
-        for (t, fraction) in nnls_solve(&mixture, &reference_matrix)
+        for (t, fraction) in nnls_solve(&mixture, &reference_matrix, "deconvolve")?
             .into_iter()
             .enumerate()
         {
@@ -408,7 +416,7 @@ fn builtin_estimate_purity(args: Vec<Value>) -> Result<Value> {
                         .iter()
                         .enumerate()
                         .filter(|(i, _)| *i != ct_idx)
-                        .map(|(_, v)| Value::Float(to_f64(v)))
+                        .map(|(_, v)| float_or_nil(v))
                         .collect();
                     return Ok(Value::List((vals).into()));
                 }
@@ -425,7 +433,7 @@ fn builtin_estimate_purity(args: Vec<Value>) -> Result<Value> {
         let vals: Vec<Value> = fractions
             .rows
             .iter()
-            .map(|r| Value::Float(to_f64(&r[col_idx])))
+            .map(|r| float_or_nil(&r[col_idx]))
             .collect();
         return Ok(Value::List((vals).into()));
     }

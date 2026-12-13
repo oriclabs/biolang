@@ -72,14 +72,6 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
     }
 }
 
-fn to_f64(v: &Value) -> f64 {
-    match v {
-        Value::Float(f) => *f,
-        Value::Int(n) => *n as f64,
-        _ => 0.0,
-    }
-}
-
 const KNOWN_COLS: &[&str] = &[
     "barcode",
     "raw_clonotype_id",
@@ -284,7 +276,7 @@ fn builtin_clonotype_diversity(args: Vec<Value>) -> Result<Value> {
 fn builtin_clonal_expansion(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "clonal_expansion")?;
     let threshold = if args.len() > 1 {
-        to_f64(&args[1])
+        bl_core::bio_rows::known_number(&args[1], "clonal_expansion")?
     } else {
         0.01
     };

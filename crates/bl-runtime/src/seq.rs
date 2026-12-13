@@ -292,7 +292,7 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "find_orfs" => {
             let seq = get_seq_data(&args[0], "find_orfs")?;
             let min_length = if args.len() > 1 {
-                require_int(&args[1], "find_orfs")? as usize
+                bl_core::bio_rows::whole_number(&args[1], "find_orfs")?
             } else {
                 100
             };
@@ -1435,8 +1435,8 @@ fn builtin_qc_report(args: &[Value]) -> Result<Value> {
 
 fn builtin_primer_design(args: &[Value]) -> Result<Value> {
     let seq = get_seq_data_or_str(&args[0], "primer_design")?.to_uppercase();
-    let target_start = require_int(&args[1], "primer_design")? as usize;
-    let target_end = require_int(&args[2], "primer_design")? as usize;
+    let target_start = bl_core::bio_rows::whole_number(&args[1], "primer_design")?;
+    let target_end = bl_core::bio_rows::whole_number(&args[2], "primer_design")?;
 
     if target_start >= target_end || target_end > seq.len() {
         return Err(BioLangError::runtime(
@@ -3745,7 +3745,7 @@ fn builtin_find_pattern(args: Vec<Value>) -> Result<Value> {
     let seq = get_seq_data_or_str(&args[0], "find_pattern")?;
     let pattern_raw = get_seq_data_or_str(&args[1], "find_pattern")?;
     let max_mm = if args.len() > 2 {
-        require_int(&args[2], "find_pattern")? as usize
+        bl_core::bio_rows::whole_number(&args[2], "find_pattern")?
     } else {
         0
     };
@@ -3812,7 +3812,7 @@ fn builtin_find_pattern(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_kmer_index(args: Vec<Value>) -> Result<Value> {
     let seq = get_seq_data_or_str(&args[0], "kmer_index")?;
-    let k = require_int(&args[1], "kmer_index")? as usize;
+    let k = bl_core::bio_rows::whole_number(&args[1], "kmer_index")?;
 
     if k == 0 || k > seq.len() {
         return Ok(Value::Record(RecordMap::new().into()));
@@ -3853,9 +3853,9 @@ fn builtin_windows(args: Vec<Value>) -> Result<Value> {
         Value::Protein(_) => Some("protein"),
         _ => None,
     };
-    let size = require_int(&args[1], "windows")? as usize;
+    let size = bl_core::bio_rows::whole_number(&args[1], "windows")?;
     let step = if args.len() > 2 {
-        require_int(&args[2], "windows")? as usize
+        bl_core::bio_rows::whole_number(&args[2], "windows")?
     } else {
         1
     };
@@ -3893,7 +3893,7 @@ fn builtin_windows(args: Vec<Value>) -> Result<Value> {
 fn builtin_gc_skew(args: Vec<Value>) -> Result<Value> {
     let seq = get_seq_data_or_str(&args[0], "gc_skew")?;
     let window_size = if args.len() > 1 {
-        require_int(&args[1], "gc_skew")? as usize
+        bl_core::bio_rows::whole_number(&args[1], "gc_skew")?
     } else {
         1000
     };
@@ -4550,12 +4550,12 @@ fn builtin_align_legacy(args: Vec<Value>) -> Result<Value> {
 fn builtin_entropy(args: Vec<Value>) -> Result<Value> {
     let seq = get_seq_data_or_str(&args[0], "entropy")?;
     let window = if args.len() > 1 {
-        require_int(&args[1], "entropy")? as usize
+        bl_core::bio_rows::whole_number(&args[1], "entropy")?
     } else {
         100
     };
     let step = if args.len() > 2 {
-        require_int(&args[2], "entropy")? as usize
+        bl_core::bio_rows::whole_number(&args[2], "entropy")?
     } else {
         1
     };
@@ -4676,7 +4676,7 @@ fn builtin_six_frame_translate(args: Vec<Value>) -> Result<Value> {
 fn builtin_cpg_islands(args: Vec<Value>) -> Result<Value> {
     let seq = get_seq_data_or_str(&args[0], "cpg_islands")?.to_uppercase();
     let min_length = if args.len() > 1 {
-        require_int(&args[1], "cpg_islands")? as usize
+        bl_core::bio_rows::whole_number(&args[1], "cpg_islands")?
     } else {
         200
     };
@@ -4826,7 +4826,7 @@ fn builtin_splice_sites(args: Vec<Value>) -> Result<Value> {
 // ── genomic_bins(chrom_sizes, bin_size) ──────────────────────────────
 
 fn builtin_genomic_bins(args: Vec<Value>) -> Result<Value> {
-    let bin_size = require_int(&args[1], "genomic_bins")? as usize;
+    let bin_size = bl_core::bio_rows::whole_number(&args[1], "genomic_bins")?;
     if bin_size == 0 {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -4866,7 +4866,7 @@ fn builtin_genomic_bins(args: Vec<Value>) -> Result<Value> {
 // ── tile_genome(chrom_sizes, tile_size, overlap=0) ───────────────────
 
 fn builtin_tile_genome(args: Vec<Value>) -> Result<Value> {
-    let tile_size = require_int(&args[1], "tile_genome")? as usize;
+    let tile_size = bl_core::bio_rows::whole_number(&args[1], "tile_genome")?;
     if tile_size == 0 {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -4875,7 +4875,7 @@ fn builtin_tile_genome(args: Vec<Value>) -> Result<Value> {
         ));
     }
     let overlap = if args.len() > 2 {
-        require_int(&args[2], "tile_genome")? as usize
+        bl_core::bio_rows::whole_number(&args[2], "tile_genome")?
     } else {
         0
     };

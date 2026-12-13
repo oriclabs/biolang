@@ -82,6 +82,16 @@ of them need to be worked out again.
 - `tpm_matrix()` took a missing gene length for 1 base, which gave that gene nearly
   all of the TPM; it is now an error. `cn_call()` gave 2 copies to a segment
   without a ratio, and gives `nil` now.
+- **A missing value was taken for 0.** In a table or matrix given to
+  `size_factors`, `tpm_matrix`, `sample_correlation`, `beta_diversity`, `umap`,
+  `tsne`, `leiden`, `upgma`, `neighbor_joining`, `nnls`, `crispr_qc`,
+  `cnv_summary`, `taxonomic_collapse`, the Hi-C functions and the methylation
+  functions. It is now an error that says so, as in the other statistics.
+  `rank_col()` ranked it lowest and `drug_rank()` put a drug without an IC50
+  first: both leave the rank missing now. `upgma()` and `nnls()` also filled a
+  table that was too small with zeros.
+- `nw_parse()` read a branch length that is not a number, such as `0.1x`, as
+  another leaf of the tree. It is now an error.
 - `median()` and `quantile()` of a list with NaN in it are NaN, as `mean()` is. They
   gave a number that depended on where the NaN was.
 - `p_adjust()` leaves NaN as it is and corrects for the other p-values, as R does.
@@ -157,6 +167,10 @@ of them need to be worked out again.
 - Reading a stream in batches with `stream_take()` stops with an empty list. When
   the last batch was not full, the call after it gave the error "stream already
   consumed", so the loop in the SDK guides failed for most files.
+- A negative count is an error. `head(x, -1)`, `take`, `tail` and others gave
+  the whole list, and `find_orfs(seq, -5)` nothing.
+- From R, counts that a function requires can be written as plain numbers too:
+  `bl$stream_take(stream, 5000)`. It had to be `5000L`.
 - `head()`, `take()`, `stream_take()`, `stream_chunks()` and `stream_batch()` with
   a very large count no longer reserve memory for all of it first.
 - `ppois()`, `pbinom()`, `phyper()`, `qpois()` and `qbinom()` take the same time

@@ -179,11 +179,11 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "subseq" => {
             let seq_val = &args[0];
-            let start = require_int(&args[1], "subseq")? as usize;
+            let start = bl_core::bio_rows::whole_number(&args[1], "subseq")?;
             let data = get_seq_data(seq_val, "subseq")?;
 
             let end = if args.len() > 2 {
-                require_int(&args[2], "subseq")? as usize
+                bl_core::bio_rows::whole_number(&args[2], "subseq")?
             } else {
                 data.len()
             };
@@ -250,7 +250,7 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "find_orfs" => {
             let seq = get_seq_data(&args[0], "find_orfs")?;
             let min_length = if args.len() > 1 {
-                require_int(&args[1], "find_orfs")? as usize
+                bl_core::bio_rows::whole_number(&args[1], "find_orfs")?
             } else {
                 100 // default minimum ORF length in bases
             };
@@ -2042,21 +2042,6 @@ fn wants_no_stream(args: &[Value]) -> bool {
             if let Some(v) = opts.get("table") {
                 return v.is_truthy();
             }
-        }
-    }
-    false
-}
-
-/// Check if second arg is a Record with `stream: true`.
-/// For fasta/fastq: check if user explicitly passed {stream: false} to get table mode.
-fn wants_stream(args: &[Value]) -> bool {
-    if args.len() > 1 {
-        // Mirror of the string form accepted by `wants_no_stream`.
-        if let Value::Str(mode) = &args[1] {
-            return mode.eq_ignore_ascii_case("stream");
-        }
-        if let Value::Record(opts) = &args[1] {
-            return opts.get("stream").map(|v| v.is_truthy()).unwrap_or(false);
         }
     }
     false

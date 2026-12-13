@@ -147,7 +147,7 @@ pub(crate) fn parse_newick(s: &str) -> Result<Vec<Node>> {
             ')' => {
                 // Close current group; parse optional label and branch length
                 i += 1;
-                let (label, bl, consumed) = parse_label_and_bl(&chars, i);
+                let (label, bl, consumed) = parse_label_and_bl(&chars, i)?;
                 i += consumed;
                 let node_id = stack.pop().ok_or_else(|| {
                     BioLangError::runtime(
@@ -167,7 +167,7 @@ pub(crate) fn parse_newick(s: &str) -> Result<Vec<Node>> {
             }
             _ => {
                 // Leaf: parse label and branch length
-                let (label, bl, consumed) = parse_label_and_bl(&chars, i);
+                let (label, bl, consumed) = parse_label_and_bl(&chars, i)?;
                 i += consumed;
                 let parent = stack.last().copied().unwrap_or(-1);
                 nodes.push(Node {
@@ -184,7 +184,7 @@ pub(crate) fn parse_newick(s: &str) -> Result<Vec<Node>> {
 }
 
 /// Parse `label:branch_length` starting at position i; return (label, bl, chars_consumed).
-fn parse_label_and_bl(chars: &[char], start: usize) -> (String, f64, usize) {
+fn parse_label_and_bl(chars: &[char], start: usize) -> Result<(String, f64, usize)> {
     let mut i = start;
     let mut label = String::new();
     // Read label (stops at : , ) ( whitespace)
@@ -196,18 +196,22 @@ fn parse_label_and_bl(chars: &[char], start: usize) -> (String, f64, usize) {
     if i < chars.len() && chars[i] == ':' {
         i += 1;
         let mut bl_str = String::new();
-        while i < chars.len()
-            && (chars[i].is_ascii_digit()
-                || chars[i] == '.'
-                || chars[i] == '-'
-                || chars[i] == '+'
-                || chars[i] == 'e'
-                || chars[i] == 'E')
-        {
+        while i < chars.len() && !matches!(chars[i], ',' | ')' | '(' | ';') {
             bl_str.push(chars[i]);
             i += 1;
         }
-        bl = bl_str.parse().unwrap_or(0.0);
+        if !bl_str.is_empty() {
+            bl = bl_str
+                .parse()
+                .ok()
+                .filter(|length: &f64| length.is_finite())
+                .ok_or_else(|| {
+                    BioLangError::type_error(
+                        format!("nw_parse(): the branch length '{bl_str}' is not a number"),
+                        None,
+                    )
+                })?;
+        }
     }
     let label: String = label
         .trim()
@@ -221,7 +225,7 @@ fn parse_label_and_bl(chars: &[char], start: usize) -> (String, f64, usize) {
             other => other,
         })
         .collect();
-    (label, bl, i - start)
+    Ok((label, bl, i - start))
 }
 
 pub(crate) fn nodes_to_table(nodes: &[Node]) -> Value {
@@ -297,14 +301,6 @@ fn require_table<'a>(val: &'a Value, func: &str) -> Result<&'a Table> {
             format!("{func}() requires Table"),
             None,
         )),
-    }
-}
-
-fn to_f64(v: &Value) -> f64 {
-    match v {
-        Value::Float(f) => *f,
-        Value::Int(n) => *n as f64,
-        _ => 0.0,
     }
 }
 
@@ -535,13 +531,21 @@ fn builtin_upgma(args: Vec<Value>) -> Result<Value> {
     let mut dist: Vec<Vec<f64>> = dist_table
         .rows
         .iter()
-        .map(|row| row.iter().map(to_f64).collect::<Vec<f64>>())
-        .collect::<Vec<Vec<f64>>>();
-
-    // Pad or trim to n×n
-    dist.resize(n, vec![0.0_f64; n]);
-    for row in dist.iter_mut() {
-        row.resize(n, 0.0_f64);
+        .map(|row| {
+            row.iter()
+                .map(|v| bl_core::bio_rows::known_number(v, "upgma"))
+                .collect()
+        })
+        .collect::<Result<_>>()?;
+    if dist.len() != n || dist.iter().any(|row| row.len() != n) {
+        return Err(BioLangError::type_error(
+            format!(
+                "upgma() needs a distance from every label to every other: {n} labels, and a table of {} rows and {} columns",
+                dist.len(),
+                dist_table.columns.len()
+            ),
+            None,
+        ));
     }
 
     // UPGMA: each cluster is represented by a Newick string and a size

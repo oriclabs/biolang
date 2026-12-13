@@ -73,14 +73,6 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
     }
 }
 
-fn to_f64(v: &Value) -> f64 {
-    match v {
-        Value::Float(f) => *f,
-        Value::Int(n) => *n as f64,
-        _ => 0.0,
-    }
-}
-
 fn require_int_list(val: &Value, func: &str) -> Result<Vec<usize>> {
     match val {
         Value::List(items) => items
@@ -463,16 +455,11 @@ fn builtin_crispr_qc(args: Vec<Value>) -> Result<Value> {
         .map(|row| {
             sample_cols
                 .iter()
-                .map(|&ci| {
-                    if ci < row.len() {
-                        to_f64(&row[ci])
-                    } else {
-                        0.0
-                    }
-                })
+                .filter_map(|&ci| row.get(ci))
+                .map(|count| bl_core::bio_rows::known_cell(count, "crispr_qc"))
                 .sum()
         })
-        .collect();
+        .collect::<Result<_>>()?;
 
     let zero_count_guides = totals.iter().filter(|&&t| t == 0.0).count() as i64;
 
