@@ -245,6 +245,12 @@ of them need to be worked out again.
 - `shell(command, {cwd: "folder"})` runs the command in that folder. The record
   was given to the command as its input.
   `nil` as input is no input; the command got the text "nil".
+- `write_fasta`, `write_fastq`, `write_bed`, `write_bedgraph`, `write_vcf` and
+  `write_gff` say which record lacks a field the file needs, and what its fields
+  are called. Given `sequence` for `seq` they wrote empty sequences, without a
+  start they wrote 0, and an item that is no record was left out, all without a
+  word. `write_fastq` also refuses a read with more or fewer qualities than bases.
+  No file is left behind.
 - `read_csv` and `write_csv` take `separator` for `sep`, and `read_csv` the number
   of lines to `skip` before the header. The documentation named both, but with
   `separator` the whole line became one column.
