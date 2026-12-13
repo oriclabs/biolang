@@ -1,16 +1,14 @@
 # biolang for Go
 
-The BioLang engine in Go, through its C interface (`crates/bl-ffi`): run
-BioLang code, and call its builtins with Go values.
+Bioinformatics functions for Go, from the BioLang engine: sequences, file
+formats, intervals, statistics and more, called as methods with Go values.
 
 ```go
 package main
 
 import (
-	"context"
 	"fmt"
 	"log"
-	"time"
 
 	biolang "github.com/oriclabs/biolang/sdk/go"
 )
@@ -26,20 +24,27 @@ func main() {
 	}
 	defer s.Close()
 
-	gc, err := s.GcContent(biolang.DNA("ATGCGC"))
-	fmt.Println(gc, err) // 0.6666666666666666 <nil>
-	first, err := s.Head([]int{5, 3, 9}, 2)
-	fmt.Println(first, err) // [5 3] <nil>
+	seq := biolang.DNA("ATGCGA")
+	gc, err := s.GcContent(seq)
+	fmt.Println(gc, err) // 0.5 <nil>
+	protein, err := s.Translate(seq)
+	fmt.Println(protein, err) // MR <nil>
 
-	s.Set("counts", biolang.Table{Columns: []string{"gene", "count"},
-		Rows: [][]any{{"TP53", 120}, {"MYC", 45}}})
-	top, err := s.Eval("counts |> filter(|r| r.count > 100)") // a biolang.Table
-	fmt.Println(top, err)
-
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	_, err = s.EvalContext(ctx, "while true { }") // stopped when ctx ends
-	fmt.Println(err)
+	// Which genes changed? Two controls, two treated.
+	cpm := biolang.Table{
+		Columns: []string{"gene", "ctrl_1", "ctrl_2", "drug_1", "drug_2"},
+		Rows: [][]any{
+			{"TP53", 120, 131, 262, 251},
+			{"MYC", 45, 48, 46, 43},
+			{"EGFR", 300, 291, 305, 298},
+		},
+	}
+	result, err := s.DiffExpr(cpm, []int{0, 0, 1, 1})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(result.Columns) // [gene log2fc pvalue padj mean_a mean_b]
+	fmt.Println(result.Rows[0])
 }
 ```
 
@@ -82,6 +87,21 @@ The methods are generated from the builtins the library has
 (`scripts/generate-sdk-methods.mjs`); each one calls its builtin by name.
 `Call` does the same for any builtin, or a function the session defined,
 by name, and `Eval` runs BioLang source.
+
+## Running BioLang code
+
+You don't need this to use the methods. `Eval` runs BioLang source in the
+session, and `EvalContext` stops it when the context ends:
+
+```go
+s.Set("counts", biolang.Table{Columns: []string{"gene", "count"},
+	Rows: [][]any{{"TP53", 120}, {"MYC", 45}}})
+top, err := s.Eval("counts |> filter(|r| r.count > 100)") // a biolang.Table
+
+ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+defer cancel()
+_, err = s.EvalContext(ctx, "while true { }") // stopped when ctx ends
+```
 
 ## Installing
 

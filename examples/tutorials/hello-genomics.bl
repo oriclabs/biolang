@@ -14,11 +14,11 @@ println(type(seq))         # DNA
 
 let counts = base_counts(seq)
 println(counts)
-# {A: 4, T: 4, G: 5, C: 4}
+# {A: 4, C: 4, G: 5, GC: 0.5294117647058824, N: 0, T: 4, total: 17}
 
 let gc = gc_content(seq)
-println(gc)          # 0.5294
-println(gc * 100.0)  # 52.94
+println(gc)          # 0.5294117647058824
+println(gc * 100.0)  # 52.94117647058824
 
 let at = 1.0 - gc
 println(f"AT content: {at * 100.0}%")
@@ -52,7 +52,7 @@ let protein = gene
   |> transcribe()
   |> translate()
 
-println(protein)          # MASK*
+println(protein)          # MASK
 println(type(protein))    # Protein
 
 # ── 6. Slicing Sequences ─────────────────────────────────────
