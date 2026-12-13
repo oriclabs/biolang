@@ -8196,7 +8196,10 @@ mod tests {
     fn an_options_record_is_one_parameter() {
         let (parameters, return_type) =
             signature_parts("read_csv(path, {sep, header, skip, comment, stream}?) → Table|Stream");
-        assert_eq!(parameters, vec!["path", "{sep, header, skip, comment, stream}?"]);
+        assert_eq!(
+            parameters,
+            vec!["path", "{sep, header, skip, comment, stream}?"]
+        );
         assert_eq!(return_type.as_deref(), Some("Table|Stream"));
         let (parameters, return_type) = signature_parts("f(x) → Record{a, b}");
         assert_eq!(parameters, vec!["x"]);
