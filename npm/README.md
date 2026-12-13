@@ -291,6 +291,7 @@ same internal ID.
 A table over 1 MB is a handle too, and is read as a small one is: `toRows()`
 gives every row, `column("gene")` one column, and `for (const row of table)`
 reads it a part at a time. `page()` gives 100 rows unless `limit` asks for more.
+A text, such as the SVG of a plot, is always a JavaScript string, however long.
 
 Synchronous JavaScript functions can be registered for use inside BioLang,
 including higher-order operations such as `map`:

@@ -113,7 +113,7 @@ export interface SomerConnectionOptions {
 
 /** How a value crosses from BioLang to JavaScript, for `evalValue()`, `callValue()` and `getValue()`. */
 export interface BioValueOptions {
-  /** Maximum copied payload before the value remains in Rust as a handle. */
+  /** Maximum copied payload before the value remains in Rust as a handle. A text is always copied. */
   maximumInlineBytes?: number;
 }
 
@@ -227,8 +227,8 @@ export class BioLangSession {
    * Runs BioLang code and returns its last value as JavaScript data (see
    * `BioJsValue`): an Int is a number, or a bigint past 2 to the 53rd; a
    * table is a `BioTableValue`. A value larger than `maximumInlineBytes`
-   * (1 MiB by default) stays in the session as a `BioValueHandle`.
-   * Printing goes to `onOutput`.
+   * (1 MiB by default) stays in the session as a `BioValueHandle`, unless it
+   * is a text. Printing goes to `onOutput`.
    *
    * @throws BioLangError with the BioLang message when the code fails.
    */

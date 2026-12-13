@@ -1114,6 +1114,11 @@ impl WasmSession {
         value: Value,
         maximum_inline_bytes: usize,
     ) -> Result<JsValue, JsValue> {
+        // A text, such as a picture or the text of a file, is of no use as a
+        // handle: JavaScript has no method that would read it from one.
+        if let Value::Str(text) = &value {
+            return Ok(JsValue::from_str(text));
+        }
         if let Ok(inline) = marshalling::value_to_js(&value, maximum_inline_bytes) {
             return Ok(inline);
         }

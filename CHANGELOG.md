@@ -154,6 +154,8 @@ of them need to be worked out again.
   `BioValueHandle`, now has `toRows()` and `column()` as a small one does, and a
   table or list handle can be used in `for...of`. `page()` gives as many rows as
   `limit` asks for; it stopped at 1,000 without saying so.
+- JavaScript: a text over 1 MB, such as the SVG of a volcano plot of every gene,
+  is a string. It was a `BioValueHandle`, which had no way to read it.
 - JavaScript: in Node, `fastq()`, `fasta()` and the other streams of records
   read a local file in pieces. The whole file was read first, so one over
   536 MB gave an error. A `.gz` file can be read by its path too.
