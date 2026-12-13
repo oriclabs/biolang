@@ -1,7 +1,7 @@
 # The most-used builtins, by task
 
 About 120 of BioLang's 1,265 builtins, grouped by what they do. Signatures are as
-`bl metadata` gives them, checked against `bl` 1.9.0. A signature marked † has no detailed
+`bl metadata` gives them, checked against `bl` 1.9.1. A signature marked † has no detailed
 metadata (`bl metadata` shows `name(arg1, arg2?)`), so the form shown is the one tested
 here. For anything not listed, look it up: `builtin_help` / `list_builtins` over MCP,
 `?name` in the REPL, or `bl metadata`.

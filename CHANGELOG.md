@@ -7,7 +7,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [1.9.1] - 2026-12-14
 
 ### Check earlier results
 
@@ -52,6 +52,11 @@ of them need to be worked out again.
   it. A BAM without the block that ends every complete one is read, with a
   warning, as samtools does. `read_fasta`, `read_fastq`, `fasta` and `fastq`
   already gave an error for a file cut short.
+- SAS (`.sas7bdat` and `.xpt`), SPSS (`.sav`) and mzML files cut short were read
+  as tables with fewer rows, or none. They are errors now. A SAS file says how
+  many pages and rows it has and an SPSS file how many cases, and both are
+  compared. An `.xpt` file of version 5 says neither, so one that ends exactly
+  between two rows cannot be told from a whole one.
 - **Interval functions gave an empty table when a position had a decimal point or
   a chromosome was a number.** `data.frame(chrom = "chr1", start = 100, end =
   200)` in R holds 100.0 and 200.0, and `read_csv` reads the chromosomes 1 and 2
@@ -157,6 +162,8 @@ of them need to be worked out again.
 
 ### Fixed
 
+- A damaged BAM file could end the program: one wrong bit in the size that a
+  block states. It is an error that says the file is damaged.
 - An optional argument that cannot be used is now an error in the functions
   above and in `vcf_filter`, `pwm_scan`, `cpg_islands`, `leiden`,
   `leiden_cluster`, `load_ppi`, `pca`, `bootstrap`, `permutation_test` and the

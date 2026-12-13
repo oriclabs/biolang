@@ -2,7 +2,7 @@
 
 The grammar in EBNF-like notation, the operator precedence table, and runnable examples of
 the forms SKILL.md only mentions. From the BioLang grammar reference
-(biolang.dev/docs/language/grammar.html), checked against `bl` 1.9.0.
+(biolang.dev/docs/language/grammar.html), checked against `bl` 1.9.1.
 
 Notation: `=` defines, `|` separates alternatives, `[ ]` is optional, `{ }` repeats zero
 or more times, `" "` is a terminal.

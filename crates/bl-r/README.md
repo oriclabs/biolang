@@ -128,7 +128,7 @@ installs anywhere Rust is, without the repository or network access:
 
 ```sh
 node scripts/build-r-package.mjs target/r-package
-R CMD INSTALL target/r-package/biolang_1.9.0.tar.gz
+R CMD INSTALL target/r-package/biolang_1.9.1.tar.gz
 ```
 
 It copies in the engine crates the package needs and every crates.io

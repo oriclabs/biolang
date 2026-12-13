@@ -1,6 +1,6 @@
 {
   "name": "@biolang/react-native",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "The BioLang bioinformatics engine in React Native apps on iOS and Android: sequences, statistics, tables and the whole language, through a C++ TurboModule.",
   "license": "MIT",
   "author": "Raj Bandi",
