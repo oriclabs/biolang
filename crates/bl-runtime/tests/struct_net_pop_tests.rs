@@ -1,16 +1,7 @@
 //! Tests for structure.rs, network.rs, and popgen.rs builtins.
-//! Uses #[path] to include modules before they are registered in lib.rs.
 
 use bl_core::value::Value;
-
-#[path = "../src/structure.rs"]
-mod structure;
-
-#[path = "../src/network.rs"]
-mod network;
-
-#[path = "../src/popgen.rs"]
-mod popgen;
+use bl_runtime::{network, popgen, structure};
 
 // ── structure tests ───────────────────────────────────────────────────
 

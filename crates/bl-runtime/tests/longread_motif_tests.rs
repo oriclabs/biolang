@@ -1,13 +1,7 @@
 //! Tests for longread.rs and motif.rs builtins.
-//! Uses #[path] trick to compile without lib.rs registration.
-
-#[path = "../src/longread.rs"]
-mod longread;
-
-#[path = "../src/motif.rs"]
-mod motif;
 
 use bl_core::value::Value;
+use bl_runtime::{longread, motif};
 
 fn str_val(s: &str) -> Value {
     Value::Str(s.to_string())
