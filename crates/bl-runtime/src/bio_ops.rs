@@ -173,12 +173,8 @@ fn builtin_neighbor_joining(args: Vec<Value>) -> Result<Value> {
                     Value::List(inner) => {
                         let row: Vec<f64> = inner
                             .iter()
-                            .map(|v| match v {
-                                Value::Float(f) => *f,
-                                Value::Int(n) => *n as f64,
-                                _ => 0.0,
-                            })
-                            .collect();
+                            .map(|v| bl_core::bio_rows::known_number(v, "neighbor_joining"))
+                            .collect::<Result<_>>()?;
                         dists.push(row);
                     }
                     _ => return Err(BioLangError::type_error(
@@ -401,7 +397,7 @@ fn builtin_to_newick(args: Vec<Value>) -> Result<Value> {
     ))
 }
 
-fn matrix_from_value(val: &Value) -> Result<Vec<Vec<f64>>> {
+fn matrix_from_value(val: &Value, func: &str) -> Result<Vec<Vec<f64>>> {
     match val {
         Value::Matrix(m) => {
             let mut rows = Vec::with_capacity(m.nrow);
@@ -417,12 +413,8 @@ fn matrix_from_value(val: &Value) -> Result<Vec<Vec<f64>>> {
                     Value::List(inner) => {
                         let row: Vec<f64> = inner
                             .iter()
-                            .map(|v| match v {
-                                Value::Float(f) => *f,
-                                Value::Int(n) => *n as f64,
-                                _ => 0.0,
-                            })
-                            .collect();
+                            .map(|v| bl_core::bio_rows::known_number(v, func))
+                            .collect::<Result<_>>()?;
                         rows.push(row);
                     }
                     _ => {
@@ -478,7 +470,7 @@ fn extract_record_string(args: &[Value], idx: usize, key: &str, default: &str) -
 }
 
 fn builtin_umap(args: Vec<Value>) -> Result<Value> {
-    let data = matrix_from_value(&args[0])?;
+    let data = matrix_from_value(&args[0], "umap")?;
     let n_components = match &args[1] {
         Value::Int(n) => *n as usize,
         other => {
@@ -522,7 +514,7 @@ fn builtin_umap(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_tsne(args: Vec<Value>) -> Result<Value> {
-    let data = matrix_from_value(&args[0])?;
+    let data = matrix_from_value(&args[0], "tsne")?;
     let n_components = match &args[1] {
         Value::Int(n) => *n as usize,
         other => {
@@ -553,7 +545,7 @@ fn builtin_tsne(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_leiden(args: Vec<Value>) -> Result<Value> {
-    let adj = matrix_from_value(&args[0])?;
+    let adj = matrix_from_value(&args[0], "leiden")?;
     bl_core::bio_rows::same_width(&adj, "leiden")?;
     if adj.first().is_some_and(|row| row.len() != adj.len()) {
         return Err(BioLangError::type_error(

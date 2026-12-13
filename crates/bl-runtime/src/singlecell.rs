@@ -7604,7 +7604,7 @@ fn builtin_sc_umap(args: Vec<Value>) -> Result<Value> {
 fn builtin_knn_graph(args: Vec<Value>) -> Result<Value> {
     let embeddings = require_matrix(&args[0], "knn_graph")?;
     let k = if args.len() > 1 {
-        require_int(&args[1], "knn_graph")? as usize
+        bl_core::bio_rows::whole_number(&args[1], "knn_graph")?
     } else {
         15
     };
@@ -7656,7 +7656,7 @@ fn builtin_knn_graph(args: Vec<Value>) -> Result<Value> {
 fn builtin_snn_graph(args: Vec<Value>) -> Result<Value> {
     let embeddings = require_matrix(&args[0], "snn_graph")?;
     let k = if args.len() > 1 {
-        require_int(&args[1], "snn_graph")? as usize
+        bl_core::bio_rows::whole_number(&args[1], "snn_graph")?
     } else {
         15
     };
@@ -7741,7 +7741,7 @@ fn builtin_snn_graph(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_leiden_cluster(args: Vec<Value>) -> Result<Value> {
     let embeddings = require_matrix(&args[0], "leiden_cluster")?;
-    let k = require_int(&args[1], "leiden_cluster")? as usize;
+    let k = bl_core::bio_rows::whole_number(&args[1], "leiden_cluster")?;
     let resolution = crate::arguments::number_or(args.get(2), 1.0, "leiden_cluster", "resolution")?;
 
     let n = embeddings.len();
@@ -7765,7 +7765,7 @@ fn builtin_leiden_cluster(args: Vec<Value>) -> Result<Value> {
 /// Leiden convention uses.
 fn builtin_louvain_cluster(args: Vec<Value>) -> Result<Value> {
     let embeddings = require_matrix(&args[0], "louvain_cluster")?;
-    let k = require_int(&args[1], "louvain_cluster")? as usize;
+    let k = bl_core::bio_rows::whole_number(&args[1], "louvain_cluster")?;
     let resolution = if args.len() > 2 {
         to_f64(&args[2]).unwrap_or(0.8)
     } else {
@@ -8037,7 +8037,7 @@ fn builtin_leiden_graph(args: Vec<Value>) -> Result<Value> {
 fn builtin_doublet_score(args: Vec<Value>) -> Result<Value> {
     let mat = require_matrix(&args[0], "doublet_score")?;
     let n_simulated = if args.len() > 1 {
-        require_int(&args[1], "doublet_score")? as usize
+        bl_core::bio_rows::whole_number(&args[1], "doublet_score")?
     } else {
         500
     };
@@ -9209,7 +9209,7 @@ fn builtin_diffusion_pseudotime(args: Vec<Value>) -> Result<Value> {
         }
     };
 
-    let start_cell = require_int(&args[2], "diffusion_pseudotime")? as usize;
+    let start_cell = bl_core::bio_rows::whole_number(&args[2], "diffusion_pseudotime")?;
 
     if n_cells == 0 {
         return Ok(Value::List((vec![]).into()));
@@ -9491,7 +9491,8 @@ fn builtin_lr_aggregate(args: Vec<Value>) -> Result<Value> {
     }
 
     // Aggregate (sender, receiver, pathway) â†’ (total_score, n_pairs)
-    let mut agg: HashMap<(String, String, String), (f64, usize)> = HashMap::new();
+    let mut agg: std::collections::BTreeMap<(String, String, String), (f64, usize)> =
+        std::collections::BTreeMap::new();
     for row in score_rows.iter() {
         let sender = match row.get(s_col) {
             Some(Value::Str(s)) => s.clone(),
@@ -9579,7 +9580,7 @@ fn builtin_spatial_neighbors(args: Vec<Value>) -> Result<Value> {
     };
 
     let k = if args.len() > 1 {
-        require_int(&args[1], "spatial_neighbors")? as usize
+        bl_core::bio_rows::whole_number(&args[1], "spatial_neighbors")?
     } else {
         6
     };
@@ -9993,7 +9994,7 @@ fn builtin_pseudobulk_aggregate(args: Vec<Value>) -> Result<Value> {
 fn builtin_wnn_graph(args: Vec<Value>) -> Result<Value> {
     let mat_a = require_matrix(&args[0], "wnn_graph")?; // mat[cell][dim]
     let mat_b = require_matrix(&args[1], "wnn_graph")?;
-    let k = require_int(&args[2], "wnn_graph")? as usize;
+    let k = bl_core::bio_rows::whole_number(&args[2], "wnn_graph")?;
 
     let n_a = mat_a.len();
     let n_b = mat_b.len();
@@ -10163,7 +10164,7 @@ fn builtin_cnv_segment(args: Vec<Value>) -> Result<Value> {
         }
     };
     let min_segment = if args.len() > 1 {
-        require_int(&args[1], "cnv_segment")? as usize
+        bl_core::bio_rows::whole_number(&args[1], "cnv_segment")?
     } else {
         5
     };

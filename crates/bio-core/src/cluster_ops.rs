@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::collections::VecDeque;
 
 /// Leiden community detection (Traag et al. 2019).
@@ -64,7 +64,7 @@ fn local_move(adj: &[Vec<f64>], deg: &[f64], res: f64, m: f64) -> Vec<usize> {
             tot[ci] -= deg[i];
 
             // Edge weight from i to each neighboring community.
-            let mut k_in: HashMap<usize, f64> = HashMap::new();
+            let mut k_in: BTreeMap<usize, f64> = BTreeMap::new();
             for j in 0..n {
                 if j != i && adj[i][j] != 0.0 {
                     *k_in.entry(comm[j]).or_insert(0.0) += adj[i][j];
@@ -100,7 +100,7 @@ fn refine(adj: &[Vec<f64>], deg: &[f64], part: &[usize], res: f64, m: f64) -> Ve
     let mut tot: Vec<f64> = deg.to_vec();
 
     // Group node indices by their community in `part`.
-    let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for i in 0..n {
         groups.entry(part[i]).or_default().push(i);
     }
@@ -112,7 +112,7 @@ fn refine(adj: &[Vec<f64>], deg: &[f64], part: &[usize], res: f64, m: f64) -> Ve
             tot[ri] -= deg[i];
 
             // Edges from i to refined sub-communities *within the same group*.
-            let mut k_in: HashMap<usize, f64> = HashMap::new();
+            let mut k_in: BTreeMap<usize, f64> = BTreeMap::new();
             for &j in members {
                 if j != i && adj[i][j] != 0.0 {
                     *k_in.entry(refined[j]).or_insert(0.0) += adj[i][j];
@@ -213,7 +213,7 @@ fn split_disconnected(adjacency: &[Vec<f64>], label: &[usize], n: usize) -> Vec<
 
 /// Renumber labels to a contiguous 0-based range, preserving first-seen order.
 fn relabel(labels: &[usize]) -> Vec<usize> {
-    let mut mapping: HashMap<usize, usize> = HashMap::new();
+    let mut mapping: BTreeMap<usize, usize> = BTreeMap::new();
     let mut next = 0;
     labels
         .iter()
@@ -363,7 +363,7 @@ impl SeuratLouvainNetwork {
     }
 
     fn reduce(&self, labels: &[usize], n_clusters: usize) -> Self {
-        let mut maps: Vec<HashMap<usize, f64>> = vec![HashMap::new(); n_clusters];
+        let mut maps: Vec<BTreeMap<usize, f64>> = vec![BTreeMap::new(); n_clusters];
         let mut degrees = vec![0.0; n_clusters];
         let mut self_link_weight = self.self_link_weight;
         for node in 0..self.adjacency.len() {
@@ -770,7 +770,7 @@ fn sparse_local_move_ordered(
         for &node in order {
             let current = communities[node];
             totals[current] -= degrees[node];
-            let mut weights_by_community = HashMap::new();
+            let mut weights_by_community = BTreeMap::new();
             for &(neighbor, weight) in &adjacency[node] {
                 if neighbor != node {
                     *weights_by_community
@@ -814,7 +814,7 @@ fn sparse_refine(
     for node in 0..n {
         let current = refined[node];
         totals[current] -= degrees[node];
-        let mut weights_by_community = HashMap::new();
+        let mut weights_by_community = BTreeMap::new();
         for &(neighbor, weight) in &adjacency[node] {
             if neighbor != node && partition[neighbor] == partition[node] {
                 *weights_by_community.entry(refined[neighbor]).or_insert(0.0) += weight;
@@ -843,7 +843,7 @@ fn sparse_aggregate(
     refined: &[usize],
     n_new: usize,
 ) -> (Vec<Vec<(usize, f64)>>, Vec<f64>, Vec<Vec<usize>>) {
-    let mut edge_maps: Vec<HashMap<usize, f64>> = vec![HashMap::new(); n_new];
+    let mut edge_maps: Vec<BTreeMap<usize, f64>> = vec![BTreeMap::new(); n_new];
     let mut new_degrees = vec![0.0; n_new];
     let mut new_original_nodes = vec![Vec::new(); n_new];
 
@@ -951,7 +951,7 @@ pub fn louvain(adjacency: &[Vec<f64>], resolution: f64) -> Vec<usize> {
             let mut best_gain = 0.0f64;
 
             // Get neighboring communities
-            let mut neighbor_comms: HashMap<usize, f64> = HashMap::new();
+            let mut neighbor_comms: BTreeMap<usize, f64> = BTreeMap::new();
             for j in 0..n {
                 if adjacency[i][j] > 0.0 && i != j {
                     *neighbor_comms.entry(community[j]).or_insert(0.0) += adjacency[i][j];
@@ -1007,7 +1007,7 @@ pub fn louvain(adjacency: &[Vec<f64>], resolution: f64) -> Vec<usize> {
     }
 
     // Renumber communities to be contiguous starting from 0
-    let mut mapping: HashMap<usize, usize> = HashMap::new();
+    let mut mapping: BTreeMap<usize, usize> = BTreeMap::new();
     let mut next_id = 0;
     for c in &mut community {
         let new_id = *mapping.entry(*c).or_insert_with(|| {

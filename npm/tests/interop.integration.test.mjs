@@ -188,6 +188,10 @@ test("large values stay in Rust and handles remain session-bound", async (contex
   ).page({ limit: 2000 });
   assert.deepEqual([matrix.shape, matrix.at(1199, 1)], [[1200, 2], 2398]);
 
+  const text = first.callValue("repeat", ["ACGT", 500_000]);
+  assert.equal(typeof text, "string");
+  assert.equal(text.length, 2_000_000);
+
   const stale = first.evalValue("[5, 6, 7]", { maximumInlineBytes: 1 });
   first.reset();
   assert.throws(() => stale.page(), (error) => {

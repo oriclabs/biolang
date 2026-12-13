@@ -3431,10 +3431,15 @@ fn builtin_rank_col(args: Vec<Value>) -> Result<Value> {
 
     let n = table.num_rows();
     // Build sorted index
-    let mut order: Vec<usize> = (0..n).collect();
+    // Missing values are left out of the ranking and stay missing, as in
+    // rank().
+    let mut order: Vec<usize> = (0..n)
+        .filter(|&row| !matches!(table.rows[row][ci], Value::Nil))
+        .collect();
     order.sort_by(|&a, &b| val_cmp(&table.rows[a][ci], &table.rows[b][ci]));
 
-    let mut ranks = vec![0.0f64; n];
+    let n = order.len();
+    let mut ranks = vec![Value::Nil; table.num_rows()];
     let mut i = 0;
     while i < n {
         // Find run of equal values
@@ -3447,13 +3452,13 @@ fn builtin_rank_col(args: Vec<Value>) -> Result<Value> {
         }
         // Assign ranks based on method (1-based)
         for k in i..j {
-            ranks[order[k]] = match method.as_str() {
+            ranks[order[k]] = Value::Float(match method.as_str() {
                 "average" => (i + j) as f64 / 2.0 + 0.5, // average of 1-based positions i+1..j
                 "min" => (i + 1) as f64,
                 "max" => j as f64,
                 "first" => (i + 1 + (k - i)) as f64, // sequential assignment
                 _ => (i + j) as f64 / 2.0 + 0.5,
-            };
+            });
         }
         i = j;
     }
@@ -3461,8 +3466,8 @@ fn builtin_rank_col(args: Vec<Value>) -> Result<Value> {
     let mut cols = table.columns.clone();
     cols.push(format!("{col_name}_rank"));
     let mut rows = table.rows.to_vec();
-    for (i, row) in rows.iter_mut().enumerate() {
-        row.push(Value::Float(ranks[i]));
+    for (row, rank) in rows.iter_mut().zip(ranks) {
+        row.push(rank);
     }
     Ok(Value::Table(Table::new(cols, rows)))
 }

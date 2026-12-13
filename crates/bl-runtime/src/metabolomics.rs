@@ -146,7 +146,7 @@ fn builtin_mz_match(args: Vec<Value>) -> Result<Value> {
     };
     let db = require_table(&args[1], "mz_match")?;
     let ppm_tol = if args.len() > 2 {
-        to_f64(&args[2])
+        bl_core::bio_rows::known_number(&args[2], "mz_match")?
     } else {
         5.0
     };
@@ -177,7 +177,10 @@ fn builtin_mz_match(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_isotope_correct(args: Vec<Value>) -> Result<Value> {
     let intensities: Vec<f64> = match &args[0] {
-        Value::List(l) => l.iter().map(to_f64).collect(),
+        Value::List(l) => l
+            .iter()
+            .map(|v| bl_core::bio_rows::known_number(v, "isotope_correct"))
+            .collect::<Result<_>>()?,
         _ => {
             return Err(BioLangError::type_error(
                 "isotope_correct() intensities must be List",
@@ -255,12 +258,12 @@ fn builtin_isotope_correct(args: Vec<Value>) -> Result<Value> {
 fn builtin_feature_group(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "feature_group")?;
     let mz_tol_ppm = if args.len() > 1 {
-        to_f64(&args[1])
+        bl_core::bio_rows::known_number(&args[1], "feature_group")?
     } else {
         5.0
     };
     let rt_tol = if args.len() > 2 {
-        to_f64(&args[2])
+        bl_core::bio_rows::known_number(&args[2], "feature_group")?
     } else {
         0.1
     };
@@ -269,8 +272,13 @@ fn builtin_feature_group(args: Vec<Value>) -> Result<Value> {
     let rt_col = col_index(table, "rt", "feature_group")?;
 
     let n = table.rows.len();
-    let mzs: Vec<f64> = table.rows.iter().map(|r| to_f64(&r[mz_col])).collect();
-    let rts: Vec<f64> = table.rows.iter().map(|r| to_f64(&r[rt_col])).collect();
+    let numbers = |c: usize| -> Result<Vec<f64>> {
+        let rows = table.rows.iter();
+        rows.map(|r| bl_core::bio_rows::known_number(&r[c], "feature_group"))
+            .collect()
+    };
+    let mzs = numbers(mz_col)?;
+    let rts = numbers(rt_col)?;
 
     // Union-Find
     let mut parent: Vec<usize> = (0..n).collect();
@@ -384,7 +392,8 @@ fn builtin_pathway_enrichment(args: Vec<Value>) -> Result<Value> {
     let met_col = col_index(pathway_db, "metabolite", "pathway_enrichment")?;
 
     // Build pathway → set of metabolites
-    let mut pw_map: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut pw_map: std::collections::BTreeMap<String, HashSet<String>> =
+        std::collections::BTreeMap::new();
     let mut all_metabolites: HashSet<String> = HashSet::new();
     for row in pathway_db.rows.iter() {
         let pw = match &row[pw_col] {

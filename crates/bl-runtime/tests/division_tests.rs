@@ -100,8 +100,8 @@ fn a_float_where_an_int_is_needed_points_to_idiv() {
     for code in [
         "[10, 20, 30][3 / 2]",
         "range(0, 6 / 2)",
-        "take([1, 2, 3, 4], 4 / 2)",
-        "\"abcd\" |> substr(0, 4 / 2)",
+        "take([1, 2, 3, 4], 5 / 2)",
+        "\"abcd\" |> substr(0, 3 / 2)",
     ] {
         let message = error(code);
         assert!(message.contains("idiv(a, b)"), "{code}: {message}");

@@ -3,7 +3,7 @@
 //! Functions: parse_vdj, clonotype_diversity, clonal_expansion,
 //! vj_usage, cdr3_length_dist, shared_clones.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
@@ -69,14 +69,6 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
             format!("{func}() requires Str"),
             None,
         )),
-    }
-}
-
-fn to_f64(v: &Value) -> f64 {
-    match v {
-        Value::Float(f) => *f,
-        Value::Int(n) => *n as f64,
-        _ => 0.0,
     }
 }
 
@@ -208,7 +200,7 @@ fn builtin_clonotype_diversity(args: Vec<Value>) -> Result<Value> {
 
     let barcode_col = table.columns.iter().position(|c| c == "barcode");
     let mut cells: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for row in table.rows.iter() {
         let cdr3 = match row.get(cdr3_col) {
             Some(Value::Str(s)) if !s.is_empty() => s.clone(),
@@ -284,7 +276,7 @@ fn builtin_clonotype_diversity(args: Vec<Value>) -> Result<Value> {
 fn builtin_clonal_expansion(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "clonal_expansion")?;
     let threshold = if args.len() > 1 {
-        to_f64(&args[1])
+        bl_core::bio_rows::known_number(&args[1], "clonal_expansion")?
     } else {
         0.01
     };
@@ -301,7 +293,7 @@ fn builtin_clonal_expansion(args: Vec<Value>) -> Result<Value> {
             )
         })?;
 
-    let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for row in table.rows.iter() {
         let cdr3 = match row.get(cdr3_col) {
             Some(Value::Str(s)) if !s.is_empty() => s.clone(),
@@ -377,7 +369,7 @@ fn builtin_vj_usage(args: Vec<Value>) -> Result<Value> {
             )
         })?;
 
-    let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for row in table.rows.iter() {
         let gene = match row.get(gene_col) {
             Some(Value::Str(s)) if !s.is_empty() => s.clone(),
@@ -440,7 +432,7 @@ fn builtin_cdr3_length_dist(args: Vec<Value>) -> Result<Value> {
             )
         })?;
 
-    let mut counts: HashMap<usize, usize> = HashMap::new();
+    let mut counts: BTreeMap<usize, usize> = BTreeMap::new();
     for row in table.rows.iter() {
         let len = match row.get(cdr3_col) {
             Some(Value::Str(s)) if !s.is_empty() => s.chars().count(),
@@ -489,7 +481,8 @@ fn builtin_shared_clones(args: Vec<Value>) -> Result<Value> {
         }
     };
 
-    let mut cdr3_sample_count: HashMap<String, usize> = HashMap::new();
+    let mut cdr3_sample_count: std::collections::BTreeMap<String, usize> =
+        std::collections::BTreeMap::new();
 
     for val in tables.iter() {
         let table = require_table(val, "shared_clones")?;

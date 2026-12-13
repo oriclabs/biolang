@@ -82,6 +82,31 @@ of them need to be worked out again.
 - `tpm_matrix()` took a missing gene length for 1 base, which gave that gene nearly
   all of the TPM; it is now an error. `cn_call()` gave 2 copies to a segment
   without a ratio, and gives `nil` now.
+- **A missing value was taken for 0.** In a table or matrix given to
+  `size_factors`, `tpm_matrix`, `sample_correlation`, `beta_diversity`, `umap`,
+  `tsne`, `leiden`, `upgma`, `neighbor_joining`, `nnls`, `crispr_qc`,
+  `cnv_summary`, `taxonomic_collapse`, the Hi-C functions and the methylation
+  functions. It is now an error that says so, as in the other statistics.
+  `rank_col()` ranked it lowest and `drug_rank()` put a drug without an IC50
+  first: both leave the rank missing now. `upgma()` and `nnls()` also filled a
+  table that was too small with zeros.
+- **The same data gives the same answer every time.** `leiden()`,
+  `leiden_cluster()`, `louvain_cluster()` and the two functions for graphs broke
+  a tie in random order, so a cell between two clusters could change sides from
+  run to run. `group_apply()` gave its groups in random order, and they now come
+  sorted by their key, as from `group_by()`. `msa()` and its consensus, shared
+  clonotypes, cell-to-cell signalling, pathway tables with equal p-values and
+  some plots also followed the random order. Of equal communities the first one
+  wins, and of equally common letters the first of the alphabet.
+- `phylo_tree()` drew a tree with short branches, such as one of close relatives,
+  in a small part of the picture: it reserved room for a length of 1. The
+  longest branch now reaches the edge, with room for the longest name. A tree
+  without lengths was one vertical line, and is drawn by its branching. What
+  came after a comment such as `[&&NHX:...]` or a damaged branch length was left
+  out: comments are skipped now, and damage is an error. The lines were also
+  written in a different order each time, so the same tree gave different files.
+- `nw_parse()` read a branch length that is not a number, such as `0.1x`, as
+  another leaf of the tree. It is now an error.
 - `median()` and `quantile()` of a list with NaN in it are NaN, as `mean()` is. They
   gave a number that depended on where the NaN was.
 - `p_adjust()` leaves NaN as it is and corrects for the other p-values, as R does.
@@ -144,6 +169,8 @@ of them need to be worked out again.
   `BioValueHandle`, now has `toRows()` and `column()` as a small one does, and a
   table or list handle can be used in `for...of`. `page()` gives as many rows as
   `limit` asks for; it stopped at 1,000 without saying so.
+- JavaScript: a text over 1 MB, such as the SVG of a volcano plot of every gene,
+  is a string. It was a `BioValueHandle`, which had no way to read it.
 - JavaScript: in Node, `fastq()`, `fasta()` and the other streams of records
   read a local file in pieces. The whole file was read first, so one over
   536 MB gave an error. A `.gz` file can be read by its path too.
@@ -157,6 +184,12 @@ of them need to be worked out again.
 - Reading a stream in batches with `stream_take()` stops with an empty list. When
   the last batch was not full, the call after it gave the error "stream already
   consumed", so the loop in the SDK guides failed for most files.
+- A negative count is an error. `head(x, -1)`, `take`, `tail` and others gave
+  the whole list, and `find_orfs(seq, -5)` nothing.
+- From R, counts that a function requires can be written as plain numbers too:
+  `bl$stream_take(stream, 5000)`. It had to be `5000L`. So `take(x, 4 / 2)` works
+  in BioLang as well; a count with a fraction is still an error that names
+  `idiv()`, and so is a decimal as an index or in `range()`.
 - `head()`, `take()`, `stream_take()`, `stream_chunks()` and `stream_batch()` with
   a very large count no longer reserve memory for all of it first.
 - `ppois()`, `pbinom()`, `phyper()`, `qpois()` and `qbinom()` take the same time

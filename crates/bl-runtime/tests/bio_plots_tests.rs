@@ -1492,6 +1492,58 @@ fn phylo_tree_rectangular_connectors_join_immediate_children() {
     assert!(!svg.contains(r#"x1="30.0" y1="66.5" x2="30.0" y2="333.5""#));
 }
 
+fn tree_svg(newick: &str) -> String {
+    match call_bio_plots_builtin("phylo_tree", vec![Value::Str(newick.into())]) {
+        Ok(Value::Str(svg)) => svg,
+        other => panic!("{newick}: {other:?}"),
+    }
+}
+
+/// How far right the lines of the tree reach.
+fn tree_right(svg: &str) -> f64 {
+    svg.split("x2=\"")
+        .skip(1)
+        .map(|rest| rest.split('"').next().unwrap().parse::<f64>().unwrap())
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn phylo_tree_draws_the_same_file_every_time() {
+    let newick = "(((((A:1,B:1):1,C:1):1,D:1):1,(E:1,F:2):1):1,(G:1,(H:1,I:1):1):1);";
+    let first = tree_svg(newick);
+    for _ in 0..20 {
+        assert_eq!(tree_svg(newick), first);
+    }
+}
+
+#[test]
+fn phylo_tree_fills_its_width() {
+    // Close relatives: the lengths are hundredths.
+    let close = tree_right(&tree_svg("((A:0.01,B:0.02):0.03,C:0.04);"));
+    assert!(close > 500.0, "{close}");
+    assert_eq!(close, tree_right(&tree_svg("((A:1,B:2):3,C:4);")));
+    // Without lengths it is drawn by its branching, not as one line.
+    assert!(tree_right(&tree_svg("((A,B),C);")) > 500.0);
+    // A long name still fits: 40 letters of 11 pixels.
+    let long = tree_right(&tree_svg(&format!("({}:1,B:1);", "x".repeat(40))));
+    assert!(long < 350.0, "{long}");
+}
+
+#[test]
+fn phylo_tree_reads_the_whole_tree_or_says_why_not() {
+    let plain = tree_svg("((A:1,B:2):3,C:4);");
+    assert_eq!(tree_svg("((A:1[&&NHX:S=x],B:2)[95]:3,C:4);"), plain);
+    for (newick, reason) in [
+        ("((A:0.1x,B:2):3,C:4);", "'0.1x' is not a number"),
+        ("((A:1,B:2):3,C:4));", "ends before ')'"),
+    ] {
+        let error = call_bio_plots_builtin("phylo_tree", vec![Value::Str(newick.into())])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(reason), "{newick}: {error}");
+    }
+}
+
 #[test]
 fn phylo_tree_uses_ggtree_dotted_line_rhythm() {
     let newick = Value::Str("(A:1,B:1);".into());

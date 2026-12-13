@@ -2577,7 +2577,7 @@ pub(super) fn builtin_alignment_view(args: Vec<Value>) -> Result<Value> {
     // Compute consensus
     let mut consensus = String::new();
     for pos in start..(start + display_len) {
-        let mut counts: HashMap<char, usize> = HashMap::new();
+        let mut counts: std::collections::BTreeMap<char, usize> = std::collections::BTreeMap::new();
         for seq in &sequences {
             if let Some(ch) = seq.chars().nth(pos) {
                 *counts.entry(ch.to_ascii_uppercase()).or_insert(0) += 1;
@@ -2585,6 +2585,7 @@ pub(super) fn builtin_alignment_view(args: Vec<Value>) -> Result<Value> {
         }
         let top = counts
             .iter()
+            .rev()
             .max_by_key(|(_, &c)| c)
             .map(|(&ch, _)| ch)
             .unwrap_or('-');

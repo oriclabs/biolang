@@ -52,14 +52,6 @@ fn require_table<'a>(val: &'a Value, func: &str) -> Result<&'a Table> {
     }
 }
 
-fn to_f64(v: &Value) -> f64 {
-    match v {
-        Value::Float(f) => *f,
-        Value::Int(n) => *n as f64,
-        _ => 0.0,
-    }
-}
-
 fn require_f64_list(val: &Value, func: &str) -> Result<Vec<f64>> {
     match val {
         Value::List(l) => l
@@ -414,9 +406,10 @@ fn builtin_cnv_summary(args: Vec<Value>) -> Result<Value> {
     let mut ratio_sum = 0.0f64;
 
     for row in table.rows.iter() {
-        let start = to_f64(&row[start_col]) as i64;
-        let end = to_f64(&row[end_col]) as i64;
-        let ratio = to_f64(&row[ratio_col]);
+        let number = |c: usize| bl_core::bio_rows::known_number(&row[c], "cnv_summary");
+        let start = number(start_col)? as i64;
+        let end = number(end_col)? as i64;
+        let ratio = number(ratio_col)?;
         let n_bins = (end - start).max(0);
         total_bins += n_bins;
         ratio_sum += ratio * n_bins as f64;

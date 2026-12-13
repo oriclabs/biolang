@@ -224,8 +224,13 @@ fn builtin_size_factors(args: Vec<Value>) -> Result<Value> {
     let mat: Vec<Vec<f64>> = table
         .rows
         .iter()
-        .map(|row| samples.iter().map(|&c| to_f64(&row[c])).collect())
-        .collect();
+        .map(|row| {
+            samples
+                .iter()
+                .map(|&c| bl_core::bio_rows::known_number(&row[c], "size_factors"))
+                .collect()
+        })
+        .collect::<Result<_>>()?;
 
     // For each gene, compute geometric mean across samples (skip if any zero)
     let geomeans: Vec<Option<f64>> = (0..n_genes)
@@ -325,10 +330,12 @@ fn builtin_tpm_matrix(args: Vec<Value>) -> Result<Value> {
             let len_kb = lengths[g] / 1000.0;
             samples
                 .iter()
-                .map(|&c| to_f64(&table.rows[g][c]) / len_kb)
+                .map(|&c| {
+                    Ok(bl_core::bio_rows::known_number(&table.rows[g][c], "tpm_matrix")? / len_kb)
+                })
                 .collect()
         })
-        .collect();
+        .collect::<Result<_>>()?;
 
     // Per sample sum of RPK, then scale to TPM
     let tpm_rows: Vec<Vec<Value>> = {
@@ -367,10 +374,14 @@ fn builtin_sample_correlation(args: Vec<Value>) -> Result<Value> {
         .iter()
         .map(|&c| {
             (0..n_genes)
-                .map(|g| (to_f64(&table.rows[g][c]) + 1.0).ln())
+                .map(|g| {
+                    let count =
+                        bl_core::bio_rows::known_number(&table.rows[g][c], "sample_correlation")?;
+                    Ok((count + 1.0).ln())
+                })
                 .collect()
         })
-        .collect();
+        .collect::<Result<_>>()?;
 
     // A square table labelled by the samples' own names, the row's name first.
     let names: Vec<String> = samples.iter().map(|&c| table.columns[c].clone()).collect();

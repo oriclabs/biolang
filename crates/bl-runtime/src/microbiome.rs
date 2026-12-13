@@ -66,19 +66,11 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
     }
 }
 
-fn to_f64(v: &Value) -> f64 {
-    match v {
-        Value::Float(f) => *f,
-        Value::Int(n) => *n as f64,
-        _ => 0.0,
-    }
-}
-
 fn counts_from_list(list: &[Value], func: &str) -> Result<Vec<f64>> {
     list.iter()
         .map(|v| match v {
             Value::Int(n) => Ok(*n as f64),
-            Value::Float(f) => Ok(*f),
+            Value::Float(f) if !f.is_nan() => Ok(*f),
             _ => Err(BioLangError::type_error(
                 format!("{func}() counts must be List<Int|Float>"),
                 None,
@@ -183,8 +175,12 @@ fn builtin_beta_diversity(args: Vec<Value>) -> Result<Value> {
     let mat: Vec<Vec<f64>> = table
         .rows
         .iter()
-        .map(|row| row.iter().map(to_f64).collect::<Vec<f64>>())
-        .collect();
+        .map(|row| {
+            row.iter()
+                .map(|v| bl_core::bio_rows::known_cell(v, "beta_diversity"))
+                .collect()
+        })
+        .collect::<Result<_>>()?;
 
     let col_names: Vec<String> = (0..n_samples).map(|i| format!("sample_{i}")).collect();
     let mut out_rows: Vec<Vec<Value>> = Vec::new();
@@ -323,7 +319,7 @@ fn builtin_rarefaction(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_relative_abundance(args: Vec<Value>) -> Result<Value> {
     let counts = match &args[0] {
-        Value::List(l) => l.iter().map(to_f64).collect::<Vec<_>>(),
+        Value::List(l) => counts_from_list(l, "relative_abundance")?,
         _ => {
             return Err(BioLangError::type_error(
                 "relative_abundance() counts must be List",
@@ -415,7 +411,7 @@ fn builtin_taxonomic_collapse(args: Vec<Value>) -> Result<Value> {
             .entry(taxon)
             .or_insert_with(|| vec![0.0; sample_cols.len()]);
         for (out_idx, (src_col, _)) in sample_cols.iter().enumerate() {
-            entry[out_idx] += to_f64(&row[*src_col]);
+            entry[out_idx] += bl_core::bio_rows::known_cell(&row[*src_col], "taxonomic_collapse")?;
         }
     }
 

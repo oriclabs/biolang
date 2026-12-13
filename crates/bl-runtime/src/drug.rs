@@ -51,14 +51,6 @@ pub fn call_drug_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
-fn to_f64(v: &Value) -> f64 {
-    match v {
-        Value::Float(f) => *f,
-        Value::Int(n) => *n as f64,
-        _ => 0.0,
-    }
-}
-
 fn require_f64_list(val: &Value, func: &str) -> Result<Vec<f64>> {
     match val {
         Value::List(l) => l
@@ -303,10 +295,10 @@ fn builtin_fit_ic50(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_dose_response_curve(args: Vec<Value>) -> Result<Value> {
     let concentrations = require_f64_list(&args[0], "dose_response_curve")?;
-    let ic50 = to_f64(&args[1]);
-    let slope = to_f64(&args[2]);
-    let top = to_f64(&args[3]);
-    let bottom = to_f64(&args[4]);
+    let ic50 = bl_core::bio_rows::known_number(&args[1], "dose_response_curve")?;
+    let slope = bl_core::bio_rows::known_number(&args[2], "dose_response_curve")?;
+    let top = bl_core::bio_rows::known_number(&args[3], "dose_response_curve")?;
+    let bottom = bl_core::bio_rows::known_number(&args[4], "dose_response_curve")?;
 
     let result: Vec<Value> = concentrations
         .iter()
@@ -371,9 +363,9 @@ fn builtin_auc_response(args: Vec<Value>) -> Result<Value> {
 // ── bliss_synergy ─────────────────────────────────────────────────────
 
 fn builtin_bliss_synergy(args: Vec<Value>) -> Result<Value> {
-    let viab_a = to_f64(&args[0]);
-    let viab_b = to_f64(&args[1]);
-    let viab_combo = to_f64(&args[2]);
+    let viab_a = bl_core::bio_rows::known_number(&args[0], "bliss_synergy")?;
+    let viab_b = bl_core::bio_rows::known_number(&args[1], "bliss_synergy")?;
+    let viab_combo = bl_core::bio_rows::known_number(&args[2], "bliss_synergy")?;
 
     // Under Bliss independence the surviving fractions multiply. The excess
     // is how much more the combination kills than that, in percentage points:
@@ -385,11 +377,11 @@ fn builtin_bliss_synergy(args: Vec<Value>) -> Result<Value> {
 // ── loewe_synergy ────────────────────────────────────────────────────
 
 fn builtin_loewe_synergy(args: Vec<Value>) -> Result<Value> {
-    let ic50_a = to_f64(&args[0]);
-    let ic50_b = to_f64(&args[1]);
-    let conc_a = to_f64(&args[2]);
-    let conc_b = to_f64(&args[3]);
-    let effect = to_f64(&args[4]);
+    let ic50_a = bl_core::bio_rows::known_number(&args[0], "loewe_synergy")?;
+    let ic50_b = bl_core::bio_rows::known_number(&args[1], "loewe_synergy")?;
+    let conc_a = bl_core::bio_rows::known_number(&args[2], "loewe_synergy")?;
+    let conc_b = bl_core::bio_rows::known_number(&args[3], "loewe_synergy")?;
+    let effect = bl_core::bio_rows::known_number(&args[4], "loewe_synergy")?;
     let fail = |message: &str| {
         Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -443,8 +435,13 @@ fn builtin_drug_rank(args: Vec<Value>) -> Result<Value> {
         .rows
         .iter()
         .enumerate()
-        .map(|(i, row)| (i, to_f64(&row[ic50_col])))
-        .collect();
+        .map(|(i, row)| match &row[ic50_col] {
+            // A drug without an IC50 comes last, either way round.
+            Value::Nil => Ok((i, f64::NAN)),
+            Value::Float(f) if f.is_nan() => Ok((i, f64::NAN)),
+            ic50 => Ok((i, bl_core::bio_rows::known_number(ic50, "drug_rank")?)),
+        })
+        .collect::<Result<_>>()?;
 
     if ascending {
         indexed.sort_by(|a, b| a.1.order(&b.1));
@@ -458,9 +455,13 @@ fn builtin_drug_rank(args: Vec<Value>) -> Result<Value> {
     let rows: Vec<Vec<Value>> = indexed
         .iter()
         .enumerate()
-        .map(|(rank, (orig_idx, _))| {
+        .map(|(rank, (orig_idx, ic50))| {
             let mut row = table.rows[*orig_idx].clone();
-            row.push(Value::Int((rank + 1) as i64));
+            row.push(if ic50.is_nan() {
+                Value::Nil
+            } else {
+                Value::Int((rank + 1) as i64)
+            });
             row
         })
         .collect();

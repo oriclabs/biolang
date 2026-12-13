@@ -1548,8 +1548,8 @@ fn builtin_str_replace(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_substr(args: Vec<Value>) -> Result<Value> {
     let s = require_str(&args[0], "substr")?;
-    let start = require_int(&args[1], "substr")? as usize;
-    let length = require_int(&args[2], "substr")? as usize;
+    let start = bl_core::bio_rows::whole_number(&args[1], "substr")?;
+    let length = bl_core::bio_rows::whole_number(&args[2], "substr")?;
     let chars: Vec<char> = s.chars().collect();
     let start = start.min(chars.len());
     let end = (start + length).min(chars.len());
@@ -1672,7 +1672,7 @@ fn make_record(pairs: Vec<(&str, Value)>) -> Value {
 
 fn builtin_char_at(args: Vec<Value>) -> Result<Value> {
     let s = require_str(&args[0], "char_at")?;
-    let idx = require_int(&args[1], "char_at")? as usize;
+    let idx = bl_core::bio_rows::whole_number(&args[1], "char_at")?;
     match s.chars().nth(idx) {
         Some(ch) => Ok(Value::Str(ch.to_string())),
         None => Ok(Value::Nil),
@@ -4280,9 +4280,9 @@ fn invert_matrix(a: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
 // ── K-Means Builtin ─────────────────────────────────────────────────────────
 
 fn builtin_kmeans(args: Vec<Value>) -> Result<Value> {
-    let k = require_int(&args[1], "kmeans")? as usize;
+    let k = bl_core::bio_rows::whole_number(&args[1], "kmeans")?;
     let max_iter = if args.len() >= 3 {
-        require_int(&args[2], "kmeans")? as usize
+        bl_core::bio_rows::whole_number(&args[2], "kmeans")?
     } else {
         100
     };

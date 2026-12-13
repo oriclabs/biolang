@@ -97,20 +97,14 @@ fn require_matrix(val: &Value, func: &str) -> Result<Vec<Vec<f64>>> {
         Value::Table(t) => Ok(t
             .rows
             .iter()
-            .map(|row| row.iter().map(|v| to_f64(v).unwrap_or(0.0)).collect())
-            .collect()),
+            .map(|row| {
+                row.iter()
+                    .map(|v| bl_core::bio_rows::known_cell(v, func))
+                    .collect()
+            })
+            .collect::<Result<_>>()?),
         _ => Err(BioLangError::type_error(
             format!("{func}() requires List<List> or Table"),
-            None,
-        )),
-    }
-}
-
-fn require_int(val: &Value, func: &str) -> Result<i64> {
-    match val {
-        Value::Int(n) => Ok(*n),
-        _ => Err(BioLangError::type_error(
-            format!("{func}() requires Int"),
             None,
         )),
     }
@@ -216,7 +210,7 @@ fn builtin_dmr_find(args: Vec<Value>) -> Result<Value> {
     let idx_a = require_index_list_fn(&args[1], "dmr_find")?;
     let idx_b = require_index_list_fn(&args[2], "dmr_find")?;
     let min_cpgs = if args.len() > 3 {
-        require_int(&args[3], "dmr_find")? as usize
+        bl_core::bio_rows::whole_number(&args[3], "dmr_find")?
     } else {
         3
     };

@@ -2,7 +2,6 @@ use bio_core::alignment::{self, AlignMode, AlignParams};
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
-use std::collections::HashMap;
 use std::io::Write as IoWrite;
 
 pub fn alignment_builtin_list() -> Vec<(&'static str, Arity)> {
@@ -513,7 +512,7 @@ fn build_consensus(aligned: &[String]) -> String {
     let mut consensus = String::with_capacity(len);
 
     for col in 0..len {
-        let mut counts: HashMap<u8, usize> = HashMap::new();
+        let mut counts: std::collections::BTreeMap<u8, usize> = std::collections::BTreeMap::new();
         for seq in aligned {
             let b = seq.as_bytes().get(col).copied().unwrap_or(b'-');
             if b != b'-' {
@@ -523,7 +522,8 @@ fn build_consensus(aligned: &[String]) -> String {
         if counts.is_empty() {
             consensus.push('-');
         } else {
-            let best = counts.into_iter().max_by_key(|&(_, c)| c).unwrap().0;
+            // Of equally common letters, the first of the alphabet.
+            let best = counts.into_iter().rev().max_by_key(|&(_, c)| c).unwrap().0;
             consensus.push(best as char);
         }
     }
@@ -752,7 +752,7 @@ fn builtin_conservation_scores(args: Vec<Value>) -> Result<Value> {
 
     for col in 0..length {
         // Count character frequencies at this column (ignoring gaps)
-        let mut counts: HashMap<u8, usize> = HashMap::new();
+        let mut counts: std::collections::BTreeMap<u8, usize> = std::collections::BTreeMap::new();
         let mut total = 0usize;
 
         for seq in &seq_strs {
