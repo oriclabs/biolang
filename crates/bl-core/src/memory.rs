@@ -213,7 +213,9 @@ fn grow<T>(items: &mut Vec<T>, least: usize, what: &str) -> Result<()> {
     } else {
         (items.len() / 8).max(least)
     };
-    if room(more) && items.try_reserve_exact(more).is_ok() {
+    // Another program can take the memory between the look and the request, so
+    // the request may still fail.
+    if room(more) && bio_core::starved::may_fail(|| items.try_reserve_exact(more)).is_ok() {
         return Ok(());
     }
     Err(error(format!(
@@ -245,6 +247,10 @@ fn has_room(bytes: usize) -> bool {
     // leaving it out.
     // SAFETY: the layout is not empty, and the memory is given back as it
     // came, unused.
+    // It is asked also where the system says what is left: that does not count
+    // a limit on the process (`ulimit -v`, which batch systems set). With other
+    // threads at work it takes about 6 microseconds on Linux, and as no page is
+    // touched, the other threads are not disturbed.
     unsafe {
         let probe = std::hint::black_box(System.alloc(layout));
         if probe.is_null() {
