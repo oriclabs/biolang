@@ -1948,16 +1948,50 @@ impl std::io::Write for OutputFile {
     }
 }
 
-/// Write records to a FASTA file.
-/// Takes a List of Records with `id` and `seq` fields, and a path.
-/// Hand each item a writer was given to `write`, in order: the items of a
-/// List, the rows of a Table as records, or the items of a Stream as it
-/// yields them, so a stream is written without first being held in memory.
+/// The error for a record a writer cannot write: one without a field in
+/// `needs`, where `seqid|chrom` is either, or an item that is no record. These
+/// were once written as an empty sequence, as position 0 or not at all.
+fn check_record(func: &str, needs: &[&str], number: i64, item: &Value) -> Result<()> {
+    let wrong = |what: String| Err(BioLangError::type_error(format!("{func}(): {what}"), None));
+    match item {
+        Value::Record(fields) => {
+            let given = |key: &str| fields.get(key).is_some_and(|v| !matches!(v, Value::Nil));
+            match needs.iter().find(|need| !need.split('|').any(given)) {
+                Some(need) => {
+                    let names: Vec<&str> = fields.keys().map(String::as_str).collect();
+                    wrong(format!(
+                        "record {number} has no {}; its fields are {}",
+                        need.replace('|', " or "),
+                        names.join(", ")
+                    ))
+                }
+                None => Ok(()),
+            }
+        }
+        Value::Variant(_) if func == "write_vcf" => Ok(()),
+        Value::Interval(_) if func == "write_bed" => Ok(()),
+        other => wrong(format!(
+            "item {number} is {}, not a record",
+            other.type_of()
+        )),
+    }
+}
+
+/// Hand each record of a List, Table or Stream to `write`, one at a time, so
+/// that writing needs memory for one record rather than for all of them. The
+/// first error, or the first error of the stream itself, ends it.
 fn for_each_item(
     records: &Value,
     func: &str,
+    needs: &[&str],
     mut write: impl FnMut(&Value) -> Result<()>,
 ) -> Result<()> {
+    let mut number = 0;
+    let mut write = |item: &Value| {
+        number += 1;
+        check_record(func, needs, number, item)?;
+        write(item)
+    };
     match records {
         Value::List(items) => items.iter().try_for_each(write),
         Value::Table(t) => {
@@ -1979,12 +2013,19 @@ fn for_each_item(
     }
 }
 
+/// A field as text, when the record has it and it is not missing.
+fn field_text(map: &bl_core::value::RecordMap, key: &str) -> Option<String> {
+    map.get(key)
+        .filter(|value| !matches!(value, Value::Nil))
+        .map(|value| value.to_string())
+}
+
 /// Refuse anything a writer cannot take before its output file is created,
 /// so a wrong argument does not leave an empty file behind.
 fn check_writable(records: &Value, func: &str) -> Result<()> {
     match records {
         Value::List(_) | Value::Table(_) | Value::Stream(_) => Ok(()),
-        other => for_each_item(other, func, |_| Ok(())),
+        other => for_each_item(other, func, &[], |_| Ok(())),
     }
 }
 
@@ -1998,15 +2039,12 @@ pub fn write_fasta(records: &Value, path: &str) -> Result<Value> {
     check_writable(records, "write_fasta")?;
     let mut writer = OutputFile::create(&path)?;
     let mut count = 0i64;
-    for_each_item(records, "write_fasta", |item| {
+    for_each_item(records, "write_fasta", &["id", "seq"], |item| {
         let Value::Record(map) = item else {
             return Ok(());
         };
-        let id = map.get("id").map(|v| format!("{v}")).unwrap_or_default();
-        let desc = map
-            .get("description")
-            .map(|v| format!("{v}"))
-            .unwrap_or_default();
+        let id = field_text(map, "id").unwrap_or_default();
+        let desc = field_text(map, "description").unwrap_or_default();
         let seq_bytes: &[u8] = match map.get("seq") {
             Some(Value::DNA(s)) | Some(Value::RNA(s)) | Some(Value::Protein(s)) => {
                 s.data.as_bytes()
@@ -2042,11 +2080,11 @@ pub fn write_fastq(records: &Value, path: &str) -> Result<Value> {
     check_writable(records, "write_fastq")?;
     let mut writer = OutputFile::create(&path)?;
     let mut count = 0i64;
-    for_each_item(records, "write_fastq", |item| {
+    for_each_item(records, "write_fastq", &["id", "seq"], |item| {
         let Value::Record(map) = item else {
             return Ok(());
         };
-        let id = map.get("id").map(|v| format!("{v}")).unwrap_or_default();
+        let id = field_text(map, "id").unwrap_or_default();
         let seq = match map.get("seq") {
             Some(Value::DNA(s)) | Some(Value::RNA(s)) | Some(Value::Protein(s)) => &s.data,
             Some(Value::Str(s)) => s,
@@ -2064,6 +2102,17 @@ pub fn write_fastq(records: &Value, path: &str) -> Result<Value> {
             }
             Some(other) => format!("{other}"),
         };
+        if quality.chars().count() != seq.len() {
+            return Err(BioLangError::type_error(
+                format!(
+                    "write_fastq(): record {} has {} bases and {} qualities",
+                    count + 1,
+                    seq.len(),
+                    quality.chars().count()
+                ),
+                None,
+            ));
+        }
         writeln!(writer, "@{id}\n{seq}\n+\n{quality}").map_err(io_error)?;
         count += 1;
         Ok(())
@@ -2085,7 +2134,7 @@ pub fn write_bed(records: &Value, path: &str) -> Result<Value> {
     check_writable(records, "write_bed")?;
     let mut file = OutputFile::create(&path)?;
     let mut count = 0i64;
-    for_each_item(records, "write_bed", |item| {
+    for_each_item(records, "write_bed", &["chrom", "start", "end"], |item| {
         let fields: Vec<String> = match item {
             Value::Record(map) => {
                 let text = |key: &str| map.get(key).filter(|v| !matches!(v, Value::Nil));
@@ -2126,118 +2175,63 @@ pub fn write_bed(records: &Value, path: &str) -> Result<Value> {
     Ok(Value::Int(count))
 }
 
-/// Write a BedGraph file (chrom, start, end, value) from a Table or List<Record>.
+/// Write a BedGraph file (chrom, start, end, value) from a List, Table or
+/// Stream of records. The columns of a Table that has none of these names are
+/// taken in that order.
 pub fn write_bedgraph(records: &Value, path: &str) -> Result<Value> {
     use std::io::Write;
+    const CHROM: &str = "chrom|chr";
+    const VALUE: &str = "value|score|signal";
+    let func = "write_bedgraph";
     let path = resolve_write_path(path);
-    check_writable(records, "write_bedgraph")?;
+    check_writable(records, func)?;
+    let by_place = match records {
+        Value::Table(t) if t.num_cols() >= 4 => ![CHROM, "start", "end", VALUE]
+            .iter()
+            .flat_map(|names| names.split('|'))
+            .any(|name| t.col_index(name).is_some()),
+        _ => false,
+    };
     let mut writer = OutputFile::create(&path)?;
     let mut count = 0i64;
-    match records {
-        bl_core::value::Value::Table(t) => {
-            let chrom_ci = t
-                .col_index("chrom")
-                .or_else(|| t.col_index("chr"))
-                .unwrap_or(0);
-            let start_ci = t.col_index("start").unwrap_or(1);
-            let end_ci = t.col_index("end").unwrap_or(2);
-            let val_ci = t
-                .col_index("value")
-                .or_else(|| t.col_index("score"))
-                .or_else(|| t.col_index("signal"))
-                .unwrap_or(3);
-            for row in t.rows.iter() {
-                let chrom = match row.get(chrom_ci) {
-                    Some(bl_core::value::Value::Str(s)) => s.as_str(),
-                    _ => ".",
-                };
-                let start = match row.get(start_ci) {
-                    Some(bl_core::value::Value::Int(n)) => *n,
-                    Some(bl_core::value::Value::Float(f)) => *f as i64,
-                    _ => 0,
-                };
-                let end = match row.get(end_ci) {
-                    Some(bl_core::value::Value::Int(n)) => *n,
-                    Some(bl_core::value::Value::Float(f)) => *f as i64,
-                    _ => 0,
-                };
-                let val = match row.get(val_ci) {
-                    Some(bl_core::value::Value::Float(f)) => *f,
-                    Some(bl_core::value::Value::Int(n)) => *n as f64,
-                    _ => 0.0,
-                };
-                writeln!(writer, "{chrom}\t{start}\t{end}\t{val}").map_err(|e| {
-                    BioLangError::runtime(
-                        bl_core::error::ErrorKind::IOError,
-                        format!("write_bedgraph: {e}"),
-                        None,
-                    )
-                })?;
-                count += 1;
-            }
-            writer.finish()?;
-            return Ok(bl_core::value::Value::Int(count));
-        }
-        bl_core::value::Value::List(_) | bl_core::value::Value::Stream(_) => {}
-        _ => {
-            return Err(BioLangError::type_error(
-                "write_bedgraph() requires a List, Table or Stream of records",
-                None,
-            ))
-        }
+    let needs: &[&str] = if by_place {
+        &[]
+    } else {
+        &[CHROM, "start", "end", VALUE]
     };
-    for_each_item(records, "write_bedgraph", |row| {
-        if let bl_core::value::Value::Record(map) = row {
-            let chrom = map
-                .get("chrom")
-                .or_else(|| map.get("chr"))
-                .and_then(|v| {
-                    if let bl_core::value::Value::Str(s) = v {
-                        Some(s.as_str())
-                    } else {
-                        None
-                    }
-                })
-                .unwrap_or(".");
-            let start = map
-                .get("start")
-                .and_then(|v| match v {
-                    bl_core::value::Value::Int(n) => Some(*n),
-                    bl_core::value::Value::Float(f) => Some(*f as i64),
-                    _ => None,
-                })
-                .unwrap_or(0);
-            let end = map
-                .get("end")
-                .and_then(|v| match v {
-                    bl_core::value::Value::Int(n) => Some(*n),
-                    bl_core::value::Value::Float(f) => Some(*f as i64),
-                    _ => None,
-                })
-                .unwrap_or(0);
-            let val = map
-                .get("value")
-                .or_else(|| map.get("score"))
-                .or_else(|| map.get("signal"))
-                .and_then(|v| match v {
-                    bl_core::value::Value::Float(f) => Some(*f),
-                    bl_core::value::Value::Int(n) => Some(*n as f64),
-                    _ => None,
-                })
-                .unwrap_or(0.0);
-            writeln!(writer, "{chrom}\t{start}\t{end}\t{val}").map_err(|e| {
-                BioLangError::runtime(
-                    bl_core::error::ErrorKind::IOError,
-                    format!("write_bedgraph: {e}"),
-                    None,
-                )
-            })?;
-            count += 1;
-        }
+    for_each_item(records, func, needs, |row| {
+        let Value::Record(map) = row else {
+            return Ok(());
+        };
+        let field = |place: usize, names: &str| {
+            let value = if by_place {
+                map.values().nth(place)
+            } else {
+                names.split('|').find_map(|name| map.get(name))
+            };
+            value.unwrap_or(&Value::Nil)
+        };
+        let number = |place: usize, names: &str| match field(place, names) {
+            Value::Int(n) => Ok(*n as f64),
+            Value::Float(f) => Ok(*f),
+            other => Err(BioLangError::type_error(
+                format!(
+                    "{func}(): {} of record {} must be a number, got {}",
+                    names.replace('|', " or "),
+                    count + 1,
+                    other.type_of()
+                ),
+                None,
+            )),
+        };
+        let (chrom, value) = (field(0, CHROM), number(3, VALUE)?);
+        let (start, end) = (number(1, "start")? as i64, number(2, "end")? as i64);
+        writeln!(writer, "{chrom}\t{start}\t{end}\t{value}").map_err(io_error)?;
+        count += 1;
         Ok(())
     })?;
     writer.finish()?;
-    Ok(bl_core::value::Value::Int(count))
+    Ok(Value::Int(count))
 }
 
 /// Write records to a VCF file.
@@ -2299,6 +2293,7 @@ pub fn write_vcf(records: &Value, path: &str) -> Result<Value> {
     .map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))?;
     let mut count = 0i64;
     let mut write_one = |item: &Value| -> Result<()> {
+        check_record("write_vcf", &["chrom", "pos", "ref"], count + 1, item)?;
         let (chrom, pos, id, ref_a, alt, qual, filt, info_str) = match item {
             Value::Variant(variant_) => {
                 let bl_core::value::VariantValue {
@@ -2327,29 +2322,17 @@ pub fn write_vcf(records: &Value, path: &str) -> Result<Value> {
                 )
             }
             Value::Record(map) => {
-                let chrom = map
-                    .get("chrom")
-                    .map(|v| format!("{v}"))
-                    .unwrap_or(".".into());
-                let pos = map.get("pos").map(|v| format!("{v}")).unwrap_or("0".into());
-                let id = map.get("id").map(|v| format!("{v}")).unwrap_or(".".into());
-                let ref_a = map.get("ref").map(|v| format!("{v}")).unwrap_or(".".into());
-                let alt = map.get("alt").map(|v| format!("{v}")).unwrap_or(".".into());
-                let qual = map
-                    .get("qual")
-                    .or_else(|| map.get("quality"))
-                    .filter(|v| !matches!(v, Value::Nil))
-                    .map(|v| format!("{v}"))
-                    .unwrap_or(".".into());
-                let filt = map
-                    .get("filter")
-                    .map(|v| format!("{v}"))
-                    .unwrap_or(".".into());
-                let info = map
-                    .get("info")
-                    .map(|v| format!("{v}"))
-                    .unwrap_or(".".into());
-                (chrom, pos, id, ref_a, alt, qual, filt, info)
+                let text = |key: &str| field_text(map, key).unwrap_or(".".into());
+                (
+                    text("chrom"),
+                    text("pos"),
+                    text("id"),
+                    text("ref"),
+                    text("alt"),
+                    field_text(map, "qual").unwrap_or_else(|| text("quality")),
+                    text("filter"),
+                    text("info"),
+                )
             }
             _ => return Ok(()),
         };
@@ -2372,7 +2355,7 @@ pub fn write_vcf(records: &Value, path: &str) -> Result<Value> {
     if let Some(item) = &first {
         write_one(item)?;
     }
-    for_each_item(records, "write_vcf", write_one)?;
+    for_each_item(records, "write_vcf", &[], write_one)?;
     file.finish()?;
     Ok(Value::Int(count))
 }
@@ -2387,44 +2370,49 @@ pub fn write_gff(records: &Value, path: &str) -> Result<Value> {
     writeln!(file, "##gff-version 3")
         .map_err(|e| BioLangError::runtime(ErrorKind::IOError, e.to_string(), None))?;
     let mut count = 0i64;
-    for_each_item(records, "write_gff", |item| {
-        if let Value::Record(map) = item {
-            // A missing value is "." in GFF; nil used to be written as "nil".
-            let column = |keys: &[&str], absent: &str| -> String {
-                match keys.iter().find_map(|key| map.get(*key)) {
-                    None | Some(Value::Nil) => absent.to_string(),
-                    Some(Value::Record(attrs)) | Some(Value::Map(attrs)) => {
-                        if attrs.is_empty() {
-                            ".".to_string()
-                        } else {
-                            attrs
-                                .iter()
-                                .map(|(k, v)| format!("{k}={v}"))
-                                .collect::<Vec<_>>()
-                                .join(";")
+    for_each_item(
+        records,
+        "write_gff",
+        &["seqid|chrom", "start", "end"],
+        |item| {
+            if let Value::Record(map) = item {
+                // A missing value is "." in GFF; nil used to be written as "nil".
+                let column = |keys: &[&str], absent: &str| -> String {
+                    match keys.iter().find_map(|key| map.get(*key)) {
+                        None | Some(Value::Nil) => absent.to_string(),
+                        Some(Value::Record(attrs)) | Some(Value::Map(attrs)) => {
+                            if attrs.is_empty() {
+                                ".".to_string()
+                            } else {
+                                attrs
+                                    .iter()
+                                    .map(|(k, v)| format!("{k}={v}"))
+                                    .collect::<Vec<_>>()
+                                    .join(";")
+                            }
                         }
+                        Some(v) => format!("{v}"),
                     }
-                    Some(v) => format!("{v}"),
-                }
-            };
-            let seqid = column(&["seqid", "chrom"], ".");
-            let source = column(&["source"], ".");
-            let feature = column(&["type", "feature"], ".");
-            let start = column(&["start"], "0");
-            let end = column(&["end"], "0");
-            let score = column(&["score"], ".");
-            let strand = column(&["strand"], ".");
-            let phase = column(&["phase", "frame"], ".");
-            let attrs = column(&["attributes"], ".");
-            writeln!(
+                };
+                let seqid = column(&["seqid", "chrom"], ".");
+                let source = column(&["source"], ".");
+                let feature = column(&["type", "feature"], ".");
+                let start = column(&["start"], "0");
+                let end = column(&["end"], "0");
+                let score = column(&["score"], ".");
+                let strand = column(&["strand"], ".");
+                let phase = column(&["phase", "frame"], ".");
+                let attrs = column(&["attributes"], ".");
+                writeln!(
                 file,
                 "{seqid}\t{source}\t{feature}\t{start}\t{end}\t{score}\t{strand}\t{phase}\t{attrs}"
             )
-            .map_err(io_error)?;
-            count += 1;
-        }
-        Ok(())
-    })?;
+                .map_err(io_error)?;
+                count += 1;
+            }
+            Ok(())
+        },
+    )?;
     file.finish()?;
     Ok(Value::Int(count))
 }

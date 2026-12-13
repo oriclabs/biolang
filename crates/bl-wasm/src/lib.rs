@@ -282,7 +282,7 @@ static RAN_OUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 static ALLOCATOR: Noting = Noting;
 
 fn noted(memory: *mut u8) -> *mut u8 {
-    if memory.is_null() {
+    if memory.is_null() && !bl_core::bio_core::starved::can_do_without() {
         RAN_OUT.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     #[cfg(target_arch = "wasm32")]

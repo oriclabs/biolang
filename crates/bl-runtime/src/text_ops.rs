@@ -503,10 +503,13 @@ fn builtin_shell(args: Vec<Value>) -> Result<Value> {
         None | Some(Value::Nil) => None,
         Some(folder) => Some(require_str(folder, "shell")?),
     };
+    // Without input, or with nil, the command finds its input at an end.
     let stdin_data = match options {
-        Some(map) => map.get("stdin").map(|text| text.to_string()),
-        None => args.get(1).map(|text| text.to_string()),
-    };
+        Some(map) => map.get("stdin"),
+        None => args.get(1),
+    }
+    .filter(|text| !matches!(text, Value::Nil))
+    .map(|text| text.to_string());
 
     let shell_cmd = if cfg!(target_os = "windows") {
         ("cmd", "/C")
@@ -673,6 +676,32 @@ mod tests {
         let result =
             super::builtin_shell(vec![Value::Str(list.into()), Value::Record(options.into())]);
         assert!(result.unwrap().to_string().contains("only_here.txt"));
+    }
+
+    #[cfg(feature = "native")]
+    #[test]
+    fn nil_is_no_input_for_a_shell_command() {
+        // Both print the input they get.
+        let print = if cfg!(windows) { "findstr x*" } else { "cat" };
+        let output = |input: Value| {
+            let answer = super::builtin_shell(vec![Value::Str(print.into()), input]).unwrap();
+            let Value::Record(answer) = answer else {
+                panic!("not a record")
+            };
+            answer["stdout"].to_string()
+        };
+        let options = |value: Value| {
+            let mut options = bl_core::value::RecordMap::new();
+            options.insert("stdin".into(), value);
+            Value::Record(options.into())
+        };
+        assert_eq!(output(Value::Nil), "");
+        assert_eq!(output(options(Value::Nil)), "");
+        assert_eq!(output(Value::Str("text".into())).trim_end(), "text");
+        assert_eq!(
+            output(options(Value::Str("text".into()))).trim_end(),
+            "text"
+        );
     }
 
     #[test]
