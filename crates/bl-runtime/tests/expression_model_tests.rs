@@ -178,6 +178,52 @@ fn dispersions_are_near_those_of_deseq2() {
     assert!(at(0.5) < 0.1 && at(0.9) < 0.3);
 }
 
+/// Four pairs of samples leave three degrees of freedom. Many genes then vary
+/// less than Poisson counts by their variance while their likelihood still
+/// peaks at a small dispersion; when those drew the trend down, the standard
+/// errors were a fifth too small and a third more genes passed the test.
+#[test]
+fn few_samples_find_what_deseq2_finds() {
+    let code = format!(
+        "let counts = read_csv(\"{0}/few_counts.csv\")\nlet samples = read_csv(\"{0}/few_samples.csv\")\nlet fit = nb_fit(counts, model_matrix(samples, \"~ cell + dex\", {{rows: \"sample\"}}))\n{{fit: fit, test: nb_test(fit, \"dextreated\", {{alpha: 0.05}})}}",
+        folder()
+    );
+    let found = run(&code).unwrap();
+    let theirs = csv("few_deseq2.csv");
+    let median_ratio = |got: &[f64], want: &[f64]| {
+        let mut ratios: Vec<f64> = got
+            .iter()
+            .zip(want)
+            .map(|(g, w)| g / w)
+            .filter(|r| r.is_finite())
+            .collect();
+        ratios.sort_by(f64::total_cmp);
+        ratios[ratios.len() / 2]
+    };
+    let trend = median_ratio(
+        &column(&field(&found, "fit.genes"), "trend_dispersion"),
+        &theirs["trend"],
+    );
+    let se = median_ratio(&column(&field(&found, "test.results"), "se"), &theirs["se"]);
+    let ours: Vec<bool> = column(&field(&found, "test.results"), "padj")
+        .iter()
+        .map(|p| *p < 0.05)
+        .collect();
+    let same = ours
+        .iter()
+        .zip(&theirs["padj"])
+        .filter(|(a, b)| **a && **b < 0.05)
+        .count();
+    let (ours, theirs) = (
+        ours.iter().filter(|a| **a).count(),
+        theirs["padj"].iter().filter(|p| **p < 0.05).count(),
+    );
+    println!("trend {trend}, se {se}, significant {ours}, DESeq2 {theirs}, both {same}");
+    assert!((trend - 1.0).abs() < 0.05, "trend {trend}");
+    assert!((se - 1.0).abs() < 0.05, "standard errors {se}");
+    assert!(same as f64 >= 0.93 * ours.max(theirs) as f64);
+}
+
 #[test]
 fn wald_tests_agree_with_deseq2_at_its_dispersions() {
     let want = csv("deseq2.csv");
