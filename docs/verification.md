@@ -37,12 +37,12 @@ or two and links to the original rather than reproducing it.
 
 Rosalind answers the question "is this right against a published answer". The other half is
 whether it agrees with the tools people already use. [`benchmarks/correctness/`](../benchmarks/correctness)
-holds 18 tasks — GC content, k-mer counts, VCF filtering, reverse complement, translation,
-group-by aggregation, GFF feature counts, sequence stats, interval merges — each written three
-times, in BioLang, in Python with BioPython, and in R with Bioconductor. All three emit JSON and
+holds 23 tasks — GC content, k-mer counts, VCF filtering, reverse complement, translation,
+group-by aggregation, GFF feature counts, sequence stats, interval merges — each written in
+BioLang and in Python with BioPython, and all but three in R with Bioconductor. All emit JSON and
 a recursive comparator checks them: floats to 1e-6, integers and strings exactly.
 
-Nine run on generated data; the [other nine](../benchmarks/correctness/real_world) use real genomes
+Fourteen run on generated data; the [other nine](../benchmarks/correctness/real_world) use real genomes
 and variant sets from NCBI, ClinVar and ENCODE, which is where the awkward cases live —
 non-standard bases, multi-allelic variants, overlapping bacterial genes.
 
