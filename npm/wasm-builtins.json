@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 1084,
+  "count": 1149,
   "builtins": [
     {
       "name": "abs",
@@ -267,6 +267,10 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "bedgraph",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "bench",
       "arity": "Exact(3)"
     },
@@ -289,6 +293,10 @@
     {
       "name": "bic",
       "arity": "Exact(3)"
+    },
+    {
+      "name": "bigwig",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "binary_search",
@@ -463,6 +471,10 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "closest",
+      "arity": "Exact(2)"
+    },
+    {
       "name": "clump",
       "arity": "Range(1, 3)"
     },
@@ -587,6 +599,10 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "conservation_scores",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "contact_map",
       "arity": "Range(1, 2)"
     },
@@ -655,6 +671,10 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "count_lines",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "count_overlaps",
       "arity": "Range(4, 4)"
     },
@@ -671,6 +691,10 @@
       "arity": "Range(1, 4)"
     },
     {
+      "name": "coverage_hist",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "coverage_track",
       "arity": "Range(1, 2)"
     },
@@ -685,6 +709,14 @@
     {
       "name": "cpg_islands",
       "arity": "Range(1, 4)"
+    },
+    {
+      "name": "cpm",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "cram",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "crc32",
@@ -783,6 +815,10 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "decompose_mnp",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "deconvolve",
       "arity": "Exact(2)"
     },
@@ -811,11 +847,19 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "depth",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "dereplicate",
       "arity": "Exact(2)"
     },
     {
       "name": "describe",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "detect_adapters",
       "arity": "Exact(1)"
     },
     {
@@ -889,6 +933,10 @@
     {
       "name": "distance_decay",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "distance_matrix",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "distinct",
@@ -1015,6 +1063,10 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "enrich",
+      "arity": "Exact(3)"
+    },
+    {
       "name": "enrichment_score",
       "arity": "Exact(2)"
     },
@@ -1111,6 +1163,10 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "fasta_stats",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "fastq",
       "arity": "Range(1, 2)"
     },
@@ -1139,6 +1195,10 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "file_exists",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "fill_null",
       "arity": "Exact(2)"
     },
@@ -1153,6 +1213,14 @@
     {
       "name": "filter_low_counts",
       "arity": "Range(1, 3)"
+    },
+    {
+      "name": "filter_pass",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "filter_reads",
+      "arity": "Exact(3)"
     },
     {
       "name": "find",
@@ -1229,6 +1297,10 @@
     {
       "name": "format",
       "arity": "AtLeast(1)"
+    },
+    {
+      "name": "fpkm",
+      "arity": "Exact(3)"
     },
     {
       "name": "fragment_size_dist",
@@ -1415,6 +1487,14 @@
       "arity": "Range(2, 3)"
     },
     {
+      "name": "gsea",
+      "arity": "Range(2, 3)"
+    },
+    {
+      "name": "gsea_multilevel",
+      "arity": "Range(2, 3)"
+    },
+    {
       "name": "gsea_plot",
       "arity": "Range(2, 3)"
     },
@@ -1583,12 +1663,20 @@
       "arity": "Range(2, 4)"
     },
     {
+      "name": "index_file",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "index_of",
       "arity": "Exact(2)"
     },
     {
       "name": "inner_join",
       "arity": "Exact(3)"
+    },
+    {
+      "name": "insert_size",
+      "arity": "Exact(1)"
     },
     {
       "name": "inspect",
@@ -1601,6 +1689,10 @@
     {
       "name": "int",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "intersect",
+      "arity": "Exact(2)"
     },
     {
       "name": "intersection",
@@ -2087,6 +2179,10 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "maf",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "mageck_score",
       "arity": "Exact(3)"
     },
@@ -2109,6 +2205,10 @@
     {
       "name": "map",
       "arity": "Exact(2)"
+    },
+    {
+      "name": "mapping_rate",
+      "arity": "Exact(1)"
     },
     {
       "name": "marker_score",
@@ -2199,6 +2299,10 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "merge_intervals",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "merge_peaks",
       "arity": "Exact(1)"
     },
@@ -2272,6 +2376,10 @@
     },
     {
       "name": "motif_score",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "msa",
       "arity": "Exact(1)"
     },
     {
@@ -2439,6 +2547,10 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "normalize_variant",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "now",
       "arity": "Exact(0)"
     },
@@ -2471,6 +2583,10 @@
       "arity": "Exact(3)"
     },
     {
+      "name": "on_target",
+      "arity": "Exact(2)"
+    },
+    {
       "name": "once",
       "arity": "Exact(1)"
     },
@@ -2481,6 +2597,10 @@
     {
       "name": "ones",
       "arity": "Exact(2)"
+    },
+    {
+      "name": "ora",
+      "arity": "Exact(3)"
     },
     {
       "name": "outer_join",
@@ -2519,6 +2639,10 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "parse_attr",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "parse_blast",
       "arity": "Range(1, 2)"
     },
@@ -2531,6 +2655,10 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "parse_gmt",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "parse_gtf",
       "arity": "Exact(1)"
     },
@@ -2539,7 +2667,15 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "parse_info",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "parse_json",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "parse_qual",
       "arity": "Exact(1)"
     },
     {
@@ -2996,14 +3132,26 @@
     },
     {
       "name": "read_bam",
-      "arity": "Exact(1)"
+      "arity": "Range(1, 2)"
     },
     {
       "name": "read_bed",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "read_bedgraph",
       "arity": "Exact(1)"
     },
     {
+      "name": "read_bigwig",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "read_blast",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "read_cram",
       "arity": "Range(1, 2)"
     },
     {
@@ -3024,7 +3172,7 @@
     },
     {
       "name": "read_fasta",
-      "arity": "Exact(1)"
+      "arity": "Range(1, 2)"
     },
     {
       "name": "read_fastq",
@@ -3036,6 +3184,10 @@
     },
     {
       "name": "read_gff",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "read_gmt",
       "arity": "Exact(1)"
     },
     {
@@ -3051,8 +3203,20 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "read_json",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "read_length_hist",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "read_lines",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "read_maf",
+      "arity": "Exact(1)"
     },
     {
       "name": "read_mzml",
@@ -3072,7 +3236,7 @@
     },
     {
       "name": "read_sam",
-      "arity": "Exact(1)"
+      "arity": "Range(1, 2)"
     },
     {
       "name": "read_sas",
@@ -3080,6 +3244,10 @@
     },
     {
       "name": "read_sav",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "read_stats",
       "arity": "Exact(1)"
     },
     {
@@ -3096,7 +3264,7 @@
     },
     {
       "name": "read_vcf",
-      "arity": "Exact(1)"
+      "arity": "Range(1, 2)"
     },
     {
       "name": "read_xpt",
@@ -3283,12 +3451,20 @@
       "arity": "Range(1, 3)"
     },
     {
+      "name": "running_enrichment",
+      "arity": "Range(2, 3)"
+    },
+    {
       "name": "rweibull",
       "arity": "Range(2, 3)"
     },
     {
       "name": "sam",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "sam_header",
+      "arity": "Exact(1)"
     },
     {
       "name": "sample",
@@ -3803,6 +3979,10 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "stream_lines",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "stream_skip",
       "arity": "Exact(2)"
     },
@@ -3829,6 +4009,10 @@
     {
       "name": "substr",
       "arity": "Range(2, 3)"
+    },
+    {
+      "name": "subtract",
+      "arity": "Exact(2)"
     },
     {
       "name": "suffix_array",
@@ -3967,6 +4151,10 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "to_interval",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "to_markdown",
       "arity": "Exact(1)"
     },
@@ -4071,12 +4259,20 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "trim_adapters",
+      "arity": "Exact(3)"
+    },
+    {
       "name": "trim_left",
       "arity": "Exact(1)"
     },
     {
       "name": "trim_quality",
-      "arity": "Exact(2)"
+      "arity": "Range(2, 3)"
+    },
+    {
+      "name": "trim_reads",
+      "arity": "Range(2, 3)"
     },
     {
       "name": "trim_right",
@@ -4183,6 +4379,10 @@
       "arity": "Range(2, 4)"
     },
     {
+      "name": "validate",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "validate_seq",
       "arity": "Exact(1)"
     },
@@ -4205,6 +4405,10 @@
     {
       "name": "variant",
       "arity": "Range(1, 4)"
+    },
+    {
+      "name": "variant_stats",
+      "arity": "Exact(1)"
     },
     {
       "name": "variant_summary",
@@ -4233,6 +4437,10 @@
     {
       "name": "venn",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "verify_checksum",
+      "arity": "Exact(2)"
     },
     {
       "name": "violin",
@@ -4311,6 +4519,18 @@
       "arity": "Exact(3)"
     },
     {
+      "name": "write_alignment",
+      "arity": "Range(2, 3)"
+    },
+    {
+      "name": "write_bed",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "write_bedgraph",
+      "arity": "Exact(2)"
+    },
+    {
       "name": "write_csv",
       "arity": "Range(2, 3)"
     },
@@ -4319,7 +4539,47 @@
       "arity": "Range(2, 3)"
     },
     {
+      "name": "write_fasta",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "write_fastq",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "write_genbank",
+      "arity": "Range(2, 3)"
+    },
+    {
+      "name": "write_gff",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "write_html",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "write_json",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "write_lines",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "write_markdown",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "write_text",
+      "arity": "Exact(2)"
+    },
+    {
       "name": "write_tsv",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "write_vcf",
       "arity": "Exact(2)"
     },
     {

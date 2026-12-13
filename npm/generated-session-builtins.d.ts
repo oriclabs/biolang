@@ -404,6 +404,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "bedSubtract"(a: unknown, b: unknown): BioTableValue | BioValueHandle;
   /**
+   * Streams a bedGraph file as records {chrom, start, end, value} (0-based half-open, track lines skipped); pass "table" or {table: true} for a Table instead.
+   * BioLang: `bedgraph(path, mode?) → Stream|Table`
+   * @category bio
+   */
+  "bedgraph"(path: unknown, mode?: unknown): BioJsValue;
+  /**
    * Calls fn iterations times with args (a list of arguments, or a single non-list argument) and returns the mean, min and max wall time per call in nanoseconds.
    * BioLang: `bench(fn, args, iterations) → Record{mean_ns, min_ns, max_ns, iterations}`
    * @category hof
@@ -439,6 +445,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category stats
    */
   "bic"(log_likelihood: unknown, k: unknown, n: unknown): number;
+  /**
+   * Streams the intervals of a bigWig file as records {chrom, start, end, value} (0-based half-open); a region like "chr1:1-5000" (1-based inclusive) limits it and "table" returns a Table.
+   * BioLang: `bigwig(path, region_or_options?) → Stream|Table`
+   * @category bio
+   */
+  "bigwig"(path: unknown, region_or_options?: unknown): BioJsValue;
   /**
    * Returns the 0-based index of a number in an ascending numeric list by binary search, or -1 when it is absent; an unsorted list gives a meaningless answer.
    * BioLang: `binary_search(sorted_list, value) → Int`
@@ -702,6 +714,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "clonotypeDiversity"(repertoire: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
+   * Returns table_a with a distance column: the distance between each interval's midpoint and the nearest midpoint in table_b on the same chromosome (nil if none), so overlapping intervals can be nonzero.
+   * BioLang: `closest(table_a, table_b) → Table`
+   * @category coord
+   */
+  "closest"(table_a: unknown, table_b: unknown): BioTableValue | BioValueHandle;
+  /**
    * Clumps by distance: takes the most significant SNP at or below p_threshold, drops other SNPs on its chromosome within window_kb kb, and repeats; returns the index SNP rows (needs chrom, pos, pval).
    * BioLang: `clump(sumstats, p_threshold=5e-8, window_kb=250) → Table`
    * @category bio
@@ -889,6 +907,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "consensusPeaks"(peak_tables: unknown, min_samples?: unknown): BioTableValue | BioValueHandle;
   /**
+   * Returns one conservation score per column of an alignment (msa or read_alignment result, read_fasta table, or list of gapped strings): 1 - Shannon entropy / log2(distinct residues), gaps (- and .) ignored, 1.0 for a single residue and 0.0 for an all-gap column.
+   * BioLang: `conservation_scores(alignment) → List[Float]`
+   * @category bio
+   */
+  "conservationScores"(alignment: unknown): number[] | BioValueHandle;
+  /**
    * Returns every pair of points within cutoff (default 8 angstroms) as i, j (0-based, i < j) and distance; coords is a list of [x, y, z] or a table with x, y, z columns.
    * BioLang: `contact_map(coords, cutoff=8.0) → Table`
    * @category bio
@@ -992,6 +1016,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "countIf"(list: unknown, fn: unknown): number | bigint;
   /**
+   * Returns the number of lines in a text file, reading it line by line without loading it into memory.
+   * BioLang: `count_lines(path) → Int`
+   * @category text
+   */
+  "countLines"(path: unknown): number | bigint;
+  /**
    * Returns how many intervals of an interval_tree on chrom overlap the half-open range start-end (interval start < end and interval end > start); 0 for an unknown chrom.
    * BioLang: `count_overlaps(tree, chrom, start, end) → Int`
    * @category coord
@@ -1016,6 +1046,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "coverage"(tree_or_intervals: unknown, chrom?: unknown, start?: unknown, end?: unknown): BioTableValue | BioValueHandle | null;
   /**
+   * Reads, aligned bases and mean coverage from a BAM file, per sequence, or per bin of bin_size bases.
+   * BioLang: `coverage_hist(bam_path, bin_size?) → Table`
+   * @category bio
+   */
+  "coverageHist"(bam_path: unknown, bin_size?: unknown): BioTableValue | BioValueHandle;
+  /**
    * Draws a genome-browser coverage track for one chromosome from a Table or records with pos points or start/end intervals and a value/coverage/signal/score column, clipped to the region. Returns SVG text; format "spec" returns a Record.
    * BioLang: `coverage_track(data, {chromosome, region_start, region_end, color, title, theme, format}?) → Str (SVG) | Record`
    * @category plot
@@ -1039,6 +1075,18 @@ export interface BioLangSessionBuiltinMethods {
    * @category bio
    */
   "cpgIslands"(seq: unknown, min_length?: unknown, gc_threshold?: unknown, obs_exp_threshold?: unknown): BioJsValue[] | BioValueHandle;
+  /**
+   * Returns a Table {gene, cpm} of counts per million from a table with gene and count columns (else the first two columns): each count divided by the column total, times 1,000,000.
+   * BioLang: `cpm(counts) → Table`
+   * @category bio
+   */
+  "cpm"(counts: unknown): BioTableValue | BioValueHandle;
+  /**
+   * The reads of a CRAM file as a stream of records, decoded a container at a time. Takes what read_cram takes, and {table: true} for a table.
+   * BioLang: `cram(path, region_or_options?) → Stream|Table`
+   * @category bio
+   */
+  "cram"(path: unknown, region_or_options?: unknown): BioJsValue;
   /**
    * Returns the CRC-32 checksum of a string's UTF-8 bytes as a non-negative integer.
    * BioLang: `crc32(text) → Int`
@@ -1185,6 +1233,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "decodeLabels"(table: unknown, cols?: unknown): BioTableValue | BioValueHandle;
   /**
+   * Returns the variants as a table with each multi-nucleotide substitution (ref and alt of equal length > 1) split into one SNP row per differing base, pos shifted by the offset; other rows are kept as they are.
+   * BioLang: `decompose_mnp(variants) → Table`
+   * @category bio
+   */
+  "decomposeMnp"(variants: unknown): BioTableValue | BioValueHandle;
+  /**
    * Estimates cell-type fractions for each numeric sample column of a bulk expression table by non-negative least squares against a reference table of cell-type signatures (same genes, same order); returns cell_type plus one column per sample summing to 1.
    * BioLang: `deconvolve(bulk, reference) → Table`
    * @category bio
@@ -1227,6 +1281,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "densityPlot"(values: unknown, options?: unknown): string;
   /**
+   * Read counts, aligned bases and mean depth from a BAM file, over the whole genome or over a region such as "chr1:1-1000" (1-based, both ends included).
+   * BioLang: `depth(bam_path, region?) → Record{total_reads, mapped_reads, total_aligned_bases, genome_size, mean_depth}`
+   * @category bio
+   */
+  "depth"(bam_path: unknown, region?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
    * Greedily clusters a list of sequences by 21-mer Jaccard similarity to each cluster's first member and returns {representative, members, size} using 0-based list indices.
    * BioLang: `dereplicate(sequences, threshold) → List[Record]`
    * @category bio
@@ -1238,6 +1298,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category table
    */
   "describe"(table: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Scans the first 100,000 reads of a FASTQ file for the Illumina Universal, Nextera and Small RNA adapters and returns {adapter, name, count, rate} for each one found, most frequent first.
+   * BioLang: `detect_adapters(fastq_path) → List[Record]`
+   * @category bio
+   */
+  "detectAdapters"(fastq_path: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Returns the determinant of a square Matrix (LU decomposition with partial pivoting).
    * BioLang: `determinant(matrix) → Float`
@@ -1348,6 +1414,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category bio
    */
   "distanceDecay"(contacts: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Returns the pairwise distance Matrix of aligned sequences (msa or read_alignment result, read_fasta table, or list) over the columns where neither has a gap (- or .), named by sequence. model: "p_distance" (default), "hamming", "jc" (Jukes-Cantor), "k80" (Kimura two-parameter) or "tn93" (Tamura-Nei, with the base frequencies of all the sequences) for DNA; "poisson" or "kimura_protein" for protein. Sequences too different for the model are at distance infinity.
+   * BioLang: `distance_matrix(alignment, {model}?) → Matrix`
+   * @category bio
+   */
+  "distanceMatrix"(alignment: unknown, options?: unknown): BioMatrixValue | BioValueHandle;
   /**
    * Drop repeated rows; with a column, keep the first row for each value of it.
    * BioLang: `distinct(table, col?) → Table`
@@ -1536,6 +1608,13 @@ export interface BioLangSessionBuiltinMethods {
    */
   "endsWith"(str: unknown, suffix: unknown): boolean;
   /**
+   * Tests the genes for over-representation in each gene set (Map, Record or list of {name, genes}) with a hypergeometric test against a background of bg genes, returning term, overlap, p_value, fdr (BH) and genes sorted by p_value.
+   * BioLang: `enrich(genes, sets, bg) → Table`
+   * @category enrich
+   * @example enrich(genes, gene_sets, background)  # → enrichment table
+   */
+  "enrich"(genes: unknown, sets: unknown, bg: unknown): BioTableValue | BioValueHandle;
+  /**
    * Returns the mean value of the gene-set members found in a gene-to-value record divided by the mean of all values; 0.0 when the overall mean is 0.
    * BioLang: `enrichment_score(values, gene_set) → Float`
    * @category enrich
@@ -1681,6 +1760,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "fasta"(path: unknown, region_or_options?: unknown): BioJsValue;
   /**
+   * Returns assembly-style statistics for a FASTA file: record count, total bases, min/max/mean/median length, N50, mean GC, and the per-record lengths and GC fractions.
+   * BioLang: `fasta_stats(path) → Record{count, total_bp, min_length, max_length, mean_length, median_length, n50, mean_gc, lengths, gc_values}`
+   * @category bio
+   */
+  "fastaStats"(path: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
    * Streams a FASTQ file (plain or gzip) as records {id, description, seq, length, quality}; pass "table" or {table: true} for a Table instead.
    * BioLang: `fastq(path, mode?) → Stream|Table`
    * @category bio
@@ -1726,6 +1811,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "fetchSra"(accession: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
+   * Returns true if a file or directory exists at the path.
+   * BioLang: `file_exists(path) → Bool`
+   * @category fs
+   */
+  "fileExists"(path: unknown): boolean;
+  /**
    * Replace every nil in the table with a value.
    * BioLang: `fill_null(table, value) → Table`
    * @category table
@@ -1750,6 +1841,18 @@ export interface BioLangSessionBuiltinMethods {
    * @category bio
    */
   "filterLowCounts"(counts: unknown, min_count?: unknown, min_samples?: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Returns the variants whose FILTER is PASS, "." or empty, as a table; a table without a FILTER column comes back whole. Takes a list of Variants or a table with a ref column.
+   * BioLang: `filter_pass(variants) → Table`
+   * @category bio
+   */
+  "filterPass"(variants: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Writes the FASTQ reads that pass length (36-500), max N (5), mean Phred (20) and dinucleotide-complexity (0.3) filters to output_path, and returns counts {total, passed, too_short, too_long, low_quality, low_complexity, too_many_n}.
+   * BioLang: `filter_reads(fastq_path, output_path, {min_len, max_len, min_quality, max_n, complexity}) → Record`
+   * @category bio
+   */
+  "filterReads"(fastq_path: unknown, output_path: unknown, options: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Returns the first element of the list for which fn returns a truthy value, or nil if none does.
    * BioLang: `find(list, fn) → Value`
@@ -1865,6 +1968,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category string
    */
   "format"(template: unknown, ...rest: unknown[]): string;
+  /**
+   * Returns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a gene without a length is an error.
+   * BioLang: `fpkm(counts, lengths, total_reads) → Table`
+   * @category bio
+   */
+  "fpkm"(counts: unknown, lengths: unknown, total_reads: unknown): BioTableValue | BioValueHandle;
   /**
    * Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction.
    * BioLang: `fragment_size_dist(lengths) → Table`
@@ -2149,6 +2258,19 @@ export interface BioLangSessionBuiltinMethods {
    */
   "groupedDensityPlot"(values: unknown, groups: unknown, options?: unknown): string;
   /**
+   * Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.
+   * BioLang: `gsea(ranked, sets, seed?) → Table`
+   * @category enrich
+   */
+  "gsea"(ranked: unknown, sets: unknown, seed?: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Preranked GSEA whose small p-values are estimated, not cut off at one in the number of permutations: the adaptive multilevel split of fgsea (Korotkevich et al.). The ranking is a Table with gene and score columns (gene_col and score_col name others, such as score_col: "stat" for an nb_test result); the sets are a Map or a List of {name, genes}. `results` has term, size, es, nes, p_value, fdr, log2_error (standard error of log2 p) and leading_edge; `left_out` lists sets outside min_size (15) and max_size (500). Options also: weight (1; 0 for an unweighted walk), ties ("together" takes genes of equal score as one step, so their order does not matter; "in_order"), seed, permutations (1000), sample_size (101, higher for a smaller error), smallest_p (1e-50).
+   * BioLang: `gsea_multilevel(ranked, sets, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}?) → Record`
+   * @category enrich
+   * @example gsea_multilevel(test.results, sets, {score_col: "stat", min_size: 15}).results
+   */
+  "gseaMultilevel"(ranked: unknown, sets: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
    * Draws the running enrichment sum of one gene set, with the places of its genes and the scores of the ranking below it. Returns SVG text. Options gene_col, score_col, weight and ties as in gsea_multilevel(), and title, subtitle, caption, width, height, theme, palette, names, format (svg, html or ascii).
    * BioLang: `gsea_plot(ranked, genes, {title, weight, ties, gene_col, score_col, width, height, theme, format}?) → Str (SVG)`
    * @category plot
@@ -2404,6 +2526,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "incidenceRate"(events: unknown, person_time: unknown, multiplier?: unknown, conf_level?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
+   * Writes an index beside the file and returns its path: .bai for a coordinate-sorted BAM, .fai for FASTA, .tbi for bgzipped VCF/BED/GFF; {format: "csi"} writes a .csi instead (not for FASTA).
+   * BioLang: `index_file(path, {format}?) → Str (path)`
+   * @category bio
+   */
+  "indexFile"(path: unknown, options?: unknown): string;
+  /**
    * Returns the 0-based position of the first occurrence of a substring in a string, or of an item in a list, or -1 when it is absent.
    * BioLang: `index_of(str_or_list, item) → Int`
    * @category string
@@ -2415,6 +2543,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category table
    */
   "innerJoin"(left: unknown, right: unknown, key: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Returns insert-size statistics from the positive template lengths (TLEN) of mapped, primary, paired reads with mapped mates in a BAM file; all zeros when there are none.
+   * BioLang: `insert_size(bam_path) → Record{count, mean, median, std_dev, p25, p75, min, max}`
+   * @category bio
+   */
+  "insertSize"(bam_path: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Alias of `tap`. Call a function on a value for its effect, such as printing it partway through a pipeline, and pass the value on unchanged.
    * BioLang: `inspect(value, fn) → Value`
@@ -2433,6 +2567,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category core
    */
   "int"(value: unknown): number | bigint;
+  /**
+   * Returns the rows of table_a whose interval overlaps any interval in table_b (chrom or seqid, start, end; half-open overlap), unclipped; warns when chromosome naming or BED/GFF conventions differ.
+   * BioLang: `intersect(table_a, table_b) → Table`
+   * @category coord
+   */
+  "intersect"(table_a: unknown, table_b: unknown): BioTableValue | BioValueHandle;
   /**
    * Returns a Set of the elements of set1 that are also in set2; both arguments must be Sets.
    * BioLang: `intersection(set1, set2) → Set`
@@ -3170,6 +3310,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "mad"(x: unknown, constant?: unknown): number;
   /**
+   * Streams a mutation annotation (MAF) file as records keyed by its header columns (Hugo_Symbol, Chromosome, Start_Position, ...); pass "table" or {table: true} for a Table.
+   * BioLang: `maf(path, mode?) → Stream|Table`
+   * @category bio
+   */
+  "maf"(path: unknown, mode?: unknown): BioJsValue;
+  /**
    * Ranks guides by normalised log2 fold change and scores each gene by the geometric mean of its guides' rank fractions (a simplified RRA), returning gene, n_guides, rra_score, mean_lfc sorted by rra_score.
    * BioLang: `mageck_score(counts, ctrl_cols, trt_cols) → Table`
    * @category bio
@@ -3206,6 +3352,12 @@ export interface BioLangSessionBuiltinMethods {
    * @example [1,2,3] |> map(|x| x * 2)  # → [2, 4, 6]
    */
   "map"(list_or_table: unknown, fn: unknown): BioJsValue;
+  /**
+   * Returns flag-based alignment counts for a BAM file; mapping_rate is mapped primary reads divided by all records, secondary and supplementary included.
+   * BioLang: `mapping_rate(bam_path) → Record{total, mapped, primary_mapped, paired, proper_pair, duplicates, secondary, supplementary, mapping_rate}`
+   * @category bio
+   */
+  "mappingRate"(bam_path: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Scores each cell type in each sample as the mean expression of its marker genes, from an expression table with a gene column and a record mapping cell type to gene names; returns cell_type plus one column per sample.
    * BioLang: `marker_score(expression, markers) → Table`
@@ -3343,6 +3495,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "merge"(a: unknown, b: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
+   * Returns a Table {chrom, start, end} with overlapping and book-ended intervals of the input merged per chromosome, sorted; other columns are dropped.
+   * BioLang: `merge_intervals(table) → Table`
+   * @category coord
+   */
+  "mergeIntervals"(table: unknown): BioTableValue | BioValueHandle;
+  /**
    * Merges overlapping or touching chrom/start/end intervals and returns chrom, start, end and n_merged, sorted by chrom and start.
    * BioLang: `merge_peaks(peaks) → Table`
    * @category bio
@@ -3457,6 +3615,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category bio
    */
   "motifScore"(motifs: unknown): number | bigint;
+  /**
+   * Aligns two or more sequences with MAFFT or MUSCLE when installed, else by progressive alignment to a consensus, and returns the gapped sequences, names (seq1, seq2, ...), count and alignment length.
+   * BioLang: `msa(sequences) → Record{sequences, names, n_seqs, length}`
+   * @category bio
+   */
+  "msa"(sequences: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * filter_by with several conditions at once, each a field, op, value triple; a row must meet all of them.
    * BioLang: `multi_filter_by(collection, field, op, value, more...) → Table|List`
@@ -3712,6 +3876,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "normalizeTotal"(matrix: unknown, target?: unknown): BioJsValue[] | BioValueHandle | BioMatrixValue;
   /**
+   * Returns the variants as a table with the trailing and then leading bases that ref and every alt share trimmed (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done.
+   * BioLang: `normalize_variant(variants) → Table`
+   * @category bio
+   */
+  "normalizeVariant"(variants: unknown): BioTableValue | BioValueHandle;
+  /**
    * Returns the current date and time in UTC as an RFC 3339 string with fractional seconds.
    * BioLang: `now() → Str`
    * @category datetime
@@ -3761,6 +3931,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "odeSolve"(f: unknown, y0: unknown, t_span: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
+   * Returns how many primary mapped reads in a BAM overlap any region of a BED file (0-based half-open), and the on-target fraction.
+   * BioLang: `on_target(bam_path, bed_path) → Record{total_reads, on_target, off_target, on_target_rate}`
+   * @category bio
+   */
+  "onTarget"(bam_path: unknown, bed_path: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
    * A copy of a function that runs on its first call and returns that first result on every later call.
    * BioLang: `once(fn) → Function`
    * @category hof
@@ -3778,6 +3954,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category matrix
    */
   "ones"(nrow: unknown, ncol: unknown): BioMatrixValue | BioValueHandle;
+  /**
+   * Same as enrich: hypergeometric over-representation of the genes in each gene set against a background of bg genes, returning term, overlap, p_value, fdr (BH) and genes sorted by p_value.
+   * BioLang: `ora(genes, sets, bg) → Table`
+   * @category enrich
+   */
+  "ora"(genes: unknown, sets: unknown, bg: unknown): BioTableValue | BioValueHandle;
   /**
    * Every row of both tables, matched on the key where possible.
    * BioLang: `outer_join(left, right, key) → Table`
@@ -3837,6 +4019,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "parseAlignments"(text: unknown, options?: unknown): BioJsValue[] | BioValueHandle;
   /**
+   * Parses a GFF3 (key=value;...) or GTF (key "value";) attribute string, or the attributes field of a record, into a record; comma lists become lists. With key, returns just that value or nil.
+   * BioLang: `parse_attr(attributes, key?) → Record|Value`
+   * @category bio
+   */
+  "parseAttr"(attributes: unknown, key?: unknown): BioJsValue;
+  /**
    * Reads BLAST results in a string, as read_blast() reads a file. For text already in memory, as in a browser.
    * BioLang: `parse_blast(text, {columns, no_hits}?) → Table`
    * @category bio
@@ -3857,6 +4045,13 @@ export interface BioLangSessionBuiltinMethods {
    */
   "parseGenbank"(text: unknown): BioJsValue[] | BioValueHandle;
   /**
+   * Reads gene sets from GMT text, as read_gmt() does from a file: a Map of set name to genes.
+   * BioLang: `parse_gmt(text) → Map`
+   * @category enrich
+   * @example parse_gmt("SET_A\tnote\tTP53\tMYC\n")  # → {SET_A: ["TP53", "MYC"]}
+   */
+  "parseGmt"(text: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
    * Parses GTF or GFF3 text (auto-detected; text, not a path) into a table with columns chrom, source, feature, start, end, strand, gene_id, transcript_id, gene_name, gene_type, keeping the file's 1-based coordinates.
    * BioLang: `parse_gtf(text) → Table`
    * @category bio
@@ -3870,11 +4065,23 @@ export interface BioLangSessionBuiltinMethods {
    */
   "parseHmmer"(text: unknown): BioTableValue | BioValueHandle;
   /**
+   * Parses a VCF INFO string such as "DP=100;AF=0.5;DB", or a record's info field, into a record with numbers converted, comma lists as lists and flags as true; with key, returns just that value or nil.
+   * BioLang: `parse_info(info, key?) → Record|Value`
+   * @category bio
+   */
+  "parseInfo"(info: unknown, key?: unknown): BioJsValue;
+  /**
    * Returns the value a JSON string encodes: objects become records, arrays lists, null nil, and numbers Int or Float. Errors on invalid JSON.
    * BioLang: `parse_json(text) → Value`
    * @category data
    */
   "parseJson"(text: unknown): BioJsValue;
+  /**
+   * Returns the Phred+33 scores of a FASTQ quality string, or of a record's quality field, as a list of integers.
+   * BioLang: `parse_qual(quality) → List[Int]`
+   * @category bio
+   */
+  "parseQual"(quality: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Parses Salmon quant.sf text (not a path) into a table with columns name, length, eff_length, tpm, num_reads.
    * BioLang: `parse_salmon(text) → Table`
@@ -4566,14 +4773,26 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `read_bam(path, region?) → Table`
    * @category bio
    */
-  "readBam"(path: unknown): BioTableValue | BioValueHandle;
+  "readBam"(path: unknown, region?: unknown): BioTableValue | BioValueHandle;
   /**
    * Read a BED file into a table; columns include chrom, start and end.
    * BioLang: `read_bed(path, region?) → Table`
    * @category bio
    * @example read_bed("regions.bed")  # → Table
    */
-  "readBed"(path: unknown): BioTableValue | BioValueHandle;
+  "readBed"(path: unknown, region?: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Reads a bedGraph file into a Table with columns chrom, start, end (0-based half-open) and value, skipping track and comment lines.
+   * BioLang: `read_bedgraph(path) → Table`
+   * @category bio
+   */
+  "readBedgraph"(path: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Reads a bigWig file into a Table {chrom, start, end, value} (0-based half-open); a region like "chr1:1-5000" (1-based, both ends included) or a chromosome name limits it.
+   * BioLang: `read_bigwig(path, region?) → Table`
+   * @category bio
+   */
+  "readBigwig"(path: unknown, region?: unknown): BioTableValue | BioValueHandle;
   /**
    * Reads BLAST results, plain or gzipped, into a table with a row for each alignment (HSP) in file order: tables (-outfmt 6 and 7) and XML (-outfmt 5, 14 and 16) are told apart by their content. Columns have BLAST's own names: qseqid, sseqid, pident, length, mismatch, gapopen, qstart, qend, sstart, send, evalue, bitscore; XML adds qlen, slen, score, nident, positive, gaps, qframe, sframe, qseq, sseq, midline, sacc, stitle (the first title of a shared hit) and qtitle. Positions are BLAST's: 1-based with the end included, and sstart after send on the minus strand (Biopython swaps them). A table written with other columns needs them named as they were to BLAST, {columns: "std qlen slen"}; outfmt 7 names its own. Queries with no hits are left out unless {no_hits: true} asks for a row with only qseqid, which outfmt 6 cannot give. PSI-BLAST rounds get an iteration column.
    * BioLang: `read_blast(path, {columns, no_hits}?) → Table`
@@ -4581,6 +4800,12 @@ export interface BioLangSessionBuiltinMethods {
    * @example read_blast("hits.tsv", {columns: "std qlen"}) |> filter(|h| h.evalue < 1e-10 && h.length > 0.8 * h.qlen)
    */
   "readBlast"(path: unknown, options?: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1.
+   * BioLang: `read_cram(path, region_or_options?) → Table`
+   * @category bio
+   */
+  "readCram"(path: unknown, region_or_options?: unknown): BioTableValue | BioValueHandle;
   /**
    * Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
    * BioLang: `read_csv(path, {sep, header, skip, comment, stream}?) → Table|Stream`
@@ -4611,7 +4836,7 @@ export interface BioLangSessionBuiltinMethods {
    * @category bio
    * @example read_fasta("seqs.fa")  # → Table[id, description, seq, length]
    */
-  "readFasta"(path: unknown): BioTableValue | BioValueHandle;
+  "readFasta"(path: unknown, region?: unknown): BioTableValue | BioValueHandle;
   /**
    * Read a FASTQ file into a table, one row per read, with columns id, description, seq, length and quality.
    * BioLang: `read_fastq(path) → Table`
@@ -4631,7 +4856,13 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `read_gff(path, region?) → Table`
    * @category bio
    */
-  "readGff"(path: unknown): BioTableValue | BioValueHandle;
+  "readGff"(path: unknown, region?: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column.
+   * BioLang: `read_gmt(path) → Map`
+   * @category enrich
+   */
+  "readGmt"(path: unknown): Record<string, BioJsValue> | BioValueHandle;
   "readGtf"(arg1: unknown): BioJsValue;
   /**
    * Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files anndata wrote before 0.7 (compound obs and var) read too.
@@ -4648,11 +4879,29 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readHmmer"(path: unknown): BioTableValue | BioValueHandle;
   /**
+   * Reads a JSON file and returns its contents as BioLang values (objects as records, arrays as lists).
+   * BioLang: `read_json(path) → Value`
+   * @category data
+   */
+  "readJson"(path: unknown): BioJsValue;
+  /**
    * Bins a list of read lengths into equal-width bins (default 20) between the shortest and longest and returns a table with columns bin_start, bin_end, count.
    * BioLang: `read_length_hist(lengths, bins=20) → Table`
    * @category bio
    */
   "readLengthHist"(lengths: unknown, bins?: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF).
+   * BioLang: `read_lines(path) → List[Str]`
+   * @category fs
+   */
+  "readLines"(path: unknown): string[] | BioValueHandle;
+  /**
+   * Reads a mutation annotation (MAF) file into a Table whose columns are its header fields (Hugo_Symbol, Chromosome, Start_Position, Variant_Classification, ...).
+   * BioLang: `read_maf(path) → Table`
+   * @category bio
+   */
+  "readMaf"(path: unknown): BioTableValue | BioValueHandle;
   /**
    * Read the spectra of an mzML mass spectrometry file, one row each: MS level, retention time (seconds), polarity, precursor m/z and charge, activation, and the peaks as mz and intensity lists. Options: {ms_level: 2} keeps one level, {peaks: false} reads headers only. Handles zlib, MS-Numpress and gzipped files.
    * BioLang: `read_mzml(path, options?) → Table`
@@ -4682,7 +4931,7 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `read_sam(path, region?) → Table`
    * @category bio
    */
-  "readSam"(path: unknown): BioTableValue | BioValueHandle;
+  "readSam"(path: unknown, region?: unknown): BioTableValue | BioValueHandle;
   /**
    * Read a SAS dataset (.sas7bdat) from any platform, compressed or not, with its variable labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.
    * BioLang: `read_sas(path) → Table`
@@ -4695,6 +4944,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category table
    */
   "readSav"(path: unknown): BioTableValue | BioValueHandle;
+  /**
+   * Returns FASTQ QC: read and base totals, length stats (min, max, mean, median, n50), Phred stats (mean, q20_pct, q30_pct, per_position), GC fraction, per-position N fraction, adapter hits and duplication rate.
+   * BioLang: `read_stats(fastq_path) → Record{total_reads, total_bases, length, quality, gc_content, n_content, adapters, duplication_rate}`
+   * @category bio
+   */
+  "readStats"(fastq_path: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Reads a PDB or mmCIF file, plain or gzipped, into a table with record, serial, atom, resname, chain, resseq, x, y, z, bfactor, element. The content says which it is, and both give the same rows, but PDB serial numbers also count the ends of chains. Options: model (a number, or "all"; the first when not given), altloc (which alternate location of each residue: "first", which is A where there is one, "highest" for the one with the most occupancy, a letter, or "all") and details (adds icode, altloc, occupancy and model; on with "all"); and names for mmCIF: "author" (default) or "archive".
    * BioLang: `read_structure(path, {model, altloc, details, names}?) → Table`
@@ -4720,7 +4975,7 @@ export interface BioLangSessionBuiltinMethods {
    * @category bio
    * @example read_vcf("variants.vcf")  # → List[Variant]
    */
-  "readVcf"(path: unknown): BioJsValue[] | BioValueHandle;
+  "readVcf"(path: unknown, region?: unknown): BioJsValue[] | BioValueHandle;
   /**
    * Read one dataset of a SAS transport file (.xpt, version 5 or 8, as in FDA submissions), by number (default 1) or name, with its variable and dataset labels. Dates and datetimes come as ISO text; SAS's missing values (., .A-.Z, ._) are nil.
    * BioLang: `read_xpt(path, dataset?) → Table`
@@ -5003,6 +5258,13 @@ export interface BioLangSessionBuiltinMethods {
    */
   "runif"(n: unknown, min?: unknown, max?: unknown): number[] | BioValueHandle;
   /**
+   * The running sum of one gene set over a ranking, as numbers: es, at (genes passed at its furthest point), leading_edge, ranks of the set's genes and curve, a Table to plot. Options gene_col, score_col, weight and ties as in gsea_multilevel().
+   * BioLang: `running_enrichment(ranked, genes, {weight, ties, gene_col, score_col}?) → Record`
+   * @category enrich
+   * @example running_enrichment(ranked, sets.HALLMARK_HYPOXIA).leading_edge
+   */
+  "runningEnrichment"(ranked: unknown, genes: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
    * rweibull(n, shape, scale = 1): n Weibull random draws.
    * BioLang: `rweibull(n, shape, scale = 1) → List[Float]`
    * @category stats
@@ -5014,6 +5276,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category bio
    */
   "sam"(path: unknown, mode?: unknown): BioJsValue;
+  /**
+   * Returns the @ header lines of a SAM file as a list of records {tag, fields}, where fields is a record of the line's TAG:value pairs (e.g. SN, LN for @SQ).
+   * BioLang: `sam_header(path) → List[Record{tag, fields}]`
+   * @category bio
+   */
+  "samHeader"(path: unknown): BioJsValue[] | BioValueHandle;
   /**
    * A random draw without replacement: n items of a list or n rows of a table, five when n is not given (the whole list when it is shorter). set_seed makes it repeatable.
    * BioLang: `sample(list_or_table, n?) → List|Table`
@@ -5832,6 +6100,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "streamConcat"(a: unknown, b: unknown): BioJsValue;
   /**
+   * Opens a text file and returns a lazy stream of its lines as strings, without line endings, so large files are not loaded into memory.
+   * BioLang: `stream_lines(path) → Stream`
+   * @category stream
+   */
+  "streamLines"(path: unknown): BioJsValue;
+  /**
    * Returns a stream of the remaining items after discarding the first n items of a stream or list.
    * BioLang: `stream_skip(stream, n) → Stream`
    * @category stream
@@ -5873,6 +6147,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category string
    */
   "substr"(str: unknown, start: unknown, len?: unknown): string;
+  /**
+   * Returns the rows of table_a whose interval overlaps no interval in table_b; whole rows are dropped, not trimmed.
+   * BioLang: `subtract(table_a, table_b) → Table`
+   * @category coord
+   */
+  "subtract"(table_a: unknown, table_b: unknown): BioTableValue | BioValueHandle;
   /**
    * Returns the 0-based start positions of all suffixes of a string or sequence in lexicographic order; no end sentinel is added.
    * BioLang: `suffix_array(text) → List[Int]`
@@ -6084,6 +6364,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "toHtml"(value: unknown): string;
   /**
+   * Returns an Interval from a record with chrom (or seqid), start, end and optional strand, or a list of Intervals from such a table; start and end are copied unchanged, with no BED/GFF conversion.
+   * BioLang: `to_interval(record_or_table) → Interval|List`
+   * @category coord
+   */
+  "toInterval"(record_or_table: unknown): BioJsValue;
+  /**
    * Renders any value as Markdown: a Table as a pipe table, a Record as bold key lines, a List as bullets, sequences in backticks, a Matrix up to 50 rows and 20 columns.
    * BioLang: `to_markdown(value) → Str`
    * @category text
@@ -6249,6 +6535,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "trim"(str: unknown): string;
   /**
+   * Cuts each read at the earliest match of any adapter (whole, about 1 mismatch per 10 bases, or an 8+ base prefix at the read end), writes reads of at least 36 bases, and returns {total_reads, trimmed_reads, untrimmed_reads, written_reads, adapter_rate, output}.
+   * BioLang: `trim_adapters(fastq_path, output_path, adapters) → Record`
+   * @category bio
+   */
+  "trimAdapters"(fastq_path: unknown, output_path: unknown, adapters: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
    * Returns the string with leading whitespace removed.
    * BioLang: `trim_left(str) → Str`
    * @category string
@@ -6259,7 +6551,13 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record`
    * @category bio
    */
-  "trimQuality"(input: unknown, output_or_threshold: unknown): BioJsValue;
+  "trimQuality"(input: unknown, output_or_threshold: unknown, threshold?: unknown): BioJsValue;
+  /**
+   * Sliding-window quality trims a FASTQ file (defaults quality 20, window 4, 3' only), drops reads shorter than min_len (36) or with more than n_base_limit Ns (5), writes the rest and returns read and base counts.
+   * BioLang: `trim_reads(fastq_path, output_path, {quality, min_len, window, cut_front, cut_tail, n_base_limit}?) → Record`
+   * @category bio
+   */
+  "trimReads"(fastq_path: unknown, output_path: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Returns the string with trailing whitespace removed.
    * BioLang: `trim_right(str) → Str`
@@ -6423,6 +6721,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "vafToCcf"(vaf: unknown, purity: unknown, cn_total?: unknown, multiplicity?: unknown): number;
   /**
+   * Checks a FASTA, FASTQ, VCF, BED, GFF, SAM, BAM, MAF or bedGraph file (format from its extension) and returns whether it is valid, the format, a list of errors and lines checked.
+   * BioLang: `validate(path) → Record{valid, format, errors, lines_checked}`
+   * @category bio
+   */
+  "validate"(path: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
    * Returns true when the sequence's letters are all valid DNA or all valid RNA bases (IUPAC codes allowed); a protein is false.
    * BioLang: `validate_seq(seq) → Bool`
    * @category bio
@@ -6459,6 +6763,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category bio
    */
   "variant"(chrom_or_record: unknown, pos?: unknown, ref?: unknown, alt?: unknown): BioJsValue;
+  /**
+   * Returns counts by variant class (per ALT allele), transitions, transversions, Ts/Tv ratio and multi-allelic sites, for a list of Variants or a table with ref and alt columns.
+   * BioLang: `variant_stats(variants) → Record{total, snp, indel, mnp, other, transitions, transversions, ts_tv_ratio, multiallelic}`
+   * @category bio
+   */
+  "variantStats"(variants: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Counts of SNPs, indels and other variants per group, with their mean QUAL, by chromosome unless another column or INFO field is named. A vcf_parse table with no field named gives counts by kind instead.
    * BioLang: `variant_summary(variants, group_field?) → Table`
@@ -6503,6 +6813,12 @@ export interface BioLangSessionBuiltinMethods {
    * @category plot
    */
   "venn"(sets: unknown, options?: unknown): string | null;
+  /**
+   * Hashes a file and returns true if it matches the expected hex digest, picking MD5, SHA-1, SHA-256 or SHA-512 from the digest length (case-insensitive).
+   * BioLang: `verify_checksum(path, expected) → Bool`
+   * @category hash
+   */
+  "verifyChecksum"(path: unknown, expected: unknown): boolean;
   /**
    * Draws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format "spec" returns a Record with the frozen KDE geometry.
    * BioLang: `violin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil`
@@ -6621,6 +6937,25 @@ export interface BioLangSessionBuiltinMethods {
    */
   "wnnGraph"(matrix_a: unknown, matrix_b: unknown, k: unknown): BioTableValue | BioValueHandle;
   /**
+   * Writes an alignment, or a List of them, to a file as alignment_text gives it, and returns how many. The format is {format: ...}, or else told from the extension: .aln, .clustal and .clw are Clustal, .sto, .stk and .stockholm Stockholm, .phy and .phylip PHYLIP, .fa, .fasta and .afa FASTA; .gz after it compresses the file.
+   * BioLang: `write_alignment(alignment, path, {format, names, layout}?) → Int`
+   * @category bio
+   * @example let aln = read_alignment("family.sto") write_alignment(aln, "family.phy")
+   */
+  "writeAlignment"(alignment: unknown, path: unknown, options?: unknown): number | bigint;
+  /**
+   * Writes a table or list of records with chrom, start, end (and optional name, score, strand) as tab-separated BED, coordinates unchanged, and returns the number of lines written.
+   * BioLang: `write_bed(records, path) → Int`
+   * @category bio
+   */
+  "writeBed"(records: unknown, path: unknown): number | bigint;
+  /**
+   * Writes a table or list of records with chrom, start, end and value (or score/signal) as a bedGraph file and returns the number of lines written.
+   * BioLang: `write_bedgraph(records, path) → Int`
+   * @category bio
+   */
+  "writeBedgraph"(records: unknown, path: unknown): number | bigint;
+  /**
    * Write a table to a comma-separated file. Options: sep, header.
    * BioLang: `write_csv(table, path, {sep, header}?) → Record{rows, cols, output}`
    * @category table
@@ -6633,11 +6968,72 @@ export interface BioLangSessionBuiltinMethods {
    */
   "writeExcel"(table_or_sheets: unknown, path: unknown, options?: unknown): string;
   /**
+   * Writes a table or list of records with id, optional description and seq to a FASTA file and returns the number of records written.
+   * BioLang: `write_fasta(records, path) → Int`
+   * @category bio
+   */
+  "writeFasta"(records: unknown, path: unknown): number | bigint;
+  /**
+   * Writes a table or list of records with id, seq and quality to a FASTQ file (descriptions are dropped) and returns the number of records written.
+   * BioLang: `write_fastq(records, path) → Int`
+   * @category bio
+   */
+  "writeFastq"(records: unknown, path: unknown): number | bigint;
+  /**
+   * Writes a record, or a List or Stream of them, as a GenBank file, or as EMBL with {format: "embl"} or a name ending in .embl, and returns how many were written. Takes records from read_genbank() and ones made by hand with at least id and seq; a feature gives its location, or start, end and strand, 1-based with the end included. Compressed when the name ends in .gz. Long values are broken only at spaces, so a long word can pass column 80 rather than come back altered; a GI number is left out, as NCBI no longer writes one.
+   * BioLang: `write_genbank(records, path, {format}?) → Int`
+   * @category bio
+   * @example write_genbank([{id: "MINE.1", seq: dna"ATGAAATAG", features: [{type: "CDS", start: 1, end: 9, strand: "+", qualifiers: {gene: "abc"}}]}], "mine.gb")  # → 1
+   */
+  "writeGenbank"(records: unknown, path: unknown, options?: unknown): number | bigint;
+  /**
+   * Writes a table or list of records with seqid (or chrom), source, type, start, end, score, strand, phase and attributes as GFF3 with a version header, and returns the number of features written.
+   * BioLang: `write_gff(records, path) → Int`
+   * @category bio
+   */
+  "writeGff"(records: unknown, path: unknown): number | bigint;
+  /**
+   * Writes the value as a standalone HTML document (as to_html) to a file and returns the path.
+   * BioLang: `write_html(value, path) → Str (path)`
+   * @category fs
+   */
+  "writeHtml"(value: unknown, path: unknown): string;
+  /**
+   * Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects.
+   * BioLang: `write_json(value, path) → Nil`
+   * @category data
+   */
+  "writeJson"(value: unknown, path: unknown): null;
+  /**
+   * Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; no trailing newline is written.
+   * BioLang: `write_lines(path, lines) → Nil`
+   * @category fs
+   */
+  "writeLines"(path: unknown, lines: unknown): null;
+  /**
+   * Writes the value as Markdown (as to_markdown) to a file and returns the path.
+   * BioLang: `write_markdown(value, path) → Str (path)`
+   * @category fs
+   */
+  "writeMarkdown"(value: unknown, path: unknown): string;
+  /**
+   * Writes the string to a file, creating it or replacing its contents, and returns nil.
+   * BioLang: `write_text(path, text) → Nil`
+   * @category fs
+   */
+  "writeText"(path: unknown, text: unknown): null;
+  /**
    * Write a table to a tab-separated file.
    * BioLang: `write_tsv(table, path) → Record{rows, cols, output}`
    * @category table
    */
   "writeTsv"(table: unknown, path: unknown): Record<string, BioJsValue> | BioValueHandle;
+  /**
+   * Writes a list of Variants, records or a table with VCF fields to a VCF 4.2 file (header plus one line per variant, genotype column when present) and returns the number written.
+   * BioLang: `write_vcf(records, path) → Int`
+   * @category bio
+   */
+  "writeVcf"(records: unknown, path: unknown): number | bigint;
   /**
    * The names of the datasets in a SAS transport (.xpt) file.
    * BioLang: `xpt_members(path) → List[Str]`
