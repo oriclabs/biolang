@@ -56,9 +56,9 @@ test("generated JavaScript executes through the shipped WASM interpreter", async
 
   const session = new BioLangSession(wasm);
   assert.throws(() => session.evalValue("10 / 0"), { kind: "DivisionByZero" });
-  assert.equal(session.runtimeVersion(), "1.9.0");
+  assert.equal(session.runtimeVersion(), "1.9.1");
   const info = session.buildInfo();
-  assert.equal(info.version, "1.9.0");
+  assert.equal(info.version, "1.9.1");
   assert.ok(Array.isArray(info.groups) && info.groups.length > 0, "build_info lists its builtin groups");
   assert.ok(Array.isArray(info.extras));
   assert.ok(Number.isInteger(info.builtins) && info.builtins >= 1000, `builtin count ${info.builtins}`);

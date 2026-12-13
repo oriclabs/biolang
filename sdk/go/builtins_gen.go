@@ -2078,11 +2078,11 @@ func (s *Session) CrossTab(table any, rowCol any, colCol any, options ...any) (T
 	return asTable("cross_tab")(s.Call("cross_tab", append([]any{table, rowCol, colCol}, options...)...))
 }
 
-// Csv calls the BioLang builtin csv. Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
+// Csv calls the BioLang builtin csv. Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
 //
-//	csv(path, {sep, header, comment, stream}?) → Table|Stream
+//	csv(path, {sep, header, skip, comment, stream}?) → Table|Stream
 //
-// options is optional (a record of options, {sep, header, comment, stream}): pass one value or none.
+// options is optional (a record of options, {sep, header, skip, comment, stream}): pass one value or none.
 func (s *Session) Csv(path any, options ...any) (any, error) {
 	return s.Call("csv", append([]any{path}, options...)...)
 }
@@ -8797,11 +8797,11 @@ func (s *Session) ReadCram(path any, regionOrOptions ...any) (Table, error) {
 	return asTable("read_cram")(s.Call("read_cram", append([]any{path}, regionOrOptions...)...))
 }
 
-// ReadCsv calls the BioLang builtin read_csv. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
+// ReadCsv calls the BioLang builtin read_csv. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
 //
-//	read_csv(path, {sep, header, comment, stream}?) → Table|Stream
+//	read_csv(path, {sep, header, skip, comment, stream}?) → Table|Stream
 //
-// options is optional (a record of options, {sep, header, comment, stream}): pass one value or none.
+// options is optional (a record of options, {sep, header, skip, comment, stream}): pass one value or none.
 func (s *Session) ReadCsv(path any, options ...any) (any, error) {
 	return s.Call("read_csv", append([]any{path}, options...)...)
 }
@@ -9580,11 +9580,11 @@ func (s *Session) Rpois(n any, lambda any) ([]any, error) {
 	return asList("rpois")(s.Call("rpois", n, lambda))
 }
 
-// Rsync calls the BioLang builtin rsync. Runs rsync -av --progress from source to dest, adding -z, --delete or --exclude=<pattern> from the options, and returns {source, dest, protocol}.
+// Rsync calls the BioLang builtin rsync. Runs rsync -av --progress from source to dest, adding -z, --delete, --dry-run or --exclude=<pattern> from the options, and returns {source, dest, protocol}. exclude is a pattern or a list of them.
 //
-//	rsync(source, dest, {compress, delete, exclude}?) → Record{source, dest, protocol}
+//	rsync(source, dest, {compress, delete, dry_run, exclude}?) → Record{source, dest, protocol}
 //
-// options is optional (a record of options, {compress, delete, exclude}): pass one value or none.
+// options is optional (a record of options, {compress, delete, dry_run, exclude}): pass one value or none.
 //
 // Returns the BioLang Record (Record{source, dest, protocol}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) Rsync(source any, dest any, options ...any) (map[string]any, error) {
@@ -10179,7 +10179,7 @@ func (s *Session) SharedClones(repertoires any) (Table, error) {
 	return asTable("shared_clones")(s.Call("shared_clones", repertoires))
 }
 
-// Shell calls the BioLang builtin shell. Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code.
+// Shell calls the BioLang builtin shell. Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code. A record {cwd, stdin} in place of the input names the folder to run in.
 //
 //	shell(command, stdin?) → Record{stdout, stderr, exit_code}
 //

@@ -195,6 +195,12 @@ pub fn parse_sas7bdat_bytes(bytes: &[u8]) -> Result<Table> {
         return Err(bad("the header gives impossible sizes".into()));
     }
     let page_count = bytes.len().saturating_sub(header_length) / page_size;
+    let stated = r.word(204 + align, "the header")?;
+    if page_count < stated {
+        return Err(bad(format!(
+            "the file holds {page_count} of its {stated} pages; it is cut short or damaged"
+        )));
+    }
     let bit_offset = if r.u64 { 32 } else { 16 };
     let pointer_len = if r.u64 { 24 } else { 12 };
 
@@ -384,6 +390,14 @@ fn build_table(r: &Reader, meta: Meta, rows: Vec<RowAt>) -> Result<Table> {
     // header must not make this allocate gigabytes per row.
     if width > 1 << 30 {
         return Err(bad(format!("the row length {width} is impossible")));
+    }
+    // A dataset without variables still counts its rows.
+    if width > 0 && rows.len() < meta.row_count {
+        return Err(bad(format!(
+            "the file says it has {} rows and holds {}; it is cut short or damaged",
+            meta.row_count,
+            rows.len()
+        )));
     }
     let mut out = Vec::with_capacity(meta.row_count.min(rows.len()));
     let mut buffer = Vec::new();

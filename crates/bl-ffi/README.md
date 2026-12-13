@@ -207,8 +207,8 @@ registry.
 
 ## Versions
 
-Every SDK carries the engine's version: `biolang` 1.9.0 on PyPI, NuGet,
-R-universe or pub.dev holds engine 1.9.0, and the Go module's tag is `sdk/go/v1.9.0`.
+Every SDK carries the engine's version: `biolang` 1.9.1 on PyPI, NuGet,
+R-universe or pub.dev holds engine 1.9.1, and the Go module's tag is `sdk/go/v1.9.1`.
 
 `bl_interface_version()` is a separate number, 1 today. It goes up only when
 a C function or the wire format changes in a way an older SDK would misread.

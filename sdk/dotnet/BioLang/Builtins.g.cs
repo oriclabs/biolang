@@ -2366,12 +2366,12 @@ public sealed partial class Session
     public Table CrossTab(JsonNode? table, JsonNode? rowCol, JsonNode? colCol, JsonNode? options = null) =>
         ReturnType.Table("cross_tab", InvokeBuiltin("cross_tab", 3, [table, rowCol, colCol, options]));
 
-    /// <summary>Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.</summary>
+    /// <summary>Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>csv(path, {sep, header, comment, stream}?) → Table|Stream</c></para>
+    /// <para>BioLang: <c>csv(path, {sep, header, skip, comment, stream}?) → Table|Stream</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <param name="options">Optional: a record of options, {sep, header, comment, stream}.</param>
+    /// <param name="options">Optional: a record of options, {sep, header, skip, comment, stream}.</param>
     /// <returns>The value (Table|Stream), in the wire format.</returns>
     public JsonNode? Csv(JsonNode? path, JsonNode? options = null) =>
         InvokeBuiltin("csv", 1, [path, options]);
@@ -9972,12 +9972,12 @@ public sealed partial class Session
     public Table ReadCram(JsonNode? path, JsonNode? regionOrOptions = null) =>
         ReturnType.Table("read_cram", InvokeBuiltin("read_cram", 1, [path, regionOrOptions]));
 
-    /// <summary>Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.</summary>
+    /// <summary>Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>read_csv(path, {sep, header, comment, stream}?) → Table|Stream</c></para>
+    /// <para>BioLang: <c>read_csv(path, {sep, header, skip, comment, stream}?) → Table|Stream</c></para>
     /// </remarks>
     /// <param name="path">Required.</param>
-    /// <param name="options">Optional: a record of options, {sep, header, comment, stream}.</param>
+    /// <param name="options">Optional: a record of options, {sep, header, skip, comment, stream}.</param>
     /// <returns>The value (Table|Stream), in the wire format.</returns>
     public JsonNode? ReadCsv(JsonNode? path, JsonNode? options = null) =>
         InvokeBuiltin("read_csv", 1, [path, options]);
@@ -10848,13 +10848,13 @@ public sealed partial class Session
     public JsonArray Rpois(JsonNode? n, JsonNode? lambda) =>
         ReturnType.List("rpois", InvokeBuiltin("rpois", 2, [n, lambda]));
 
-    /// <summary>Runs rsync -av --progress from source to dest, adding -z, --delete or --exclude=&lt;pattern&gt; from the options, and returns {source, dest, protocol}.</summary>
+    /// <summary>Runs rsync -av --progress from source to dest, adding -z, --delete, --dry-run or --exclude=&lt;pattern&gt; from the options, and returns {source, dest, protocol}. exclude is a pattern or a list of them.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>rsync(source, dest, {compress, delete, exclude}?) → Record{source, dest, protocol}</c></para>
+    /// <para>BioLang: <c>rsync(source, dest, {compress, delete, dry_run, exclude}?) → Record{source, dest, protocol}</c></para>
     /// </remarks>
     /// <param name="source">Required.</param>
     /// <param name="dest">Required.</param>
-    /// <param name="options">Optional: a record of options, {compress, delete, exclude}.</param>
+    /// <param name="options">Optional: a record of options, {compress, delete, dry_run, exclude}.</param>
     /// <returns>Returns the BioLang Record (Record{source, dest, protocol}) as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject Rsync(JsonNode? source, JsonNode? dest, JsonNode? options = null) =>
@@ -11529,7 +11529,7 @@ public sealed partial class Session
     public Table SharedClones(JsonNode? repertoires) =>
         ReturnType.Table("shared_clones", InvokeBuiltin("shared_clones", 1, [repertoires]));
 
-    /// <summary>Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code.</summary>
+    /// <summary>Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code. A record {cwd, stdin} in place of the input names the folder to run in.</summary>
     /// <remarks>
     /// <para>BioLang: <c>shell(command, stdin?) → Record{stdout, stderr, exit_code}</c></para>
     /// <code>

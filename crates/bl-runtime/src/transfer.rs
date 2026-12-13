@@ -858,30 +858,50 @@ fn builtin_gcs_upload(args: Vec<Value>) -> Result<Value> {
 
 // ── rsync (subprocess) ──────────────────────────────────────────
 
-/// rsync(source, dest, opts?) → {exit_code}
-/// opts Record: {compress: true, delete: false, exclude: "pattern"}
-fn builtin_rsync(args: Vec<Value>) -> Result<Value> {
-    let src = require_str(&args[0], "rsync")?;
-    let dst = require_str(&args[1], "rsync")?;
-
-    let mut cmd_args: Vec<String> = vec!["-av".to_string(), "--progress".to_string()];
-
-    if args.len() > 2 {
-        if let Value::Record(opts) = &args[2] {
-            if matches!(opts.get("compress"), Some(Value::Bool(true))) {
-                cmd_args.push("-z".to_string());
-            }
-            if matches!(opts.get("delete"), Some(Value::Bool(true))) {
-                cmd_args.push("--delete".to_string());
-            }
-            if let Some(Value::Str(pattern)) = opts.get("exclude") {
-                cmd_args.push(format!("--exclude={pattern}"));
-            }
+/// What `rsync()` runs. An option nobody reads is an error here and not a
+/// warning: `delete` removes files, and a trial run that is none cannot be
+/// taken back.
+fn rsync_arguments(args: &[Value]) -> Result<Vec<String>> {
+    let mut command = vec!["-av".to_string(), "--progress".to_string()];
+    let accepted = ["compress", "delete", "dry_run", "exclude"];
+    let opts = crate::text_files::options_arg(args, 2, "rsync", &accepted)?;
+    if let Some(other) = opts.keys().find(|key| !accepted.contains(&key.as_str())) {
+        return Err(BioLangError::type_error(
+            format!(
+                "rsync() has no option '{other}'; it takes {}",
+                accepted.join(", ")
+            ),
+            None,
+        ));
+    }
+    for (option, flag) in [
+        ("compress", "-z"),
+        ("delete", "--delete"),
+        ("dry_run", "--dry-run"),
+    ] {
+        if crate::text_files::bool_option(&opts, option, "rsync")?.unwrap_or(false) {
+            command.push(flag.to_string());
         }
     }
+    let patterns = match opts.get("exclude") {
+        None | Some(Value::Nil) => Vec::new(),
+        Some(Value::List(patterns)) => patterns.iter().collect(),
+        Some(pattern) => vec![pattern],
+    };
+    for pattern in patterns {
+        command.push(format!("--exclude={}", require_str(pattern, "rsync")?));
+    }
+    command.push(require_str(&args[0], "rsync")?.to_string());
+    command.push(require_str(&args[1], "rsync")?.to_string());
+    Ok(command)
+}
 
-    cmd_args.push(src.to_string());
-    cmd_args.push(dst.to_string());
+/// rsync(source, dest, opts?) → {exit_code}
+/// opts Record: {compress: true, delete: false, dry_run: false, exclude: "pattern" or a list}
+fn builtin_rsync(args: Vec<Value>) -> Result<Value> {
+    let cmd_args = rsync_arguments(&args)?;
+    let src = require_str(&args[0], "rsync")?;
+    let dst = require_str(&args[1], "rsync")?;
 
     let refs: Vec<&str> = cmd_args.iter().map(|s| s.as_str()).collect();
     run_checked("rsync", &refs, "rsync")?;
@@ -1027,6 +1047,44 @@ fn builtin_sra_fastq(args: Vec<Value>) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rsync_heeds_every_option_or_refuses() {
+        let call = |options: Vec<(&str, Value)>| {
+            let record: RecordMap = options
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect();
+            let text = |s: &str| Value::Str(s.to_string());
+            super::rsync_arguments(&[text("a/"), text("b/"), Value::Map(record.into())])
+        };
+        let patterns = vec![Value::Str("*.tmp".into()), Value::Str("*.log".into())];
+        assert_eq!(
+            call(vec![
+                ("dry_run", Value::Bool(true)),
+                ("delete", Value::Bool(true)),
+                ("exclude", Value::List(patterns.into())),
+            ])
+            .unwrap(),
+            [
+                "-av",
+                "--progress",
+                "--delete",
+                "--dry-run",
+                "--exclude=*.tmp",
+                "--exclude=*.log",
+                "a/",
+                "b/"
+            ]
+        );
+        assert!(call(vec![("dry_run", Value::Str("yes".into()))]).is_err());
+        let error = call(vec![("dryrun", Value::Bool(true))]).unwrap_err();
+        assert!(
+            error.message.contains("no option 'dryrun'"),
+            "{}",
+            error.message
+        );
+    }
 
     #[test]
     fn test_parse_ftp_url_anonymous() {

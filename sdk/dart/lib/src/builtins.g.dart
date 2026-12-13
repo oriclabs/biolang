@@ -2114,11 +2114,11 @@ extension SessionBuiltins on Session {
   ]) =>
       _table(this, 'cross_tab', 3, [table, rowCol, colCol, options]);
 
-  /// Alias of \`read_csv\`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
+  /// Alias of \`read_csv\`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
   ///
-  /// BioLang: `csv(path, {sep, header, comment, stream}?) → Table|Stream`
+  /// BioLang: `csv(path, {sep, header, skip, comment, stream}?) → Table|Stream`
   ///
-  /// - `options`: Optional: a record of options, {sep, header, comment, stream}.
+  /// - `options`: Optional: a record of options, {sep, header, skip, comment, stream}.
   Object? csv(Object? path, [Object? options]) =>
       _invoke(this, 'csv', 1, [path, options]);
 
@@ -8382,11 +8382,11 @@ extension SessionBuiltins on Session {
   BlTable readCram(Object? path, [Object? regionOrOptions]) =>
       _table(this, 'read_cram', 1, [path, regionOrOptions]);
 
-  /// Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
+  /// Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.
   ///
-  /// BioLang: `read_csv(path, {sep, header, comment, stream}?) → Table|Stream`
+  /// BioLang: `read_csv(path, {sep, header, skip, comment, stream}?) → Table|Stream`
   ///
-  /// - `options`: Optional: a record of options, {sep, header, comment, stream}.
+  /// - `options`: Optional: a record of options, {sep, header, skip, comment, stream}.
   Object? readCsv(Object? path, [Object? options]) =>
       _invoke(this, 'read_csv', 1, [path, options]);
 
@@ -9097,11 +9097,11 @@ extension SessionBuiltins on Session {
   List<Object?> rpois(Object? n, Object? lambda) =>
       _list(this, 'rpois', 2, [n, lambda]);
 
-  /// Runs rsync -av --progress from source to dest, adding -z, --delete or --exclude=\<pattern\> from the options, and returns {source, dest, protocol}.
+  /// Runs rsync -av --progress from source to dest, adding -z, --delete, --dry-run or --exclude=\<pattern\> from the options, and returns {source, dest, protocol}. exclude is a pattern or a list of them.
   ///
-  /// BioLang: `rsync(source, dest, {compress, delete, exclude}?) → Record{source, dest, protocol}`
+  /// BioLang: `rsync(source, dest, {compress, delete, dry_run, exclude}?) → Record{source, dest, protocol}`
   ///
-  /// - `options`: Optional: a record of options, {compress, delete, exclude}.
+  /// - `options`: Optional: a record of options, {compress, delete, dry_run, exclude}.
   ///
   /// Returns the BioLang Record (Record{source, dest, protocol}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> rsync(Object? source, Object? dest, [Object? options]) =>
@@ -9688,7 +9688,7 @@ extension SessionBuiltins on Session {
   BlTable sharedClones(Object? repertoires) =>
       _table(this, 'shared_clones', 1, [repertoires]);
 
-  /// Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code.
+  /// Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code. A record {cwd, stdin} in place of the input names the folder to run in.
   ///
   /// BioLang: `shell(command, stdin?) → Record{stdout, stderr, exit_code}`
   ///

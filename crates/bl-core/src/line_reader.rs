@@ -119,7 +119,8 @@ impl LineReader {
 /// Why a line could not be read, in words that help.
 pub fn unreadable(error: &std::io::Error) -> String {
     match error.kind() {
-        std::io::ErrorKind::InvalidData => {
+        // BAM readers use this kind for damage of every sort.
+        std::io::ErrorKind::InvalidData if error.to_string().contains("UTF-8") => {
             "the text is not UTF-8. Save the file as UTF-8, or, if it is compressed, \
              check that its name ends in .gz"
                 .to_string()

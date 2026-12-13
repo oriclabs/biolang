@@ -602,7 +602,23 @@ fn parse(
                     a.text.extend_from_slice(t.into_inner().as_bytes());
                 }
             }
-            Event::Eof => break,
+            // A cut between two tags is whole XML up to there.
+            Event::Eof => match p.stack.iter().position(|n| n == b"mzML") {
+                Some(_) => {
+                    let open = p
+                        .stack
+                        .last()
+                        .map(|n| String::from_utf8_lossy(n).into_owned());
+                    return Err(bad(
+                        func,
+                        format!(
+                            "the file ends inside <{}>; it is cut short or damaged",
+                            open.unwrap_or_default()
+                        ),
+                    ));
+                }
+                None => break,
+            },
             _ => {}
         }
         if !p.seen_mzml && p.stack.len() > 1 {

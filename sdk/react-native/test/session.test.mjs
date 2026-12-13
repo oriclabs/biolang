@@ -12,7 +12,7 @@ function fake(answers = {}) {
   const answer = (key) => answers[key] ?? '{"ok":true,"value":null,"output":""}';
   const native = {
     calls,
-    version: () => '1.9.0',
+    version: () => '1.9.1',
     interfaceVersion: () => INTERFACE_VERSION,
     open: () => 7,
     close: (s) => (calls.push(['close', s]), 0),

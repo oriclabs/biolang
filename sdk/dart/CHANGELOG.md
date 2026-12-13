@@ -4,6 +4,14 @@ The engine's full release notes are in BioLang's
 [CHANGELOG](https://github.com/oriclabs/biolang/blob/main/CHANGELOG.md).
 This package's version is the engine version it runs.
 
+## 1.9.1
+
+- Runs engine 1.9.1. Damaged files are errors instead of shorter results,
+  missing values are no longer taken for 0, and work that does not fit in memory
+  gives an error instead of ending the app. The engine's changelog lists the
+  earlier results to check.
+- `releaseAll(batch)` frees the handles of a batch in one call.
+
 ## 1.9.0
 
 - First release on pub.dev.

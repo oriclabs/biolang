@@ -1146,9 +1146,9 @@ def cross_tab(table: Any, row_col: Any, col_col: Any, options: Any = ..., /) -> 
     Counts of one column against another. options takes row_order and col_order to fix the order of the categories."""
 
 def csv(path: Any, arg2: Any = ..., /) -> Any:
-    """csv(path, {sep, header, comment, stream}?) → Table|Stream
+    """csv(path, {sep, header, skip, comment, stream}?) → Table|Stream
 
-    Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs."""
+    Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs."""
 
 def cummax(table: Any, col: Any, arg3: Any = ..., /) -> Any:
     """cummax(table, col, {by}?) → Table
@@ -4877,9 +4877,9 @@ def read_cram(path: Any, region_or_options: Any = ..., /) -> Any:
     Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1."""
 
 def read_csv(path: Any, arg2: Any = ..., /) -> Any:
-    """read_csv(path, {sep, header, comment, stream}?) → Table|Stream
+    """read_csv(path, {sep, header, skip, comment, stream}?) → Table|Stream
 
-    Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs."""
+    Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: "#" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs."""
 
 def read_dta(path: Any, /) -> Any:
     """read_dta(path) → Table
@@ -5318,9 +5318,9 @@ def rpois(n: Any, arg2: Any, /) -> Any:
     n Poisson random draws."""
 
 def rsync(source: Any, dest: Any, arg3: Any = ..., /) -> Any:
-    """rsync(source, dest, {compress, delete, exclude}?) → Record{source, dest, protocol}
+    """rsync(source, dest, {compress, delete, dry_run, exclude}?) → Record{source, dest, protocol}
 
-    Runs rsync -av --progress from source to dest, adding -z, --delete or --exclude=<pattern> from the options, and returns {source, dest, protocol}."""
+    Runs rsync -av --progress from source to dest, adding -z, --delete, --dry-run or --exclude=<pattern> from the options, and returns {source, dest, protocol}. exclude is a pattern or a list of them."""
 
 def run_param(name: Any, default: Any = ..., /) -> Any:
     """run_param(name, default?) → Value
@@ -5641,7 +5641,7 @@ def shared_clones(repertoires: Any, /) -> Any:
 def shell(command: Any, stdin: Any = ..., /) -> Any:
     """shell(command, stdin?) → Record{stdout, stderr, exit_code}
 
-    Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code.
+    Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code. A record {cwd, stdin} in place of the input names the folder to run in.
 
     Example (BioLang):
 

@@ -10,7 +10,7 @@ through `|>` pipes, DNA, RNA and protein are values with their own literals, and
 have dplyr-style verbs. It has 1,265 builtins. You will not remember their names and
 arguments reliably, so run code and look names up rather than writing from memory.
 
-Everything below was checked against `bl` 1.9.0. Paths such as
+Everything below was checked against `bl` 1.9.1. Paths such as
 `examples/sample-data/reads.fq` are small files in the BioLang repository
 (github.com/oriclabs/biolang); point them at the user's own files.
 

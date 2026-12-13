@@ -490,10 +490,22 @@ fn builtin_tee(args: Vec<Value>) -> Result<Value> {
 #[cfg(feature = "native")]
 fn builtin_shell(args: Vec<Value>) -> Result<Value> {
     let cmd = require_str(&args[0], "shell")?;
-    let stdin_data = if args.len() > 1 {
-        Some(format!("{}", args[1]))
-    } else {
-        None
+    // {cwd: ..., stdin: ...} are options; anything else is the command's input.
+    let options = match args.get(1) {
+        Some(Value::Record(map)) | Some(Value::Map(map))
+            if !map.is_empty() && map.keys().all(|key| key == "cwd" || key == "stdin") =>
+        {
+            Some(map)
+        }
+        _ => None,
+    };
+    let folder = match options.and_then(|map| map.get("cwd")) {
+        None | Some(Value::Nil) => None,
+        Some(folder) => Some(require_str(folder, "shell")?),
+    };
+    let stdin_data = match options {
+        Some(map) => map.get("stdin").map(|text| text.to_string()),
+        None => args.get(1).map(|text| text.to_string()),
     };
 
     let shell_cmd = if cfg!(target_os = "windows") {
@@ -502,7 +514,11 @@ fn builtin_shell(args: Vec<Value>) -> Result<Value> {
         ("sh", "-c")
     };
 
-    let mut child = std::process::Command::new(shell_cmd.0)
+    let mut command = std::process::Command::new(shell_cmd.0);
+    if let Some(folder) = folder {
+        command.current_dir(folder);
+    }
+    let mut child = command
         .arg(shell_cmd.1)
         .arg(cmd)
         .stdin(if stdin_data.is_some() {
@@ -643,6 +659,20 @@ mod tests {
                 .collect(),
             other => panic!("expected a list, got {other:?}"),
         }
+    }
+
+    #[cfg(feature = "native")]
+    #[test]
+    fn shell_runs_in_the_folder_it_is_given() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("only_here.txt"), "x").unwrap();
+        let list = if cfg!(windows) { "dir /b" } else { "ls" };
+        let mut options = bl_core::value::RecordMap::new();
+        let path = folder.path().to_string_lossy().into_owned();
+        options.insert("cwd".into(), Value::Str(path));
+        let result =
+            super::builtin_shell(vec![Value::Str(list.into()), Value::Record(options.into())]);
+        assert!(result.unwrap().to_string().contains("only_here.txt"));
     }
 
     #[test]

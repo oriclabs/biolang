@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "language": "BioLang",
-  "languageVersion": "1.9.0",
+  "languageVersion": "1.9.1",
   "builtins": [
     {
       "name": "abs",
@@ -3840,12 +3840,12 @@
     },
     {
       "name": "csv",
-      "signature": "csv(path, {sep, header, comment, stream}?) → Table|Stream",
+      "signature": "csv(path, {sep, header, skip, comment, stream}?) → Table|Stream",
       "category": "table",
-      "summary": "Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
+      "summary": "Alias of `read_csv`. Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
       "parameters": [
         "path",
-        "{sep, header, comment, stream}?"
+        "{sep, header, skip, comment, stream}?"
       ],
       "returnType": "Table|Stream",
       "example": null,
@@ -16152,12 +16152,12 @@
     },
     {
       "name": "read_csv",
-      "signature": "read_csv(path, {sep, header, comment, stream}?) → Table|Stream",
+      "signature": "read_csv(path, {sep, header, skip, comment, stream}?) → Table|Stream",
       "category": "table",
-      "summary": "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
+      "summary": "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs.",
       "parameters": [
         "path",
-        "{sep, header, comment, stream}?"
+        "{sep, header, skip, comment, stream}?"
       ],
       "returnType": "Table|Stream",
       "example": null,
@@ -17550,13 +17550,13 @@
     },
     {
       "name": "rsync",
-      "signature": "rsync(source, dest, {compress, delete, exclude}?) → Record{source, dest, protocol}",
+      "signature": "rsync(source, dest, {compress, delete, dry_run, exclude}?) → Record{source, dest, protocol}",
       "category": "transfer",
-      "summary": "Runs rsync -av --progress from source to dest, adding -z, --delete or --exclude=<pattern> from the options, and returns {source, dest, protocol}.",
+      "summary": "Runs rsync -av --progress from source to dest, adding -z, --delete, --dry-run or --exclude=<pattern> from the options, and returns {source, dest, protocol}. exclude is a pattern or a list of them.",
       "parameters": [
         "source",
         "dest",
-        "{compress, delete, exclude}?"
+        "{compress, delete, dry_run, exclude}?"
       ],
       "returnType": "Record{source, dest, protocol}",
       "example": null,
@@ -18661,7 +18661,7 @@
       "name": "shell",
       "signature": "shell(command, stdin?) → Record{stdout, stderr, exit_code}",
       "category": "text",
-      "summary": "Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code.",
+      "summary": "Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code. A record {cwd, stdin} in place of the input names the folder to run in.",
       "parameters": [
         "command",
         "stdin?"

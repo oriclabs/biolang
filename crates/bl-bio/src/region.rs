@@ -18,6 +18,7 @@ use noodles_core::{Position, Region};
 use noodles_csi::binning_index::index::reference_sequence::bin::Chunk;
 use noodles_csi::BinningIndex;
 
+use crate::bgzf_blocks::{block_file, BlockFile};
 use crate::io::{check_format_mismatch, resolve_data_path};
 
 fn io_error(message: String) -> BioLangError {
@@ -146,8 +147,8 @@ pub fn read_bam_region(path: &str, region: &str) -> Result<Value> {
 
     let builder =
         noodles_bam::io::indexed_reader::Builder::default().set_index(bam_index(&path, func)?);
-    let mut reader = builder
-        .build_from_path(&path)
+    let mut reader = File::open(&path)
+        .and_then(|file| builder.build_from_reader(block_file(file)))
         .map_err(|e| io_error(format!("{func}(): cannot open '{path}': {e}")))?;
     let header = reader
         .read_header()
@@ -217,7 +218,7 @@ pub fn bam_region_stream(path: &str, region: &str) -> Result<Value> {
     let index = bam_index(&path, func)?;
     let file =
         File::open(&path).map_err(|e| io_error(format!("{func}(): cannot open '{path}': {e}")))?;
-    let mut reader = noodles_bam::io::Reader::new(BufReader::new(file));
+    let mut reader = noodles_bam::io::Reader::new(block_file(file));
     let header = reader
         .read_header()
         .map_err(|e| io_error(format!("{func}(): cannot read header: {e}")))?;
@@ -257,7 +258,7 @@ pub fn bam_region_stream(path: &str, region: &str) -> Result<Value> {
 /// file. Lines are found as they are read, so a parser that stops early
 /// leaves the rest of the region on disk.
 pub(crate) struct RegionLines {
-    reader: noodles_bgzf::io::Reader<File>,
+    reader: noodles_bgzf::io::Reader<BlockFile>,
     chunks: std::vec::IntoIter<Chunk>,
     /// Where the chunk being read ends; `None` before the first and between two.
     until: Option<noodles_bgzf::VirtualPosition>,
@@ -371,7 +372,7 @@ fn tabix_lines(path: &str, region: &str, func: &str, format: &str) -> Result<Reg
         )));
     };
     let mut reader = File::open(&path)
-        .map(noodles_bgzf::io::Reader::new)
+        .map(|file| noodles_bgzf::io::Reader::new(block_file(file)))
         .map_err(|e| io_error(format!("{func}(): cannot open '{path}': {e}")))?;
 
     let mut ready = Vec::new();
@@ -728,7 +729,7 @@ fn index_tabular_as(path: &str, kind: Tabular, func: &str, plan: Plan) -> Result
         ))
     };
     let mut reader = File::open(path)
-        .map(noodles_bgzf::io::Reader::new)
+        .map(|file| noodles_bgzf::io::Reader::new(block_file(file)))
         .map_err(|e| io_error(format!("{func}(): cannot open '{path}': {e}")))?;
     let header = || match kind {
         Tabular::Vcf => HeaderBuilder::vcf(),
@@ -818,7 +819,7 @@ fn index_tabular_as(path: &str, kind: Tabular, func: &str, plan: Plan) -> Result
 /// Whether a BAM names a sequence too long for a `.bai`.
 fn bam_has_long_sequence(path: &str, func: &str) -> Result<bool> {
     let mut reader = File::open(path)
-        .map(noodles_bam::io::Reader::new)
+        .map(|file| noodles_bam::io::Reader::new(block_file(file)))
         .map_err(|e| io_error(format!("{func}(): cannot open '{path}': {e}")))?;
     let header = reader
         .read_header()
@@ -835,7 +836,7 @@ fn index_bam_csi(path: &str, func: &str, depth: u8) -> Result<String> {
 
     let failed = |e: std::io::Error| io_error(format!("{func}(): cannot index '{path}': {e}"));
     let mut reader = File::open(path)
-        .map(noodles_bam::io::Reader::new)
+        .map(|file| noodles_bam::io::Reader::new(block_file(file)))
         .map_err(failed)?;
     let header = reader.read_header().map_err(failed)?;
     let mut indexer = CsiIndexer::new(CSI_MIN_SHIFT, depth);
@@ -916,14 +917,19 @@ pub fn index_file_as(path: &str, format: IndexFormat) -> Result<Value> {
             if long_bam { CSI_DEPTH_LONG } else { CSI_DEPTH },
         )?
     } else if lower.ends_with(".bam") {
-        let index = noodles_bam::fs::index(&path).map_err(|e| {
-            let why = if e.to_string().contains("sort order") {
-                "it is not sorted by coordinate (sort it first)".to_string()
-            } else {
-                e.to_string()
-            };
-            io_error(format!("{func}(): cannot index '{path}': {why}"))
-        })?;
+        // The index is made by a function that opens the file itself.
+        let sound =
+            File::open(&path).and_then(|f| std::io::copy(&mut block_file(f), &mut std::io::sink()));
+        let index = sound
+            .and_then(|_| noodles_bam::fs::index(&path))
+            .map_err(|e| {
+                let why = if e.to_string().contains("sort order") {
+                    "it is not sorted by coordinate (sort it first)".to_string()
+                } else {
+                    e.to_string()
+                };
+                io_error(format!("{func}(): cannot index '{path}': {why}"))
+            })?;
         let dst = format!("{path}.bai");
         noodles_bam::bai::fs::write(&dst, &index)
             .map_err(|e| io_error(format!("{func}(): cannot write {dst}: {e}")))?;

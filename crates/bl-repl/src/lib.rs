@@ -2336,7 +2336,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("read_fasta", "Read a FASTA file into a table, one row per record, with columns id, description, seq and length."),
     ("read_vcf", "Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype."),
     ("read_bed", "Read a BED file into a table; columns include chrom, start and end."),
-    ("read_csv", "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs."),
+    ("read_csv", "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs."),
     ("read_tsv", "Read a tab-separated file into a table, taking column names from the first row. It takes read_csv's options, such as {header: false} and {stream: true}."),
     ("write_csv", "Write a table to a comma-separated file. Options: sep, header."),
     ("write_tsv", "Write a table to a tab-separated file."),
@@ -3607,7 +3607,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("regex_replace_all", "Replaces every regex match in the string with the replacement ($1 or ${name} insert groups) and returns the new string; the same as regex_replace."),
     ("regex_split", "Splits the string at each regex match and returns the pieces."),
     ("scan_bio", "Finds biological mentions in free text: known cancer and disease gene symbols, rsIDs, HGVS and VCV IDs, GEO/SRA/Ensembl/RefSeq/assembly accessions and DOIs, model species, and URLs to bio data files."),
-    ("shell", "Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code."),
+    ("shell", "Runs a command through the system shell (sh -c, or cmd /C on Windows), optionally feeding stdin, waits for it, and returns its stdout, stderr and exit_code. A record {cwd, stdin} in place of the input names the folder to run in."),
     ("tee", "Writes the value's display text to a file (replacing it) and returns the value unchanged, so it can sit in the middle of a pipe."),
     ("to_html", "Renders any value as a standalone styled HTML document (tables up to 100 rows and 30 columns, records as key-value tables, lists as bullets) and returns it."),
     ("to_markdown", "Renders any value as Markdown: a Table as a pipe table, a Record as bold key lines, a List as bullets, sequences in backticks, a Matrix up to 50 rows and 20 columns."),
@@ -3624,7 +3624,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("gcs_download", "Copies a gs:// object with gsutil cp to path (default ~/.biolang/downloads/<filename>) and returns {path, size, protocol}."),
     ("gcs_upload", "Copies a local file to a gs:// URL with gsutil cp and returns {size, protocol}."),
     ("ref_genome", "Downloads a reference FASTA (hg38, hg19, t2t, mm39, mm10, dm6, ce11, danrer11, saccer3, ...) as .fa.gz to path or ~/.biolang/genomes/, reusing a cached copy; ref_genome with list returns the names as records."),
-    ("rsync", "Runs rsync -av --progress from source to dest, adding -z, --delete or --exclude=<pattern> from the options, and returns {source, dest, protocol}."),
+    ("rsync", "Runs rsync -av --progress from source to dest, adding -z, --delete, --dry-run or --exclude=<pattern> from the options, and returns {source, dest, protocol}. exclude is a pattern or a list of them."),
     ("s3_download", "Copies an s3:// object with aws s3 cp to path (default ~/.biolang/downloads/<filename>) and returns {path, size, protocol}."),
     ("s3_list", "Lists an s3:// prefix with aws s3 ls (recursive when given true or {recursive: true}) and returns records {entry, name, size} for objects and {entry, name, type} for prefixes."),
     ("s3_upload", "Copies a local file to an s3:// URL with aws s3 cp and returns {size, protocol}."),
@@ -4883,7 +4883,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("println", "println(values...) → Nil", "core"),
     ("len", "len(collection) → Int", "core"),
     ("type", "type(value) → Str", "core"),
-    ("read_csv", "read_csv(path, {sep, header, comment, stream}?) → Table|Stream", "table"),
+    ("read_csv", "read_csv(path, {sep, header, skip, comment, stream}?) → Table|Stream", "table"),
     ("read_tsv", "read_tsv(path, options?) → Table", "table"),
     ("write_csv", "write_csv(table, path, {sep, header}?) → Record{rows, cols, output}", "table"),
     ("write_tsv", "write_tsv(table, path) → Record{rows, cols, output}", "table"),
@@ -5539,7 +5539,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("s3_list", "s3_list(s3_url, recursive?) → List[Record]", "transfer"),
     ("gcs_download", "gcs_download(gs_url, path?) → Record{path, size, protocol}", "transfer"),
     ("gcs_upload", "gcs_upload(path, gs_url) → Record{size, protocol}", "transfer"),
-    ("rsync", "rsync(source, dest, {compress, delete, exclude}?) → Record{source, dest, protocol}", "transfer"),
+    ("rsync", "rsync(source, dest, {compress, delete, dry_run, exclude}?) → Record{source, dest, protocol}", "transfer"),
     ("aspera_download", "aspera_download(url, dest?) → Record{path, protocol}", "transfer"),
     ("sra_prefetch", "sra_prefetch(accession, outdir?) → Record{path, accession, output_dir}", "transfer"),
     ("sra_fastq", "sra_fastq(accession, outdir?) → Record{accession, output_dir, files}", "transfer"),
@@ -8195,8 +8195,11 @@ mod tests {
     #[test]
     fn an_options_record_is_one_parameter() {
         let (parameters, return_type) =
-            signature_parts("read_csv(path, {sep, header, comment, stream}?) → Table|Stream");
-        assert_eq!(parameters, vec!["path", "{sep, header, comment, stream}?"]);
+            signature_parts("read_csv(path, {sep, header, skip, comment, stream}?) → Table|Stream");
+        assert_eq!(
+            parameters,
+            vec!["path", "{sep, header, skip, comment, stream}?"]
+        );
         assert_eq!(return_type.as_deref(), Some("Table|Stream"));
         let (parameters, return_type) = signature_parts("f(x) → Record{a, b}");
         assert_eq!(parameters, vec!["x"]);
