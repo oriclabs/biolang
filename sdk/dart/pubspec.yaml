@@ -8,7 +8,7 @@ documentation: https://biolang.dev/docs/tools/dart.html
 topics: [bioinformatics, genomics, sequence, ffi]
 
 environment:
-  sdk: ^3.4.0
+  sdk: ^3.10.0
 
 dependencies:
   code_assets: ">=1.0.0 <3.0.0"

@@ -1,4 +1,4 @@
-// How the build hook finds the library it bundles (hook/locate.dart): the
+// How the build hook finds the library it bundles (lib/src/hook/locate.dart): the
 // `prebuilt` path for each target, the architecture a library's header
 // gives, and the library cargo reports writing.
 
@@ -8,7 +8,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-import '../hook/locate.dart';
+import 'package:biolang/src/hook/locate.dart';
 import 'conformance_test.dart' show libraryPath;
 
 void main() {

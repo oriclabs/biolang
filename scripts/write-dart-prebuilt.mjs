@@ -48,7 +48,7 @@ export const LIBRARIES = {
 const COMMENT =
   "Prebuilt libraries for when this package is not inside the BioLang source tree (from pub.dev). " +
   "Written before publishing by scripts/write-dart-prebuilt.mjs from the release's sdk-checksums.sha256. " +
-  "See hook/prebuilt.dart.";
+  "See lib/src/hook/prebuilt.dart.";
 
 /** What is wrong with a manifest about to be published as `version`. */
 export function manifestProblems(manifest, version) {
