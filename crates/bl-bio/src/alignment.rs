@@ -2,6 +2,7 @@ use bio_core::alignment::{self, AlignMode, AlignParams};
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::Write as IoWrite;
 
 pub fn alignment_builtin_list() -> Vec<(&'static str, Arity)> {
@@ -326,6 +327,7 @@ fn builtin_msa(args: Vec<Value>) -> Result<Value> {
 
     // msa() took an options record it never read; it takes none now.
     // Try external tools first, then fall back to progressive alignment
+    #[cfg(not(target_arch = "wasm32"))]
     if let Ok(result) = try_msa_external(&seqs) {
         return Ok(result);
     }
@@ -334,6 +336,7 @@ fn builtin_msa(args: Vec<Value>) -> Result<Value> {
 }
 
 /// Try running MAFFT or MUSCLE for MSA.
+#[cfg(not(target_arch = "wasm32"))]
 fn try_msa_external(seqs: &[(String, String)]) -> std::result::Result<Value, String> {
     use std::process::Command;
 
@@ -386,6 +389,7 @@ fn try_msa_external(seqs: &[(String, String)]) -> std::result::Result<Value, Str
 }
 
 /// Parse aligned FASTA output into an MSA result Record.
+#[cfg(not(target_arch = "wasm32"))]
 fn parse_aligned_fasta(fasta: &str) -> std::result::Result<Value, String> {
     let mut names = Vec::new();
     let mut sequences = Vec::new();

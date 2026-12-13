@@ -104,7 +104,7 @@ pub fn json_builtin_list() -> Vec<(&'static str, Arity)> {
         ("json_pretty", Arity::Exact(1)),
         ("json_keys", Arity::Exact(1)),
     ];
-    #[cfg(feature = "native")]
+    #[cfg(feature = "files")]
     {
         builtins.push(("read_json", Arity::Exact(1)));
         builtins.push(("write_json", Arity::Exact(2)));
@@ -116,7 +116,7 @@ pub fn json_builtin_list() -> Vec<(&'static str, Arity)> {
 pub fn is_json_builtin(name: &str) -> bool {
     match name {
         "json_parse" | "json_stringify" | "json_pretty" | "json_keys" => true,
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         "read_json" | "write_json" => true,
         _ => false,
     }
@@ -129,9 +129,9 @@ pub fn call_json_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "json_stringify" => builtin_json_stringify(args),
         "json_pretty" => builtin_json_pretty(args),
         "json_keys" => builtin_json_keys(args),
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         "read_json" => builtin_read_json(args),
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         "write_json" => builtin_write_json(args),
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
@@ -175,11 +175,11 @@ fn builtin_json_stringify(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Str(s))
 }
 
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 fn builtin_read_json(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "read_json")?;
     bl_core::memory::ensure_file(path, "read_json()")?;
-    let content = std::fs::read_to_string(path).map_err(|e| {
+    let content = bl_core::disk::read_to_string(path).map_err(|e| {
         BioLangError::runtime(ErrorKind::IOError, format!("read_json() failed: {e}"), None)
     })?;
     let json: serde_json::Value = serde_json::from_str(&content).map_err(|e| {
@@ -192,7 +192,7 @@ fn builtin_read_json(args: Vec<Value>) -> Result<Value> {
     Ok(json_to_value(json))
 }
 
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 fn builtin_write_json(args: Vec<Value>) -> Result<Value> {
     let json = value_to_json(&args[0]);
     let path = require_str(&args[1], "write_json")?;
@@ -203,7 +203,7 @@ fn builtin_write_json(args: Vec<Value>) -> Result<Value> {
             None,
         )
     })?;
-    std::fs::write(path, content).map_err(|e| {
+    bl_core::disk::write(path, content).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("write_json() failed: {e}"),

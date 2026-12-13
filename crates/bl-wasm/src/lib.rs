@@ -93,6 +93,15 @@ extern "C" {
     #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "readChunk")]
     fn js_read_chunk(path: &str, offset: f64, length: u32) -> Result<JsValue, JsValue>;
 
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "createFile")]
+    fn js_create_file(path: &str) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "writeFile")]
+    fn js_write_file(number: u32, bytes: &[u8]) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "closeFile")]
+    fn js_close_file(number: u32, keep: bool) -> Result<JsValue, JsValue>;
+
     #[wasm_bindgen(catch, js_namespace = ["window", "__blCallbacks"], js_name = "call")]
     fn js_host_callback(name: &str, args: &JsValue) -> Result<JsValue, JsValue>;
 }
@@ -173,6 +182,59 @@ fn js_read_chunk_closure(
     Err(format!(
         "could not read '{path}': the page returned something other than bytes"
     ))
+}
+
+/// The files of the JavaScript program around the module, for the readers and
+/// writers that open files themselves (`bl_core::disk`). Reading goes through
+/// the files handed over and `__blFetch.readChunk`, as above. Writing needs
+/// `createFile`, `writeFile` and `closeFile`, which only a host that allows it
+/// has; each gives a string starting "ERROR:" when it fails.
+#[cfg(target_arch = "wasm32")]
+struct PageFiles;
+
+#[cfg(target_arch = "wasm32")]
+impl bl_core::disk::host::Host for PageFiles {
+    fn read(
+        &self,
+        path: &str,
+        offset: u64,
+        length: usize,
+    ) -> std::result::Result<Option<Vec<u8>>, String> {
+        bl_runtime::browser_files::read_piece_of(path, offset, length)
+    }
+
+    fn create(&self, path: &str) -> std::result::Result<u32, String> {
+        let answer = js_create_file(path)
+            .map_err(|_| "files cannot be written from this page".to_string())?;
+        match refusal(&answer) {
+            Some(reason) => Err(reason),
+            None => answer
+                .as_f64()
+                .map(|number| number as u32)
+                .ok_or_else(|| "the page did not say which file to write to".to_string()),
+        }
+    }
+
+    fn write(&self, number: u32, bytes: &[u8]) -> std::result::Result<(), String> {
+        done(js_write_file(number, bytes))
+    }
+
+    fn close(&self, number: u32, keep: bool) -> std::result::Result<(), String> {
+        done(js_close_file(number, keep))
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn refusal(answer: &JsValue) -> Option<String> {
+    let text = answer.as_string()?;
+    Some(text.strip_prefix("ERROR:").unwrap_or(&text).to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn done(answer: Result<JsValue, JsValue>) -> std::result::Result<(), String> {
+    let answer =
+        answer.map_err(|error| javascript_error_text(&error, || "the page failed".to_string()))?;
+    refusal(&answer).map_or(Ok(()), Err)
 }
 
 fn install_host_callback_hooks() {
@@ -296,6 +358,8 @@ pub fn init() {
     console_error_panic_hook::set_once();
 
     // Install fetch hooks for CSV and bio I/O (FASTA, FASTQ, VCF, BED, GFF)
+    #[cfg(target_arch = "wasm32")]
+    bl_core::disk::host::set_host(Some(std::rc::Rc::new(PageFiles)));
     install_fetch_hooks();
     install_host_callback_hooks();
     bl_runtime::browser_files::set_bytes_hook(Some(Arc::new(js_fetch_bytes_closure)));

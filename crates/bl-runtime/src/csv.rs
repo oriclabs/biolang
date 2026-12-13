@@ -570,9 +570,9 @@ fn separator<'a>(options: &'a RecordMap, func: &str) -> Result<Option<&'a str>> 
 /// Write a Table to a delimited file.
 fn write_delimited(table: &Table, path: &str, sep: &str, write_header: bool) -> Result<Value> {
     use std::io::Write;
-    #[cfg(feature = "native")]
+    #[cfg(feature = "files")]
     let mut file = bl_bio::io::OutputFile::create(path)?;
-    #[cfg(not(feature = "native"))]
+    #[cfg(not(feature = "files"))]
     let mut file = std::fs::File::create(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
@@ -601,7 +601,7 @@ fn write_delimited(table: &Table, path: &str, sep: &str, write_header: bool) -> 
         })?;
     }
 
-    #[cfg(feature = "native")]
+    #[cfg(feature = "files")]
     file.finish()?;
 
     let mut result = RecordMap::new();

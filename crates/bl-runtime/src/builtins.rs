@@ -471,7 +471,7 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
     // registered keeps the runtime's arity. Letting bl-bio's entry replace it
     // made `flank`, `gc_bias` and `vcf_filter` refuse arguments that the
     // implementation actually reached accepts.
-    #[cfg(feature = "native")]
+    #[cfg(feature = "files")]
     for (name, arity) in bl_bio::bio_builtin_list() {
         if !builtins.iter().any(|(known, _)| *known == name) {
             builtins.push((name, arity));
@@ -484,7 +484,7 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
     builtins.push(("rank", Arity::Range(1, 3)));
     // Native BioLang also supports file-oriented FASTQ trimming in addition to
     // the two-argument Quality-value operation from the statistics module.
-    #[cfg(feature = "native")]
+    #[cfg(feature = "files")]
     for entry in builtins
         .iter_mut()
         .filter(|(name, _)| *name == "trim_quality")
@@ -2312,7 +2312,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             Some(Value::Str(_)) if args.len() == 2 => {
                 crate::stats::call_stats_builtin("trim_quality", args)
             }
-            #[cfg(feature = "native")]
+            #[cfg(feature = "files")]
             Some(Value::Str(_)) => bl_bio::call_bio_builtin("trim_quality", args),
             _ => Err(BioLangError::type_error(
                 "trim_quality() requires a Quality value or FASTQ input path",
@@ -2732,7 +2732,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             Some(module) => (module.call)(name, args),
             None => unreachable!("module_for answered twice differently"),
         },
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         _ => {
             // The index goes beside the file as the reader resolves it, which
             // a data directory can put outside the folder writes are confined
@@ -2758,7 +2758,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 result
             }
         }
-        #[cfg(not(feature = "native"))]
+        #[cfg(not(feature = "files"))]
         _ => {
             let mut err = BioLangError::runtime(
                 ErrorKind::NameError,
@@ -6508,7 +6508,7 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::json::is_json_builtin,
             call: crate::json::call_json_builtin,
         },
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         Module {
             name: "fs",
             list: crate::fs::fs_builtin_list,
@@ -6656,7 +6656,7 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::bio_ops::is_bio_ops_builtin,
             call: crate::bio_ops::call_bio_ops_builtin,
         },
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         Module {
             name: "enrich",
             list: crate::enrich::enrich_builtin_list,

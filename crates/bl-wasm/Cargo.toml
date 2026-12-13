@@ -30,7 +30,7 @@ default = ["console_error_panic_hook", "full"]
 # Everything the website, books and notebooks use. A build can instead pick
 # runtime groups (bl-runtime's builtins-*) and these extras one by one; the
 # named builds are in wasm-targets.json at the repository root.
-full = ["bl-runtime/full-builtins", "bl-runtime/excel-read", "import", "format", "qc", "language"]
+full = ["bl-runtime/full-builtins", "bl-runtime/files", "bl-runtime/excel-read", "import", "format", "qc", "language"]
 # Python/R notebook import (import_source, validate_import).
 import = ["dep:bl-import"]
 # The formatter (format).

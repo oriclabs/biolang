@@ -240,8 +240,9 @@ differences:
 - `run_file` reads a path relative to `cwd` (an option, or the process's
   directory), under Node only.
 - `bl mcp`'s limits on files and network do not apply. The code can do what
-  the session can: read files under its `cwd`, and fetch from the web unless
-  the session was created with `network: false`.
+  the session can: read files under its `cwd`, fetch from the web unless
+  the session was created with `network: false`, and write files if it was
+  created with `write: true`.
 
 ## Direct values and JavaScript callbacks
 
@@ -351,6 +352,18 @@ Node reads relative paths from `cwd`. Network access can be disabled:
 ```js
 const bl = await BioLang.create({ cwd: "./data", network: false });
 ```
+
+BioLang writes files only in a session opened with `write: true`, so that code
+you did not write changes nothing on your disk unless you allow it:
+
+```js
+const bl = await BioLang.create({ write: true });
+bl.filterReads("reads.fastq.gz", "kept.fastq.gz", { min_len: 50, min_quality: 20 });
+bl.writeFasta([{ id: "s1", seq: "ACGT" }], "new.fa");
+```
+
+A file that was there stays until the new one is complete. In a browser there is
+no disk to write to.
 
 `bl.fastq(path)`, `bl.fasta(path)` and the other streams of records read a local
 file in pieces of 1 MB, `.gz` files too, so the file can be larger than memory.

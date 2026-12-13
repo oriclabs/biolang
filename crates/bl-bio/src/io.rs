@@ -3,7 +3,7 @@ use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{BioSequence, StreamFailure, StreamValue, Table, Value};
 
-use std::fs::File;
+use bl_core::disk::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -43,14 +43,14 @@ pub(crate) fn resolve_data_path(path: &str) -> String {
         return path.to_string();
     }
     // If file exists in CWD, use it (backwards compatible default)
-    if p.exists() {
+    if disk::exists(p) {
         return path.to_string();
     }
     // Check BIOLANG_DATA_DIR
     if let Ok(data_dir) = std::env::var("BIOLANG_DATA_DIR") {
         if !data_dir.is_empty() {
             let resolved = PathBuf::from(&data_dir).join(path);
-            if resolved.exists() {
+            if disk::exists(&resolved) {
                 return resolved.to_string_lossy().to_string();
             }
         }
@@ -87,7 +87,7 @@ fn resolve_write_path(path: &str) -> String {
 pub fn read_fasta(path: &str) -> Result<Value> {
     let path = resolve_data_path(path);
     let path_obj = Path::new(&path);
-    if !path_obj.exists() {
+    if !disk::exists(path_obj) {
         // Try fetch hook (WASM local file registry)
         if let Some(Ok(text)) = try_bio_fetch(&path) {
             if !text.starts_with("ERROR:") {
@@ -266,7 +266,7 @@ pub fn read_fasta_table(path: &str) -> Result<Value> {
 pub fn read_fastq(path: &str) -> Result<Value> {
     let path = resolve_data_path(path);
     let path_obj = Path::new(&path);
-    if !path_obj.exists() {
+    if !disk::exists(path_obj) {
         // Try fetch hook (WASM local file registry)
         if let Some(Ok(text)) = try_bio_fetch(&path) {
             if !text.starts_with("ERROR:") {
@@ -854,7 +854,7 @@ pub(crate) fn open_lines(path: &str, func: &str, format: &str) -> Result<LineRea
 fn read_file_content(path: &str, func: &str) -> Result<String> {
     let path = resolve_data_path(path);
     let path_obj = Path::new(&path);
-    if !path_obj.exists() {
+    if !disk::exists(path_obj) {
         // Try fetch hook (WASM local file registry)
         if let Some(Ok(text)) = try_bio_fetch(&path) {
             if !text.starts_with("ERROR:") {
@@ -869,7 +869,7 @@ fn read_file_content(path: &str, func: &str) -> Result<String> {
     }
     bl_core::memory::ensure_file(&path, &format!("{func}()"))?;
     check_format_mismatch(&path, func)?;
-    std::fs::read_to_string(&path).map_err(|e| {
+    bl_core::disk::read_to_string(&path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("{func}(): cannot read file '{path}': {e}"),
@@ -890,7 +890,7 @@ fn parse_int_field(s: &str) -> Value {
 /// Returns Record { valid, format, errors, lines_checked }.
 pub fn validate_file(path: &str) -> Result<Value> {
     let path_obj = Path::new(path);
-    if !path_obj.exists() {
+    if !disk::exists(path_obj) {
         return Err(BioLangError::runtime(
             ErrorKind::IOError,
             format!("file not found: {path}"),
@@ -1516,7 +1516,7 @@ fn warn_without_end_marker(path: &str) {
 pub fn read_bam(path: &str) -> Result<Value> {
     let path = resolve_data_path(path);
     let path_obj = Path::new(&path);
-    if !path_obj.exists() {
+    if !disk::exists(path_obj) {
         return Err(BioLangError::runtime(
             ErrorKind::IOError,
             format!("file not found: {path}"),
@@ -1825,7 +1825,7 @@ unsafe impl Send for BamIter {}
 
 pub fn read_bam_stream(path: &str) -> Result<Value> {
     let path_obj = Path::new(path);
-    if !path_obj.exists() {
+    if !disk::exists(path_obj) {
         return Err(BioLangError::runtime(
             ErrorKind::IOError,
             format!("file not found: {path}"),
@@ -1883,7 +1883,7 @@ pub fn read_bedgraph_stream(path: &str) -> Result<Value> {
 
 fn check_file_exists(path: &str) -> Result<String> {
     let path = resolve_data_path(path);
-    if !Path::new(&path).exists() {
+    if !disk::exists(&path) {
         return Err(BioLangError::runtime(
             ErrorKind::IOError,
             format!("file not found: {path}"),

@@ -4,7 +4,7 @@
 //! The decoder trusts them: one wrong bit there asked for a slice past the end
 //! of its buffer and ended the program.
 
-use std::fs::File;
+use bl_core::disk::File;
 use std::io::{BufReader, Error, ErrorKind, Read, Result, Seek, SeekFrom};
 
 const HEADER: usize = 18;

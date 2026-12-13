@@ -36,6 +36,81 @@ function loadWasm() {
 }
 
 /**
+ * The files a session writes. While one is written, what was under its name
+ * stays: the new text goes to a file beside it, which takes its place when it
+ * is complete. Each method gives a string starting "ERROR:" when it fails.
+ */
+function createWriter(cwd, allowed) {
+  const open = new Map();
+  let last = 0;
+  const attempt = (work) => {
+    try {
+      return work();
+    } catch (error) {
+      return "ERROR:" + String(error?.message ?? error);
+    }
+  };
+  return {
+    createFile(name) {
+      if (!allowed) {
+        return "ERROR:this session may not write files; open it with "
+          + "BioLang.create({ write: true }) to allow it";
+      }
+      return attempt(() => {
+        let target = path.resolve(cwd, name);
+        let place = target;
+        const old = fs.statSync(target, { throwIfNoEntry: false });
+        if (old?.isFile()) {
+          // Through any links to it. One that may not be written to may not
+          // be replaced either.
+          target = fs.realpathSync(target);
+          fs.accessSync(target, fs.constants.W_OK);
+        }
+        if (!old || old.isFile()) {
+          place = path.join(
+            path.dirname(target), `.${path.basename(target)}.${process.pid}-${last}.part`);
+        }
+        const file = fs.openSync(place, place === target ? "w" : "wx", old?.mode);
+        open.set(++last, { file, place, target });
+        return last;
+      });
+    },
+    writeFile(number, bytes) {
+      return attempt(() => {
+        const { file } = open.get(number);
+        for (let at = 0; at < bytes.length;) at += fs.writeSync(file, bytes, at);
+        return null;
+      });
+    },
+    closeFile(number, keep) {
+      return attempt(() => {
+        const { file, place, target } = open.get(number);
+        open.delete(number);
+        fs.closeSync(file);
+        if (place === target) return null;
+        if (!keep) {
+          fs.rmSync(place, { force: true });
+          return null;
+        }
+        try {
+          fs.renameSync(place, target);
+        } catch (error) {
+          // Windows does not replace a file that another program has open.
+          try {
+            fs.copyFileSync(place, target);
+          } catch {
+            throw error;
+          } finally {
+            fs.rmSync(place, { force: true });
+          }
+        }
+        return null;
+      });
+    },
+  };
+}
+
+/**
  * The hook is synchronous because the interpreter calls it mid-evaluation and
  * cannot await. Node has no synchronous HTTP, so remote reads shell out to
  * curl. Local files — the common case — never pay that cost.
@@ -43,10 +118,12 @@ function loadWasm() {
 function createBridge(options) {
   const allowNetwork = options.network !== false;
   const cwd = options.cwd ?? process.cwd();
+  const files = createWriter(cwd, options.write === true);
 
   globalThis.window ??= globalThis;
   globalThis.__blFiles ??= {};
   const bridge = {
+    ...files,
     sync(url) {
       try {
         if (/^https?:\/\//.test(url)) {
@@ -106,9 +183,10 @@ export class BioLang extends BioLangSession {
   /**
    * Load the WebAssembly module and return an interpreter.
    *
-   * @param {{ cwd?: string, network?: boolean }} [options]
+   * @param {{ cwd?: string, network?: boolean, write?: boolean }} [options]
    *   cwd      base directory for relative paths (default: process.cwd())
    *   network  allow http(s) reads (default: true)
+   *   write    allow BioLang to write files (default: false)
    *   onOutput receives what BioLang prints during evalValue, callValue
    *            and direct calls (default: written to stdout)
    */

@@ -113,7 +113,7 @@ fn builtin_de_bruijn_graph(args: Vec<Value>) -> Result<Value> {
 }
 
 /// The distances between the sequences of an alignment.
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 fn alignment_distances(alignment: &Value, options: RecordMap) -> Result<Value> {
     bl_bio::call_bio_builtin(
         "distance_matrix",
@@ -127,7 +127,7 @@ fn alignment_distances(alignment: &Value, options: RecordMap) -> Result<Value> {
     })
 }
 
-#[cfg(not(feature = "native"))]
+#[cfg(not(feature = "files"))]
 fn alignment_distances(_: &Value, _: RecordMap) -> Result<Value> {
     Err(BioLangError::runtime(
         ErrorKind::IOError,

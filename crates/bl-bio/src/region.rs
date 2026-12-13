@@ -6,8 +6,8 @@
 //! included, whatever the file's own convention. `chr1` alone means the whole
 //! sequence.
 
-use std::fs::File;
-use std::io::{BufRead, BufReader, Read};
+use bl_core::disk::{self, File};
+use std::io::{BufRead, BufReader, BufWriter, Read};
 use std::path::Path;
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
@@ -28,7 +28,7 @@ fn io_error(message: String) -> BioLangError {
 /// The file to read, after the usual data-directory lookup.
 pub(crate) fn existing(path: &str, func: &str) -> Result<String> {
     let path = resolve_data_path(path);
-    if !Path::new(&path).exists() {
+    if !disk::exists(&path) {
         return Err(io_error(format!("{func}(): file not found: {path}")));
     }
     Ok(path)
@@ -176,6 +176,14 @@ pub fn read_bam_region(path: &str, region: &str) -> Result<Value> {
     Ok(Value::Table(Table::new(crate::io::bam_columns(), rows)))
 }
 
+fn read_bai(path: impl AsRef<Path>) -> std::io::Result<noodles_bam::bai::Index> {
+    noodles_bam::bai::io::Reader::new(BufReader::new(File::open(path)?)).read_index()
+}
+
+fn read_csi(path: &str) -> std::io::Result<noodles_csi::Index> {
+    noodles_csi::io::Reader::new(File::open(path)?).read_index()
+}
+
 /// The index beside a BAM, whichever of the three names it goes by.
 fn bam_index(path: &str, func: &str) -> Result<Box<dyn BinningIndex>> {
     let bai = format!("{path}.bai");
@@ -185,18 +193,13 @@ fn bam_index(path: &str, func: &str) -> Result<Box<dyn BinningIndex>> {
     let read_error = |which: &str, e: std::io::Error| {
         io_error(format!("{func}(): cannot read index {which}: {e}"))
     };
-    if Path::new(&bai).exists() {
+    if disk::exists(&bai) {
+        Ok(Box::new(read_bai(&bai).map_err(|e| read_error(&bai, e))?))
+    } else if disk::exists(&csi) {
+        Ok(Box::new(read_csi(&csi).map_err(|e| read_error(&csi, e))?))
+    } else if disk::exists(&picard) {
         Ok(Box::new(
-            noodles_bam::bai::fs::read(&bai).map_err(|e| read_error(&bai, e))?,
-        ))
-    } else if Path::new(&csi).exists() {
-        Ok(Box::new(
-            noodles_csi::fs::read(&csi).map_err(|e| read_error(&csi, e))?,
-        ))
-    } else if picard.exists() {
-        Ok(Box::new(
-            noodles_bam::bai::fs::read(&picard)
-                .map_err(|e| read_error(&picard.to_string_lossy(), e))?,
+            read_bai(&picard).map_err(|e| read_error(&picard.to_string_lossy(), e))?,
         ))
     } else {
         Err(io_error(format!(
@@ -361,10 +364,14 @@ fn tabix_lines(path: &str, region: &str, func: &str, format: &str) -> Result<Reg
     let read_error = |which: &str, e: std::io::Error| {
         io_error(format!("{func}(): cannot read index {which}: {e}"))
     };
-    let index: Box<dyn BinningIndex> = if Path::new(&tbi).exists() {
-        Box::new(noodles_tabix::fs::read(&tbi).map_err(|e| read_error(&tbi, e))?)
-    } else if Path::new(&csi).exists() {
-        Box::new(noodles_csi::fs::read(&csi).map_err(|e| read_error(&csi, e))?)
+    let index: Box<dyn BinningIndex> = if disk::exists(&tbi) {
+        Box::new(
+            File::open(&tbi)
+                .and_then(|file| noodles_tabix::io::Reader::new(file).read_index())
+                .map_err(|e| read_error(&tbi, e))?,
+        )
+    } else if disk::exists(&csi) {
+        Box::new(read_csi(&csi).map_err(|e| read_error(&csi, e))?)
     } else {
         return Err(io_error(format!(
             "{func}(): reading a region needs an index beside the file ({tbi} or {csi}). \
@@ -486,6 +493,30 @@ pub fn read_gff_region(path: &str, region: &str) -> Result<Value> {
 
 // ── FASTA ───────────────────────────────────────
 
+/// A FASTA whose sequences can be asked for one at a time. A compressed one
+/// (`.gz`, `.bgz`) also has the `.gzi` that `samtools faidx` writes.
+type IndexedFasta = noodles_fasta::io::IndexedReader<noodles_fasta::io::BufReader<File>>;
+
+fn fasta_with_index(path: &str, index: noodles_fasta::fai::Index) -> std::io::Result<IndexedFasta> {
+    let file = File::open(path)?;
+    let reader = if path.ends_with(".gz") || path.ends_with(".bgz") {
+        let gzi = File::open(format!("{path}.gzi"))?;
+        let blocks = noodles_bgzf::gzi::io::Reader::new(BufReader::new(gzi)).read_index()?;
+        noodles_fasta::io::BufReader::Bgzf(noodles_bgzf::io::IndexedReader::new(file, blocks))
+    } else {
+        noodles_fasta::io::BufReader::Uncompressed(BufReader::new(file))
+    };
+    Ok(noodles_fasta::io::IndexedReader::new(reader, index))
+}
+
+pub(crate) fn indexed_fasta(path: &str) -> std::io::Result<IndexedFasta> {
+    fasta_with_index(path, read_fai(&format!("{path}.fai"))?)
+}
+
+fn read_fai(path: &str) -> std::io::Result<noodles_fasta::fai::Index> {
+    noodles_fasta::fai::io::Reader::new(BufReader::new(File::open(path)?)).read_index()
+}
+
 /// The bases of `region` as a one-row table with the columns of `read_fasta`.
 /// The row's id is the region as asked for.
 pub fn read_fasta_region(path: &str, region: &str) -> Result<Value> {
@@ -493,14 +524,14 @@ pub fn read_fasta_region(path: &str, region: &str) -> Result<Value> {
     let path = existing(path, func)?;
     let region = parse_region(func, region)?;
     let fai = format!("{path}.fai");
-    if !Path::new(&fai).exists() {
+    if !disk::exists(&fai) {
         return Err(io_error(format!(
             "{func}(): reading a region needs an index beside the file ({fai}). \
              Make one with index_file(\"{path}\") or `samtools faidx`"
         )));
     }
-    let index = noodles_fasta::fai::fs::read(&fai)
-        .map_err(|e| io_error(format!("{func}(): cannot read index {fai}: {e}")))?;
+    let index =
+        read_fai(&fai).map_err(|e| io_error(format!("{func}(): cannot read index {fai}: {e}")))?;
     let known: Vec<String> = index
         .as_ref()
         .iter()
@@ -510,9 +541,7 @@ pub fn read_fasta_region(path: &str, region: &str) -> Result<Value> {
     if !known.contains(&name) {
         return Err(unknown_name(func, &name, &known));
     }
-    let mut reader = noodles_fasta::io::indexed_reader::Builder::default()
-        .set_index(index)
-        .build_from_path(&path)
+    let mut reader = fasta_with_index(&path, index)
         .map_err(|e| io_error(format!("{func}(): cannot open '{path}': {e}")))?;
     let record = reader
         .query(&region)
@@ -569,13 +598,15 @@ pub fn bgzip_file(input: &str, output: &str) -> Result<()> {
     let func = "bgzip";
     // Creating the output empties it. When it is the input under another
     // spelling, that erases the file before a byte of it has been read.
-    if let (Ok(from), Ok(to)) = (std::fs::canonicalize(input), std::fs::canonicalize(output)) {
-        if from == to {
-            return Err(io_error(format!(
-                "{func}(): the output is the input file ('{input}'). Writing it would erase what is being read: \
-                 give the output another name"
-            )));
-        }
+    let same = match (std::fs::canonicalize(input), std::fs::canonicalize(output)) {
+        (Ok(from), Ok(to)) => from == to,
+        _ => input == output,
+    };
+    if same {
+        return Err(io_error(format!(
+            "{func}(): the output is the input file ('{input}'). Writing it would erase what is being read: \
+             give the output another name"
+        )));
     }
     let mut source =
         File::open(input).map_err(|e| io_error(format!("{func}() read failed: {e}")))?;
@@ -796,22 +827,27 @@ fn index_tabular_as(path: &str, kind: Tabular, func: &str, plan: Plan) -> Result
         }
         from = to;
     }
-    let cannot_write =
-        |dst: &str, e: std::io::Error| io_error(format!("{func}(): cannot write {dst}: {e}"));
     match csi {
         Some(csi) => {
             let names = seen.iter().map(|name| name.as_str().into()).collect();
             let index = csi
                 .set_header(header().set_reference_sequence_names(names).build())
                 .build(seen.len());
-            let dst = format!("{path}.csi");
-            noodles_csi::fs::write(&dst, &index).map_err(|e| cannot_write(&dst, e))?;
-            Ok(Some(dst))
+            write_index(format!("{path}.csi"), func, |file| {
+                let mut writer = noodles_csi::io::Writer::new(file);
+                writer.write_index(&index)?;
+                writer.get_mut().try_finish()
+            })
+            .map(Some)
         }
         None => {
-            let dst = format!("{path}.tbi");
-            noodles_tabix::fs::write(&dst, &tabix.build()).map_err(|e| cannot_write(&dst, e))?;
-            Ok(Some(dst))
+            let index = tabix.build();
+            write_index(format!("{path}.tbi"), func, |file| {
+                let mut writer = noodles_tabix::io::Writer::new(file);
+                writer.write_index(&index)?;
+                writer.try_finish()
+            })
+            .map(Some)
         }
     }
 }
@@ -830,8 +866,32 @@ fn bam_has_long_sequence(path: &str, func: &str) -> Result<bool> {
         .any(|sequence| usize::from(sequence.length()) > BINNED_LIMIT))
 }
 
-/// Write `path.csi` for a coordinate-sorted BAM.
-fn index_bam_csi(path: &str, func: &str, depth: u8) -> Result<String> {
+/// Write an index beside the file it is of. `put` writes it in its format.
+fn write_index(
+    dst: String,
+    func: &str,
+    put: impl FnOnce(&mut BufWriter<NewFile>) -> std::io::Result<()>,
+) -> Result<String> {
+    NewFile::create(&dst)
+        .and_then(|file| {
+            let mut file = BufWriter::new(file);
+            put(&mut file)?;
+            file.into_inner().map_err(|e| e.into_error())?.finish()
+        })
+        .map_err(|e| io_error(format!("{func}(): cannot write {dst}: {e}")))?;
+    Ok(dst)
+}
+
+/// The index of a BAM. Whether the reads are in order is seen from the reads:
+/// what the header says about it can be wrong.
+fn index_bam<I>(
+    path: &str,
+    func: &str,
+    mut indexer: noodles_csi::binning_index::Indexer<I>,
+) -> Result<noodles_csi::binning_index::Index<I>>
+where
+    I: noodles_csi::binning_index::index::reference_sequence::Index + Default,
+{
     use noodles_sam::alignment::Record as _;
 
     let failed = |e: std::io::Error| io_error(format!("{func}(): cannot index '{path}': {e}"));
@@ -839,7 +899,6 @@ fn index_bam_csi(path: &str, func: &str, depth: u8) -> Result<String> {
         .map(|file| noodles_bam::io::Reader::new(block_file(file)))
         .map_err(failed)?;
     let header = reader.read_header().map_err(failed)?;
-    let mut indexer = CsiIndexer::new(CSI_MIN_SHIFT, depth);
     let mut record = noodles_bam::Record::default();
     let mut previous: Option<(usize, usize)> = None;
     let mut from = reader.get_ref().virtual_position();
@@ -870,10 +929,7 @@ fn index_bam_csi(path: &str, func: &str, depth: u8) -> Result<String> {
             .map_err(failed)?;
         from = to;
     }
-    let dst = format!("{path}.csi");
-    noodles_csi::fs::write(&dst, &indexer.build(header.reference_sequences().len()))
-        .map_err(|e| io_error(format!("{func}(): cannot write {dst}: {e}")))?;
-    Ok(dst)
+    Ok(indexer.build(header.reference_sequences().len()))
 }
 
 /// Build the index that region queries need and write it beside the file:
@@ -911,29 +967,18 @@ pub fn index_file_as(path: &str, format: IndexFormat) -> Result<Value> {
     let lower = path.to_ascii_lowercase();
     let long_bam = lower.ends_with(".bam") && bam_has_long_sequence(&path, func)?;
     let written = if lower.ends_with(".bam") && (long_bam || format == IndexFormat::Csi) {
-        index_bam_csi(
-            &path,
-            func,
-            if long_bam { CSI_DEPTH_LONG } else { CSI_DEPTH },
-        )?
+        let depth = if long_bam { CSI_DEPTH_LONG } else { CSI_DEPTH };
+        let index = index_bam(&path, func, CsiIndexer::new(CSI_MIN_SHIFT, depth))?;
+        write_index(format!("{path}.csi"), func, |file| {
+            let mut writer = noodles_csi::io::Writer::new(file);
+            writer.write_index(&index)?;
+            writer.get_mut().try_finish()
+        })?
     } else if lower.ends_with(".bam") {
-        // The index is made by a function that opens the file itself.
-        let sound =
-            File::open(&path).and_then(|f| std::io::copy(&mut block_file(f), &mut std::io::sink()));
-        let index = sound
-            .and_then(|_| noodles_bam::fs::index(&path))
-            .map_err(|e| {
-                let why = if e.to_string().contains("sort order") {
-                    "it is not sorted by coordinate (sort it first)".to_string()
-                } else {
-                    e.to_string()
-                };
-                io_error(format!("{func}(): cannot index '{path}': {why}"))
-            })?;
-        let dst = format!("{path}.bai");
-        noodles_bam::bai::fs::write(&dst, &index)
-            .map_err(|e| io_error(format!("{func}(): cannot write {dst}: {e}")))?;
-        dst
+        let index = index_bam(&path, func, noodles_csi::binning_index::Indexer::default())?;
+        write_index(format!("{path}.bai"), func, |file| {
+            noodles_bam::bai::io::Writer::new(file).write_index(&index)
+        })?
     } else if [".fa", ".fasta", ".fna", ".ffn", ".faa"]
         .iter()
         .any(|ext| lower.ends_with(ext))
@@ -943,12 +988,19 @@ pub fn index_file_as(path: &str, format: IndexFormat) -> Result<Value> {
                 "{func}(): a FASTA index is always a .fai; format \"csi\" is for BAM, VCF, BED and GFF"
             )));
         }
-        let index = noodles_fasta::fs::index(&path)
+        let index = File::open(&path)
+            .and_then(|file| {
+                let mut indexer = noodles_fasta::io::Indexer::new(BufReader::new(file));
+                let mut records = Vec::new();
+                while let Some(record) = indexer.index_record()? {
+                    records.push(record);
+                }
+                Ok(noodles_fasta::fai::Index::from(records))
+            })
             .map_err(|e| io_error(format!("{func}(): cannot index '{path}': {e}")))?;
-        let dst = format!("{path}.fai");
-        noodles_fasta::fai::fs::write(&dst, &index)
-            .map_err(|e| io_error(format!("{func}(): cannot write {dst}: {e}")))?;
-        dst
+        write_index(format!("{path}.fai"), func, |file| {
+            noodles_fasta::fai::io::Writer::new(file).write_index(&index)
+        })?
     } else if let Some(kind) = tabular_kind(&lower) {
         index_tabular(&path, kind, func, format)?
     } else if [".vcf", ".bed", ".gff", ".gff3", ".gtf"]

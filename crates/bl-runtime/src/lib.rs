@@ -116,9 +116,9 @@ pub mod anndata_zarr;
 pub mod blosc;
 #[cfg(feature = "native")]
 pub mod container;
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 pub mod enrich;
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 pub mod fs;
 #[cfg(feature = "native")]
 pub mod http;

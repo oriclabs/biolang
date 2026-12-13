@@ -8135,7 +8135,7 @@ fn builtin_doublet_score(args: Vec<Value>) -> Result<Value> {
 // â”€â”€ Section 6 extensions: Seurat-compatible single-cell ops â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 fn read_lines_from_path(path: &std::path::Path) -> Result<Vec<String>> {
-    let file = std::fs::File::open(path).map_err(|e| {
+    let file = bl_core::disk::File::open(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("read_10x(): cannot open {}: {e}", path.display()),
@@ -8144,7 +8144,7 @@ fn read_lines_from_path(path: &std::path::Path) -> Result<Vec<String>> {
     })?;
     let is_gz = path.extension().is_some_and(|e| e == "gz");
     if is_gz {
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         {
             use flate2::read::MultiGzDecoder;
             BufReader::new(MultiGzDecoder::new(file))
@@ -8160,7 +8160,7 @@ fn read_lines_from_path(path: &std::path::Path) -> Result<Vec<String>> {
                 })
                 .collect()
         }
-        #[cfg(not(feature = "native"))]
+        #[cfg(not(feature = "files"))]
         Err(BioLangError::runtime(
             ErrorKind::IOError,
             "read_10x(): .gz support requires native feature",
@@ -8184,7 +8184,7 @@ fn read_lines_from_path(path: &std::path::Path) -> Result<Vec<String>> {
 
 /// Open a text file for reading, transparently decompressing `.gz`.
 fn open_text_reader(path: &std::path::Path) -> Result<Box<dyn BufRead + Send>> {
-    let file = std::fs::File::open(path).map_err(|e| {
+    let file = bl_core::disk::File::open(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("read_10x(): cannot open {}: {e}", path.display()),
@@ -8192,13 +8192,13 @@ fn open_text_reader(path: &std::path::Path) -> Result<Box<dyn BufRead + Send>> {
         )
     })?;
     if path.extension().is_some_and(|e| e == "gz") {
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         {
             return Ok(Box::new(BufReader::new(flate2::read::MultiGzDecoder::new(
                 file,
             ))));
         }
-        #[cfg(not(feature = "native"))]
+        #[cfg(not(feature = "files"))]
         {
             return Err(BioLangError::runtime(
                 ErrorKind::IOError,
@@ -8413,7 +8413,7 @@ fn read_10x_impl(args: Vec<Value>, sparse: bool) -> Result<Value> {
     };
 
     // A Cell Ranger .h5 matrix rather than the matrix folder.
-    if dir.is_file() {
+    if bl_core::disk::is_file(dir) {
         let mut options = crate::h5ad::TenxOptions::default();
         if let Some(Value::Int(n)) = args.get(1) {
             if *n != 1 && *n != 2 {
@@ -8431,7 +8431,7 @@ fn read_10x_impl(args: Vec<Value>, sparse: bool) -> Result<Value> {
     let find_file = |names: &[&str]| -> Option<std::path::PathBuf> {
         names.iter().find_map(|n| {
             let p = dir.join(n);
-            if p.exists() {
+            if bl_core::disk::exists(&p) {
                 Some(p)
             } else {
                 None
