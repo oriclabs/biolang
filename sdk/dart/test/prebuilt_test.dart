@@ -1,4 +1,4 @@
-// The build hook's download of a prebuilt library (hook/prebuilt.dart):
+// The build hook's download of a prebuilt library (lib/src/hook/prebuilt.dart):
 // what it accepts, what it refuses, and that it fetches once. A server in
 // this process stands in for the release.
 
@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
-import '../hook/prebuilt.dart';
+import 'package:biolang/src/hook/prebuilt.dart';
 
 void main() {
   late Directory temp;

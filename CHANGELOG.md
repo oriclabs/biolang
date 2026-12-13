@@ -7,7 +7,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [1.9.0] - 2026-12-14
+## [1.9.0] - 2026-12-13
 
 ### Check earlier results
 

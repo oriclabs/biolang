@@ -33,7 +33,7 @@
 //
 // Outside the source tree (installed from pub.dev), and with no `prebuilt`,
 // it fetches the library its release lists in hook/prebuilt.json and checks
-// its SHA-256 before bundling it (hook/prebuilt.dart), so no Rust is needed.
+// its SHA-256 before bundling it (lib/src/hook/prebuilt.dart), so no Rust is needed.
 // That covers iOS too: a dynamic library per target (device, and the arm64
 // and x86_64 simulators), which Flutter wraps in a framework, as Dart native
 // assets cannot link a static library yet. `from_source` picks the other
@@ -51,8 +51,8 @@ import 'dart:io';
 import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart';
 
-import 'locate.dart';
-import 'prebuilt.dart';
+import 'package:biolang/src/hook/locate.dart';
+import 'package:biolang/src/hook/prebuilt.dart';
 
 void main(List<String> args) async {
   await build(args, (input, output) async {
