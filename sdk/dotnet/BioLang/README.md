@@ -96,8 +96,8 @@ and the program goes on.
 A value with no wire form (a Variant, an Interval, a Stream...) comes back
 as `{"$handle": n, "type", "text", "fields"}`; sending `{"$handle": n}` back
 to the same session gives it the value itself. The session keeps it until
-`session.Release(value)` or the session closes. When you go through a VCF in
-batches, call `session.ReleaseAll(batch)` after each one.
+`session.Release(value)` or the session closes. When you go through a VCF, SAM
+or BAM in batches, call `session.ReleaseAll(batch)` after each one.
 
 ## Installing
 

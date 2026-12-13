@@ -361,20 +361,6 @@ fn decode_read(bytes: &[u8], references: &[String]) -> std::result::Result<Value
 
 // ── Entry points ────────────────────────────────────────────────
 
-fn read_row(value: &Value) -> Vec<Value> {
-    match value {
-        Value::Record(map) => map.values().cloned().collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn table_of(reads: Vec<Value>) -> Value {
-    Value::Table(Table::new(
-        READ_COLUMNS.iter().map(|c| c.to_string()).collect(),
-        reads.iter().map(read_row).collect(),
-    ))
-}
-
 /// `bam(path)`: a stream of reads.
 pub fn bam_stream(path: &str) -> Result<Value> {
     let failure = StreamFailure::new();
@@ -389,11 +375,8 @@ pub fn bam_stream(path: &str) -> Result<Value> {
 /// `read_bam(path)`: every read, as a table.
 pub fn bam_table(path: &str) -> Result<Value> {
     let failure = StreamFailure::new();
-    let reads: Vec<Value> = BamReads::open(path, "read_bam", failure.clone())?.collect();
-    match failure.error() {
-        Some(error) => Err(error),
-        None => Ok(table_of(reads)),
-    }
+    let reads = BamReads::open(path, "read_bam", failure.clone())?;
+    crate::bio_wasm::table_of(reads, &failure, &READ_COLUMNS)
 }
 
 /// `sam(path)` (`stream`) or `read_sam(path)`, from the file's lines.

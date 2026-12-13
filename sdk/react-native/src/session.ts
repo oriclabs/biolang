@@ -202,8 +202,8 @@ export class BioLang {
   }
 
   /**
-   * Releases every BioOpaqueValue in a value: a batch of variants from
-   * streamTake(), an array, an object, a Map or a table. Returns how many it
+   * Releases every BioOpaqueValue in a value: a batch of variants or
+   * reads from streamTake(), an array, an object, a Map or a table. Returns how many it
    * released, and passes over those that were released before.
    */
   releaseAll(value: unknown): number {

@@ -231,8 +231,8 @@ fn noted(memory: *mut u8) -> *mut u8 {
 /// The allocator grows the module's memory by 64 KB at a time, and each time
 /// costs the browser more the larger the memory is: reading a million FASTQ
 /// records spent nine tenths of its time there. So when the memory has grown,
-/// this grows it by an eighth more. Pages that are not written to cost
-/// nothing.
+/// this grows it by an eighth more, or by as much of that as there is room
+/// for. Pages that are not written to cost nothing.
 #[cfg(target_arch = "wasm32")]
 fn grow_ahead() {
     use std::alloc::{GlobalAlloc, Layout, System};
@@ -245,18 +245,20 @@ fn grow_ahead() {
     if pages == SEEN.load(Ordering::Relaxed) {
         return;
     }
-    let Ok(ahead) = Layout::from_size_align(pages / 8 * PAGE + PAGE, 8) else {
-        return;
-    };
-    // Given back at once, it is free memory at the end of the heap, which the
-    // allocator takes from before it grows again. Without room for it, the
-    // heap grows as it did.
-    // SAFETY: the layout is not empty, and the memory goes back unused.
-    unsafe {
-        let memory = std::hint::black_box(System.alloc(ahead));
+    let mut more = pages / 8 + 1;
+    while more > 1 {
+        let Ok(ahead) = Layout::from_size_align(more * PAGE, 8) else {
+            return;
+        };
+        // Given back at once, it is free memory at the end of the heap, which
+        // the allocator takes from before it grows again.
+        // SAFETY: the layout is not empty, and the memory goes back unused.
+        let memory = unsafe { std::hint::black_box(System.alloc(ahead)) };
         if !memory.is_null() {
-            System.dealloc(memory, ahead);
+            unsafe { System.dealloc(memory, ahead) };
+            break;
         }
+        more /= 2;
     }
     SEEN.store(std::arch::wasm32::memory_size::<0>(), Ordering::Relaxed);
 }

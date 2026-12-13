@@ -224,7 +224,7 @@ public sealed partial class Session : IDisposable
 
     /// <summary>
     /// Releases every value sent out by handle in a result: a batch of variants
-    /// from <c>StreamTake</c>, an array or an object. Returns how many it
+    /// or reads from <c>StreamTake</c>, an array or an object. Returns how many it
     /// released, and passes over those that were released before.
     /// </summary>
     public int ReleaseAll(JsonNode? value)

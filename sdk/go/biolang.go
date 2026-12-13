@@ -259,8 +259,8 @@ func (s *Session) Release(value Opaque) error {
 	return nil
 }
 
-// ReleaseAll releases every Opaque in a value: a batch of variants from
-// StreamTake, a list, a map or a Table. It returns how many it released, and
+// ReleaseAll releases every Opaque in a value: a batch of variants or
+// reads from StreamTake, a list, a map or a Table. It returns how many it released, and
 // passes over those that were released before. The other values stay usable.
 func (s *Session) ReleaseAll(value any) (int, error) {
 	if err := s.checked(); err != nil {

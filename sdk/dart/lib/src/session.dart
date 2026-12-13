@@ -242,8 +242,8 @@ class Session {
     }
   }
 
-  /// Releases every [Opaque] in [value]: a batch of variants from
-  /// `streamTake`, a list, a map or a [BlTable]. Returns how many it released,
+  /// Releases every [Opaque] in [value]: a batch of variants or
+  /// reads from `streamTake`, a list, a map or a [BlTable]. Returns how many it released,
   /// and passes over those that were released before.
   int releaseAll(Object? value) {
     final id = _open;
