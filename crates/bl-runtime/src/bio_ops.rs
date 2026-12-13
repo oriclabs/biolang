@@ -492,7 +492,12 @@ fn builtin_umap(args: Vec<Value>) -> Result<Value> {
     let n_epochs = extract_record_usize(&args, 2, "n_epochs", 200, "umap")?;
     let min_dist = extract_record_float(&args, 2, "min_dist", 0.1, "umap")?;
     let spread = extract_record_float(&args, 2, "spread", 1.0, "umap")?;
-    let seed = extract_record_usize(&args, 2, "seed", 42, "umap")? as u64;
+    let seed = match args.get(2) {
+        Some(Value::Record(map)) => {
+            crate::arguments::whole_u64_or(map.get("seed"), 42, "umap", "seed")?
+        }
+        _ => 42,
+    };
     let negative_sample_rate = extract_record_usize(&args, 2, "negative_sample_rate", 5, "umap")?;
     let metric = extract_record_string(&args, 2, "metric", "euclidean");
 

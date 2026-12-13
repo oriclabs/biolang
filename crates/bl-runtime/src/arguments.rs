@@ -13,10 +13,25 @@ pub(crate) fn whole_or(
     func: &str,
     name: &str,
 ) -> Result<usize> {
+    let n = whole_u64_or(value, default as u64, func, name)?;
+    // A usize has 32 bits in WebAssembly, where `as` would turn 4294967300 into 4.
+    usize::try_from(n).map_err(|_| {
+        BioLangError::type_error(format!("{func}(): {name} is too large, got {n}"), None)
+    })
+}
+
+/// The same with all 64 bits, for a random seed: it has to mean the same
+/// in WebAssembly as anywhere else.
+pub(crate) fn whole_u64_or(
+    value: Option<&Value>,
+    default: u64,
+    func: &str,
+    name: &str,
+) -> Result<u64> {
     match value {
         None | Some(Value::Nil) => Ok(default),
-        Some(Value::Int(n)) if *n >= 0 => Ok(*n as usize),
-        Some(Value::Float(f)) if *f >= 0.0 && f.fract() == 0.0 && *f < 9e15 => Ok(*f as usize),
+        Some(Value::Int(n)) if *n >= 0 => Ok(*n as u64),
+        Some(Value::Float(f)) if *f >= 0.0 && f.fract() == 0.0 && *f < 9e15 => Ok(*f as u64),
         Some(Value::Int(n)) => Err(BioLangError::type_error(
             format!("{func}(): {name} must not be negative, got {n}"),
             None,

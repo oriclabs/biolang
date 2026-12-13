@@ -50,7 +50,9 @@ of them need to be worked out again.
   `leiden_cluster`, `load_ppi`, `pca`, `bootstrap`, `permutation_test` and the
   distribution functions such as `pnorm`: `vcf_filter(t, "30")` kept every
   variant. `nil` still means the default, and a decimal without a fraction
-  counts as a whole number.
+  counts as a whole number. In JavaScript, where sizes have 32 bits, a count
+  above 4,294,967,295 is an error instead of being cut to a small number, and
+  the `seed` of `umap` keeps all its digits.
 - JavaScript: a table over 1 MB, which stays in the session as a
   `BioValueHandle`, now has `toRows()` and `column()` as a small one does, and a
   table or list handle can be used in `for...of`. `page()` gives as many rows as
