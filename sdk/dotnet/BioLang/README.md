@@ -88,6 +88,8 @@ throws a `BioLangException` with the error's kind instead. Pass `null` to
 even when it is whole. An array or list of numbers, strings or booleans,
 and a table from `Wire.Columns(("gene", genes), ("score", scores))`, are
 written to JSON in one pass when sent, with no `JsonNode` for each element.
+A sequence can be as long as a human chromosome. For a file, give its path to
+`session.Fasta` or `session.Fastq`, which read one record at a time.
 
 A value with no wire form (a Variant, an Interval, a Stream...) comes back
 as `{"$handle": n, "type", "text", "fields"}`; sending `{"$handle": n}` back

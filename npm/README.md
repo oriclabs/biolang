@@ -351,6 +351,28 @@ Node reads relative paths from `cwd`. Network access can be disabled:
 const bl = await BioLang.create({ cwd: "./data", network: false });
 ```
 
+`bl.fastq(path)`, `bl.fasta(path)` and the other streams of records read a local
+file in pieces of 1 MB, `.gz` files too, so the file can be larger than memory.
+Take records in batches, or let BioLang go through the whole file:
+
+```js
+const reads = bl.fastq("reads.fastq.gz");
+for (;;) {
+  const batch = bl.streamTake(reads, 1000);
+  if (batch.length === 0) break;
+  console.log(bl.qcReport(batch).mean_quality);
+  batch.dispose?.();
+}
+
+const total = bl.evalValue(`
+  fastq("reads.fastq.gz") |> reduce(0, |sum, r| sum + len(r.seq))
+`);
+```
+
+A batch over 1 MB stays in the session as a `BioValueHandle`, so `dispose()` of
+each one keeps memory level. One record has to fit in memory, of which WebAssembly has 4 GB, and a sequence
+given as a JavaScript string can have 536,870,888 letters, Node's longest string.
+
 Browser applications should provide a synchronous reader backed by files that
 were prepared before evaluation. Run the interpreter in a Worker so synchronous
 evaluation cannot block the page:

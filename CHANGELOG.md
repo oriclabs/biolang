@@ -57,6 +57,12 @@ of them need to be worked out again.
   `BioValueHandle`, now has `toRows()` and `column()` as a small one does, and a
   table or list handle can be used in `for...of`. `page()` gives as many rows as
   `limit` asks for; it stopped at 1,000 without saying so.
+- JavaScript: in Node, `fastq()`, `fasta()` and the other streams of records
+  read a local file in pieces. The whole file was read first, so one over
+  536 MB gave an error. A `.gz` file can be read by its path too.
+- C#: a sequence or text of more than 166,666,666 characters, such as human
+  chromosome 1, can be passed to BioLang. It gave the error "The JSON value ...
+  is too large and not supported".
 - R: `bl$head(x, 2)` works. A single whole number was sent as a Float, so a
   function that needs a count gave an error unless it was written `2L`. Numbers
   in vectors and data frames are sent as before.
