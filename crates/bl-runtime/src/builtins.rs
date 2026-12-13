@@ -158,7 +158,7 @@ pub fn flush_trailing_newline() {
 pub fn register_builtins(env: &mut Environment) {
     // The database clients pick their own hosts, so the host allowlist is
     // enforced where they make the request.
-    #[cfg(feature = "native")]
+    #[cfg(feature = "apis")]
     bl_apis::client::set_request_guard(crate::policy::guard_api_request);
     for (name, arity) in builtin_registrations() {
         env.define(
@@ -6663,7 +6663,7 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::enrich::is_enrich_builtin,
             call: crate::enrich::call_enrich_builtin,
         },
-        #[cfg(feature = "native")]
+        #[cfg(feature = "apis")]
         Module {
             name: "apis",
             list: crate::apis::apis_builtin_list,
@@ -6996,7 +6996,7 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::seq_properties::is_seq_properties_builtin,
             call: crate::seq_properties::call_seq_properties_builtin,
         },
-        #[cfg(all(not(feature = "native"), feature = "builtins-ncbi"))]
+        #[cfg(all(not(feature = "apis"), feature = "builtins-ncbi"))]
         Module {
             name: "ncbi_wasm",
             list: crate::ncbi_wasm::ncbi_wasm_builtin_list,

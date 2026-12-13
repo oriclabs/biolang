@@ -831,7 +831,7 @@ pub fn check_request(url: &str) -> Result<()> {
 
 /// The same, in the shape `bl-apis` asks for: it cannot see this crate, so it
 /// is handed this function and calls it before every request.
-#[cfg(feature = "native")]
+#[cfg(feature = "apis")]
 pub(crate) fn guard_api_request(url: &str) -> std::result::Result<(), String> {
     check_request(url).map_err(|error| error.message)
 }

@@ -25,10 +25,12 @@ zlib = ["dep:flate2"]
 # Reading, writing and measuring files with bl-bio. In a build with no file
 # system they go through the program around it (bl_core::disk).
 files = ["zlib", "dep:bl-bio"]
+# The public databases (NCBI, Ensembl, UniProt, ...).
+apis = ["dep:bl-apis"]
 # Reading spreadsheets alone (the browser build); `excel` adds writing.
 excel-read = ["dep:calamine"]
 excel = ["excel-read", "dep:rust_xlsxwriter"]
-native = ["full-builtins", "files", "excel", "dep:bl-refs", "dep:zip", "dep:lzma-sys", "dep:glob", "dep:ureq", "dep:bl-apis", "dep:suppaftp", "dep:toml", "dep:dirs", "dep:rusqlite", "dep:parquet", "dep:pdf-extract", "dep:lz4_flex", "dep:ruzstd", "dep:resvg", "dep:svg2pdf"]
+native = ["full-builtins", "files", "apis", "excel", "dep:bl-refs", "dep:zip", "dep:lzma-sys", "dep:glob", "dep:ureq", "dep:suppaftp", "dep:toml", "dep:dirs", "dep:rusqlite", "dep:parquet", "dep:pdf-extract", "dep:lz4_flex", "dep:ruzstd", "dep:resvg", "dep:svg2pdf"]
 gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
 bytecode = ["dep:bl-compiler", "dep:bl-jit"]
 jit = ["bytecode", "bl-jit/jit"]

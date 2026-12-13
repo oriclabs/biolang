@@ -110,6 +110,56 @@ function createWriter(cwd, allowed) {
   };
 }
 
+// What the database functions may read from the environment.
+const VARIABLES = /^(BIOLANG_\w+|NCBI_API_KEY|COSMIC_API_KEY|GITHUB_TOKEN)$/;
+
+/** Waits without using the processor; nothing else runs meanwhile. */
+function wait(milliseconds) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+}
+
+/**
+ * One request of a database function, as JSON: { method, url, headers, body,
+ * seconds }. Gives the answer as JSON, also when it is a redirect or a
+ * refusal, or a string starting "ERROR:" when there is none. curl reads the
+ * request from its input, so that no key is seen in the list of programs.
+ */
+function request(text) {
+  const { method, url, headers, body, seconds } = JSON.parse(text);
+  const quoted = (value) => `"${value.replace(/[\\"]/g, "\\$&").replace(/\n/g, "\\n").replace(/\r/g, "\\r").replace(/\t/g, "\\t")}"`;
+  const settings = [
+    "silent", "show-error", "include", "suppress-connect-headers", "globoff",
+    'proto = "=http,https"', 'user-agent = "bio-apis/0.1"',
+    `max-time = ${seconds}`, `url = ${quoted(url)}`,
+    ...headers.map(([name, value]) => `header = ${quoted(`${name}: ${value}`)}`),
+  ];
+  if (body !== null) settings.push('header = "Expect:"', `data-raw = ${quoted(body)}`);
+  settings.push(`request = ${quoted(method)}`);
+  let output;
+  try {
+    output = execFileSync("curl", ["--config", "-"], {
+      input: settings.join("\n"), maxBuffer: 512 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"],
+    });
+  } catch (error) {
+    if (error?.code === "ENOENT") return "ERROR:the program curl, which sends the requests, is not installed";
+    const said = error?.stderr?.toString().trim();
+    return "ERROR:" + (said || String(error?.message ?? error));
+  }
+  for (;;) {
+    const end = output.indexOf("\r\n\r\n");
+    if (end < 0) return "ERROR:the answer has no headers";
+    const [first, ...lines] = output.subarray(0, end).toString("latin1").split("\r\n");
+    output = output.subarray(end + 4);
+    const status = Number(first.split(" ")[1]);
+    if (status < 200) continue; // "go on"; the answer follows
+    const named = lines.map((line) => {
+      const colon = line.indexOf(":");
+      return [line.slice(0, colon).toLowerCase(), line.slice(colon + 1).trim()];
+    });
+    return JSON.stringify({ status, headers: Object.fromEntries(named), body: output.toString("utf8") });
+  }
+}
+
 /**
  * The hook is synchronous because the interpreter calls it mid-evaluation and
  * cannot await. Node has no synchronous HTTP, so remote reads shell out to
@@ -124,6 +174,11 @@ function createBridge(options) {
   globalThis.__blFiles ??= {};
   const bridge = {
     ...files,
+    request: (text) => (allowNetwork
+      ? request(text)
+      : "ERROR:network access is disabled (pass { network: true })"),
+    wait,
+    variable: (name) => (VARIABLES.test(name) ? process.env[name] : undefined),
     sync(url) {
       try {
         if (/^https?:\/\//.test(url)) {

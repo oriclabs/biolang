@@ -4,7 +4,10 @@ use crate::error::{ApiError, Result};
 
 /// Shared HTTP client with timeout, user-agent, and API key management.
 pub struct BaseClient {
+    #[cfg(not(target_arch = "wasm32"))]
     agent: crate::net::Agent,
+    #[cfg(target_arch = "wasm32")]
+    timeout: std::time::Duration,
     api_keys: HashMap<String, String>,
 }
 
@@ -18,7 +21,7 @@ pub fn set_request_guard(guard: fn(&str) -> std::result::Result<(), String>) {
     let _ = REQUEST_GUARD.set(guard);
 }
 
-fn permit(url: &str) -> Result<()> {
+pub(crate) fn permit(url: &str) -> Result<()> {
     match REQUEST_GUARD.get() {
         Some(guard) => guard(url).map_err(ApiError::Denied),
         None => Ok(()),
@@ -53,11 +56,13 @@ pub(crate) fn min_gap(url: &str) -> Option<std::time::Duration> {
 
 /// When the next request to each paced host may start. Shared by every client
 /// in the process: services count requests per IP address, not per client.
+#[cfg(not(target_arch = "wasm32"))]
 static NEXT_SLOT: std::sync::Mutex<Option<HashMap<String, std::time::Instant>>> =
     std::sync::Mutex::new(None);
 
 /// Wait, if needed, so requests to a paced host keep the gap it asks for,
 /// or honor an earlier `X-RateLimit-Reset` backoff recorded for that host.
+#[cfg(not(target_arch = "wasm32"))]
 fn pace(url: &str) {
     let gap = min_gap(url);
     let host = authority(url).to_ascii_lowercase();
@@ -88,6 +93,7 @@ fn pace(url: &str) {
 
 /// Push back the next slot for `url`'s host when a response reports zero
 /// remaining quota via `X-RateLimit-Remaining: 0` + `X-RateLimit-Reset`.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn record_rate_limit_hint(url: &str, remaining: Option<&str>, reset: Option<&str>) {
     let Some(rem) = remaining.and_then(|v| v.trim().parse::<u64>().ok()) else {
         return;
@@ -127,6 +133,7 @@ pub(crate) fn record_rate_limit_hint(url: &str, remaining: Option<&str>, reset: 
         .or_insert(target);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn note_response_rate_limit(url: &str, response: &ureq::Response) {
     record_rate_limit_hint(
         url,
@@ -136,10 +143,12 @@ fn note_response_rate_limit(url: &str, response: &ureq::Response) {
 }
 
 /// How many times one request is sent before its failure is reported.
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_ATTEMPTS: u64 = 3;
 
 /// Send a request, pacing it, and send it again after a short wait when the
 /// service says it is busy (429) or briefly unavailable (502, 503, 504).
+#[cfg(not(target_arch = "wasm32"))]
 fn send_with_retries(
     url: &str,
     mut send: impl FnMut() -> std::result::Result<ureq::Response, ureq::Error>,
@@ -175,6 +184,7 @@ fn send_with_retries(
 }
 
 /// How many redirects one request may follow.
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_REDIRECTS: usize = 5;
 
 /// Follows redirects one at a time, asking `permit` about each address first.
@@ -183,11 +193,13 @@ const MAX_REDIRECTS: usize = 5;
 /// the address a script gave says nothing about where the request ends up: an
 /// allowed host answers 302 and the request goes on to one that is not. With
 /// this in place the agent follows nothing by itself.
+#[cfg(not(target_arch = "wasm32"))]
 struct CheckedRedirects {
     permit: std::sync::Arc<dyn Fn(&str) -> std::result::Result<(), String> + Send + Sync>,
     follow: crate::net::Agent,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn refused(why: String) -> ureq::Error {
     ureq::Error::from(std::io::Error::new(
         std::io::ErrorKind::PermissionDenied,
@@ -195,6 +207,7 @@ fn refused(why: String) -> ureq::Error {
     ))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl ureq::Middleware for CheckedRedirects {
     fn handle(
         &self,
@@ -284,7 +297,7 @@ pub(crate) fn is_credential(name: &str) -> bool {
 /// Whether a request's credentials may go with it to a redirect target: only
 /// to the same host and port, and never from https down to plain http, where
 /// anyone on the path could read them.
-fn keeps_credentials(from: &str, to: &str) -> bool {
+pub(crate) fn keeps_credentials(from: &str, to: &str) -> bool {
     let scheme = |url: &str| {
         url.split_once("://")
             .map_or("", |(scheme, _)| scheme)
@@ -301,6 +314,7 @@ fn keeps_credentials(from: &str, to: &str) -> bool {
 /// and certificates come from [`crate::net`]. `timeout` must be the one
 /// `configure` sets: each redirect is followed by a second agent, which would
 /// otherwise not know it.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn with_checked_redirects(
     configure: impl Fn(ureq::AgentBuilder) -> ureq::AgentBuilder,
     timeout: std::time::Duration,
@@ -370,6 +384,7 @@ pub(crate) fn resolve_location(base: &str, location: &str) -> String {
 /// FASTA is ~83 MB, and UCSC's hg38 track list clears it too — so those calls
 /// failed outright rather than returning data. The cap here exists only so a
 /// runaway response cannot exhaust memory silently.
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_BODY_BYTES: u64 = 512 * 1024 * 1024;
 
 /// A service's own explanation in a JSON answer, if it gave one: GraphQL
@@ -555,6 +570,7 @@ pub(crate) fn judge_text(body: &str, content_type: Option<&str>, kind: TextKind)
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn read_body(resp: ureq::Response, url: &str) -> Result<String> {
     use std::io::Read;
     let mut body = String::new();
@@ -569,14 +585,14 @@ fn read_body(resp: ureq::Response, url: &str) -> Result<String> {
 }
 
 fn default_timeout() -> std::time::Duration {
-    let secs = std::env::var("BIOLANG_API_TIMEOUT_SECS")
-        .ok()
+    let secs = crate::variable::variable("BIOLANG_API_TIMEOUT_SECS")
         .and_then(|v| v.trim().parse::<u64>().ok())
         .filter(|&s| s > 0)
         .unwrap_or(30);
     std::time::Duration::from_secs(secs)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn build_agent(timeout: std::time::Duration) -> crate::net::Agent {
     with_checked_redirects(
         |builder| builder.timeout(timeout).user_agent("bio-apis/0.1"),
@@ -591,6 +607,7 @@ fn build_agent(timeout: std::time::Duration) -> crate::net::Agent {
 /// Process-wide shared HTTP agent pool reused by all default `BaseClient`
 /// instances so TLS sessions and keep-alive connections are shared across
 /// NCBI, Ensembl, UniProt, KEGG, etc.
+#[cfg(not(target_arch = "wasm32"))]
 fn shared_agent() -> crate::net::Agent {
     static AGENT: std::sync::OnceLock<crate::net::Agent> = std::sync::OnceLock::new();
     AGENT.get_or_init(|| build_agent(default_timeout())).clone()
@@ -599,7 +616,7 @@ fn shared_agent() -> crate::net::Agent {
 fn load_env_api_keys() -> HashMap<String, String> {
     let mut api_keys = HashMap::new();
     for var in &["NCBI_API_KEY", "COSMIC_API_KEY"] {
-        if let Ok(val) = std::env::var(var) {
+        if let Some(val) = crate::variable::variable(var) {
             if !val.is_empty() {
                 api_keys.insert(var.to_string(), val);
             }
@@ -613,7 +630,10 @@ impl BaseClient {
     /// auto-reading known API keys from env vars.
     pub fn new() -> Self {
         BaseClient {
+            #[cfg(not(target_arch = "wasm32"))]
             agent: shared_agent(),
+            #[cfg(target_arch = "wasm32")]
+            timeout: default_timeout(),
             api_keys: load_env_api_keys(),
         }
     }
@@ -622,7 +642,10 @@ impl BaseClient {
     /// BioMart or bulk VEP queries).
     pub fn with_timeout(timeout: std::time::Duration) -> Self {
         BaseClient {
+            #[cfg(not(target_arch = "wasm32"))]
             agent: build_agent(timeout),
+            #[cfg(target_arch = "wasm32")]
+            timeout,
             api_keys: load_env_api_keys(),
         }
     }
@@ -767,14 +790,43 @@ impl BaseClient {
 
     /// GET from the network, without the cache: the body and its Content-Type.
     fn fetch_typed(&self, url: &str, headers: &[(&str, &str)]) -> Result<(String, Option<String>)> {
-        let mut req = self.agent.get(url).set("Accept-Encoding", "identity");
-        for (k, v) in headers {
-            req = req.set(k, v);
+        let mut all = vec![("Accept-Encoding", "identity")];
+        all.extend_from_slice(headers);
+        self.send("GET", url, &all, None)
+    }
+
+    /// Sends a request, again when the service is busy: the body of the
+    /// answer and its Content-Type.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn send(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<&str>,
+    ) -> Result<(String, Option<String>)> {
+        let mut request = self.agent.request(method, url);
+        for (name, value) in headers {
+            request = request.set(name, value);
         }
-        let resp =
-            send_with_retries(url, || req.clone().call()).map_err(|e| map_ureq_error(e, url))?;
-        let content_type = resp.header("Content-Type").map(str::to_string);
-        Ok((read_body(resp, url)?, content_type))
+        let response = send_with_retries(url, || match body {
+            Some(body) => request.clone().send_string(body),
+            None => request.clone().call(),
+        })
+        .map_err(|e| map_ureq_error(e, url))?;
+        let content_type = response.header("Content-Type").map(str::to_string);
+        Ok((read_body(response, url)?, content_type))
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn send(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<&str>,
+    ) -> Result<(String, Option<String>)> {
+        crate::around::send(method, url, headers, body, self.timeout.as_secs())
     }
 
     /// HTTP POST with JSON body, returning parsed JSON.
@@ -800,12 +852,12 @@ impl BaseClient {
         allow_empty: bool,
     ) -> Result<serde_json::Value> {
         permit(url)?;
-        let request = self.agent.post(url).set("Content-Type", "application/json");
-        let payload = body.to_string();
-        let resp = send_with_retries(url, || request.clone().send_string(&payload))
-            .map_err(|e| map_ureq_error(e, url))?;
-        let content_type = resp.header("Content-Type").map(str::to_string);
-        let text = read_body(resp, url)?;
+        let (text, content_type) = self.send(
+            "POST",
+            url,
+            &[("Content-Type", "application/json")],
+            Some(&body.to_string()),
+        )?;
         if allow_empty && text.trim().is_empty() {
             return Ok(serde_json::Value::Null);
         }
@@ -824,17 +876,15 @@ impl BaseClient {
     /// HTTP POST with form-encoded body, returning raw text.
     pub fn post_form(&self, url: &str, params: &[(&str, &str)]) -> Result<String> {
         permit(url)?;
-        let mut req = self.agent.post(url);
         // Build form-encoded body
         let body: String = params
             .iter()
             .map(|(k, v)| format!("{}={}", urlencod(k), urlencod(v)))
             .collect::<Vec<_>>()
             .join("&");
-        req = req.set("Content-Type", "application/x-www-form-urlencoded");
-        let resp = send_with_retries(url, || req.clone().send_string(&body))
-            .map_err(|e| map_ureq_error(e, url))?;
-        read_body(resp, url)
+        let headers = [("Content-Type", "application/x-www-form-urlencoded")];
+        let (text, _) = self.send("POST", url, &headers, Some(&body))?;
+        Ok(text)
     }
 }
 
@@ -898,6 +948,7 @@ pub(crate) fn redact_keys(url: &str) -> String {
 }
 
 /// Map ureq errors to our ApiError.
+#[cfg(not(target_arch = "wasm32"))]
 fn map_ureq_error(err: ureq::Error, url: &str) -> ApiError {
     let url = redact_keys(url);
     let url = url.as_str();

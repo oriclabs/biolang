@@ -365,6 +365,21 @@ bl.writeFasta([{ id: "s1", seq: "ACGT" }], "new.fa");
 A file that was there stays until the new one is complete. In a browser there is
 no disk to write to.
 
+The functions for public databases, such as NCBI, Ensembl and UniProt, send
+their requests through `curl`, which Windows 10 and later, macOS and most Linux
+systems have:
+
+```js
+const entry = bl.uniprotEntry("P68871");
+console.log(entry.name, entry.sequence_length);
+```
+
+A session waits for each answer, and so does the rest of your program: put it in
+a Worker when that matters. Answers are not kept between calls, as they are in
+the other packages. `NCBI_API_KEY` and the `BIOLANG_..._URL` variables work as
+they do there. In a browser the page asks by itself, and some databases do not
+let a page of another site read their answers.
+
 `bl.fastq(path)`, `bl.fasta(path)` and the other streams of records read a local
 file in pieces of 1 MB, `.gz` files too, so the file can be larger than memory.
 Take records in batches, or let BioLang go through the whole file:

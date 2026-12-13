@@ -101,7 +101,7 @@ pub mod viz;
 pub mod xport;
 
 // Native-only (require filesystem, network, or subprocess)
-#[cfg(feature = "native")]
+#[cfg(feature = "apis")]
 pub mod apis;
 
 pub mod capabilities;

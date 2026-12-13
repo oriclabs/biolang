@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 1149,
+  "count": 1224,
   "builtins": [
     {
       "name": "abs",
@@ -105,6 +105,10 @@
     {
       "name": "any",
       "arity": "Exact(2)"
+    },
+    {
+      "name": "api_endpoints",
+      "arity": "Exact(0)"
     },
     {
       "name": "apply_missing",
@@ -307,8 +311,32 @@
       "arity": "AtLeast(2)"
     },
     {
+      "name": "bio_icon",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "bio_join",
       "arity": "Range(2, 4)"
+    },
+    {
+      "name": "biocontainers_info",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "biocontainers_popular",
+      "arity": "Range(0, 1)"
+    },
+    {
+      "name": "biocontainers_search",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "biocontainers_versions",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "biomart_query",
+      "arity": "Exact(3)"
     },
     {
       "name": "bland_altman",
@@ -369,6 +397,22 @@
     {
       "name": "categorical_data",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "cbio_clinical",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "cbio_expression",
+      "arity": "Range(2, 3)"
+    },
+    {
+      "name": "cbio_mutations",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "cbio_studies",
+      "arity": "Range(0, 1)"
     },
     {
       "name": "cbs_segment",
@@ -459,7 +503,23 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "clinvar_gene",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "clinvar_lookup",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "clinvar_pathogenic",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "clinvar_search",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "clinvar_variant",
       "arity": "Exact(1)"
     },
     {
@@ -659,6 +719,10 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "cosmic_gene",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "count",
       "arity": "Exact(1)"
     },
@@ -769,6 +833,10 @@
     {
       "name": "cyclic_spectrum",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "datasets_gene",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "date_add",
@@ -1071,6 +1139,22 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "ensembl_gene",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "ensembl_sequence",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "ensembl_symbol",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "ensembl_vep",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "entropy",
       "arity": "Range(1, 3)"
     },
@@ -1335,6 +1419,22 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "galaxy_categories",
+      "arity": "Exact(0)"
+    },
+    {
+      "name": "galaxy_popular",
+      "arity": "Range(0, 1)"
+    },
+    {
+      "name": "galaxy_search",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "galaxy_tool",
+      "arity": "Exact(2)"
+    },
+    {
       "name": "gb",
       "arity": "Exact(1)"
     },
@@ -1423,6 +1523,22 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "geo_platforms",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "geo_samples",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "geo_search",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "geo_series",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "geometric_mean",
       "arity": "Exact(1)"
     },
@@ -1447,8 +1563,44 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "gnomad_gene",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "gnomad_populations",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "gnomad_variant",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "go_ancestors",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "go_annotations",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "go_children",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "go_descendants",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "go_enrichment",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "go_parents",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "go_term",
+      "arity": "Exact(1)"
     },
     {
       "name": "graph",
@@ -1501,6 +1653,22 @@
     {
       "name": "gsea_score",
       "arity": "Exact(2)"
+    },
+    {
+      "name": "gtex_eqtls",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "gtex_expression",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "gtex_tissues",
+      "arity": "Exact(0)"
+    },
+    {
+      "name": "gtex_top_tissues",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "guide_counts",
@@ -1933,6 +2101,18 @@
     {
       "name": "kb",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "kegg_find",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "kegg_get",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "kegg_link",
+      "arity": "Exact(2)"
     },
     {
       "name": "kendall",
@@ -2435,6 +2615,10 @@
       "arity": "Range(1, 2)"
     },
     {
+      "name": "ncbi_pubmed",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "ncbi_search",
       "arity": "Range(2, 3)"
     },
@@ -2477,6 +2661,26 @@
     {
       "name": "nexus_trees",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "nfcore_info",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "nfcore_list",
+      "arity": "Range(0, 2)"
+    },
+    {
+      "name": "nfcore_params",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "nfcore_releases",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "nfcore_search",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "nfr_enrichment",
@@ -2603,6 +2807,22 @@
       "arity": "Exact(3)"
     },
     {
+      "name": "ot_associations",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "ot_drugs",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "ot_safety",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "ot_target",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "outer_join",
       "arity": "Exact(3)"
     },
@@ -2620,6 +2840,10 @@
     },
     {
       "name": "pairwise_ttest",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "paper_score",
       "arity": "Range(1, 2)"
     },
     {
@@ -2735,8 +2959,28 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "pdb_chains",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "pdb_entity",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "pdb_entry",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "pdb_parse",
       "arity": "Range(1, 2)"
+    },
+    {
+      "name": "pdb_search",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "pdb_sequence",
+      "arity": "Exact(2)"
     },
     {
       "name": "peak_annotation",
@@ -2959,6 +3203,14 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "pubmed_abstract",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "pubmed_search",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "punif",
       "arity": "Range(1, 3)"
     },
@@ -3113,6 +3365,14 @@
     {
       "name": "rchisq",
       "arity": "Exact(2)"
+    },
+    {
+      "name": "reactome_pathways",
+      "arity": "Range(1, 2)"
+    },
+    {
+      "name": "reactome_search",
+      "arity": "Exact(1)"
     },
     {
       "name": "read_10x",
@@ -3991,6 +4251,14 @@
       "arity": "Exact(2)"
     },
     {
+      "name": "string_enrichment",
+      "arity": "Exact(2)"
+    },
+    {
+      "name": "string_network",
+      "arity": "Exact(2)"
+    },
+    {
       "name": "strip_chr",
       "arity": "Exact(1)"
     },
@@ -4335,6 +4603,18 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "ucsc_genomes",
+      "arity": "Exact(0)"
+    },
+    {
+      "name": "ucsc_sequence",
+      "arity": "Exact(4)"
+    },
+    {
+      "name": "ucsc_tracks",
+      "arity": "Exact(1)"
+    },
+    {
       "name": "umap",
       "arity": "Range(2, 3)"
     },
@@ -4345,6 +4625,26 @@
     {
       "name": "union",
       "arity": "Exact(2)"
+    },
+    {
+      "name": "uniprot_entry",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "uniprot_fasta",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "uniprot_features",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "uniprot_go",
+      "arity": "Exact(1)"
+    },
+    {
+      "name": "uniprot_search",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "uniq_count",

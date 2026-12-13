@@ -112,7 +112,7 @@ pub struct PipelineParams {
 impl NfCoreClient {
     pub fn new() -> Self {
         let mut base = BaseClient::new();
-        if let Ok(token) = std::env::var("GITHUB_TOKEN") {
+        if let Some(token) = crate::variable::variable("GITHUB_TOKEN") {
             if !token.is_empty() {
                 base.set_api_key("GITHUB_TOKEN", token);
             }

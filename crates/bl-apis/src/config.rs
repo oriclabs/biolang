@@ -42,7 +42,7 @@ fn load_config() -> &'static HashMap<String, String> {
 pub fn resolve_url(service: &str, default: &str) -> String {
     // 1. Env var: BIOLANG_NCBI_URL, BIOLANG_NFCORE_CATALOG_URL, etc.
     let env_key = format!("BIOLANG_{}_URL", service.to_uppercase());
-    if let Ok(val) = std::env::var(&env_key) {
+    if let Some(val) = crate::variable::variable(&env_key) {
         if !val.is_empty() {
             return val;
         }

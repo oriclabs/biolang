@@ -37,6 +37,10 @@ const DEFAULT_MAX_TOTAL_MB: u64 = 512;
 const PRUNE_EVERY: u64 = 64;
 
 pub(crate) fn is_enabled() -> bool {
+    // There is no disk of its own in WebAssembly, and no clock.
+    if cfg!(target_arch = "wasm32") {
+        return false;
+    }
     if let Ok(val) = std::env::var("BIOLANG_API_CACHE") {
         let lower = val.trim().to_ascii_lowercase();
         if matches!(lower.as_str(), "0" | "false" | "off" | "no") {

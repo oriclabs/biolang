@@ -102,6 +102,18 @@ extern "C" {
     #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "closeFile")]
     fn js_close_file(number: u32, keep: bool) -> Result<JsValue, JsValue>;
 
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "request")]
+    fn js_request(request: &str) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "wait")]
+    fn js_wait(milliseconds: f64) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "variable")]
+    fn js_variable(name: &str) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(js_namespace = ["performance"], js_name = "now")]
+    fn js_now() -> f64;
+
     #[wasm_bindgen(catch, js_namespace = ["window", "__blCallbacks"], js_name = "call")]
     fn js_host_callback(name: &str, args: &JsValue) -> Result<JsValue, JsValue>;
 }
@@ -221,6 +233,68 @@ impl bl_core::disk::host::Host for PageFiles {
 
     fn close(&self, number: u32, keep: bool) -> std::result::Result<(), String> {
         done(js_close_file(number, keep))
+    }
+}
+
+/// The database functions send their requests through `__blFetch.request`,
+/// which takes and gives JSON. A host without it can still answer those that
+/// only read an address, with `__blFetch.sync`.
+#[cfg(all(target_arch = "wasm32", feature = "apis"))]
+struct PageRequests;
+
+#[cfg(all(target_arch = "wasm32", feature = "apis"))]
+impl bl_apis::around::Host for PageRequests {
+    fn send(
+        &self,
+        request: &bl_apis::around::Request,
+    ) -> std::result::Result<bl_apis::around::Answer, String> {
+        #[derive(serde::Deserialize)]
+        struct Reply {
+            status: u16,
+            headers: std::collections::HashMap<String, String>,
+            body: String,
+        }
+        let asked = serde_json::json!({
+            "method": request.method,
+            "url": request.url,
+            "headers": request.headers,
+            "body": request.body,
+            "seconds": request.timeout_secs,
+        });
+        let Ok(answer) = js_request(&asked.to_string()) else {
+            if request.body.is_some() {
+                return Err("this page cannot send data".to_string());
+            }
+            return js_fetch_closure(request.url).map(|body| bl_apis::around::Answer {
+                status: 200,
+                body,
+                ..Default::default()
+            });
+        };
+        let text = answer
+            .as_string()
+            .ok_or_else(|| "the page gave no answer".to_string())?;
+        if let Some(reason) = text.strip_prefix("ERROR:") {
+            return Err(reason.to_string());
+        }
+        let reply: Reply = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+        Ok(bl_apis::around::Answer {
+            status: reply.status,
+            headers: reply.headers,
+            body: reply.body,
+        })
+    }
+
+    fn now(&self) -> f64 {
+        js_now()
+    }
+
+    fn wait(&self, milliseconds: f64) {
+        let _ = js_wait(milliseconds);
+    }
+
+    fn variable(&self, name: &str) -> Option<String> {
+        js_variable(name).ok()?.as_string()
     }
 }
 
@@ -360,6 +434,8 @@ pub fn init() {
     // Install fetch hooks for CSV and bio I/O (FASTA, FASTQ, VCF, BED, GFF)
     #[cfg(target_arch = "wasm32")]
     bl_core::disk::host::set_host(Some(std::rc::Rc::new(PageFiles)));
+    #[cfg(all(target_arch = "wasm32", feature = "apis"))]
+    bl_apis::around::set_host(Some(std::rc::Rc::new(PageRequests)));
     install_fetch_hooks();
     install_host_callback_hooks();
     bl_runtime::browser_files::set_bytes_hook(Some(Arc::new(js_fetch_bytes_closure)));
