@@ -809,14 +809,14 @@ mod streaming_tests {
         );
     }
 
+    /// What a build without the full readers (`files`) says.
     #[test]
     fn streams_say_regions_need_the_desktop_app() {
         browser_files::register_file("r.vcf", b"chr1\t10\t.\tA\tG\t50\tPASS\t.\n".to_vec());
         let options = Value::Record(
             RecordMap::from([("region".to_string(), Value::Str("chr1:1-20".into()))]).into(),
         );
-        let error =
-            call_bio_wasm_builtin("vcf", vec![Value::Str("r.vcf".into()), options]).unwrap_err();
+        let error = stream_reader("vcf", vec![Value::Str("r.vcf".into()), options]).unwrap_err();
         assert!(error.message.contains("index"), "{}", error.message);
     }
 
