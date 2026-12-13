@@ -524,6 +524,11 @@ fn gene_dispersions(
         let centre = mean(&q);
         let moments = (variance(&q) - mean_inverse * centre) / (centre * centre);
         let start = rough.max(0.0).min(moments).clamp(MIN_DISPERSION, highest);
+        // Counts that vary no more than Poisson counts do, by their variance,
+        // say nothing about the trend. Their likelihood can still peak at a
+        // small dispersion, and with few samples so many do that they pull
+        // the trend down and let too many genes through the test.
+        let varies = rough.min(moments) > MIN_DISPERSION;
         let mu = if group_count == p {
             // One mean for each group of samples, which is the exact fit.
             (0..m).map(|j| fitted[j] * s[j]).collect::<Vec<f64>>()
@@ -532,10 +537,14 @@ fn gene_dispersions(
         };
         let mu: Vec<f64> = mu.iter().map(|mu| mu.max(MIN_MEAN)).collect();
         let problem = DispersionProblem { k, mu: &mu, design };
-        let dispersion = problem
-            .climb(start, highest)
-            .exp()
-            .clamp(MIN_DISPERSION, highest);
+        let dispersion = if varies {
+            problem
+                .climb(start, highest)
+                .exp()
+                .clamp(MIN_DISPERSION, highest)
+        } else {
+            MIN_DISPERSION
+        };
         (dispersion, mu)
     })?;
     Ok(found.into_iter().unzip())
