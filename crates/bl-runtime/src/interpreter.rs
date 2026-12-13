@@ -5405,7 +5405,8 @@ impl Interpreter {
                             }
                         };
                         let func = args[2].clone();
-                        let mut groups: HashMap<String, Vec<Value>> = HashMap::new();
+                        let mut groups: std::collections::BTreeMap<String, Vec<Value>> =
+                            std::collections::BTreeMap::new();
                         for item in items.iter().cloned() {
                             let key = match item {
                                 Value::Record(ref m) | Value::Map(ref m) => match m.get(&key_col) {
@@ -5456,7 +5457,8 @@ impl Interpreter {
                     )
                 })?;
                 // Group rows by key column value
-                let mut groups: HashMap<String, Vec<RecordMap>> = HashMap::new();
+                let mut groups: std::collections::BTreeMap<String, Vec<RecordMap>> =
+                    std::collections::BTreeMap::new();
                 for i in 0..table.num_rows() {
                     let key = format!("{}", table.rows[i][col_idx]);
                     groups.entry(key).or_default().push(table.row_to_record(i));

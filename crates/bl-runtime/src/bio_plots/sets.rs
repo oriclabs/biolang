@@ -526,7 +526,7 @@ pub(super) fn builtin_sequence_logo(args: Vec<Value>) -> Result<Value> {
     // Compute per-position information content
     let mut positions: Vec<Vec<(char, f64)>> = Vec::new(); // (char, height) per position
     for pos in 0..seq_len {
-        let mut counts: HashMap<char, f64> = HashMap::new();
+        let mut counts: std::collections::BTreeMap<char, f64> = std::collections::BTreeMap::new();
         for seq in &seqs {
             if let Some(ch) = seq.chars().nth(pos) {
                 *counts.entry(ch.to_ascii_uppercase()).or_insert(0.0) += 1.0;
@@ -633,9 +633,40 @@ pub(super) struct TreeNode {
 }
 
 pub(super) fn parse_newick(s: &str) -> Result<TreeNode> {
-    let s = s.trim().trim_end_matches(';');
-    let (node, _) = parse_newick_node(s.as_bytes(), 0)?;
+    let text = without_newick_comments(s);
+    let text = text.trim().trim_end_matches(';');
+    let (node, end) = parse_newick_node(text.as_bytes(), 0)?;
+    let rest = String::from_utf8_lossy(&text.as_bytes()[end..]);
+    if !rest.trim().is_empty() {
+        return Err(BioLangError::type_error(
+            format!(
+                "phylo_tree(): the tree ends before '{}'",
+                rest.chars().take(20).collect::<String>()
+            ),
+            None,
+        ));
+    }
     Ok(node)
+}
+
+/// Newick text without its comments, such as `[&&NHX:S=human]`. A bracket in a
+/// quoted name is part of the name.
+fn without_newick_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let (mut quoted, mut comment) = (false, false);
+    for letter in text.chars() {
+        if comment {
+            comment = letter != ']';
+        } else if letter == '[' && !quoted {
+            comment = true;
+        } else {
+            if letter == '\'' && (quoted || out.trim_end().ends_with(['(', ',', ')'])) {
+                quoted = !quoted;
+            }
+            out.push(letter);
+        }
+    }
+    out
 }
 
 pub(super) fn parse_newick_node(data: &[u8], mut pos: usize) -> Result<(TreeNode, usize)> {
@@ -692,21 +723,22 @@ pub(super) fn parse_newick_node(data: &[u8], mut pos: usize) -> Result<(TreeNode
     if pos < data.len() && data[pos] == b':' {
         pos += 1;
         let start = pos;
-        while pos < data.len()
-            && (data[pos].is_ascii_digit()
-                || data[pos] == b'.'
-                || data[pos] == b'-'
-                || data[pos] == b'+'
-                || data[pos] == b'e'
-                || data[pos] == b'E')
-        {
+        while pos < data.len() && !b",();".contains(&data[pos]) {
             pos += 1;
         }
-        if let Ok(v) = std::str::from_utf8(&data[start..pos])
-            .unwrap_or("0")
-            .parse::<f64>()
-        {
-            bl = v;
+        let length = String::from_utf8_lossy(&data[start..pos]);
+        let length = length.trim();
+        if !length.is_empty() {
+            bl = length
+                .parse()
+                .ok()
+                .filter(|v: &f64| v.is_finite())
+                .ok_or_else(|| {
+                    BioLangError::type_error(
+                        format!("phylo_tree(): the branch length '{length}' is not a number"),
+                        None,
+                    )
+                })?;
         }
     }
     Ok((
@@ -813,7 +845,8 @@ struct PhyloPoint {
 
 #[derive(Clone, Debug)]
 struct PhyloLayout {
-    points: HashMap<usize, PhyloPoint>,
+    // In order of id, so that the same tree gives the same file every time.
+    points: BTreeMap<usize, PhyloPoint>,
     edges: Vec<(usize, usize)>,
     max_x: f64,
     leaf_count: usize,
@@ -852,6 +885,10 @@ fn tree_height_edges(node: &TreeNode) -> usize {
             .max()
             .unwrap_or(0)
     }
+}
+
+fn has_branch_lengths(node: &TreeNode) -> bool {
+    node.branch_len != 0.0 || node.children.iter().any(has_branch_lengths)
 }
 
 fn collect_tip_names(node: &TreeNode, names: &mut Vec<String>) {
@@ -903,9 +940,11 @@ fn requested_tip_order(root: &TreeNode, opts: &RecordMap) -> Result<HashMap<Stri
 
 fn build_phylo_layout(root: &TreeNode, opts: &RecordMap) -> Result<PhyloLayout> {
     let tip_order = requested_tip_order(root, opts)?;
-    let use_lengths = get_opt_str(opts, "branch_length", "scaled") != "none";
+    // A tree without lengths would be one vertical line.
+    let use_lengths =
+        get_opt_str(opts, "branch_length", "scaled") != "none" && has_branch_lengths(root);
     let max_height = tree_height_edges(root) as f64;
-    let mut points = HashMap::new();
+    let mut points = BTreeMap::new();
     let mut edges = Vec::new();
 
     fn walk(
@@ -914,7 +953,7 @@ fn build_phylo_layout(root: &TreeNode, opts: &RecordMap) -> Result<PhyloLayout> 
         use_lengths: bool,
         max_height: f64,
         tip_order: &HashMap<String, usize>,
-        points: &mut HashMap<usize, PhyloPoint>,
+        points: &mut BTreeMap<usize, PhyloPoint>,
         edges: &mut Vec<(usize, usize)>,
     ) -> Result<(f64, f64, f64)> {
         let x = if use_lengths {
@@ -984,11 +1023,10 @@ fn build_phylo_layout(root: &TreeNode, opts: &RecordMap) -> Result<PhyloLayout> 
         &mut points,
         &mut edges,
     )?;
-    let max_x = points
-        .values()
-        .map(|point| point.x)
-        .fold(0.0f64, f64::max)
-        .max(1.0);
+    let max_x = points.values().map(|point| point.x).fold(0.0f64, f64::max);
+    // The longest branch reaches the edge, however short: a tree of close
+    // relatives has lengths of a few hundredths.
+    let max_x = if max_x > 0.0 { max_x } else { 1.0 };
     Ok(PhyloLayout {
         points,
         edges,
@@ -1042,7 +1080,20 @@ fn render_phylo_single(canvas: &mut SvgCanvas, root: &TreeNode, opts: &RecordMap
     canvas.margin.right = get_opt_f64(
         opts,
         "right_padding",
-        if show_tip_labels { 70.0 } else { 30.0 },
+        if show_tip_labels {
+            // Room for the longest name at the end of the longest branch.
+            let letters = layout
+                .points
+                .values()
+                .filter(|point| point.leaf)
+                .map(|point| point.name.chars().count())
+                .max()
+                .unwrap_or(0) as f64;
+            let size = get_opt_f64(opts, "tip_label_size", 11.0);
+            (letters * size * 0.6 + 16.0).clamp(70.0, (canvas.width * 0.5).max(70.0))
+        } else {
+            30.0
+        },
     );
     canvas.margin.top = get_opt_f64(
         opts,

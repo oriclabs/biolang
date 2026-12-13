@@ -1264,7 +1264,7 @@ fn extract_rows(val: &Value, func: &str) -> Result<Vec<RecordMap>> {
 
 fn diff_records(key: &str, a: &RecordMap, b: &RecordMap) -> Vec<Value> {
     let mut diffs = Vec::new();
-    let all_keys: HashSet<&String> = a.keys().chain(b.keys()).collect();
+    let all_keys: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
     for field in all_keys {
         let va = a.get(field);
         let vb = b.get(field);
@@ -1951,7 +1951,7 @@ fn builtin_go_enrichment(args: &[Value]) -> Result<Value> {
         _ => go_biological_process_terms(), // default
     };
 
-    let gene_set: HashSet<String> = gene_list.iter().cloned().collect();
+    let gene_set: std::collections::BTreeSet<String> = gene_list.iter().cloned().collect();
     let n_input = gene_set.len();
     let n_bg: usize = 20000; // approximate human protein-coding gene count
 
@@ -4569,7 +4569,7 @@ fn builtin_entropy(args: Vec<Value>) -> Result<Value> {
         if len == 0.0 {
             return 0.0;
         }
-        let mut counts: HashMap<char, usize> = HashMap::new();
+        let mut counts: std::collections::BTreeMap<char, usize> = std::collections::BTreeMap::new();
         for c in s.chars() {
             *counts.entry(c.to_ascii_uppercase()).or_insert(0) += 1;
         }

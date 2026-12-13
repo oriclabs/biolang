@@ -13243,7 +13243,7 @@ fn cluster_diagnostics(args: Vec<Value>) -> Result<Value> {
             None,
         ));
     }
-    let mut grouped = HashMap::<String, Vec<f64>>::new();
+    let mut grouped = std::collections::BTreeMap::<String, Vec<f64>>::new();
     let mut order = Vec::<String>::new();
     let mut excluded = 0usize;
     for (index, (value, cluster)) in values.iter().zip(clusters.iter()).enumerate() {

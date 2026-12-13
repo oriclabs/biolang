@@ -7,7 +7,7 @@ use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::line_reader::{whole, Line, LineReader};
 use bl_core::value::{Arity, Table, Value};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 // ── Registry ─────────────────────────────────────────────────────────
 
@@ -51,7 +51,7 @@ pub fn call_network_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
 // ── Graph representation ──────────────────────────────────────────────
 // Adjacency list keyed by node name with optional edge weight.
 
-type Graph = HashMap<String, Vec<(String, f64)>>;
+type Graph = BTreeMap<String, Vec<(String, f64)>>;
 
 fn graph_from_table(t: &bl_core::value::Table, func: &str) -> Result<Graph> {
     // Expected columns: node1, node2, [score/weight]
@@ -62,7 +62,7 @@ fn graph_from_table(t: &bl_core::value::Table, func: &str) -> Result<Graph> {
         ));
     }
     let weight_col = t.columns.get(2);
-    let mut g: Graph = HashMap::new();
+    let mut g: Graph = BTreeMap::new();
     for row in t.rows.iter() {
         let node = |column: usize| Some(row.get(column)?.as_name()?.into_owned());
         let (Some(n1), Some(n2)) = (node(0), node(1)) else {
@@ -103,7 +103,7 @@ fn graph_from_value(val: &Value, func: &str) -> Result<Graph> {
         // A record literal {A: ["B", "C"]} is the same adjacency list.
         Value::Map(m) | Value::Record(m) => {
             // Map of node → List of neighbor strings
-            let mut g: Graph = HashMap::new();
+            let mut g: Graph = BTreeMap::new();
             for (node, neighbors) in m.iter() {
                 let nbrs = match neighbors {
                     Value::List(l) => l,
@@ -411,13 +411,14 @@ fn builtin_connected_components(args: Vec<Value>) -> Result<Value> {
         }
     }
     // Group nodes by component root
-    let mut comp_map: HashMap<usize, Vec<String>> = HashMap::new();
+    let mut comp_map: std::collections::BTreeMap<usize, Vec<String>> =
+        std::collections::BTreeMap::new();
     for (i, node) in nodes.iter().enumerate() {
         let root = find(&mut parent, i);
         comp_map.entry(root).or_default().push(node.clone());
     }
     let mut comp_list: Vec<Vec<String>> = comp_map.into_values().collect();
-    comp_list.sort_by(|a, b| b.len().cmp(&a.len()));
+    comp_list.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
     let rows: Vec<Vec<Value>> = comp_list
         .iter()
         .enumerate()

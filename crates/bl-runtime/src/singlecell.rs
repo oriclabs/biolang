@@ -9491,7 +9491,8 @@ fn builtin_lr_aggregate(args: Vec<Value>) -> Result<Value> {
     }
 
     // Aggregate (sender, receiver, pathway) â†’ (total_score, n_pairs)
-    let mut agg: HashMap<(String, String, String), (f64, usize)> = HashMap::new();
+    let mut agg: std::collections::BTreeMap<(String, String, String), (f64, usize)> =
+        std::collections::BTreeMap::new();
     for row in score_rows.iter() {
         let sender = match row.get(s_col) {
             Some(Value::Str(s)) => s.clone(),

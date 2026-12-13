@@ -839,7 +839,12 @@ jobs:
           # From the check app's folder, so its global.json picks the SDK.
           cd sdk/dotnet/samples/MobileCheck
           dotnet --version
-          dotnet workload install ios --version 10.0.400
+          # nuget.org answers some of these large downloads with an error 500.
+          for try in 1 2 3; do
+            dotnet workload install ios --version 10.0.400 && break
+            [ $try = 3 ] && exit 1
+            sleep 60
+          done
           dotnet workload --info
       - name: Build the check app
         working-directory: sdk/dotnet/samples/MobileCheck/iOS
@@ -898,7 +903,9 @@ jobs:
           path: nupkg
       - name: The Android workload, for the check app's .NET 10 SDK
         working-directory: sdk/dotnet/samples/MobileCheck
-        run: dotnet --version && dotnet workload install android
+        run: |
+          dotnet --version
+          dotnet workload install android || { sleep 60; dotnet workload install android; }
       - name: Build the check app
         working-directory: sdk/dotnet/samples/MobileCheck/Android
         run: |

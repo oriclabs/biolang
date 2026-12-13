@@ -392,7 +392,8 @@ fn builtin_pathway_enrichment(args: Vec<Value>) -> Result<Value> {
     let met_col = col_index(pathway_db, "metabolite", "pathway_enrichment")?;
 
     // Build pathway → set of metabolites
-    let mut pw_map: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut pw_map: std::collections::BTreeMap<String, HashSet<String>> =
+        std::collections::BTreeMap::new();
     let mut all_metabolites: HashSet<String> = HashSet::new();
     for row in pathway_db.rows.iter() {
         let pw = match &row[pw_col] {

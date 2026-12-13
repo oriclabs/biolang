@@ -1195,7 +1195,7 @@ fn dinucleotide_entropy(seq: &[u8]) -> f64 {
     if seq.len() < 2 {
         return 0.0;
     }
-    let mut counts: HashMap<(u8, u8), usize> = HashMap::new();
+    let mut counts: std::collections::BTreeMap<(u8, u8), usize> = std::collections::BTreeMap::new();
     let total = seq.len() - 1;
     for i in 0..total {
         *counts.entry((seq[i], seq[i + 1])).or_insert(0) += 1;
