@@ -244,6 +244,7 @@ of them need to be worked out again.
   in `exclude`. Both work, and an option it does not have is an error.
 - `shell(command, {cwd: "folder"})` runs the command in that folder. The record
   was given to the command as its input.
+  `nil` as input is no input; the command got the text "nil".
 - `read_csv` and `write_csv` take `separator` for `sep`, and `read_csv` the number
   of lines to `skip` before the header. The documentation named both, but with
   `separator` the whole line became one column.

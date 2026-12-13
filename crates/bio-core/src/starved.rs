@@ -16,6 +16,31 @@ thread_local! {
     static FLAG: Cell<*const AtomicBool> = const { Cell::new(std::ptr::null()) };
 }
 
+thread_local! {
+    /// Whether this thread asks for memory it can do without.
+    static CAN_DO_WITHOUT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `ask`, which asks for memory in a way that may fail, such as
+/// `Vec::try_reserve`. An allocator cannot tell such a request from one that
+/// must succeed, so without this [`stop`] would end the thread, and no error
+/// could be raised.
+pub fn may_fail<T>(ask: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            CAN_DO_WITHOUT.with(|cell| cell.set(self.0));
+        }
+    }
+    let _restore = Restore(CAN_DO_WITHOUT.with(|cell| cell.replace(true)));
+    ask()
+}
+
+/// Whether this thread is inside [`may_fail`].
+pub fn can_do_without() -> bool {
+    CAN_DO_WITHOUT.try_with(Cell::get).unwrap_or(false)
+}
+
 /// What a thread does without memory, to pass on to one it starts.
 #[derive(Clone, Copy)]
 pub struct WhenStarved(*const AtomicBool);
@@ -43,9 +68,12 @@ impl WhenStarved {
 }
 
 /// For an allocator that has no memory to give. On a thread that is watched
-/// this does not return; on any other it does nothing.
+/// this does not return; on any other, and inside [`may_fail`], it does nothing.
 #[cold]
 pub fn stop() {
+    if can_do_without() {
+        return;
+    }
     let Ok(flag) = FLAG.try_with(Cell::get) else {
         return;
     };
@@ -56,5 +84,28 @@ pub fn stop() {
     unsafe { &*flag }.store(true, Ordering::SeqCst);
     loop {
         std::thread::sleep(std::time::Duration::from_secs(3600));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// If `stop` did not return inside `may_fail`, this would never end.
+    #[test]
+    fn a_request_that_may_fail_does_not_stop_the_thread() {
+        let flag = Arc::new(AtomicBool::new(false));
+        let seen = flag.clone();
+        std::thread::spawn(move || {
+            watch(flag);
+            assert!(may_fail(|| {
+                stop();
+                can_do_without()
+            }));
+            assert!(!can_do_without());
+        })
+        .join()
+        .unwrap();
+        assert!(!seen.load(Ordering::SeqCst));
     }
 }
