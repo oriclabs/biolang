@@ -910,6 +910,8 @@ where
             (Some(reference), Some(start)) => {
                 let here = (reference, usize::from(start));
                 if previous.is_some_and(|previous| here < previous) {
+                    // Sorting would not help a file that is also damaged.
+                    std::io::copy(reader.get_mut(), &mut std::io::sink()).map_err(failed)?;
                     return Err(io_error(format!(
                         "{func}(): cannot index '{path}': it is not sorted by coordinate (sort it first)"
                     )));
@@ -932,9 +934,6 @@ where
     Ok(indexer.build(header.reference_sequences().len()))
 }
 
-/// Build the index that region queries need and write it beside the file:
-/// `.bai` for BAM, `.fai` for FASTA, `.tbi` for bgzip-compressed VCF, BED and
-/// GFF. Returns the index path.
 /// Where `index_file(path)` will write. The file is looked up the way the
 /// readers look it up, which can land outside the folder the script named, so
 /// a caller that confines writes has to check this, not `path`.
@@ -956,6 +955,9 @@ pub fn index_destinations(path: &str) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Build the index that region queries need and write it beside the file:
+/// `.bai` for BAM, `.fai` for FASTA, `.tbi` for bgzip-compressed VCF, BED and
+/// GFF. Returns the index path.
 pub fn index_file(path: &str) -> Result<Value> {
     index_file_as(path, IndexFormat::Auto)
 }
