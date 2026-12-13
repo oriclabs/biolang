@@ -1,4 +1,5 @@
 pub mod alignment;
+mod bgzf_blocks;
 pub mod bigwig;
 pub mod cram;
 pub mod intervals;

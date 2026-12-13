@@ -1,3 +1,4 @@
+use crate::bgzf_blocks::{block_file, BlockFile};
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{BioSequence, StreamFailure, StreamValue, Table, Value};
@@ -1528,7 +1529,7 @@ pub fn read_bam(path: &str) -> Result<Value> {
     let columns = bam_columns();
 
     let file = open_file(&path)?;
-    let mut reader = noodles_bam::io::Reader::new(BufReader::new(file));
+    let mut reader = noodles_bam::io::Reader::new(block_file(file));
 
     // Read header
     let header = reader.read_header().map_err(|e| {
@@ -1679,7 +1680,7 @@ pub fn read_sam_stream(path: &str) -> Result<Value> {
 // ── BAM streaming ───────────────────────────────────────────────
 
 pub(crate) type BamFileReader =
-    noodles_bam::io::Reader<noodles_bgzf::io::reader::Reader<BufReader<File>>>;
+    noodles_bam::io::Reader<noodles_bgzf::io::reader::Reader<BlockFile>>;
 
 /// The part of a BAM a region query reads: the index's chunks, and the
 /// region itself to decide each read by.
@@ -1835,7 +1836,7 @@ pub fn read_bam_stream(path: &str) -> Result<Value> {
     warn_without_end_marker(path);
 
     let file = open_file(path)?;
-    let mut reader = noodles_bam::io::Reader::new(BufReader::new(file));
+    let mut reader = noodles_bam::io::Reader::new(block_file(file));
     let header = reader.read_header().map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,

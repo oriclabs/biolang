@@ -2831,7 +2831,7 @@ fn open_bam_reader(
     path: &str,
 ) -> Result<(
     noodles_sam::Header,
-    noodles_bam::io::Reader<noodles_bgzf::io::Reader<std::io::BufReader<std::fs::File>>>,
+    noodles_bam::io::Reader<noodles_bgzf::io::Reader<crate::bgzf_blocks::BlockFile>>,
 )> {
     let file = std::fs::File::open(path).map_err(|e| {
         BioLangError::runtime(
@@ -2840,8 +2840,7 @@ fn open_bam_reader(
             None,
         )
     })?;
-    let buf = std::io::BufReader::new(file);
-    let mut reader = noodles_bam::io::Reader::new(buf);
+    let mut reader = noodles_bam::io::Reader::new(crate::bgzf_blocks::block_file(file));
     let header = reader.read_header().map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
@@ -2854,9 +2853,7 @@ fn open_bam_reader(
 
 /// Read next BAM record; returns false on EOF.
 fn read_next_bam(
-    reader: &mut noodles_bam::io::Reader<
-        noodles_bgzf::io::Reader<std::io::BufReader<std::fs::File>>,
-    >,
+    reader: &mut noodles_bam::io::Reader<noodles_bgzf::io::Reader<crate::bgzf_blocks::BlockFile>>,
     header: &noodles_sam::Header,
     record: &mut noodles_sam::alignment::RecordBuf,
 ) -> Result<bool> {

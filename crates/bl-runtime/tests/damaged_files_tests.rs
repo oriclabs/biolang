@@ -514,3 +514,63 @@ fn numbers_come_back_from_json_as_they_were() {
         );
     }
 }
+
+/// Formats of other programs, cut at 23 places each: the whole table or an
+/// error. SAS, SPSS and mzML files gave the rows that were left.
+#[test]
+fn a_cut_file_of_another_program_is_not_a_shorter_one() {
+    let folder = Folder::new();
+    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/");
+    for (reader, fixture) in [
+        ("read_sas", "sas/dm.sas7bdat"),
+        ("read_sas", "sas/iris.sas7bdat"),
+        ("read_xpt", "sas/dm_v5.xpt"),
+        ("read_xpt", "sas/dm_v8.xpt"),
+        ("read_mzml", "mzml/tiny.pwiz.1.1.mzML"),
+        ("read_genbank", "genbank/U49845.gb"),
+        ("read_excel", "excel/outbreak.xlsx"),
+        ("read_h5ad", "h5ad/csr_gzip.h5ad"),
+        ("read_bam", "browser_reads.bam"),
+    ] {
+        let bytes = std::fs::read(format!("{fixtures}{fixture}")).unwrap();
+        let extension = fixture.rsplit('.').next().unwrap();
+        let read = |name: &str, bytes: &[u8]| {
+            let path = folder.file(&format!("{name}.{extension}"), bytes);
+            run(&format!("str({reader}(\"{path}\"))")).map(|v| v.to_string())
+        };
+        let whole = read("whole", &bytes).unwrap_or_else(|e| panic!("{fixture}: {e}"));
+        let mut errors = 0;
+        for part in 1..24 {
+            let end = bytes.len() * part / 24;
+            match read("cut", &bytes[..end]) {
+                Ok(table) => assert_eq!(table, whole, "{fixture} cut at {end}"),
+                Err(_) => errors += 1,
+            }
+        }
+        // The last bytes of an mzML file are an index nobody needs.
+        assert!(errors >= 15, "{fixture}: {errors} errors");
+    }
+}
+
+/// One bit in the size a BAM's block states ended the program.
+#[test]
+fn a_bam_block_with_an_impossible_size_is_an_error() {
+    let folder = Folder::new();
+    let mut bytes = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/browser_reads.bam"
+    ))
+    .unwrap();
+    // The end marker is a block of 28 bytes; the one before it holds reads.
+    let last = bytes.len() - 28 - 1;
+    bytes[last] ^= 0x20;
+    let path = folder.file("reads.bam", &bytes);
+    for call in [
+        "read_bam(PATH) |> collect()",
+        "bam(PATH) |> collect()",
+        "index_file(PATH)",
+    ] {
+        let error = run(&call.replace("PATH", &format!("\"{path}\""))).unwrap_err();
+        assert!(error.contains("damaged"), "{call}: {error}");
+    }
+}

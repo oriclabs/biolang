@@ -368,6 +368,14 @@ fn member_at(bytes: &[u8], mut at: usize, v8: bool) -> Result<(MemberLayout, usi
             return Err(bad(format!("variable {} has an impossible layout", v.name)));
         }
     }
+    // Records are padded with blanks, so the space after the last row is
+    // shorter than a record. A file that stops inside a record and inside a
+    // row was cut there.
+    let room = end - at;
+    let cut_in_row = !bytes.len().is_multiple_of(RECORD) && width > 0 && room % width != 0;
+    if cut_in_row || rows.is_some_and(|n| n.saturating_mul(width) > room) {
+        return Err(truncated("the rows"));
+    }
     Ok((
         MemberLayout {
             name,
