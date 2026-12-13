@@ -53,6 +53,16 @@ async function serve(t) {
   };
 }
 
+/** A server that answers with a first line that has no number. */
+async function odd(t) {
+  const worker = new Worker(`
+    const server = require("node:net").createServer((socket) => socket.once("data", () => socket.end("HTTP/1.1 what\\r\\n\\r\\nMA")));
+    server.listen(0, "127.0.0.1", () => require("node:worker_threads").parentPort.postMessage(server.address().port));
+  `, { eval: true });
+  t.after(() => worker.terminate());
+  return new Promise((resolve) => worker.once("message", resolve));
+}
+
 test("a database function reads, sends and follows", async (t) => {
   const asked = await serve(t);
   const bl = await BioLang.create();
@@ -79,6 +89,8 @@ test("what goes wrong is told", async (t) => {
   assert.throws(() => bl.uniprotFasta("NONE"), /HTTP 404 .*no such entry/s);
   assert.throws(() => bl.uniprotFasta("PAGE"), /web page instead of data/);
   assert.throws(() => bl.uniprotFasta("ROUND"), /more than 5 redirects/);
+  process.env.BIOLANG_UNIPROT_URL = `http://127.0.0.1:${await odd(t)}`;
+  assert.throws(() => bl.uniprotFasta("P00001"), /network error/);
   process.env.BIOLANG_UNIPROT_URL = "http://127.0.0.1:1";
   assert.throws(() => bl.uniprotFasta("P00001"), /network error/);
 });

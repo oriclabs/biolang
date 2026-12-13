@@ -250,6 +250,8 @@ export class BioLangSession {
   #wasm;
   #session;
   #activateBridge;
+  // Closes what the host holds open for this session.
+  #release;
   #builtins;
   #disposed;
   #callbacks;
@@ -261,7 +263,7 @@ export class BioLangSession {
   #valueHost;
   #onOutput;
 
-  constructor(wasm, session = null, activateBridge = () => {}, options = {}) {
+  constructor(wasm, session = null, activateBridge = () => {}, options = {}, release = () => {}) {
     this.#wasm = wasm;
     if (options.onOutput !== undefined && typeof options.onOutput !== "function") {
       throw new TypeError("onOutput must be a function");
@@ -273,6 +275,7 @@ export class BioLangSession {
       typeof wasm.WasmSession === "function" ? new wasm.WasmSession() : wasm
     );
     this.#activateBridge = activateBridge;
+    this.#release = release;
     this.#builtins = null;
     this.#disposed = false;
     this.#callbacks = new Map();
@@ -953,6 +956,7 @@ export class BioLangSession {
     this.#disposed = true;
     this.#builtins = null;
     this.#callbacks.clear();
+    this.#release();
     const session = this.#session;
     const wasm = this.#wasm;
     // wasm-bindgen cannot take ownership of a Rust class while one of its

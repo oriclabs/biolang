@@ -35,10 +35,28 @@ function loadWasm() {
   return wasm;
 }
 
+// Counted over all sessions, as two may write files of the same name.
+let parts = 0;
+
+/** A new file beside `target`, to be put in its place: [its path, its number]. */
+function beside(target, mode) {
+  for (;;) {
+    const place = path.join(
+      path.dirname(target), `.${path.basename(target)}.${process.pid}-${parts++}.part`);
+    try {
+      return [place, fs.openSync(place, "wx", mode)];
+    } catch (error) {
+      // One that a program which was stopped has left behind.
+      if (error?.code !== "EEXIST") throw error;
+    }
+  }
+}
+
 /**
  * The files a session writes. While one is written, what was under its name
  * stays: the new text goes to a file beside it, which takes its place when it
- * is complete. Each method gives a string starting "ERROR:" when it fails.
+ * is complete. The methods for the module give a string starting "ERROR:" when
+ * they fail. `drop` removes what was not finished.
  */
 function createWriter(cwd, allowed) {
   const open = new Map();
@@ -50,7 +68,15 @@ function createWriter(cwd, allowed) {
       return "ERROR:" + String(error?.message ?? error);
     }
   };
+  const drop = ({ file, place, target }) => {
+    fs.closeSync(file);
+    if (place !== target) fs.rmSync(place, { force: true });
+  };
   return {
+    drop() {
+      for (const one of open.values()) attempt(() => drop(one));
+      open.clear();
+    },
     createFile(name) {
       if (!allowed) {
         return "ERROR:this session may not write files; open it with "
@@ -58,7 +84,6 @@ function createWriter(cwd, allowed) {
       }
       return attempt(() => {
         let target = path.resolve(cwd, name);
-        let place = target;
         const old = fs.statSync(target, { throwIfNoEntry: false });
         if (old?.isFile()) {
           // Through any links to it. One that may not be written to may not
@@ -66,11 +91,9 @@ function createWriter(cwd, allowed) {
           target = fs.realpathSync(target);
           fs.accessSync(target, fs.constants.W_OK);
         }
-        if (!old || old.isFile()) {
-          place = path.join(
-            path.dirname(target), `.${path.basename(target)}.${process.pid}-${last}.part`);
-        }
-        const file = fs.openSync(place, place === target ? "w" : "wx", old?.mode);
+        const [place, file] = !old || old.isFile()
+          ? beside(target, old?.mode)
+          : [target, fs.openSync(target, "w")];
         open.set(++last, { file, place, target });
         return last;
       });
@@ -84,14 +107,14 @@ function createWriter(cwd, allowed) {
     },
     closeFile(number, keep) {
       return attempt(() => {
-        const { file, place, target } = open.get(number);
+        const one = open.get(number);
+        const { file, place, target } = one;
         open.delete(number);
-        fs.closeSync(file);
-        if (place === target) return null;
-        if (!keep) {
-          fs.rmSync(place, { force: true });
+        if (!keep || place === target) {
+          drop(one);
           return null;
         }
+        fs.closeSync(file);
         try {
           fs.renameSync(place, target);
         } catch (error) {
@@ -151,6 +174,7 @@ function request(text) {
     const [first, ...lines] = output.subarray(0, end).toString("latin1").split("\r\n");
     output = output.subarray(end + 4);
     const status = Number(first.split(" ")[1]);
+    if (!Number.isInteger(status)) return `ERROR:the answer does not begin as HTTP does: ${first.slice(0, 80)}`;
     if (status < 200) continue; // "go on"; the answer follows
     const named = lines.map((line) => {
       const colon = line.indexOf(":");
@@ -168,7 +192,7 @@ function request(text) {
 function createBridge(options) {
   const allowNetwork = options.network !== false;
   const cwd = options.cwd ?? process.cwd();
-  const files = createWriter(cwd, options.write === true);
+  const { drop, ...files } = createWriter(cwd, options.write === true);
 
   globalThis.window ??= globalThis;
   globalThis.__blFiles ??= {};
@@ -229,7 +253,7 @@ function createBridge(options) {
       }
     },
   };
-  return () => { globalThis.__blFetch = bridge; };
+  return { activate: () => { globalThis.__blFetch = bridge; }, drop };
 }
 
 /** A BioLang interpreter instance. */
@@ -246,11 +270,11 @@ export class BioLang extends BioLangSession {
    *            and direct calls (default: written to stdout)
    */
   static async create(options = {}) {
-    const activateBridge = createBridge(options);
-    activateBridge();
+    const { activate, drop } = createBridge(options);
+    activate();
     const wasm = loadWasm();
     wasm.init();
-    return new BioLang(wasm, new wasm.WasmSession(), activateBridge, options);
+    return new BioLang(wasm, new wasm.WasmSession(), activate, options, drop);
   }
 }
 

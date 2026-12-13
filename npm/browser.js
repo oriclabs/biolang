@@ -22,7 +22,7 @@ function wait(milliseconds) {
 /**
  * One request of a database function, as JSON: { method, url, headers, body }.
  * Gives the answer as JSON, or a string starting "ERROR:" when there is none.
- * Not every database lets a page of another site read its answers.
+ * The browser follows redirects by itself. Not every database lets a page of another site read its answers.
  */
 function request(text) {
   const { method, url, headers, body } = JSON.parse(text);
@@ -34,7 +34,7 @@ function request(text) {
       if (name.toLowerCase() !== "accept-encoding") sent.setRequestHeader(name, value);
     }
     sent.send(body);
-    const named = sent.getAllResponseHeaders().trim().split("\r\n").map((line) => {
+    const named = sent.getAllResponseHeaders().trim().split("\r\n").filter(Boolean).map((line) => {
       const colon = line.indexOf(":");
       return [line.slice(0, colon).toLowerCase(), line.slice(colon + 1).trim()];
     });

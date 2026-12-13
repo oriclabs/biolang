@@ -69,3 +69,22 @@ test("a write that fails leaves the file that was there", async (t) => {
   assert.equal(fs.readFileSync(path.join(cwd, "kept.fa"), "utf8"), "what was there");
   assert.deepEqual(fs.readdirSync(cwd), ["kept.fa"]);
 });
+
+test("what stopped programs and sessions left behind is not in the way", async (t) => {
+  const cwd = folder(t);
+  const bl = await BioLang.create({ cwd, write: true });
+  const other = await BioLang.create({ cwd, write: true });
+  t.after(() => other.dispose());
+  for (let n = 0; n < 60; n++) fs.writeFileSync(path.join(cwd, `.new.txt.${process.pid}-${n}.part`), "old");
+  other.writeText("new.txt", "other");
+  bl.writeText("new.txt", "text");
+  assert.equal(fs.readFileSync(path.join(cwd, "new.txt"), "utf8"), "text");
+  const before = fs.readdirSync(cwd).length;
+
+  // As when the module stops in the middle of a file.
+  const number = globalThis.__blFetch.createFile("half.txt");
+  globalThis.__blFetch.writeFile(number, new Uint8Array([65]));
+  assert.equal(fs.readdirSync(cwd).length, before + 1);
+  bl.dispose();
+  assert.equal(fs.readdirSync(cwd).length, before);
+});

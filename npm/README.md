@@ -377,8 +377,11 @@ console.log(entry.name, entry.sequence_length);
 A session waits for each answer, and so does the rest of your program: put it in
 a Worker when that matters. Answers are not kept between calls, as they are in
 the other packages. `NCBI_API_KEY` and the `BIOLANG_..._URL` variables work as
-they do there. In a browser the page asks by itself, and some databases do not
-let a page of another site read their answers.
+they do there.
+
+In a browser the page asks by itself, and some databases do not let a page of
+another site read their answers. Run the session in a Web Worker: in the page
+itself, everything stands still until the answer is there.
 
 `bl.fastq(path)`, `bl.fasta(path)` and the other streams of records read a local
 file in pieces of 1 MB, `.gz` files too, so the file can be larger than memory.
