@@ -649,3 +649,24 @@ func TestVersionAndBadLibrary(t *testing.T) {
 		t.Fatal("a missing library loaded")
 	}
 }
+
+// ReleaseAll frees what a batch holds, and the session goes on.
+func TestReleaseAll(t *testing.T) {
+	s, _ := openSession(t)
+	batch, err := s.Eval(`[variant("chr1", 100, "A", "G"), {v: variant("chr2", 5, "C", "T"), n: 7}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []int{2, 0} {
+		if n, err := s.ReleaseAll(batch); err != nil || n != want {
+			t.Fatalf("released %d, want %d (%v)", n, want, err)
+		}
+	}
+	var bioErr *Error
+	if _, err := s.Call("is_snp", batch.([]any)[0]); !errors.As(err, &bioErr) || bioErr.Kind != "ArgumentError" {
+		t.Fatalf("a released variant gave %v", err)
+	}
+	if n, err := s.ReleaseAll([]any{int64(1), "a", nil}); err != nil || n != 0 {
+		t.Fatalf("released %d (%v)", n, err)
+	}
+}

@@ -242,6 +242,38 @@ class Session {
     }
   }
 
+  /// Releases every [Opaque] in [value]: a batch of variants from
+  /// `streamTake`, a list, a map or a [BlTable]. Returns how many it released,
+  /// and passes over those that were released before.
+  int releaseAll(Object? value) {
+    final id = _open;
+    final release = _bioLang._release;
+    if (release == null) {
+      throw BioLangException(
+          'ArgumentError', 'this BioLang library has no bl_handle_release');
+    }
+    var released = 0;
+    void walk(Object? value) {
+      if (value is Opaque) {
+        final handle = value.handle;
+        if (handle != null && handle > 0 && release(id, handle) == 0) {
+          released++;
+        }
+      } else if (value is Map) {
+        value.values.forEach(walk);
+      } else if (value is Iterable) {
+        value.forEach(walk);
+      } else if (value is BlTuple) {
+        value.items.forEach(walk);
+      } else if (value is BlTable) {
+        value.rows.forEach(walk);
+      }
+    }
+
+    walk(value);
+    return released;
+  }
+
   /// Asks the running call to stop; it throws a [BioLangException] of kind
   /// `Interrupted`, and the session stays usable.
   void interrupt() => _bioLang._interrupt(_open);

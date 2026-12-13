@@ -90,7 +90,8 @@ by name, and `Eval` runs BioLang source.
 
 Work that does not fit in memory is an `*biolang.Error` of kind `MemoryError`,
 and the program goes on. Go through a large file as a stream (`s.Fastq(path)`),
-and bring back only what you need of it.
+and bring back only what you need of it. The session keeps each variant of a VCF
+until it is released, so after each batch call `s.ReleaseAll(batch)`.
 
 ## Running BioLang code
 

@@ -147,7 +147,9 @@ Sequences are checked as BioLang's `dna()` checks them.
   the package does not stream printing as it happens.
 - **Memory:** work that does not fit is a `BioLangException` of kind
   `MemoryError`, and the app goes on. Go through a large file as a stream
-  (`bl.fastq(path)`), and bring back only what you need of it.
+  (`bl.fastq(path)`), and bring back only what you need of it. The session
+  keeps each variant of a VCF until it is released, so after each batch call
+  `bl.releaseAll(batch)`.
 - **Isolates:** a session is a number, so `evalAsync` runs a call on a
   background isolate and `interrupt()` stops it from this one. Each session
   runs on an engine thread with a large stack; a deep recursion is an

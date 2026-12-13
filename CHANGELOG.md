@@ -106,6 +106,10 @@ of them need to be worked out again.
 
 ### Added
 
+- Go, C#, Dart and React Native: `ReleaseAll(batch)` (`releaseAll` in Dart and
+  JavaScript) frees every value a batch holds. The session keeps each variant
+  until it is released, so going through a VCF in batches took more and more
+  memory.
 - **Work that does not fit in memory is an error, not a crash.** When memory ran
   out, the whole process ended, and with it the Python or R session or the app
   that BioLang ran in. Reading files, collecting streams, growing lists, joins,
@@ -143,6 +147,9 @@ of them need to be worked out again.
 - JavaScript: in Node, `fastq()`, `fasta()` and the other streams of records
   read a local file in pieces. The whole file was read first, so one over
   536 MB gave an error. A `.gz` file can be read by its path too.
+- JavaScript: work that needs a lot of memory is many times faster. The engine's
+  memory grew 64 KB at a time, which costs more the larger it is: reading a
+  million FASTQ records into a table took 38 seconds, and now takes 2.
 - C#: a sequence or text of more than 166,666,666 characters, such as human
   chromosome 1, can be passed to BioLang. It gave the error "The JSON value ...
   is too large and not supported".

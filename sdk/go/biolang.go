@@ -259,6 +259,49 @@ func (s *Session) Release(value Opaque) error {
 	return nil
 }
 
+// ReleaseAll releases every Opaque in a value: a batch of variants from
+// StreamTake, a list, a map or a Table. It returns how many it released, and
+// passes over those that were released before. The other values stay usable.
+func (s *Session) ReleaseAll(value any) (int, error) {
+	if err := s.checked(); err != nil {
+		return 0, err
+	}
+	if !s.lib.n.canRelease() {
+		return 0, argumentError("this BioLang library has no bl_handle_release")
+	}
+	released := 0
+	var walk func(any)
+	list := func(items []any) {
+		for _, item := range items {
+			walk(item)
+		}
+	}
+	walk = func(value any) {
+		switch v := value.(type) {
+		case Opaque:
+			if v.Handle > 0 && s.lib.n.release(s.id, uint64(v.Handle)) {
+				released++
+			}
+		case []any:
+			list(v)
+		case Tuple:
+			list(v)
+		case Set:
+			list(v.Items)
+		case map[string]any:
+			for _, item := range v {
+				walk(item)
+			}
+		case Table:
+			for _, row := range v.Rows {
+				list(row)
+			}
+		}
+	}
+	walk(value)
+	return released, nil
+}
+
 // Close ends the session's engine thread. Closing again does nothing. A
 // session that is never closed is closed when the garbage collector frees
 // it, but that can be much later: close a session when done with it.

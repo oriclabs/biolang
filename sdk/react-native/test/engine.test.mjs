@@ -113,6 +113,19 @@ test('a value with no JavaScript form keeps its fields and goes back', { skip: w
   }
 });
 
+test('releaseAll frees what a batch holds', { skip: why ?? false }, () => {
+  const bl = new BioLang(native, { onOutput: () => {} });
+  try {
+    const batch = bl.evalValue('[variant("chr1", 100, "A", "G"), {v: variant("chr2", 5, "C", "T"), n: 7}]');
+    assert.equal(bl.releaseAll(batch), 2);
+    assert.throws(() => bl.isSnp(batch[0]), (e) => e instanceof BioLangError && e.kind === 'ArgumentError');
+    assert.equal(bl.releaseAll(batch), 0);
+    assert.equal(bl.releaseAll([1, 'a', null]), 0);
+  } finally {
+    bl.dispose();
+  }
+});
+
 test('an async call can be interrupted, and the session goes on', { skip: why ?? false }, async () => {
   const bl = new BioLang(native, { onOutput: () => {} });
   try {
