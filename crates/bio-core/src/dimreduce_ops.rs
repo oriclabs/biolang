@@ -1,3 +1,4 @@
+use crate::number_order::NumberOrder;
 /// Simplified t-SNE implementation (O(n^2) pairwise distances).
 ///
 /// Returns an n x n_components matrix of embeddings.
@@ -220,7 +221,7 @@ pub fn umap_configured(
             .filter(|&j| j != i)
             .map(|j| (j, dists[i][j]))
             .collect();
-        neighbors.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+        neighbors.sort_by(|a, b| a.1.order(&b.1));
         neighbors.truncate(k);
 
         let rho = neighbors.first().map(|n| n.1).unwrap_or(0.0);

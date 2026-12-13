@@ -11,10 +11,11 @@
 //! All logic delegates to `bio_core::seq_ops` — pure string transforms.
 //! `resolve` uses the fetch hook for WASM-safe HTTP.
 
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, BioSequence, Table, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub fn seq_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
@@ -268,12 +269,16 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "kmers" => {
             let seq = get_seq_data(&args[0], "kmers")?;
-            let k = require_int(&args[1], "kmers")? as usize;
-            let count = if k == 0 {
-                0
-            } else {
-                (seq.len() + 1).saturating_sub(k)
-            };
+            let k = require_int(&args[1], "kmers")?;
+            if k < 1 {
+                return Err(BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!("kmers() k must be at least 1, got {k}"),
+                    None,
+                ));
+            }
+            let k = k as usize;
+            let count = (seq.len() + 1).saturating_sub(k);
             bl_core::memory::ensure(
                 count.saturating_mul(std::mem::size_of::<&str>()),
                 &format!("kmers(): a list of {count} k-mers"),
@@ -1128,7 +1133,7 @@ fn builtin_blast(args: &[Value]) -> Result<Value> {
         }
     }
 
-    hits.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    hits.sort_by(|a, b| a.1.order_down(&b.1));
     hits.truncate(10);
 
     let result: Vec<Value> = hits
@@ -1162,11 +1167,11 @@ fn builtin_diff_table(args: &[Value]) -> Result<Value> {
 
     if let Some(ref key) = key_col {
         // Key-based matching
-        let map_a: HashMap<String, &RecordMap> = rows_a
+        let map_a: BTreeMap<String, &RecordMap> = rows_a
             .iter()
             .filter_map(|r| r.get(key).map(|v| (format!("{v}"), r)))
             .collect();
-        let map_b: HashMap<String, &RecordMap> = rows_b
+        let map_b: BTreeMap<String, &RecordMap> = rows_b
             .iter()
             .filter_map(|r| r.get(key).map(|v| (format!("{v}"), r)))
             .collect();
@@ -1357,7 +1362,7 @@ fn builtin_qc_report(args: &[Value]) -> Result<Value> {
     let mean_len = total_bases as f64 / total_reads.max(1) as f64;
 
     // Quality stats
-    qual_sums.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    qual_sums.sort_by(|a, b| a.order(b));
     let mean_quality = if qual_sums.is_empty() {
         0.0
     } else {
@@ -1559,7 +1564,7 @@ fn builtin_primer_design(args: &[Value]) -> Result<Value> {
             }
         }
     }
-    fwd_candidates.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    fwd_candidates.sort_by(|a, b| a.1.order_down(&b.1));
     fwd_candidates.truncate(10);
 
     // Collect reverse primer candidates (downstream of target)
@@ -1579,7 +1584,7 @@ fn builtin_primer_design(args: &[Value]) -> Result<Value> {
             }
         }
     }
-    rev_candidates.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    rev_candidates.sort_by(|a, b| a.1.order_down(&b.1));
     rev_candidates.truncate(10);
 
     // Pair top forward and reverse primers
@@ -1627,9 +1632,7 @@ fn builtin_primer_design(args: &[Value]) -> Result<Value> {
                 f64::NEG_INFINITY
             }
         };
-        score(b)
-            .partial_cmp(&score(a))
-            .unwrap_or(std::cmp::Ordering::Equal)
+        score(b).order(&score(a))
     });
     pairs.truncate(3);
     Ok(Value::List((pairs).into()))
@@ -1916,15 +1919,12 @@ fn builtin_go_enrichment(args: &[Value]) -> Result<Value> {
     let gene_list = match &args[0] {
         Value::List(list) => list
             .iter()
-            .map(|v| match v {
-                Value::Str(s) => Ok(s.to_uppercase()),
-                other => Err(BioLangError::type_error(
-                    format!(
-                        "go_enrichment() gene list must contain strings, got {}",
-                        other.type_of()
-                    ),
-                    None,
-                )),
+            .map(|v| {
+                let otherwise = format!(
+                    "go_enrichment() gene list must contain strings, got {}",
+                    v.type_of()
+                );
+                Ok(crate::arguments::gene_name(v, &otherwise)?.to_uppercase())
             })
             .collect::<Result<Vec<_>>>()?,
         other => {
@@ -1999,7 +1999,7 @@ fn builtin_go_enrichment(args: &[Value]) -> Result<Value> {
     }
 
     // Sort by p-value ascending
-    results.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    results.sort_by(|a, b| a.0.order(&b.0));
 
     // Apply Benjamini-Hochberg correction and take top 20
     let n_tests = results.len().max(1);
@@ -4624,6 +4624,12 @@ fn builtin_iupac_match(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_six_frame_translate(args: Vec<Value>) -> Result<Value> {
     let dna = get_seq_data_or_str(&args[0], "six_frame_translate")?.to_uppercase();
+    if !dna.is_ascii() {
+        return Err(BioLangError::type_error(
+            "six_frame_translate() requires a DNA sequence",
+            None,
+        ));
+    }
     let rc = bl_core::bio_core::seq_ops::reverse_complement_dna(&dna);
     let mut results = Vec::new();
     for (seq_str, sign) in [(&dna, 1i32), (&rc, -1i32)] {
@@ -4935,9 +4941,9 @@ fn extract_chrom_sizes(val: &Value, func: &str) -> Result<Vec<(String, usize)>> 
             for item in list.iter() {
                 match item {
                     Value::Record(fields) => {
-                        let chrom = match fields.get("chrom") {
-                            Some(Value::Str(s)) => s.clone(),
-                            _ => {
+                        let chrom = match fields.get("chrom").and_then(Value::as_name) {
+                            Some(name) => name.into_owned(),
+                            None => {
                                 return Err(BioLangError::type_error(
                                     format!(
                                         "{func}() chrom_sizes records must have 'chrom' Str field"

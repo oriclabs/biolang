@@ -1,6 +1,7 @@
 //! Rows of the bio formats, built the same way by the native readers, the
 //! browser readers and anything that turns a value back into a record.
 
+use crate::error::BioLangError;
 use crate::line_reader::{columns, whole, Line, Parsed};
 use crate::value::{RecordMap, Value};
 
@@ -385,5 +386,41 @@ mod tests {
             panic!("a record");
         };
         assert_eq!(row[3], Value::Str("a b".into()));
+    }
+}
+
+/// Whether a column of whole numbers is named as one of identifiers, such as
+/// entrez, gene_id or GeneID.
+pub fn names_identifiers(column: &str) -> bool {
+    let lower = column.to_lowercase();
+    let short: String = lower.chars().filter(|c| c.is_alphanumeric()).collect();
+    ["_id", ".id", "-id", " id"]
+        .iter()
+        .any(|end| lower.ends_with(end))
+        || short.contains("entrez")
+        || ["Id", "ID"].iter().any(|end| {
+            column
+                .strip_suffix(end)
+                .is_some_and(|rest| rest.ends_with(|c: char| c.is_lowercase()))
+        })
+        || matches!(
+            short.as_str(),
+            "id" | "gene" | "genes" | "geneid" | "probe" | "probeid" | "hgnc" | "ncbi"
+        )
+}
+
+/// Fails unless every row of a matrix is as long as the first.
+pub fn same_width<T>(rows: &[Vec<T>], func: &str) -> crate::error::Result<()> {
+    let width = rows.first().map_or(0, Vec::len);
+    match rows.iter().position(|row| row.len() != width) {
+        None => Ok(()),
+        Some(i) => Err(BioLangError::type_error(
+            format!(
+                "{func}(): row {} has {} values and row 1 has {width}; every row of a matrix needs the same number",
+                i + 1,
+                rows[i].len()
+            ),
+            None,
+        )),
     }
 }

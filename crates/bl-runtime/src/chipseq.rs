@@ -89,10 +89,7 @@ fn extract_peaks(table: &Table, func: &str) -> Result<Vec<(String, i64, i64)>> {
         .rows
         .iter()
         .map(|row| {
-            let chrom = match &row[chrom_col] {
-                Value::Str(s) => s.clone(),
-                _ => String::new(),
-            };
+            let chrom = row[chrom_col].as_name().unwrap_or_default().into_owned();
             let start = to_i64(&row[start_col]);
             let end = to_i64(&row[end_col]);
             (chrom, start, end)
@@ -330,10 +327,7 @@ fn builtin_peak_annotation(args: Vec<Value>) -> Result<Value> {
         .into_rows()
         .into_iter()
         .map(|mut peak_row| {
-            let chrom = match &peak_row[peak_chrom_col] {
-                Value::Str(s) => s.clone(),
-                _ => String::new(),
-            };
+            let chrom = peak_row[peak_chrom_col].as_name().unwrap_or_default();
             let peak_mid =
                 (to_i64(&peak_row[peak_start_col]) + to_i64(&peak_row[peak_end_col])) / 2;
 
@@ -341,21 +335,16 @@ fn builtin_peak_annotation(args: Vec<Value>) -> Result<Value> {
             let mut min_dist = i64::MAX;
 
             for gene_row in genes_table.rows.iter() {
-                let gc = match &gene_row[gene_chrom_col] {
-                    Value::Str(s) => s.as_str(),
-                    _ => "",
-                };
-                if gc != chrom {
+                if gene_row[gene_chrom_col].as_name().unwrap_or_default() != chrom {
                     continue;
                 }
                 let tss = to_i64(&gene_row[gene_tss_col]);
                 let dist = (peak_mid - tss).abs();
                 if dist < min_dist {
                     min_dist = dist;
-                    nearest_gene = match &gene_row[gene_name_col] {
-                        Value::Str(s) => s.clone(),
-                        _ => String::from("."),
-                    };
+                    nearest_gene = gene_row[gene_name_col]
+                        .as_name()
+                        .map_or(".".into(), |name| name.into_owned());
                 }
             }
 

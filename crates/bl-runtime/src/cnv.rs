@@ -307,11 +307,13 @@ fn builtin_cn_call(args: Vec<Value>) -> Result<Value> {
         .rows
         .iter()
         .map(|row| {
-            let ratio = to_f64(&row[mean_ratio_col]);
-            let cn = (ploidy * 2f64.powf(ratio)).round() as i64;
-            let cn = cn.clamp(0, 8);
+            // A segment without a ratio has no copy number; it got 2.
+            let copies = row[mean_ratio_col]
+                .as_float()
+                .filter(|ratio| !ratio.is_nan())
+                .map(|ratio| (ploidy * 2f64.powf(ratio)).round() as i64);
             let mut new_row = row.clone();
-            new_row.push(Value::Int(cn));
+            new_row.push(copies.map_or(Value::Nil, |n| Value::Int(n.clamp(0, 8))));
             new_row
         })
         .collect();

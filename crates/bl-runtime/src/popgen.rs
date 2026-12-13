@@ -332,6 +332,8 @@ fn builtin_allele_freq_spectrum(args: Vec<Value>) -> Result<Value> {
         ));
     }
     let max_freq = (n / 2) as usize;
+    // A row of four values for each frequency.
+    crate::arguments::draws(&Value::Int(n.saturating_mul(2)), "allele_freq_spectrum")?;
     let mut sfs = vec![0i64; max_freq + 1];
     for &c in &counts {
         if c <= 0 {

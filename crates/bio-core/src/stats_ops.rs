@@ -1,5 +1,6 @@
 //! Pure statistical functions. No framework dependencies.
 
+use crate::number_order::NumberOrder;
 use serde::Serialize;
 
 // ── Result Types ─────────────────────────────────────────────────────────────
@@ -371,7 +372,7 @@ pub fn spearman_correlation(x: &[f64], y: &[f64]) -> f64 {
 
 pub fn rank_transform(data: &[f64]) -> Vec<f64> {
     let mut indexed: Vec<(f64, usize)> = data.iter().enumerate().map(|(i, &v)| (v, i)).collect();
-    indexed.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    indexed.sort_by(|a, b| a.0.order(&b.0));
 
     let mut ranks = vec![0.0; data.len()];
     let mut i = 0;
@@ -929,6 +930,12 @@ fn ln_beta(a: f64, b: f64) -> f64 {
     ln_gamma(small) - rise
 }
 
+/// How many steps a series may take: about the root of a large shape, and
+/// never so many that the call does not come back.
+fn root_steps(shape: f64, least: usize) -> usize {
+    least + (10.0 * shape.abs().sqrt()).min(50_000_000.0) as usize
+}
+
 pub fn regularized_incomplete_beta(x: f64, a: f64, b: f64) -> f64 {
     if x.is_nan() || a.is_nan() || b.is_nan() {
         return f64::NAN;
@@ -965,7 +972,7 @@ pub fn regularized_incomplete_beta(x: f64, a: f64, b: f64) -> f64 {
     let mut result = d;
 
     // Large shapes near the middle take about the root of the shape.
-    for m in 1..=20_000 {
+    for m in 1..=root_steps(a + b, 20_000) {
         let mf = m as f64;
         // Even step: d_{2m}
         let num_even = mf * (b - mf) * x / ((a + 2.0 * mf - 1.0) * (a + 2.0 * mf));
@@ -1054,15 +1061,23 @@ pub fn regularized_gamma_q(a: f64, x: f64) -> f64 {
     }
 }
 
+/// ln of x^a e^-x / gamma(a), in logs so that a large `a` does not overflow.
+/// For a large `a` the three terms are huge and nearly cancel, so the part
+/// that is left is worked out on its own.
+fn ln_gamma_prefactor(a: f64, x: f64) -> f64 {
+    if a < 10.0 {
+        return -x + a * x.ln() - ln_gamma(a);
+    }
+    0.5 * (a / (2.0 * std::f64::consts::PI)).ln() - stirling_tail(a) - deviance_part(a, x)
+}
+
 /// P(a, x) by the series, which converges quickly for x below about a + 1.
 fn incomplete_gamma_series(a: f64, x: f64) -> f64 {
-    // ln of the shared prefactor x^a e^-x / gamma(a), kept in logs so that large
-    // a does not overflow before the division.
-    let ln_prefactor = -x + a * x.ln() - ln_gamma(a);
+    let ln_prefactor = ln_gamma_prefactor(a, x);
     let mut ap = a;
     let mut del = 1.0 / a;
     let mut sum = del;
-    for _ in 0..100_000 {
+    for _ in 0..root_steps(a, 100_000) {
         ap += 1.0;
         del *= x / ap;
         sum += del;
@@ -1075,13 +1090,13 @@ fn incomplete_gamma_series(a: f64, x: f64) -> f64 {
 
 /// Q(a, x) by continued fraction (modified Lentz), for x above about a + 1.
 fn incomplete_gamma_continued_fraction(a: f64, x: f64) -> f64 {
-    let ln_prefactor = -x + a * x.ln() - ln_gamma(a);
+    let ln_prefactor = ln_gamma_prefactor(a, x);
     let tiny = 1e-300_f64;
     let mut b = x + 1.0 - a;
     let mut c = 1.0 / tiny;
     let mut d = 1.0 / b;
     let mut h = d;
-    for i in 1..100_000 {
+    for i in 1..root_steps(a, 100_000) {
         let an = -(i as f64) * (i as f64 - a);
         b += 2.0;
         d = an * d + b;
@@ -1131,30 +1146,37 @@ pub fn log_binomial(n: u64, k: u64) -> f64 {
     result
 }
 
+/// The most tables with the observed margins an exact test will go through.
+pub const FISHER_TABLE_LIMIT: u64 = 10_000_000;
+
 fn fishers_exact_p_value(a: u64, b: u64, c: u64, d: u64) -> f64 {
-    let n = a + b + c + d;
-    let row1_total = a + b;
-    let col1_total = a + c;
-    let observed_prob = hypergeometric_prob(a, row1_total, col1_total, n);
-
-    // The smallest value cell `a` can take while every cell stays non-negative
-    // is max(0, row1 + col1 - n). The guard used to compare row1 against col1,
-    // which is a different question entirely: for a = 10, b = 5, c = 3, d = 12
-    // it took the subtracting branch with row1 + col1 = 28 and n = 30, and 28 - 30
-    // underflowed the unsigned type. In debug that aborted the process; in
-    // release it wrapped to about 1.8e19 and the loop below then ran over an
-    // essentially unbounded range.
-    let current_a = (row1_total + col1_total).saturating_sub(n);
-    let max_a = row1_total.min(col1_total);
-
-    let mut p_value = 0.0;
-    for i in current_a..=max_a {
-        let prob = hypergeometric_prob(i, row1_total, col1_total, n);
-        if prob <= observed_prob {
-            p_value += prob;
+    let (lo, log_weights) = noncentral_log_weights(a + b, c + d, a + c);
+    let peak = log_weights
+        .iter()
+        .copied()
+        .fold(f64::NEG_INFINITY, f64::max);
+    // A table as unlikely as the observed one counts even when rounding puts
+    // it a little above; the allowance is R's.
+    let observed = log_weights[(a - lo) as usize] + 1e-7;
+    let (mut total, mut as_unlikely) = (0.0, 0.0);
+    for &weight in &log_weights {
+        let p = exp_below_peak(weight - peak);
+        total += p;
+        if weight <= observed {
+            as_unlikely += p;
         }
     }
-    p_value.min(1.0)
+    (as_unlikely / total).min(1.0)
+}
+
+/// `exp` of a number that is zero or less, without the cost of working out
+/// the ones too small to hold.
+fn exp_below_peak(x: f64) -> f64 {
+    if x < -745.0 {
+        0.0
+    } else {
+        x.exp()
+    }
 }
 
 fn odds_ratio_confidence_interval(a: u64, b: u64, c: u64, d: u64, confidence: f64) -> (f64, f64) {
@@ -1280,7 +1302,7 @@ pub fn mann_whitney_u(
 
     let mut combined: Vec<(f64, usize)> = group_a.iter().map(|&v| (v, 0)).collect();
     combined.extend(group_b.iter().map(|&v| (v, 1)));
-    combined.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    combined.sort_by(|a, b| a.0.order(&b.0));
 
     let mut ranks = vec![0.0; combined.len()];
     let mut tie_correction = 0.0f64;
@@ -1395,7 +1417,7 @@ pub fn mann_whitney_exact_test(
 
     let mut combined = group_a.to_vec();
     combined.extend_from_slice(group_b);
-    combined.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    combined.sort_by(|a, b| a.order(b));
     if combined.windows(2).any(|pair| pair[0] == pair[1]) {
         return Err(
             "exact Mann-Whitney requires untied observations; use method='normal' for ties".into(),
@@ -1853,9 +1875,17 @@ pub fn chi_square_test(table: &[Vec<f64>]) -> Result<ChiSquareResult, String> {
 fn noncentral_log_weights(row1: u64, row2: u64, col1: u64) -> (u64, Vec<f64>) {
     let lo = col1.saturating_sub(row2);
     let hi = row1.min(col1);
-    let weights = (lo..=hi)
-        .map(|k| log_binomial(row1, k) + log_binomial(row2, col1 - k))
-        .collect();
+    // Each weight follows from the one before it. They are used only next to
+    // one another, so the first can be anything.
+    let mut weights = Vec::with_capacity((hi - lo + 1) as usize);
+    let mut weight = 0.0;
+    weights.push(weight);
+    for k in lo..hi {
+        weight += ((row1 - k) as f64).ln() + ((col1 - k) as f64).ln()
+            - ((k + 1) as f64).ln()
+            - ((row2 + k + 1 - col1) as f64).ln();
+        weights.push(weight);
+    }
     (lo, weights)
 }
 
@@ -1915,6 +1945,10 @@ fn solve_log_psi(target: f64, increasing: bool, evaluate: impl Fn(f64) -> f64) -
     let (mut low, mut high) = (-100.0_f64, 100.0_f64);
     for _ in 0..200 {
         let middle = 0.5 * (low + high);
+        // Nothing lies between them any more.
+        if middle <= low || middle >= high {
+            break;
+        }
         let value = evaluate(middle);
         let below = if increasing {
             value < target
@@ -2044,7 +2078,7 @@ pub fn descriptive_statistics(data: &[f64]) -> DescriptiveStats {
     let count = data.len();
     let mean_val = mean(data);
     let mut sorted = data.to_vec();
-    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    sorted.sort_by(|a, b| a.order(b));
     let median = if count.is_multiple_of(2) {
         (sorted[count / 2 - 1] + sorted[count / 2]) / 2.0
     } else {
@@ -2238,7 +2272,7 @@ pub fn wilcoxon_signed_rank_test(
         .enumerate()
         .map(|(i, &d)| (d.abs(), i))
         .collect();
-    abs_diffs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    abs_diffs.sort_by(|a, b| a.0.order(&b.0));
     let mut ranks = vec![0.0; differences.len()];
     let mut i = 0;
     while i < abs_diffs.len() {
@@ -2483,7 +2517,7 @@ pub fn kruskal_wallis_test(groups: &[Vec<f64>]) -> Result<KruskalWallisResult, S
         return Err("no data in groups".into());
     }
 
-    all_values.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    all_values.sort_by(|a, b| a.0.order(&b.0));
     let mut ranks = vec![0.0; all_values.len()];
     let mut tie_sum = 0.0;
     let mut i = 0;
@@ -2928,7 +2962,7 @@ pub fn time_series_forecast(time_series: &[f64], steps: usize) -> Result<Forecas
 pub fn benjamini_hochberg_correction(p_values: &[f64], alpha: f64) -> MultipleTestingResult {
     let mut indexed_p: Vec<(f64, usize)> =
         p_values.iter().enumerate().map(|(i, &p)| (p, i)).collect();
-    indexed_p.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    indexed_p.sort_by(|a, b| a.0.order(&b.0));
     let m = p_values.len() as f64;
     let mut adjusted = vec![0.0; p_values.len()];
     // Compute raw BH values (p * m / rank) and enforce the step-up monotonicity:
@@ -2973,7 +3007,7 @@ pub fn bonferroni_correction(p_values: &[f64]) -> MultipleTestingResult {
 pub fn holm_bonferroni_correction(p_values: &[f64]) -> MultipleTestingResult {
     let mut indexed_p: Vec<(f64, usize)> =
         p_values.iter().enumerate().map(|(i, &p)| (p, i)).collect();
-    indexed_p.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    indexed_p.sort_by(|a, b| a.0.order(&b.0));
     let m = p_values.len() as f64;
     let mut adjusted = vec![0.0; p_values.len()];
     let mut running_max = 0.0_f64;
@@ -3024,7 +3058,7 @@ pub fn kendall_tau(x: &[f64], y: &[f64]) -> Result<CorrelationResult, String> {
     // without ties the two agree.
     let tie_groups = |values: &[f64]| -> Vec<f64> {
         let mut sorted = values.to_vec();
-        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        sorted.sort_by(|a, b| a.order(b));
         let mut groups = Vec::new();
         let mut run = 1.0;
         for pair in sorted.windows(2) {
@@ -3085,8 +3119,8 @@ pub fn kolmogorov_smirnov(sample1: &[f64], sample2: &[f64]) -> Result<KsTestResu
     let n2 = sample2.len();
     let mut sorted1 = sample1.to_vec();
     let mut sorted2 = sample2.to_vec();
-    sorted1.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    sorted2.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    sorted1.sort_by(|a, b| a.order(b));
+    sorted2.sort_by(|a, b| a.order(b));
 
     let mut d_max: f64 = 0.0;
     let mut i = 0usize;
@@ -3122,7 +3156,7 @@ pub fn kolmogorov_smirnov(sample1: &[f64], sample2: &[f64]) -> Result<KsTestResu
         // equal values the order is arbitrary, so the distance is only
         // checked where a run ends.
         let mut pooled: Vec<f64> = sorted1.iter().chain(sorted2.iter()).copied().collect();
-        pooled.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        pooled.sort_by(|a, b| a.order(b));
         let total = n1 + n2;
         let run_ends = |k: usize| k == total || (k > 0 && pooled[k - 1] != pooled[k]);
         let (mf, nf) = (n1 as f64, n2 as f64);
@@ -3201,7 +3235,7 @@ pub fn kaplan_meier_with_interval(
         .zip(events.iter())
         .map(|(&t, &e)| (t, e))
         .collect();
-    data.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    data.sort_by(|a, b| a.0.order(&b.0));
 
     let mut result_times = Vec::new();
     let mut survival = Vec::new();
@@ -3366,7 +3400,7 @@ pub fn cox_ph(
 
     // Sort by time
     let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|&a, &b| time[a].partial_cmp(&time[b]).unwrap());
+    order.sort_by(|&a, &b| time[a].order(&time[b]));
 
     for _ in 0..max_iter {
         let mut gradient = vec![0.0; p];
@@ -3787,7 +3821,7 @@ pub fn kmeans(data: &[Vec<f64>], k: usize, max_iter: usize) -> Result<KMeansResu
         .max_by(|(_, a), (_, b)| {
             let na: f64 = a.iter().map(|x| x * x).sum();
             let nb: f64 = b.iter().map(|x| x * x).sum();
-            na.partial_cmp(&nb).unwrap_or(std::cmp::Ordering::Equal)
+            na.order(&nb)
         })
         .map(|(i, _)| i)
         .unwrap_or(0);
@@ -3811,7 +3845,7 @@ pub fn kmeans(data: &[Vec<f64>], k: usize, max_iter: usize) -> Result<KMeansResu
         let idx = dists
             .iter()
             .enumerate()
-            .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+            .max_by(|(_, a), (_, b)| a.order(b))
             .map(|(i, _)| i)
             .unwrap_or(0);
         centroids.push(data[idx].clone());
@@ -3828,9 +3862,7 @@ pub fn kmeans(data: &[Vec<f64>], k: usize, max_iter: usize) -> Result<KMeansResu
                 .iter()
                 .enumerate()
                 .min_by(|(_, a), (_, b)| {
-                    euclidean_dist_sq(&data[i], a)
-                        .partial_cmp(&euclidean_dist_sq(&data[i], b))
-                        .unwrap_or(std::cmp::Ordering::Equal)
+                    euclidean_dist_sq(&data[i], a).order(&euclidean_dist_sq(&data[i], b))
                 })
                 .map(|(j, _)| j)
                 .unwrap_or(0);
@@ -3917,17 +3949,78 @@ pub fn binomial_coeff(n: u64, k: u64) -> f64 {
     (ln_gamma(n as f64 + 1.0) - ln_gamma(k as f64 + 1.0) - ln_gamma((n - k) as f64 + 1.0)).exp()
 }
 
+/// What Stirling's approximation of ln n! leaves out.
+fn stirling_error(n: f64) -> f64 {
+    if n < 10.0 {
+        ln_gamma(n + 1.0) - (n + 0.5) * n.ln() + n - 0.5 * (2.0 * std::f64::consts::PI).ln()
+    } else {
+        stirling_tail(n)
+    }
+}
+
+/// x ln(x/m) + m - x, without losing the digits when x is close to m.
+fn deviance_part(x: f64, m: f64) -> f64 {
+    if (x - m).abs() >= 0.1 * (x + m) {
+        return x * (x / m).ln() + m - x;
+    }
+    let v = (x - m) / (x + m);
+    let mut sum = (x - m) * v;
+    let mut term = 2.0 * x * v;
+    for j in 1..1000 {
+        term *= v * v;
+        let next = sum + term / (2 * j + 1) as f64;
+        if next == sum {
+            break;
+        }
+        sum = next;
+    }
+    sum
+}
+
 /// Binomial PMF: P(X = k) = C(n,k) * p^k * (1-p)^(n-k)
+///
+/// By the saddle-point expansion of Loader (2000), "Fast and accurate
+/// computation of binomial probabilities". Multiplying the three factors
+/// gives infinity or NaN past about a thousand trials, where C(n,k) no
+/// longer fits.
 pub fn binomial_pmf(k: u64, n: u64, p: f64) -> f64 {
+    if !(0.0..=1.0).contains(&p) {
+        return f64::NAN;
+    }
     if k > n {
         return 0.0;
     }
-    binomial_coeff(n, k) * p.powi(k as i32) * (1.0 - p).powi((n - k) as i32)
+    if p == 0.0 || p == 1.0 {
+        return if (p == 0.0 && k == 0) || (p == 1.0 && k == n) {
+            1.0
+        } else {
+            0.0
+        };
+    }
+    let (trials, hits, misses) = (n as f64, k as f64, (n - k) as f64);
+    if k == 0 {
+        return (trials * (-p).ln_1p()).exp();
+    }
+    if k == n {
+        return (trials * p.ln()).exp();
+    }
+    let log = stirling_error(trials)
+        - stirling_error(hits)
+        - stirling_error(misses)
+        - deviance_part(hits, trials * p)
+        - deviance_part(misses, trials * (1.0 - p));
+    log.exp() * (trials / (2.0 * std::f64::consts::PI * hits * misses)).sqrt()
 }
 
 /// Binomial CDF: P(X <= k)
 pub fn binom_cdf(k: u64, n: u64, p: f64) -> f64 {
-    (0..=k).map(|i| binomial_pmf(i, n, p)).sum()
+    if !(0.0..=1.0).contains(&p) {
+        return f64::NAN;
+    }
+    if k >= n {
+        return 1.0;
+    }
+    regularized_incomplete_beta(1.0 - p, (n - k) as f64, k as f64 + 1.0)
 }
 
 /// Poisson PMF: P(X = k) = λ^k * e^(-λ) / k!
@@ -3935,12 +4028,19 @@ pub fn poisson_pmf_exact(k: u64, lambda: f64) -> f64 {
     if lambda <= 0.0 {
         return if k == 0 { 1.0 } else { 0.0 };
     }
-    (k as f64 * lambda.ln() - lambda - ln_gamma(k as f64 + 1.0)).exp()
+    if k == 0 {
+        return (-lambda).exp();
+    }
+    let k = k as f64;
+    (-stirling_error(k) - deviance_part(k, lambda)).exp() / (2.0 * std::f64::consts::PI * k).sqrt()
 }
 
 /// Poisson CDF: P(X <= k)
 pub fn poisson_cdf_exact(k: u64, lambda: f64) -> f64 {
-    (0..=k).map(|i| poisson_pmf_exact(i, lambda)).sum()
+    if lambda <= 0.0 {
+        return 1.0;
+    }
+    regularized_gamma_q(k as f64 + 1.0, lambda)
 }
 
 /// Uniform PDF on [a, b]
@@ -3989,7 +4089,7 @@ pub fn exponential_cdf(x: f64, rate: f64) -> f64 {
 
 fn has_ties(values: &[f64]) -> bool {
     let mut sorted = values.to_vec();
-    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    sorted.sort_by(|a, b| a.order(b));
     sorted.windows(2).any(|pair| pair[0] == pair[1])
 }
 

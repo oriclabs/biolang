@@ -3,6 +3,7 @@
 //! Functions: mz_match, isotope_correct, feature_group, log_transform,
 //! pathway_enrichment, normalize_samples.
 
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::{Arity, Table, Value};
 use std::collections::{HashMap, HashSet};
@@ -120,6 +121,7 @@ fn sample_columns(table: &Table) -> Vec<bool> {
             let name = table.columns[c].to_ascii_lowercase();
             name != "mz"
                 && name != "rt"
+                && !bl_core::bio_rows::names_identifiers(&table.columns[c])
                 && table
                     .rows
                     .iter()
@@ -418,7 +420,7 @@ fn builtin_pathway_enrichment(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
 
-    result_rows.sort_by(|x, y| x.3.partial_cmp(&y.3).unwrap_or(std::cmp::Ordering::Equal));
+    result_rows.sort_by(|x, y| x.3.order(&y.3));
 
     let out_columns = vec![
         "pathway".to_string(),
@@ -480,7 +482,7 @@ fn builtin_normalize_samples(args: Vec<Value>) -> Result<Value> {
                 } else {
                     // median
                     let mut sorted = vals.clone();
-                    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                    sorted.sort_by(|a, b| a.order(b));
                     let mid = sorted.len() / 2;
                     factors[col] = if sorted.len().is_multiple_of(2) {
                         (sorted[mid - 1] + sorted[mid]) / 2.0
@@ -543,11 +545,7 @@ fn builtin_normalize_samples(args: Vec<Value>) -> Result<Value> {
                 .iter()
                 .map(|col| {
                     let mut idx: Vec<usize> = (0..n_rows).collect();
-                    idx.sort_by(|&a, &b| {
-                        col[a]
-                            .partial_cmp(&col[b])
-                            .unwrap_or(std::cmp::Ordering::Equal)
-                    });
+                    idx.sort_by(|&a, &b| col[a].order(&col[b]));
                     idx
                 })
                 .collect();

@@ -1168,6 +1168,26 @@ impl Value {
         }
     }
 
+    /// A whole number, such as a position or a count. R and JSON write 100 as
+    /// 100.0, so a Float without a fraction is one.
+    pub fn as_whole(&self) -> Option<i64> {
+        match self {
+            Value::Int(n) => Some(*n),
+            Value::Float(f) if f.fract() == 0.0 && f.abs() < 9e15 => Some(*f as i64),
+            _ => None,
+        }
+    }
+
+    /// A name, such as a chromosome or a gene. A column of names that are all
+    /// numbers, such as chromosomes 1 and 2 or Entrez genes, is read from a
+    /// file as numbers, so a whole number is a name too.
+    pub fn as_name(&self) -> Option<std::borrow::Cow<'_, str>> {
+        match self {
+            Value::Str(s) => Some(s.as_str().into()),
+            other => other.as_whole().map(|n| n.to_string().into()),
+        }
+    }
+
     pub fn as_float(&self) -> Option<f64> {
         match self {
             Value::Float(f) => Some(*f),

@@ -261,7 +261,7 @@ pub(super) fn circos_spec_value(value: &Value, opts: &RecordMap) -> Result<Value
     let mut seen = HashSet::<String>::new();
     for (source_row, row) in segments.rows.iter().enumerate() {
         let name = row[chrom_column]
-            .as_str()
+            .as_name()
             .filter(|name| !name.trim().is_empty())
             .ok_or_else(|| {
                 BioLangError::runtime(
@@ -393,14 +393,14 @@ pub(super) fn circos_spec_value(value: &Value, opts: &RecordMap) -> Result<Value
             bool,
         )>::new();
         for (source_row, row) in table.rows.iter().enumerate() {
-            let chromosome_name = row[track_chrom_column].as_str().ok_or_else(|| {
+            let chromosome_name = row[track_chrom_column].as_name().ok_or_else(|| {
                 BioLangError::runtime(
                     ErrorKind::TypeError,
                     format!("circos() track '{name}' chromosome must be a string"),
                     None,
                 )
             })?;
-            let chromosome_index = *lookup.get(chromosome_name).ok_or_else(|| {
+            let chromosome_index = *lookup.get(chromosome_name.as_ref()).ok_or_else(|| {
                 BioLangError::runtime(
                     ErrorKind::TypeError,
                     format!(
@@ -592,28 +592,28 @@ pub(super) fn circos_spec_value(value: &Value, opts: &RecordMap) -> Result<Value
             Option<String>,
         )>::new();
         for (source_row, row) in table.rows.iter().enumerate() {
-            let source_name = row[source_chrom_column].as_str().ok_or_else(|| {
+            let source_name = row[source_chrom_column].as_name().ok_or_else(|| {
                 BioLangError::runtime(
                     ErrorKind::TypeError,
                     "circos() link chromosome must be a string",
                     None,
                 )
             })?;
-            let target_name = row[target_chrom_column].as_str().ok_or_else(|| {
+            let target_name = row[target_chrom_column].as_name().ok_or_else(|| {
                 BioLangError::runtime(
                     ErrorKind::TypeError,
                     "circos() link chromosome must be a string",
                     None,
                 )
             })?;
-            let source_index = *lookup.get(source_name).ok_or_else(|| {
+            let source_index = *lookup.get(source_name.as_ref()).ok_or_else(|| {
                 BioLangError::runtime(
                     ErrorKind::TypeError,
                     format!("circos() link references unknown chromosome '{source_name}'"),
                     None,
                 )
             })?;
-            let target_index = *lookup.get(target_name).ok_or_else(|| {
+            let target_index = *lookup.get(target_name.as_ref()).ok_or_else(|| {
                 BioLangError::runtime(
                     ErrorKind::TypeError,
                     format!("circos() link references unknown chromosome '{target_name}'"),

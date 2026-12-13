@@ -43,13 +43,13 @@ impl Ranked {
         let mut missing = 0;
         let mut pairs = Vec::with_capacity(table.rows.len());
         for (i, row) in table.rows.iter().enumerate() {
-            let name = match &row[gene] {
-                Value::Str(name) if !name.is_empty() => name.to_string(),
-                Value::Nil | Value::Str(_) => {
+            let name = match (&row[gene], row[gene].as_name()) {
+                (_, Some(name)) if !name.is_empty() => name.into_owned(),
+                (Value::Nil | Value::Str(_), _) => {
                     missing += 1;
                     continue;
                 }
-                other => {
+                (other, _) => {
                     return Err(type_error(
                         func,
                         format!("row {} has no gene name but {}", i + 1, other.type_of()),
@@ -184,7 +184,7 @@ pub(crate) fn parse_gene_set_list(value: &Value, func: &str) -> Result<Vec<(Stri
         let genes = match record.get("genes") {
             Some(Value::List(items)) => items
                 .iter()
-                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .filter_map(|v| v.as_name().map(|name| name.into_owned()))
                 .collect(),
             _ => {
                 return Err(BioLangError::type_error(
@@ -235,12 +235,11 @@ fn strings(value: &Value, func: &str) -> Result<Vec<String>> {
     };
     items
         .iter()
-        .map(|item| match item {
-            Value::Str(s) => Ok(s.to_string()),
-            other => Err(type_error(
-                func,
-                format!("a gene is a string, got {}", other.type_of()),
-            )),
+        .map(|item| {
+            crate::arguments::gene_name(
+                item,
+                &format!("{func}(): a gene is a string, got {}", item.type_of()),
+            )
         })
         .collect()
 }

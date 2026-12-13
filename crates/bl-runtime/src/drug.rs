@@ -3,6 +3,7 @@
 //! Functions: fit_ic50, dose_response_curve, auc_response,
 //! bliss_synergy, loewe_synergy, drug_rank.
 
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
@@ -104,12 +105,7 @@ fn four_pl(conc: f64, ic50: f64, slope: f64, top: f64, bottom: f64) -> f64 {
 fn solve_small(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<Vec<f64>> {
     let n = b.len();
     for col in 0..n {
-        let pivot = (col..n).max_by(|&i, &j| {
-            a[i][col]
-                .abs()
-                .partial_cmp(&a[j][col].abs())
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })?;
+        let pivot = (col..n).max_by(|&i, &j| a[i][col].abs().order(&a[j][col].abs()))?;
         if a[pivot][col].abs() < 1e-300 {
             return None;
         }
@@ -187,7 +183,7 @@ fn builtin_fit_ic50(args: Vec<Value>) -> Result<Value> {
         .copied()
         .filter(|&c| c > 0.0)
         .collect();
-    distinct.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    distinct.sort_by(|a, b| a.order(b));
     distinct.dedup();
     if distinct.len() < 4 {
         return fail(
@@ -206,10 +202,10 @@ fn builtin_fit_ic50(args: Vec<Value>) -> Result<Value> {
     // Start from what the data shows: the response at the lowest and highest
     // dose, and the dose whose response is nearest halfway between them.
     let lowest = (0..concentrations.len())
-        .min_by(|&i, &j| concentrations[i].partial_cmp(&concentrations[j]).unwrap())
+        .min_by(|&i, &j| concentrations[i].order(&concentrations[j]))
         .unwrap();
     let highest = (0..concentrations.len())
-        .max_by(|&i, &j| concentrations[i].partial_cmp(&concentrations[j]).unwrap())
+        .max_by(|&i, &j| concentrations[i].order(&concentrations[j]))
         .unwrap();
     let (top0, bottom0) = (responses[lowest], responses[highest]);
     let half = (top0 + bottom0) / 2.0;
@@ -218,8 +214,7 @@ fn builtin_fit_ic50(args: Vec<Value>) -> Result<Value> {
         .min_by(|&i, &j| {
             (responses[i] - half)
                 .abs()
-                .partial_cmp(&(responses[j] - half).abs())
-                .unwrap()
+                .order(&(responses[j] - half).abs())
         })
         .unwrap();
 
@@ -337,7 +332,7 @@ fn builtin_auc_response(args: Vec<Value>) -> Result<Value> {
         .zip(viabilities.iter())
         .map(|(&c, &v)| (c, v))
         .collect();
-    pairs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    pairs.sort_by(|a, b| a.0.order(&b.0));
 
     let min_c = pairs[0].0;
     let max_c = pairs[pairs.len() - 1].0;
@@ -452,9 +447,9 @@ fn builtin_drug_rank(args: Vec<Value>) -> Result<Value> {
         .collect();
 
     if ascending {
-        indexed.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+        indexed.sort_by(|a, b| a.1.order(&b.1));
     } else {
-        indexed.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+        indexed.sort_by(|a, b| a.1.order_down(&b.1));
     }
 
     let mut out_columns = table.columns.clone();

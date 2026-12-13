@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::value::RecordMap;
 
 pub(super) fn interpolate_viridis(t: f64) -> String {
@@ -163,9 +164,7 @@ pub(super) fn cluster_rows(
             .filter(|v| v.is_finite())
             .sum::<f64>()
             / row_data[b].len().max(1) as f64;
-        mean_a
-            .partial_cmp(&mean_b)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        mean_a.order(&mean_b)
     });
     let orig_rows = row_data.clone();
     let orig_labels = row_labels.clone();

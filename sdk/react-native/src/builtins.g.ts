@@ -2490,7 +2490,7 @@ export interface BioLangBuiltins {
    */
   format(template: unknown, ...values: unknown[]): BioJsValue;
   /**
-   * Returns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a missing length counts as 1000.
+   * Returns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a gene without a length is an error.
    *
    * BioLang: `fpkm(counts, lengths, total_reads) → Table`
    */

@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::value::RecordMap;
 
 /// Type 7 quantiles — R's default, and what this runtime's `quantile()` gives.
@@ -1333,7 +1334,7 @@ pub(super) fn builtin_density_plot(args: Vec<Value>) -> Result<Value> {
     let title = get_opt_str(&opts, "title", "Density").to_string();
 
     let mut values = numeric_list(&args[0], "density_plot")?;
-    values.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    values.sort_by(|a, b| a.order(b));
 
     let bandwidth =
         get_opt_f64(&opts, "bandwidth", silverman_bandwidth(&values)).max(f64::MIN_POSITIVE);

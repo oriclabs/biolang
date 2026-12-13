@@ -3911,6 +3911,32 @@ impl Interpreter {
         ))
     }
 
+    /// Sorts with a compare function of the script: below 0 puts the first of
+    /// the two before the second.
+    fn sort_compared(
+        &mut self,
+        items: Vec<Value>,
+        func: &Value,
+        name: &str,
+        span: bl_core::span::Span,
+    ) -> Result<Vec<Value>> {
+        bl_core::sorting::sort_with(items, |a, b| {
+            let difference = match self.call_value(func, vec![a.clone(), b.clone()], span)? {
+                Value::Int(n) => n as f64,
+                Value::Float(n) => n,
+                _ => {
+                    return Err(BioLangError::type_error(
+                        format!("{name} compare function must return Int or Float"),
+                        Some(span),
+                    ))
+                }
+            };
+            Ok(difference
+                .partial_cmp(&0.0)
+                .unwrap_or(std::cmp::Ordering::Equal))
+        })
+    }
+
     fn call_value(
         &mut self,
         func: &Value,
@@ -4483,58 +4509,15 @@ impl Interpreter {
                 };
                 if args.len() == 2 {
                     let func = args[1].clone();
-                    let mut err = None;
-                    Arc::make_mut(&mut items).sort_by(|a, b| {
-                        if err.is_some() {
-                            return std::cmp::Ordering::Equal;
-                        }
-                        match self.call_value(&func, vec![a.clone(), b.clone()], span) {
-                            Ok(Value::Int(n)) if n < 0 => std::cmp::Ordering::Less,
-                            Ok(Value::Int(n)) if n > 0 => std::cmp::Ordering::Greater,
-                            Ok(Value::Int(_)) => std::cmp::Ordering::Equal,
-                            Ok(Value::Float(n)) if n < 0.0 => std::cmp::Ordering::Less,
-                            Ok(Value::Float(n)) if n > 0.0 => std::cmp::Ordering::Greater,
-                            Ok(Value::Float(_)) => std::cmp::Ordering::Equal,
-                            Ok(_) => {
-                                err = Some(BioLangError::type_error(
-                                    "sort compare function must return Int or Float",
-                                    Some(span),
-                                ));
-                                std::cmp::Ordering::Equal
-                            }
-                            Err(e) => {
-                                err = Some(e);
-                                std::cmp::Ordering::Equal
-                            }
-                        }
-                    });
-                    if let Some(e) = err {
-                        return Err(e);
-                    }
+                    items = self
+                        .sort_compared(items.to_vec(), &func, "sort", span)?
+                        .into();
                 } else {
-                    let mut err = None;
-                    Arc::make_mut(&mut items).sort_by(|a, b| {
-                        if err.is_some() {
-                            return std::cmp::Ordering::Equal;
-                        }
-                        match (a, b) {
-                            (Value::Int(a), Value::Int(b)) => a.cmp(b),
-                            (Value::Float(a), Value::Float(b)) => {
-                                a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
-                            }
-                            (Value::Str(a), Value::Str(b)) => a.cmp(b),
-                            _ => {
-                                err = Some(BioLangError::type_error(
-                                    "cannot compare values for sorting",
-                                    Some(span),
-                                ));
-                                std::cmp::Ordering::Equal
-                            }
-                        }
-                    });
-                    if let Some(e) = err {
-                        return Err(e);
-                    }
+                    bl_core::sorting::sort_alike(Arc::make_mut(&mut items).as_mut_slice())
+                        .map_err(|mut e| {
+                            e.span.get_or_insert(span);
+                            e
+                        })?;
                 }
                 Ok(Value::List(items))
             }
@@ -5353,7 +5336,13 @@ impl Interpreter {
                     _ => vec![args[1].clone()],
                 };
                 let iterations = match &args[2] {
-                    Value::Int(n) => *n as usize,
+                    Value::Int(n) if *n >= 0 => *n as usize,
+                    Value::Int(n) => {
+                        return Err(BioLangError::type_error(
+                            format!("bench() iterations must not be negative, got {n}"),
+                            Some(span),
+                        ))
+                    }
                     other => {
                         return Err(BioLangError::type_error(
                             format!("bench() iterations must be Int, got {}", other.type_of()),
@@ -5362,7 +5351,7 @@ impl Interpreter {
                     }
                 };
 
-                let mut times = Vec::with_capacity(iterations);
+                let mut times = Vec::new();
                 for _ in 0..iterations {
                     let start = std::time::Instant::now();
                     let _ = self.call_value(&func, call_args.clone(), span)?;
@@ -5655,34 +5644,7 @@ impl Interpreter {
                         }
                     };
                     let (mut items, is_table, cols) = coll_to_items(&args[0])?;
-                    let mut err = None;
-                    items.sort_by(|a, b| {
-                        if err.is_some() {
-                            return std::cmp::Ordering::Equal;
-                        }
-                        match self.call_value(&func, vec![a.clone(), b.clone()], span) {
-                            Ok(Value::Int(n)) if n < 0 => std::cmp::Ordering::Less,
-                            Ok(Value::Int(n)) if n > 0 => std::cmp::Ordering::Greater,
-                            Ok(Value::Int(_)) => std::cmp::Ordering::Equal,
-                            Ok(Value::Float(n)) if n < 0.0 => std::cmp::Ordering::Less,
-                            Ok(Value::Float(n)) if n > 0.0 => std::cmp::Ordering::Greater,
-                            Ok(Value::Float(_)) => std::cmp::Ordering::Equal,
-                            Ok(_) => {
-                                err = Some(BioLangError::type_error(
-                                    "sort_by compare function must return Int or Float",
-                                    Some(span),
-                                ));
-                                std::cmp::Ordering::Equal
-                            }
-                            Err(e) => {
-                                err = Some(e);
-                                std::cmp::Ordering::Equal
-                            }
-                        }
-                    });
-                    if let Some(e) = err {
-                        return Err(e);
-                    }
+                    items = self.sort_compared(items, &func, "sort_by", span)?;
                     if is_table {
                         // Convert records back to table rows
                         let mut rows = bl_core::memory::list(items.len())?;
@@ -5704,30 +5666,7 @@ impl Interpreter {
                     // A list key, such as [r.chrom, r.start], orders by its first
                     // element and breaks ties with the next; a shorter list that
                     // matches so far comes first.
-                    fn cmp_keys(ka: &Value, kb: &Value) -> std::cmp::Ordering {
-                        use std::cmp::Ordering;
-                        match (ka, kb) {
-                            (Value::Int(a), Value::Int(b)) => a.cmp(b),
-                            (Value::Float(a), Value::Float(b)) => {
-                                a.partial_cmp(b).unwrap_or(Ordering::Equal)
-                            }
-                            (Value::Int(a), Value::Float(b)) => {
-                                (*a as f64).partial_cmp(b).unwrap_or(Ordering::Equal)
-                            }
-                            (Value::Float(a), Value::Int(b)) => {
-                                a.partial_cmp(&(*b as f64)).unwrap_or(Ordering::Equal)
-                            }
-                            (Value::Str(a), Value::Str(b)) => a.cmp(b),
-                            (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
-                            (Value::List(a), Value::List(b)) => a
-                                .iter()
-                                .zip(b.iter())
-                                .map(|(x, y)| cmp_keys(x, y))
-                                .find(|order| *order != Ordering::Equal)
-                                .unwrap_or_else(|| a.len().cmp(&b.len())),
-                            _ => Ordering::Equal,
-                        }
-                    }
+                    let cmp_keys = bl_core::sorting::value_order;
                     match &args[0] {
                         Value::List(l) => {
                             let items = l.clone();
@@ -6577,71 +6516,16 @@ impl Interpreter {
 
                 if args.len() == 2 {
                     let func = self.eval_expr(&args[1].value)?;
-                    let mut err = None;
-                    Arc::make_mut(&mut items).sort_by(|a, b| {
-                        if err.is_some() {
-                            return std::cmp::Ordering::Equal;
-                        }
-                        match self.call_value(&func, vec![a.clone(), b.clone()], span) {
-                            Ok(Value::Int(n)) => {
-                                if n < 0 {
-                                    std::cmp::Ordering::Less
-                                } else if n > 0 {
-                                    std::cmp::Ordering::Greater
-                                } else {
-                                    std::cmp::Ordering::Equal
-                                }
-                            }
-                            Ok(Value::Float(n)) => {
-                                if n < 0.0 {
-                                    std::cmp::Ordering::Less
-                                } else if n > 0.0 {
-                                    std::cmp::Ordering::Greater
-                                } else {
-                                    std::cmp::Ordering::Equal
-                                }
-                            }
-                            Ok(_) => {
-                                err = Some(BioLangError::type_error(
-                                    "sort compare function must return Int or Float",
-                                    Some(span),
-                                ));
-                                std::cmp::Ordering::Equal
-                            }
-                            Err(e) => {
-                                err = Some(e);
-                                std::cmp::Ordering::Equal
-                            }
-                        }
-                    });
-                    if let Some(e) = err {
-                        return Err(e);
-                    }
+                    items = self
+                        .sort_compared(items.to_vec(), &func, "sort", span)?
+                        .into();
                 } else {
                     // Default sort
-                    let mut err = None;
-                    Arc::make_mut(&mut items).sort_by(|a, b| {
-                        if err.is_some() {
-                            return std::cmp::Ordering::Equal;
-                        }
-                        match (a, b) {
-                            (Value::Int(a), Value::Int(b)) => a.cmp(b),
-                            (Value::Float(a), Value::Float(b)) => {
-                                a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
-                            }
-                            (Value::Str(a), Value::Str(b)) => a.cmp(b),
-                            _ => {
-                                err = Some(BioLangError::type_error(
-                                    "cannot compare values for sorting",
-                                    Some(span),
-                                ));
-                                std::cmp::Ordering::Equal
-                            }
-                        }
-                    });
-                    if let Some(e) = err {
-                        return Err(e);
-                    }
+                    bl_core::sorting::sort_alike(Arc::make_mut(&mut items).as_mut_slice())
+                        .map_err(|mut e| {
+                            e.span.get_or_insert(span);
+                            e
+                        })?;
                 }
                 Ok(Value::List(items))
             }

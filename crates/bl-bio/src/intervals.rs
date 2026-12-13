@@ -1,6 +1,9 @@
+use bio_core::interval_ops::overlaps;
 use bio_core::{GenomicInterval, Strand};
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::{Arity, Table, Value};
+use std::borrow::Cow;
+use std::collections::BTreeSet;
 
 /// Returns interval-related builtin registrations.
 pub fn interval_builtin_list() -> Vec<(&'static str, Arity)> {
@@ -67,9 +70,8 @@ fn get_interval_cols(table: &Table, func: &str) -> Result<(usize, usize, usize)>
 /// and `mutate`. A table whose columns were renamed is not judged.
 pub fn mismatch_warnings(func: &str, a: &Table, aci: usize, b: &Table, bci: usize) -> Vec<String> {
     let mut warnings = Vec::new();
-    let a_names = distinct_names(a, aci);
-    let b_names = distinct_names(b, bci);
-    if let Some(warning) = name_mismatch(func, &a_names, &b_names) {
+    let (a_names, b_names) = (names(a, aci), names(b, bci));
+    if let Some(warning) = name_mismatch(func, &distinct(&a_names), &distinct(&b_names)) {
         warnings.push(warning);
     }
     let style = |table: &Table, ci: usize| match table.columns[ci].as_str() {
@@ -87,15 +89,18 @@ pub fn mismatch_warnings(func: &str, a: &Table, aci: usize, b: &Table, bci: usiz
     warnings
 }
 
-fn distinct_names(table: &Table, ci: usize) -> std::collections::BTreeSet<&str> {
+/// The names in a column.
+pub fn names(table: &Table, column: usize) -> Vec<Cow<'_, str>> {
     table
         .rows
         .iter()
-        .filter_map(|row| match &row[ci] {
-            Value::Str(s) => Some(s.as_str()),
-            _ => None,
-        })
+        .filter_map(|row| row[column].as_name())
         .collect()
+}
+
+/// The different names among `names`, for [`name_mismatch`].
+pub fn distinct<'a>(names: &'a [Cow<'a, str>]) -> BTreeSet<&'a str> {
+    names.iter().map(|name| name.as_ref()).collect()
 }
 
 /// See [`bio_core::chrom_names::name_mismatch`].
@@ -108,15 +113,36 @@ pub fn warn_once(warnings: Vec<String>) {
     }
 }
 
-/// Extract interval data from a row.
-fn row_interval(row: &[Value], ci: usize, si: usize, ei: usize) -> Option<(String, i64, i64)> {
-    let chrom = match &row[ci] {
-        Value::Str(s) => s.clone(),
-        _ => return None,
-    };
-    let start = row[si].as_int()?;
-    let end = row[ei].as_int()?;
-    Some((chrom, start, end))
+/// The interval of every row of a table. A row without a usable one is an
+/// error: leaving it out would give an answer with rows missing.
+fn table_to_intervals(table: &Table, func: &str) -> Result<Vec<GenomicInterval>> {
+    let (ci, si, ei) = get_interval_cols(table, func)?;
+    table
+        .rows
+        .iter()
+        .enumerate()
+        .map(
+            |(i, row)| match (row[ci].as_name(), row[si].as_whole(), row[ei].as_whole()) {
+                (Some(chrom), Some(start), Some(end)) => Ok(GenomicInterval {
+                    chrom: chrom.into_owned(),
+                    start,
+                    end,
+                    strand: Strand::Unknown,
+                }),
+                _ => Err(BioLangError::type_error(
+                    format!(
+                        "{func}(): row {} is not an interval: {} is {}, start is {} and end is {}",
+                        i + 1,
+                        table.columns[ci],
+                        row[ci],
+                        row[si],
+                        row[ei]
+                    ),
+                    None,
+                )),
+            },
+        )
+        .collect()
 }
 
 fn require_table<'a>(val: &'a Value, func: &str) -> Result<&'a Table> {
@@ -127,24 +153,6 @@ fn require_table<'a>(val: &'a Value, func: &str) -> Result<&'a Table> {
             None,
         )),
     }
-}
-
-fn to_genomic(chrom: &str, start: i64, end: i64) -> GenomicInterval {
-    GenomicInterval {
-        chrom: chrom.to_string(),
-        start,
-        end,
-        strand: Strand::Unknown,
-    }
-}
-
-/// Collect all intervals from a table as GenomicIntervals.
-fn table_to_intervals(table: &Table, ci: usize, si: usize, ei: usize) -> Vec<GenomicInterval> {
-    table
-        .rows
-        .iter()
-        .filter_map(|row| row_interval(row, ci, si, ei).map(|(c, s, e)| to_genomic(&c, s, e)))
-        .collect()
 }
 
 fn intervals_to_table(intervals: Vec<GenomicInterval>) -> Value {
@@ -167,35 +175,26 @@ fn intervals_to_table(intervals: Vec<GenomicInterval>) -> Value {
 fn builtin_intersect(args: Vec<Value>) -> Result<Value> {
     let a = require_table(&args[0], "intersect")?;
     let b = require_table(&args[1], "intersect")?;
-    let (aci, asi, aei) = get_interval_cols(a, "intersect")?;
-    let (bci, bsi, bei) = get_interval_cols(b, "intersect")?;
+    let (aci, _, _) = get_interval_cols(a, "intersect")?;
+    let (bci, _, _) = get_interval_cols(b, "intersect")?;
     warn_once(mismatch_warnings("intersect", a, aci, b, bci));
 
-    let b_intervals = table_to_intervals(b, bci, bsi, bei);
-
-    let mut result_rows: Vec<Vec<Value>> = Vec::new();
-    for arow in a.rows.iter() {
-        if let Some((achrom, astart, aend)) = row_interval(arow, aci, asi, aei) {
-            let a_iv = to_genomic(&achrom, astart, aend);
-            if b_intervals
-                .iter()
-                .any(|bi| bio_core::interval_ops::overlaps(&a_iv, bi))
-            {
-                result_rows.push(arow.to_vec());
-            }
-        }
-    }
-
-    Ok(Value::Table(Table::new(a.columns.clone(), result_rows)))
+    let b_intervals = table_to_intervals(b, "intersect")?;
+    let rows = a
+        .rows
+        .iter()
+        .zip(table_to_intervals(a, "intersect")?)
+        .filter(|(_, iv)| b_intervals.iter().any(|b| overlaps(iv, b)))
+        .map(|(row, _)| row.to_vec())
+        .collect();
+    Ok(Value::Table(Table::new(a.columns.clone(), rows)))
 }
 
 // ── merge_intervals(table) ──────────────────────────────────────────
 
 fn builtin_merge_intervals(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "merge_intervals")?;
-    let (ci, si, ei) = get_interval_cols(table, "merge_intervals")?;
-
-    let intervals = table_to_intervals(table, ci, si, ei);
+    let intervals = table_to_intervals(table, "merge_intervals")?;
     let merged = bio_core::interval_ops::merge(&intervals);
     Ok(intervals_to_table(merged))
 }
@@ -205,26 +204,19 @@ fn builtin_merge_intervals(args: Vec<Value>) -> Result<Value> {
 fn builtin_subtract(args: Vec<Value>) -> Result<Value> {
     let a = require_table(&args[0], "subtract")?;
     let b = require_table(&args[1], "subtract")?;
-    let (aci, asi, aei) = get_interval_cols(a, "subtract")?;
-    let (bci, bsi, bei) = get_interval_cols(b, "subtract")?;
+    let (aci, _, _) = get_interval_cols(a, "subtract")?;
+    let (bci, _, _) = get_interval_cols(b, "subtract")?;
     warn_once(mismatch_warnings("subtract", a, aci, b, bci));
 
-    let b_intervals = table_to_intervals(b, bci, bsi, bei);
-
-    let mut result_rows: Vec<Vec<Value>> = Vec::new();
-    for arow in a.rows.iter() {
-        if let Some((achrom, astart, aend)) = row_interval(arow, aci, asi, aei) {
-            let a_iv = to_genomic(&achrom, astart, aend);
-            if !b_intervals
-                .iter()
-                .any(|bi| bio_core::interval_ops::overlaps(&a_iv, bi))
-            {
-                result_rows.push(arow.to_vec());
-            }
-        }
-    }
-
-    Ok(Value::Table(Table::new(a.columns.clone(), result_rows)))
+    let b_intervals = table_to_intervals(b, "subtract")?;
+    let rows = a
+        .rows
+        .iter()
+        .zip(table_to_intervals(a, "subtract")?)
+        .filter(|(_, iv)| !b_intervals.iter().any(|b| overlaps(iv, b)))
+        .map(|(row, _)| row.to_vec())
+        .collect();
+    Ok(Value::Table(Table::new(a.columns.clone(), rows)))
 }
 
 // ── closest(table_a, table_b) ───────────────────────────────────────
@@ -232,50 +224,41 @@ fn builtin_subtract(args: Vec<Value>) -> Result<Value> {
 fn builtin_closest(args: Vec<Value>) -> Result<Value> {
     let a = require_table(&args[0], "closest")?;
     let b = require_table(&args[1], "closest")?;
-    let (aci, asi, aei) = get_interval_cols(a, "closest")?;
-    let (bci, bsi, bei) = get_interval_cols(b, "closest")?;
+    let (aci, _, _) = get_interval_cols(a, "closest")?;
+    let (bci, _, _) = get_interval_cols(b, "closest")?;
     warn_once(mismatch_warnings("closest", a, aci, b, bci));
 
-    let a_intervals = table_to_intervals(a, aci, asi, aei);
-    let b_intervals = table_to_intervals(b, bci, bsi, bei);
+    let a_intervals = table_to_intervals(a, "closest")?;
+    let b_intervals = table_to_intervals(b, "closest")?;
 
     let distances = bio_core::interval_ops::closest_distance(&a_intervals, &b_intervals);
 
     let mut out_cols = a.columns.clone();
     out_cols.push("distance".to_string());
-
-    let mut result_rows: Vec<Vec<Value>> = Vec::new();
-    // Map distances back to rows (distances are indexed by position in a_intervals,
-    // which matches filtered rows that had valid intervals)
-    let mut dist_iter = distances.into_iter();
-    for arow in a.rows.iter() {
-        if row_interval(arow, aci, asi, aei).is_some() {
-            let (_idx, dist) = dist_iter.next().unwrap();
-            let mut row = arow.to_vec();
-            row.push(dist.map(Value::Int).unwrap_or(Value::Nil));
-            result_rows.push(row);
-        }
-    }
-
-    Ok(Value::Table(Table::new(out_cols, result_rows)))
+    let rows = a
+        .rows
+        .iter()
+        .zip(distances)
+        .map(|(row, (_, distance))| {
+            let mut row = row.to_vec();
+            row.push(distance.map_or(Value::Nil, Value::Int));
+            row
+        })
+        .collect();
+    Ok(Value::Table(Table::new(out_cols, rows)))
 }
 
 // ── flank(table, size) ──────────────────────────────────────────────
 
 fn builtin_flank(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "flank")?;
-    let size = match &args[1] {
-        Value::Int(n) => *n,
-        other => {
-            return Err(BioLangError::type_error(
-                format!("flank() size must be Int, got {}", other.type_of()),
-                None,
-            ))
-        }
-    };
-    let (ci, si, ei) = get_interval_cols(table, "flank")?;
-
-    let intervals = table_to_intervals(table, ci, si, ei);
+    let size = args[1].as_whole().ok_or_else(|| {
+        BioLangError::type_error(
+            format!("flank() size must be Int, got {}", args[1].type_of()),
+            None,
+        )
+    })?;
+    let intervals = table_to_intervals(table, "flank")?;
     let flank_pairs = bio_core::interval_ops::flanks(&intervals, size, size);
 
     let columns = vec!["chrom".to_string(), "start".to_string(), "end".to_string()];

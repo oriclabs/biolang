@@ -4,6 +4,7 @@
 //! renders byte for byte as it did before.
 
 use super::*;
+use bl_core::bio_core::number_order::NumberOrder;
 use bl_core::value::RecordMap;
 
 pub(super) fn builtin_oncoprint(args: Vec<Value>) -> Result<Value> {
@@ -545,7 +546,7 @@ pub(super) fn builtin_sequence_logo(args: Vec<Value>) -> Result<Value> {
         let ic = max_bits - entropy;
         let mut chars: Vec<(char, f64)> =
             counts.iter().map(|(&ch, &c)| (ch, (c / n) * ic)).collect();
-        chars.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+        chars.sort_by(|a, b| a.1.order(&b.1));
         positions.push(chars);
     }
 

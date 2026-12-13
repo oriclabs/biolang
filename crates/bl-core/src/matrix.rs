@@ -1,3 +1,4 @@
+use bio_core::number_order::NumberOrder;
 use std::fmt;
 
 /// Row-major dense matrix of f64 values.
@@ -466,11 +467,7 @@ impl Matrix {
 
         // Sort by descending singular value
         let mut indices: Vec<usize> = (0..n).collect();
-        indices.sort_by(|&a, &b| {
-            singular_unsorted[b]
-                .partial_cmp(&singular_unsorted[a])
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        indices.sort_by(|&a, &b| singular_unsorted[b].order(&singular_unsorted[a]));
 
         let singular: Vec<f64> = indices.iter().map(|&i| singular_unsorted[i]).collect();
 

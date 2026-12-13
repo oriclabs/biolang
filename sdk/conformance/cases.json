@@ -278,6 +278,19 @@
       "steps": [
         { "call": "parse_salmon", "args": ["Name\tLength\tEffectiveLength\tTPM\tNumReads\nt1\t1023\t900"], "expect": { "ok": false, "error_contains": "line 2: it has 3 columns" } }
       ]
+    },
+    {
+      "name": "positions with a decimal point and chromosomes that are numbers are intervals",
+      "steps": [
+        { "eval": "let peaks = table([{chrom: 1, start: 100.0, end: 200.0}, {chrom: 1, start: 150.0, end: 260.0}])", "expect": { "ok": true } },
+        { "eval": "merge_intervals(peaks) |> map(|r| f\"{r.chrom}:{r.start}-{r.end}\") |> join(\" \")", "expect": { "ok": true, "value": "1:100-260" } }
+      ]
+    },
+    {
+      "name": "the probability of a large count",
+      "steps": [
+        { "eval": "round(pbinom(500, 2000, 0.25) * 1000000)", "expect": { "ok": true, "value": 512014 } }
+      ]
     }
   ]
 }

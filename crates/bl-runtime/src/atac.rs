@@ -554,10 +554,10 @@ fn for_each_fragment(
                     })
                     .unwrap_or(1.0);
                 f(
-                    str_col(&row[ci_chrom]),
+                    &str_col(&row[ci_chrom]),
                     to_i64(&row[ci_start]),
                     to_i64(&row[ci_end]),
-                    str_col(&row[ci_bc]),
+                    &str_col(&row[ci_bc]),
                     count,
                 );
             }
@@ -578,11 +578,8 @@ fn require_named_col(t: &Table, name: &str, func: &str) -> Result<usize> {
     })
 }
 
-fn str_col(v: &Value) -> &str {
-    match v {
-        Value::Str(s) => s,
-        _ => "",
-    }
+fn str_col(v: &Value) -> std::borrow::Cow<'_, str> {
+    v.as_name().unwrap_or_default()
 }
 
 fn opt_barcode_list(v: Option<&Value>, func: &str) -> Result<Option<Vec<String>>> {
@@ -775,7 +772,7 @@ fn builtin_atac_tss_qc(args: Vec<Value>) -> Result<Value> {
     let mut flank_index = RegionIndex::new();
     for row in tss.rows.iter() {
         let chrom = str_col(&row[ci_chrom]);
-        if matches!(chrom, "chrM" | "MT" | "Mt") {
+        if matches!(chrom.as_ref(), "chrM" | "MT" | "Mt") {
             continue;
         }
         let position = if let Some(column) = ci_position {
@@ -799,17 +796,17 @@ fn builtin_atac_tss_qc(args: Vec<Value>) -> Result<Value> {
         } else {
             (position.saturating_sub(499), position.saturating_add(502))
         };
-        center_index.push(chrom, center_start, center_end, 0);
+        center_index.push(&chrom, center_start, center_end, 0);
         // The first and last 100 cut-matrix columns become these raw fragment
         // coordinate windows after Signac's start+1 transform.
         flank_index.push(
-            chrom,
+            &chrom,
             position.saturating_sub(extension).saturating_add(2),
             position.saturating_sub(extension).saturating_add(102),
             0,
         );
         flank_index.push(
-            chrom,
+            &chrom,
             position.saturating_add(extension).saturating_sub(97),
             position.saturating_add(extension).saturating_add(3),
             0,
@@ -1113,7 +1110,7 @@ fn builtin_peak_matrix(args: Vec<Value>) -> Result<Value> {
             Some(ni) if !str_col(&row[ni]).is_empty() => str_col(&row[ni]).to_string(),
             _ => format!("{chrom}:{start}-{end}"),
         };
-        index.push(chrom, start, end, i as u32);
+        index.push(&chrom, start, end, i as u32);
         names.push(name);
     }
 
@@ -1150,7 +1147,7 @@ fn builtin_peak_matrix_sparse(args: Vec<Value>) -> Result<Value> {
             Some(column) if !str_col(&row[column]).is_empty() => str_col(&row[column]).to_string(),
             _ => format!("{chrom}:{start}-{end}"),
         };
-        index.push(chrom, start, end, row_index as u32);
+        index.push(&chrom, start, end, row_index as u32);
         names.push(name);
     }
     count_into_object(&src, func, index, names, whitelist, true)
@@ -1273,7 +1270,7 @@ fn builtin_atac_peak_qc(args: Vec<Value>) -> Result<Value> {
             let bs = require_named_col(regions, "start", func)?;
             let be = require_named_col(regions, "end", func)?;
             for row in regions.rows.iter() {
-                blacklist.push(str_col(&row[bc]), to_i64(&row[bs]), to_i64(&row[be]), 0);
+                blacklist.push(&str_col(&row[bc]), to_i64(&row[bs]), to_i64(&row[be]), 0);
             }
         }
         Some(_) => {
@@ -1287,7 +1284,7 @@ fn builtin_atac_peak_qc(args: Vec<Value>) -> Result<Value> {
     let mut is_blacklisted = vec![false; matrix.ncol];
     for (column, row) in peaks.rows.iter().enumerate() {
         blacklist.for_each_overlap(
-            str_col(&row[ci_chrom]),
+            &str_col(&row[ci_chrom]),
             to_i64(&row[ci_start]),
             to_i64(&row[ci_end]),
             |_| is_blacklisted[column] = true,
@@ -1808,7 +1805,7 @@ fn builtin_atac_filter_peaks(args: Vec<Value>) -> Result<Value> {
                 let end_column = require_named_col(table, "end", func)?;
                 for row in table.rows.iter() {
                     blacklist.push(
-                        str_col(&row[chrom_column]),
+                        &str_col(&row[chrom_column]),
                         to_i64(&row[start_column]),
                         to_i64(&row[end_column]),
                         0,
@@ -1836,11 +1833,11 @@ fn builtin_atac_filter_peaks(args: Vec<Value>) -> Result<Value> {
         if width <= min_width || width >= max_width {
             continue;
         }
-        if standard_only && !is_human_standard_chromosome(chrom) {
+        if standard_only && !is_human_standard_chromosome(&chrom) {
             continue;
         }
         let mut blocked = false;
-        blacklist.for_each_overlap(chrom, start, end, |_| blocked = true);
+        blacklist.for_each_overlap(&chrom, start, end, |_| blocked = true);
         if !blocked {
             rows.push(row.clone());
         }
@@ -1918,7 +1915,7 @@ fn builtin_gene_activity(args: Vec<Value>) -> Result<Value> {
             names.push(label.to_string());
             next
         });
-        index.push(chrom, rstart.max(0), rend, col);
+        index.push(&chrom, rstart.max(0), rend, col);
     }
 
     count_into_object(&src, func, index, names, whitelist, false)
