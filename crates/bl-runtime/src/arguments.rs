@@ -98,3 +98,11 @@ pub(crate) fn flag_or(
         )),
     }
 }
+
+/// A gene given by its name, or by a number such as an Entrez id.
+pub(crate) fn gene_name(value: &Value, otherwise: &str) -> Result<String> {
+    value
+        .as_name()
+        .map(|name| name.into_owned())
+        .ok_or_else(|| BioLangError::type_error(otherwise.to_string(), None))
+}

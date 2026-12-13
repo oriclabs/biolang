@@ -119,14 +119,6 @@ fn normalized_es(es: f64, null_es: &[f64]) -> f64 {
     }
 }
 
-/// A gene given by its name, or by a number such as an Entrez id.
-pub(crate) fn gene_name(value: &Value, otherwise: &str) -> Result<String> {
-    value
-        .as_name()
-        .map(|name| name.into_owned())
-        .ok_or_else(|| BioLangError::type_error(otherwise.to_string(), None))
-}
-
 /// enrich(genes: List[Str], gene_sets: Map{name → List[Str]}, bg_size: Int) → Table
 /// Shared by `enrich` and `ora`; `func` is the name the caller used, so an
 /// ora() mistake is not reported against enrich().
@@ -134,7 +126,7 @@ fn builtin_enrich(args: Vec<Value>, func: &str) -> Result<Value> {
     let genes: Vec<String> = match &args[0] {
         Value::List(items) => items
             .iter()
-            .map(|v| gene_name(v, &format!("{func}() genes must be List of Str")))
+            .map(|v| crate::arguments::gene_name(v, &format!("{func}() genes must be List of Str")))
             .collect::<Result<Vec<_>>>()?,
         _ => {
             return Err(BioLangError::type_error(

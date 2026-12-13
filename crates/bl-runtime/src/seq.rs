@@ -1924,7 +1924,7 @@ fn builtin_go_enrichment(args: &[Value]) -> Result<Value> {
                     "go_enrichment() gene list must contain strings, got {}",
                     v.type_of()
                 );
-                Ok(crate::enrich::gene_name(v, &otherwise)?.to_uppercase())
+                Ok(crate::arguments::gene_name(v, &otherwise)?.to_uppercase())
             })
             .collect::<Result<Vec<_>>>()?,
         other => {

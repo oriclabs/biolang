@@ -236,7 +236,7 @@ fn strings(value: &Value, func: &str) -> Result<Vec<String>> {
     items
         .iter()
         .map(|item| {
-            crate::enrich::gene_name(
+            crate::arguments::gene_name(
                 item,
                 &format!("{func}(): a gene is a string, got {}", item.type_of()),
             )
