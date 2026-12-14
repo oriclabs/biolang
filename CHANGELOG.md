@@ -19,6 +19,15 @@ of them need to be worked out again.
   pull the dispersion trend down. Genes with an adjusted p-value below 0.05 in
   airway (8 samples): 3,858, where DESeq2 finds 4,000 and 1.9.0 found 5,361. In
   pasilla (7 samples): 1,064, where DESeq2 finds 1,080 and 1.9.0 found 1,329.
+- **Random numbers in parallel work were the same in every thread.** `par_map()`
+  and `par_filter()` start several threads, and each began with the same number,
+  whatever `set_seed()` said. A bootstrap or a permutation test run with
+  `par_map()` repeated one draw, so its spread was far too small and its p-values
+  meant nothing. The same was true of `async` functions under `await_all()`, of
+  generators (`fn*`), and of `map()` and `filter()` on a stream. Each item now
+  has random numbers of its own. They follow from the seed, and do not depend on
+  how many threads the computer has. `map()` on a list was right and gives the
+  same numbers as before.
 - `sc_pca()` could stop before its last components were right, on data whose
   later components explain about as much as each other, as in real single-cell
   data. It said so in `converged`. It now goes on until they are right. On the
