@@ -230,6 +230,7 @@ export const WASM_API_COVERAGE = Object.freeze({
   validate_import: "BioLangSession.validateImport",
   transpile_javascript: "BioLangSession.transpileJavaScript",
   WasmSession: "BioLangSession isolated interpreter ownership",
+  memory_ran_out: "MemoryError after a WebAssembly trap",
 });
 
 export function normalizeRunResult(parsed) {
