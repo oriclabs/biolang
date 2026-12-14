@@ -1,0 +1,70 @@
+name: Flutter hang (temporary)
+
+# Not for main. Runs the Flutter iOS test by turns with the libraries of 1.9.1
+# and of 1.10 on one Mac, and records where the app is when nothing is heard.
+on:
+  push:
+    branches: [flutter-hang]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  turns:
+    name: Turns ${{ matrix.round }}
+    runs-on: macos-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+      - uses: actions/checkout@v4
+        with:
+          ref: f68a7466
+          path: old
+      - uses: actions/checkout@v4
+        with:
+          ref: 9868ed4cef63430875aba57174c9583fb27a17dc
+          path: new
+      - uses: actions/download-artifact@v4
+        with:
+          name: biolang-c-ios
+          path: old/c-ios
+          run-id: 49193981058
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: biolang-c-ios
+          path: new/c-ios
+          run-id: 49334319621
+          github-token: ${{ github.token }}
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: The releases, on disk
+        run: |
+          for side in old new; do
+            (
+              cd "$side"
+              rel="$RUNNER_TEMP/release-$side"
+              mkdir -p "$rel"
+              cp c-ios/dylib/libbiolang-*.dylib "$rel/"
+              (cd "$rel" && shasum -a 256 * > sdk-checksums.sha256)
+              node scripts/write-dart-prebuilt.mjs --partial --base-url "file://$rel/" --checksums "$rel/sdk-checksums.sha256"
+              cd sdk/dart/flutter_example
+              perl -0pi -e 's/(\n      jobs: 2\n)/$1      from_source: false\n/' pubspec.yaml
+              grep -q '^      from_source: false$' pubspec.yaml
+            )
+          done
+      - name: Turns
+        run: python3 tools/.github/flutter-hang.py ${{ matrix.round }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: turns-${{ matrix.round }}
+          path: logs
