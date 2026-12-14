@@ -354,6 +354,12 @@ mod memory {
     }
 
     impl Answers {
+        /// Removes every answer and says how many there were.
+        pub fn clear(&mut self) -> usize {
+            self.bytes = 0;
+            self.kept.drain().count()
+        }
+
         pub fn get(&mut self, key: &str, now: f64, ttl_ms: f64) -> Option<String> {
             let (came, body) = self.kept.get(key)?;
             if now - came < ttl_ms {
@@ -387,7 +393,7 @@ mod memory {
     }
 
     #[cfg(target_arch = "wasm32")]
-    pub(super) use here::{forget, get, put};
+    pub(super) use here::{clear, forget, get, put};
 
     #[cfg(target_arch = "wasm32")]
     mod here {
@@ -418,11 +424,19 @@ mod memory {
             let key = cache_key(url, headers);
             ANSWERS.with(|answers| answers.borrow_mut().forget(&key));
         }
+
+        pub fn clear() -> usize {
+            ANSWERS.with(|answers| answers.borrow_mut().clear())
+        }
     }
 }
 
-/// Remove all cached API responses from the default cache directory.
+/// Remove all cached API responses from the default cache directory, or from
+/// memory in WebAssembly.
 pub fn clear() -> std::io::Result<usize> {
+    #[cfg(target_arch = "wasm32")]
+    return Ok(memory::clear());
+    #[cfg(not(target_arch = "wasm32"))]
     clear_in(&cache_dir())
 }
 
@@ -531,6 +545,10 @@ mod tests {
         answers.put(key("e"), "12345678901", 5.0, 10);
         assert_eq!(answers.get("e", 5.0, 100.0), None);
         assert!(answers.get("d", 5.0, 100.0).is_some());
+        assert_eq!(answers.clear(), 2);
+        assert_eq!(answers.get("d", 5.0, 100.0), None);
+        answers.put(key("f"), "1234567890", 6.0, 10);
+        assert!(answers.get("f", 6.0, 100.0).is_some());
     }
 
     #[test]

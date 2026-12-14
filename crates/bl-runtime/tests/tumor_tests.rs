@@ -160,6 +160,16 @@ fn a_burden_is_mutations_per_megabase_for_each_sample() {
     );
 }
 
+/// Another change at the same place is another mutation.
+#[test]
+fn two_changes_at_one_place_count_as_two() {
+    let table = "table({Tumor_Sample_Barcode: [\"a\", \"a\", \"a\"], Chromosome: [1, 1, 1], \
+                 Start_Position: [5, 5, 5], Reference_Allele: [\"C\", \"C\", \"C\"], \
+                 Tumor_Seq_Allele2: [\"T\", \"G\", \"T\"]})";
+    let code = format!("mutation_burden({table}, 1, {{count: \"all\"}})[0].mutations");
+    assert_eq!(ok(&code), "2");
+}
+
 /// The limits of the harmonisation project: 25 reads, 3 of them with the
 /// mutation, and 5 in 100.
 #[test]

@@ -41,6 +41,13 @@ fn a_read_is_trimmed_with_its_sequence() {
 }
 
 #[test]
+fn fasta_text_may_start_with_a_blank_line() {
+    let code =
+        "read_fasta(\"\\n>a first\\nAC\\nGT\\n>b\\nG\\n\") |> map(|r| str(r.seq)) |> collect()";
+    assert_eq!(shown(code), "[ACGT, G]");
+}
+
+#[test]
 fn a_table_of_reads_is_trimmed_row_by_row() {
     let code = format!(
         "{READS}\nlet t = reads |> trim_quality(20)\n[type(t), columns(t), t.length, t.id]"

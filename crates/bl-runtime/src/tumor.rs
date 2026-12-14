@@ -778,10 +778,8 @@ fn mutation_burden(args: &[Value]) -> Result<Value> {
         }
         // The same mutation listed twice, for two transcripts or by two
         // callers, is one mutation.
-        let mut mutation = DefaultHasher::new();
         let alleles = (row[reference].to_string(), row[alternative].to_string());
-        (name.as_deref(), &*chrom, position, alleles).hash(&mut mutation);
-        if seen.insert(mutation.finish()) {
+        if seen.insert((name, chrom, position, alleles)) {
             *total += 1;
         }
     }

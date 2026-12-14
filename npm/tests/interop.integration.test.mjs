@@ -59,6 +59,9 @@ test("direct values cross the JavaScript and BioLang boundary", async (context) 
   }));
   assert.ok(Number.isNaN(bl.getValue("nan_matrix").data[1]));
 
+  // FASTA text is read as a file is, also after a blank line.
+  assert.equal(bl.readFasta("\n>a first\nAC\nGT\n>b\nG\n").length, 2);
+
   // A design keeps its categories on the way out and back.
   const samples = bl.table(["a", "a", "b", "b"].map((group, i) => ({ sample: `s${i + 1}`, group })));
   const design = bl.modelMatrix(samples, "~ group", { rows: "sample" });

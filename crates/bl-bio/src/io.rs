@@ -87,7 +87,7 @@ fn resolve_write_path(path: &str) -> String {
 /// is read itself.
 pub fn read_fasta(path: &str) -> Result<Value> {
     if is_fasta_text(path) {
-        return read_fasta_from_text(path, "text");
+        return read_fasta_from_text(path.trim_start(), "text");
     }
     let path = resolve_data_path(path);
     let path_obj = Path::new(&path);

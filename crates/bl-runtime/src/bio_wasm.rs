@@ -222,7 +222,7 @@ impl Lines {
             fn_name.ends_with("fasta") && text.starts_with('>') && text.contains('\n');
         Ok(Lines {
             reader: if is_fasta_text {
-                Box::new(Cursor::new(path.as_bytes().to_vec()))
+                Box::new(Cursor::new(text.as_bytes().to_vec()))
             } else {
                 open_source(path, fn_name)?
             },
