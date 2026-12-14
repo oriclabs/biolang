@@ -674,7 +674,21 @@ impl Interpreter {
                     }));
                 self.env.define(name.clone(), func.clone());
                 // Apply decorators in reverse order
-                for dec_name in decorators.iter().rev() {
+                for decorator in decorators.iter().rev() {
+                    let dec_name = &decorator.name;
+                    if dec_name == "parallel" {
+                        let workers = match decorator.options.last() {
+                            Some((_, value)) => {
+                                let given = self.eval_expr(value)?;
+                                worker_count(&given, value.span)?;
+                                given
+                            }
+                            None => Value::Nil,
+                        };
+                        self.env.define(format!("__parallel_{name}"), workers);
+                        self.declared_call_markers = true;
+                        continue;
+                    }
                     if dec_name == "compile" {
                         #[cfg(feature = "bytecode")]
                         {
@@ -3916,6 +3930,183 @@ impl Interpreter {
         ))
     }
 
+    /// `function` of `item(0)` to `item(n - 1)`, in that order, worked out on
+    /// several threads: `workers`, or as many as there are processors.
+    ///
+    /// Each thread has a copy of the variables, so what the function assigns
+    /// outside itself is lost. It is also lost where there is one thread only,
+    /// and each item has random numbers of its own: a result must not depend
+    /// on the computer.
+    fn side_by_side(
+        &mut self,
+        function: &Value,
+        n: usize,
+        item: impl Fn(usize) -> Value + Sync,
+        workers: Option<usize>,
+        span: bl_core::span::Span,
+    ) -> Result<Vec<Value>> {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        thread_local! {
+            /// How many threads this one may divide its work over. Set in a
+            /// worker: work inside parallel work shares the processors.
+            static SHARE: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+        }
+        let share = SHARE.with(std::cell::Cell::get);
+        let most = share.unwrap_or_else(|| {
+            if cfg!(target_arch = "wasm32") {
+                return 1;
+            }
+            std::thread::available_parallelism().map_or(4, usize::from)
+        });
+        let threads = match workers {
+            Some(_) if cfg!(target_arch = "wasm32") => 1,
+            Some(asked) => asked.min(share.unwrap_or(asked)),
+            None => most,
+        }
+        .min(n)
+        .max(1);
+
+        let random = crate::stats::Random::for_other_work();
+        let next = AtomicUsize::new(0);
+        let failed = AtomicBool::new(false);
+        let env = &self.env;
+        // Takes the next item until there are none. The items are handed out
+        // in order, so when one fails, every item before it is finished too
+        // and the first error in the list is always the one reported.
+        let work = || -> std::result::Result<Vec<(usize, Value)>, (usize, BioLangError)> {
+            let before = SHARE.with(|share| share.replace(Some((most / threads).max(1))));
+            let mut interp = Interpreter::with_env(env.clone());
+            let mut results = Vec::new();
+            let outcome = loop {
+                if failed.load(Ordering::Relaxed) {
+                    break Ok(results);
+                }
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= n {
+                    break Ok(results);
+                }
+                let call = || {
+                    bl_core::memory::room(&mut results, "the result")?;
+                    interp.call_value(function, vec![item(i)], span)
+                };
+                match random.for_item(i).during(call) {
+                    Ok(value) => results.push((i, value)),
+                    Err(error) => {
+                        failed.store(true, Ordering::Relaxed);
+                        break Err((i, error));
+                    }
+                }
+            };
+            SHARE.with(|share| share.set(before));
+            outcome
+        };
+
+        let parts = if threads == 1 {
+            vec![work()]
+        } else {
+            std::thread::scope(|scope| {
+                let started: Vec<_> = (0..threads)
+                    .map(|_| crate::inherit::scoped(scope, &work))
+                    .collect();
+                started
+                    .into_iter()
+                    .map(|thread| {
+                        thread
+                            .join()
+                            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                    })
+                    .collect()
+            })
+        };
+
+        let mut results = bl_core::memory::list(n)?;
+        results.resize(n, Value::Nil);
+        let mut first: Option<(usize, BioLangError)> = None;
+        for part in parts {
+            match part {
+                Ok(part) => part.into_iter().for_each(|(i, value)| results[i] = value),
+                Err(error) if first.as_ref().is_none_or(|first| error.0 < first.0) => {
+                    first = Some(error);
+                }
+                Err(_) => {}
+            }
+        }
+        match first {
+            Some((_, error)) => Err(error),
+            None => Ok(results),
+        }
+    }
+
+    /// `map`, `filter`, `flat_map` and `each` over a list or a table with a
+    /// function declared `@parallel`; None for anything else, which goes on
+    /// one after another.
+    fn parallel_call(
+        &mut self,
+        name: &str,
+        collection: &Value,
+        function: &Value,
+        span: bl_core::span::Span,
+    ) -> Option<Result<Value>> {
+        if !self.declared_call_markers {
+            return None;
+        }
+        let Value::Function(declared) = function else {
+            return None;
+        };
+        let marker = format!("__parallel_{}", declared.name.as_ref()?);
+        let workers = match self.env.lookup(&marker)? {
+            Value::Nil => None,
+            given => match worker_count(given, span) {
+                Ok(count) => Some(count),
+                Err(error) => return Some(Err(error)),
+            },
+        };
+        let results = match collection {
+            Value::List(items) => {
+                let item = |i: usize| items[i].clone();
+                self.side_by_side(function, items.len(), item, workers, span)
+            }
+            Value::Table(table) => {
+                let item = |i: usize| Value::Record(table.row_to_record(i).into());
+                self.side_by_side(function, table.num_rows(), item, workers, span)
+            }
+            _ => return None,
+        };
+        let results = match results {
+            Ok(results) => results,
+            Err(error) => return Some(Err(error)),
+        };
+        Some(Ok(match (name, collection) {
+            ("map", _) => Value::List(results.into()),
+            ("flat_map", _) => {
+                let mut flat = Vec::new();
+                for mapped in results {
+                    flatten_into(&mut flat, mapped);
+                }
+                Value::List(flat.into())
+            }
+            ("filter" | "where", Value::List(items)) => {
+                let kept = items.iter().zip(results);
+                let kept = kept.filter(|(_, keep)| keep.is_truthy());
+                Value::List(
+                    kept.map(|(item, _)| item.clone())
+                        .collect::<Vec<_>>()
+                        .into(),
+                )
+            }
+            ("filter" | "where", Value::Table(table)) => {
+                let kept = table.rows.iter().zip(results);
+                let kept = kept.filter(|(_, keep)| keep.is_truthy());
+                Value::Table(bl_core::value::Table::new(
+                    table.columns.clone(),
+                    kept.map(|(row, _)| row.clone()).collect(),
+                ))
+            }
+            _ => Value::Nil,
+        }))
+    }
+
     /// Sorts with a compare function of the script: below 0 puts the first of
     /// the two before the second.
     fn sort_compared(
@@ -4056,6 +4247,13 @@ impl Interpreter {
     ) -> Result<Value> {
         if let Some(first) = args.first_mut() {
             *first = ranges_as_lists(std::mem::replace(first, Value::Nil));
+        }
+        if let ("map" | "filter" | "where" | "flat_map" | "each", [collection, function]) =
+            (name, &args[..])
+        {
+            if let Some(result) = self.parallel_call(name, collection, function, span) {
+                return result;
+            }
         }
         match name {
             // The value-taking twin of the arm in `call_hof`. The pipe and UFCS
@@ -5020,146 +5218,32 @@ impl Interpreter {
                     }
                 }
             }
-            "par_map" => {
+            "par_map" | "par_filter" => {
                 if args.len() != 2 {
                     return Err(BioLangError::runtime(
                         ErrorKind::ArityError,
-                        "par_map() takes exactly 2 arguments (list, fn)",
+                        format!("{name}() takes exactly 2 arguments (list, fn)"),
                         Some(span),
                     ));
                 }
-                let items = match &args[0] {
-                    Value::List(l) => l.clone(),
-                    other => {
-                        return Err(BioLangError::type_error(
-                            format!("par_map() requires List, got {}", other.type_of()),
-                            Some(span),
-                        ))
-                    }
+                let Value::List(items) = &args[0] else {
+                    return Err(BioLangError::type_error(
+                        format!("{name}() requires List, got {}", args[0].type_of()),
+                        Some(span),
+                    ));
                 };
-                let func = args[1].clone();
-                // Each item has its own, so that the result does not depend on
-                // how many threads there are.
-                let random = crate::stats::Random::for_other_work();
-                #[cfg(target_arch = "wasm32")]
-                {
-                    let mut results = bl_core::memory::list(items.len())?;
-                    for (n, item) in items.iter().cloned().enumerate() {
-                        bl_core::memory::room(&mut results, "the result")?;
-                        let call = || self.call_value(&func, vec![item], span);
-                        results.push(random.for_item(n).during(call)?);
-                    }
+                let item = |i: usize| items[i].clone();
+                let results = self.side_by_side(&args[1], items.len(), item, None, span)?;
+                if name == "par_map" {
                     return Ok(Value::List(results.into()));
                 }
-                let num_threads = std::thread::available_parallelism()
-                    .map(|n| n.get())
-                    .unwrap_or(4);
-                let chunk_size = (items.len() / num_threads).max(1);
-                let chunks: Vec<Vec<Value>> =
-                    items.chunks(chunk_size).map(|c| c.to_vec()).collect();
-                let env_snapshot = self.env.clone();
-
-                let chunk_results: Vec<std::result::Result<Vec<Value>, BioLangError>> =
-                    std::thread::scope(|s| {
-                        let handles: Vec<_> = chunks
-                            .into_iter()
-                            .enumerate()
-                            .map(|(chunk_number, chunk)| {
-                                let first = chunk_number * chunk_size;
-                                let func = func.clone();
-                                let env = env_snapshot.clone();
-                                crate::inherit::scoped(s, move || {
-                                    let mut interp = Interpreter::with_env(env);
-                                    let mut results = Vec::with_capacity(chunk.len());
-                                    for (n, item) in chunk.into_iter().enumerate() {
-                                        random.for_item(first + n).install();
-                                        results.push(interp.call_value(&func, vec![item], span)?);
-                                    }
-                                    Ok(results)
-                                })
-                            })
-                            .collect();
-                        handles.into_iter().map(|h| h.join().unwrap()).collect()
-                    });
-
-                let mut results = bl_core::memory::list(items.len())?;
-                for chunk_result in chunk_results {
-                    results.extend(chunk_result?);
-                }
-                Ok(Value::List((results).into()))
-            }
-            "par_filter" => {
-                if args.len() != 2 {
-                    return Err(BioLangError::runtime(
-                        ErrorKind::ArityError,
-                        "par_filter() takes exactly 2 arguments (list, fn)",
-                        Some(span),
-                    ));
-                }
-                let items = match &args[0] {
-                    Value::List(l) => l.clone(),
-                    other => {
-                        return Err(BioLangError::type_error(
-                            format!("par_filter() requires List, got {}", other.type_of()),
-                            Some(span),
-                        ))
-                    }
-                };
-                let func = args[1].clone();
-                // Each item has its own, so that the result does not depend on
-                // how many threads there are.
-                let random = crate::stats::Random::for_other_work();
-                #[cfg(target_arch = "wasm32")]
-                {
-                    let mut kept = Vec::new();
-                    for (n, item) in items.iter().cloned().enumerate() {
-                        let call = || self.call_value(&func, vec![item.clone()], span);
-                        if random.for_item(n).during(call)?.is_truthy() {
-                            kept.push(item);
-                        }
-                    }
-                    return Ok(Value::List(kept.into()));
-                }
-                let num_threads = std::thread::available_parallelism()
-                    .map(|n| n.get())
-                    .unwrap_or(4);
-                let chunk_size = (items.len() / num_threads).max(1);
-                let chunks: Vec<Vec<Value>> =
-                    items.chunks(chunk_size).map(|c| c.to_vec()).collect();
-                let env_snapshot = self.env.clone();
-
-                let chunk_results: Vec<std::result::Result<Vec<Value>, BioLangError>> =
-                    std::thread::scope(|s| {
-                        let handles: Vec<_> = chunks
-                            .into_iter()
-                            .enumerate()
-                            .map(|(chunk_number, chunk)| {
-                                let first = chunk_number * chunk_size;
-                                let func = func.clone();
-                                let env = env_snapshot.clone();
-                                crate::inherit::scoped(s, move || {
-                                    let mut interp = Interpreter::with_env(env);
-                                    let mut kept = Vec::new();
-                                    for (n, item) in chunk.into_iter().enumerate() {
-                                        random.for_item(first + n).install();
-                                        let keep =
-                                            interp.call_value(&func, vec![item.clone()], span)?;
-                                        if keep.is_truthy() {
-                                            kept.push(item);
-                                        }
-                                    }
-                                    Ok(kept)
-                                })
-                            })
-                            .collect();
-                        handles.into_iter().map(|h| h.join().unwrap()).collect()
-                    });
-
-                let mut results = Vec::new();
-                for chunk_result in chunk_results {
-                    results.extend(chunk_result?);
-                }
-                Ok(Value::List((results).into()))
+                let kept = items.iter().zip(results);
+                let kept = kept.filter(|(_, keep)| keep.is_truthy());
+                Ok(Value::List(
+                    kept.map(|(item, _)| item.clone())
+                        .collect::<Vec<_>>()
+                        .into(),
+                ))
             }
             // await_all: resolve a list of futures concurrently using threads
             "await_all" => {
@@ -6342,6 +6426,9 @@ impl Interpreter {
                 }
                 let list = ranges_as_lists(self.eval_expr(&args[0].value)?);
                 let func = self.eval_expr(&args[1].value)?;
+                if let Some(result) = self.parallel_call("map", &list, &func, span) {
+                    return result;
+                }
                 if let Value::Table(t) = &list {
                     let mut result = Vec::new();
                     for i in 0..t.num_rows() {
@@ -6394,6 +6481,9 @@ impl Interpreter {
                 }
                 let list = ranges_as_lists(self.eval_expr(&args[0].value)?);
                 let func = self.eval_expr(&args[1].value)?;
+                if let Some(result) = self.parallel_call("filter", &list, &func, span) {
+                    return result;
+                }
                 if let Value::Table(t) = &list {
                     let columns = t.columns.clone();
                     let mut kept_rows = Vec::new();
@@ -6984,9 +7074,24 @@ fn at_call(mut error: BioLangError, span: bl_core::span::Span) -> BioLangError {
     error
 }
 
+/// The `workers` of `@parallel(workers: n)`.
+fn worker_count(value: &Value, span: bl_core::span::Span) -> Result<usize> {
+    let count = match value {
+        Value::Int(n) => usize::try_from(*n).ok(),
+        Value::Float(x) if x.fract() == 0.0 && (1.0..=512.0).contains(x) => Some(*x as usize),
+        _ => None,
+    };
+    count.filter(|n| (1..=512).contains(n)).ok_or_else(|| {
+        BioLangError::type_error(
+            format!("@parallel: workers must be a whole number from 1 to 512, got {value}"),
+            Some(span),
+        )
+    })
+}
+
 /// The markers a call looks for beside a function's name (see
 /// `declared_call_markers`).
-const CALL_MARKER_PREFIXES: [&str; 7] = [
+const CALL_MARKER_PREFIXES: [&str; 8] = [
     "__validate_",
     "__memoize_",
     "__once_",
@@ -6994,11 +7099,12 @@ const CALL_MARKER_PREFIXES: [&str; 7] = [
     "__vectorize_",
     "__async_",
     "__named_returns_",
+    "__parallel_",
 ];
 
 /// Every marker a declaration records beside the name it declares, as
 /// `{prefix}{name}`. `from ... import name` brings these along with the name.
-const NAME_MARKER_PREFIXES: [&str; 12] = [
+const NAME_MARKER_PREFIXES: [&str; 13] = [
     "__const_",
     "__struct_",
     "__struct_ctor_",
@@ -7011,6 +7117,7 @@ const NAME_MARKER_PREFIXES: [&str; 12] = [
     "__vectorize_",
     "__async_",
     "__named_returns_",
+    "__parallel_",
 ];
 
 /// The builtins that take closures and read their arguments as written (see

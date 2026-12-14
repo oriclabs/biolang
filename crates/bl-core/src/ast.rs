@@ -24,7 +24,7 @@ pub enum Stmt {
         body: Vec<Spanned<Stmt>>,
         doc: Option<String>,
         is_generator: bool,
-        decorators: Vec<String>,
+        decorators: Vec<Decorator>,
         is_async: bool,
         /// Named tuple return: `-> (score: Int, cigar: Str)`
         named_returns: Vec<(String, TypeAnnotation)>,
@@ -391,6 +391,13 @@ pub struct Param {
     pub default: Option<Spanned<Expr>>,
     /// `...rest` parameter — collects remaining positional args into a List
     pub rest: bool,
+}
+
+/// `@name` or `@name(option: value)` above a function.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Decorator {
+    pub name: String,
+    pub options: Vec<(String, Spanned<Expr>)>,
 }
 
 /// A function call argument (positional or named).
