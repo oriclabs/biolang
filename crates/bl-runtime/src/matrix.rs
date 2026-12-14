@@ -554,27 +554,8 @@ fn builtin_pca(args: Vec<Value>) -> Result<Value> {
     let res = bl_core::bio_core::stats_ops::principal_component_analysis(&rows, n_components)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
 
-    let mut result = RecordMap::new();
-    result.insert(
-        "explained_variance".to_string(),
-        Value::List(
-            res.explained_variance
-                .into_iter()
-                .map(Value::Float)
-                .collect::<Vec<_>>()
-                .into(),
-        ),
-    );
-    result.insert(
-        "explained_variance_ratio".to_string(),
-        Value::List(
-            res.explained_variance_ratio
-                .into_iter()
-                .map(Value::Float)
-                .collect::<Vec<_>>()
-                .into(),
-        ),
-    );
+    // The same fields as for a table, and two of them as matrices.
+    let mut result = crate::stats::pca_fields(&res);
 
     // components as Matrix
     if !res.components.is_empty() {

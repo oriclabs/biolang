@@ -136,6 +136,11 @@ them:
 - `nb_test()` leaves out genes with a low mean at the same mean as DESeq2. The
   curve that decides it was smoothed over more points than there. With DESeq2's
   dispersions both now find the same genes.
+- **`pca()` on a table or a list stopped too early** when two components explain
+  nearly the same share: later scores were up to 5% off. It now gives what
+  R's `prcomp` gives. A matrix gets the same fields as a table (`scores`,
+  `loadings`, `mean`), besides its own `components` and `transformed`, and a
+  matrix with many more features than samples no longer needs much memory.
 - `nb_fit()` takes the dispersions of an earlier fit also when some genes have
   no counts.
 - `resume_checkpoint()` is described and typed as giving the saved value. The

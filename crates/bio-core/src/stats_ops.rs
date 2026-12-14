@@ -167,6 +167,8 @@ pub struct PcaResult {
     pub explained_variance_ratio: Vec<f64>,
     pub components: Vec<Vec<f64>>,
     pub transformed_data: Vec<Vec<f64>>,
+    /// The mean of each feature, taken off before the analysis.
+    pub mean: Vec<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -2679,28 +2681,38 @@ pub fn symmetric_eigen(matrix: &[Vec<f64>]) -> (Vec<f64>, Vec<Vec<f64>>) {
         .iter()
         .map(|&k| {
             let mut column: Vec<f64> = v.iter().map(|row| row[k]).collect();
-            let sum: f64 = column.iter().sum();
-            let flip = if sum.abs() > 1e-8 {
-                sum < 0.0
-            } else {
-                let largest =
-                    column
-                        .iter()
-                        .copied()
-                        .fold(0.0_f64, |m, x| if x.abs() > m.abs() { x } else { m });
-                largest < 0.0
-            };
-            if flip {
-                for x in &mut column {
-                    *x = -*x;
-                }
-            }
+            set_sign(&mut column);
             column
         })
         .collect();
     (values, vectors)
 }
 
+/// An eigenvector's sign is arbitrary. This makes its entries sum to a
+/// positive number or, when they sum to about zero, its largest one positive.
+fn set_sign(column: &mut [f64]) {
+    let sum: f64 = column.iter().sum();
+    let flip = if sum.abs() > 1e-8 {
+        sum < 0.0
+    } else {
+        let largest = column
+            .iter()
+            .copied()
+            .fold(0.0_f64, |m, x| if x.abs() > m.abs() { x } else { m });
+        largest < 0.0
+    };
+    if flip {
+        for x in column {
+            *x = -*x;
+        }
+    }
+}
+
+/// Principal components of `matrix` (a row for each sample), as R's `prcomp`
+/// finds them: centred, not scaled, and exact also when two components explain
+/// nearly the same share. The components are the eigenvectors of the features'
+/// covariance. With more features than samples, as in a table of genes, they
+/// are found through the samples' own cross product, which is much smaller.
 pub fn principal_component_analysis(
     matrix: &[Vec<f64>],
     n_components: usize,
@@ -2710,85 +2722,317 @@ pub fn principal_component_analysis(
     }
     let n_samples = matrix.len();
     let n_features = matrix[0].len();
+    if let Some(row) = matrix.iter().position(|row| row.len() != n_features) {
+        return Err(format!(
+            "PCA needs rows of one length: the first has {n_features} values, row {} has {}",
+            row + 1,
+            matrix[row].len()
+        ));
+    }
+    if matrix.iter().flatten().any(|x| !x.is_finite()) {
+        return Err("PCA needs finite values; the data has NaN or infinity".into());
+    }
     let n_comp = n_components.min(n_features);
 
-    let mut col_means = vec![0.0; n_features];
+    let mut mean = vec![0.0; n_features];
     for row in matrix {
-        for (j, &v) in row.iter().enumerate() {
-            col_means[j] += v;
+        for (sum, &v) in mean.iter_mut().zip(row) {
+            *sum += v;
         }
     }
-    for m in &mut col_means {
+    for m in &mut mean {
         *m /= n_samples as f64;
     }
-
     let centered: Vec<Vec<f64>> = matrix
         .iter()
-        .map(|row| {
-            row.iter()
-                .enumerate()
-                .map(|(j, &v)| v - col_means[j])
-                .collect()
-        })
+        .map(|row| row.iter().zip(&mean).map(|(&v, m)| v - m).collect())
         .collect();
 
-    let mut cov = vec![vec![0.0; n_features]; n_features];
-    for row in &centered {
-        for i in 0..n_features {
-            for j in i..n_features {
-                cov[i][j] += row[i] * row[j];
+    // The share of each component is of the total variance, over every
+    // feature, not just of the components asked for: R's prcomp and
+    // scikit-learn report it so.
+    let denom = (n_samples - 1).max(1) as f64;
+    let total_var = centered.iter().flatten().map(|x| x * x).sum::<f64>() / denom;
+    if !total_var.is_finite() {
+        return Err("PCA needs smaller values; their squares are too large to add".into());
+    }
+
+    let wide = n_samples < n_features;
+    let side = n_samples.min(n_features);
+    let wanted = n_comp.min(side);
+    let (values, vectors) = if side <= PCA_WHOLE {
+        symmetric_eigen(&cross_product(&centered, wide))
+    } else {
+        leading_eigen(&centered, wide, wanted)
+    };
+
+    // A covariance can't have negative eigenvalues; any below zero are
+    // rounding error, as is anything this small beside the largest.
+    let smallest = values.first().copied().unwrap_or(0.0) * side as f64 * 1e-15;
+    let mut explained_variance = Vec::with_capacity(n_comp);
+    let mut components: Vec<Vec<f64>> = Vec::with_capacity(n_comp);
+    for (value, vector) in values.into_iter().zip(vectors).take(wanted) {
+        if value <= smallest {
+            break;
+        }
+        let mut component = if wide {
+            combine_rows(&centered, &vector)
+        } else {
+            vector
+        };
+        if take_off(&mut component, &components) == 0.0 {
+            break;
+        }
+        set_sign(&mut component);
+        explained_variance.push(value / denom);
+        components.push(component);
+    }
+    // Components that explain nothing: any directions across the others.
+    let mut feature = 0;
+    while components.len() < n_comp {
+        let mut component = vec![0.0; n_features];
+        component[feature] = 1.0;
+        feature += 1;
+        if take_off(&mut component, &components) > 1e-6 {
+            set_sign(&mut component);
+            explained_variance.push(0.0);
+            components.push(component);
+        }
+    }
+
+    let explained_variance_ratio = explained_variance
+        .iter()
+        .map(|&e| if total_var > 0.0 { e / total_var } else { 0.0 })
+        .collect();
+    let transformed_data = centered
+        .iter()
+        .map(|row| components.iter().map(|c| inner(row, c)).collect())
+        .collect();
+    Ok(PcaResult {
+        explained_variance,
+        explained_variance_ratio,
+        components,
+        transformed_data,
+        mean,
+    })
+}
+
+/// The largest cross product that is solved whole, for all its eigenvectors.
+const PCA_WHOLE: usize = 200;
+
+fn inner(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+/// `x`'s rows added together, each `weights` times.
+fn combine_rows(x: &[Vec<f64>], weights: &[f64]) -> Vec<f64> {
+    let mut sum = vec![0.0; x[0].len()];
+    for (row, w) in x.iter().zip(weights) {
+        for (s, v) in sum.iter_mut().zip(row) {
+            *s += w * v;
+        }
+    }
+    sum
+}
+
+/// Makes `vector` a unit vector at right angles to the unit vectors `others`.
+/// Gives the share of its length that was left, or 0 if there was none.
+fn take_off(vector: &mut [f64], others: &[Vec<f64>]) -> f64 {
+    let before = inner(vector, vector).sqrt();
+    // Twice: the first pass leaves rounding error behind.
+    for _ in 0..2 {
+        for other in others {
+            let along = inner(vector, other);
+            for (v, o) in vector.iter_mut().zip(other) {
+                *v -= along * o;
             }
         }
     }
-    let denom = (n_samples - 1).max(1) as f64;
-    #[allow(clippy::needless_range_loop)]
-    for i in 0..n_features {
-        for j in i..n_features {
-            cov[i][j] /= denom;
-            cov[j][i] = cov[i][j];
+    let length = inner(vector, vector).sqrt();
+    if length <= before * 1e-12 {
+        return 0.0;
+    }
+    for v in vector.iter_mut() {
+        *v /= length;
+    }
+    length / before
+}
+
+/// X'X or, for a wide X, XX'. Only the upper triangle is filled.
+#[allow(clippy::needless_range_loop)]
+fn cross_product(x: &[Vec<f64>], wide: bool) -> Vec<Vec<f64>> {
+    let side = if wide { x.len() } else { x[0].len() };
+    let mut cross = vec![vec![0.0; side]; side];
+    if wide {
+        for i in 0..side {
+            for j in i..side {
+                cross[i][j] = inner(&x[i], &x[j]);
+            }
+        }
+    } else {
+        for row in x {
+            for i in 0..side {
+                for j in i..side {
+                    cross[i][j] += row[i] * row[j];
+                }
+            }
         }
     }
+    cross
+}
 
-    // Total variance is the trace of the covariance, over every component,
-    // not just the ones asked for: R's prcomp and scikit-learn report each
-    // component's share of it.
-    let total_var: f64 = (0..n_features).map(|i| cov[i][i]).sum();
-    if cov.iter().flatten().any(|x| !x.is_finite()) {
-        return Err("PCA needs finite values; the data has NaN or infinity".into());
-    }
-
-    // The components are the covariance's eigenvectors, largest variance
-    // first. A covariance can't have negative eigenvalues; any below zero are
-    // rounding error.
-    let (mut eigenvalues, mut eigenvectors) = symmetric_eigen(&cov);
-    eigenvalues.truncate(n_comp);
-    eigenvectors.truncate(n_comp);
-    for value in &mut eigenvalues {
-        *value = value.max(0.0);
-    }
-
-    let explained_variance_ratio = if total_var > 0.0 {
-        eigenvalues.iter().map(|&e| e / total_var).collect()
-    } else {
-        vec![0.0; n_comp]
-    };
-
-    let transformed_data: Vec<Vec<f64>> = centered
-        .iter()
-        .map(|row| {
-            eigenvectors
-                .iter()
-                .map(|ev| row.iter().zip(ev).map(|(a, b)| a * b).sum())
-                .collect()
+/// Eigenvalues, largest first, and eigenvectors of the symmetric matrix with
+/// `diagonal` and, beside it, `beside`, by the implicit QL method. With
+/// `last_only` each vector is only its last entry, which is much quicker.
+fn tridiagonal_eigen(
+    diagonal: &[f64],
+    beside: &[f64],
+    last_only: bool,
+) -> (Vec<f64>, Vec<Vec<f64>>) {
+    let n = diagonal.len();
+    let mut d = diagonal.to_vec();
+    let mut e = beside[..n].to_vec();
+    e[n - 1] = 0.0;
+    let mut vectors: Vec<Vec<f64>> = (0..n)
+        .map(|k| {
+            if last_only {
+                vec![if k + 1 == n { 1.0 } else { 0.0 }]
+            } else {
+                (0..n).map(|i| if i == k { 1.0 } else { 0.0 }).collect()
+            }
         })
         .collect();
+    for low in 0..n {
+        // A few rounds each are enough; the limit only guards against a hang.
+        for _ in 0..200 {
+            let high = (low..n - 1)
+                .find(|&i| e[i].abs() <= f64::EPSILON * (d[i].abs() + d[i + 1].abs()))
+                .unwrap_or(n - 1);
+            if high == low {
+                break;
+            }
+            let shift = (d[low + 1] - d[low]) / (2.0 * e[low]);
+            let root = shift.hypot(1.0);
+            let mut g = d[high] - d[low] + e[low] / (shift + root.copysign(shift));
+            let (mut sine, mut cosine, mut moved) = (1.0, 1.0, 0.0);
+            let mut split = false;
+            for i in (low..high).rev() {
+                let f = sine * e[i];
+                let b = cosine * e[i];
+                let length = f.hypot(g);
+                e[i + 1] = length;
+                if length == 0.0 {
+                    d[i + 1] -= moved;
+                    e[high] = 0.0;
+                    split = true;
+                    break;
+                }
+                sine = f / length;
+                cosine = g / length;
+                g = d[i + 1] - moved;
+                let turn = (d[i] - g) * sine + 2.0 * cosine * b;
+                moved = sine * turn;
+                d[i + 1] = g + moved;
+                g = cosine * turn - b;
+                let (left, right) = vectors.split_at_mut(i + 1);
+                for (x, y) in left[i].iter_mut().zip(right[0].iter_mut()) {
+                    let was = *y;
+                    *y = sine * *x + cosine * was;
+                    *x = cosine * *x - sine * was;
+                }
+            }
+            if split {
+                continue;
+            }
+            d[low] -= moved;
+            e[low] = g;
+            e[high] = 0.0;
+        }
+    }
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&i, &j| d[j].total_cmp(&d[i]));
+    (
+        order.iter().map(|&k| d[k]).collect(),
+        order
+            .iter()
+            .map(|&k| std::mem::take(&mut vectors[k]))
+            .collect(),
+    )
+}
 
-    Ok(PcaResult {
-        explained_variance: eigenvalues,
-        explained_variance_ratio,
-        components: eigenvectors,
-        transformed_data,
-    })
+/// The `wanted` largest eigenvalues of X'X (XX' for a wide X) and their
+/// vectors, by the Lanczos method with every step kept at right angles to all
+/// earlier ones. It only multiplies by X, so a large table stays quick, and it
+/// goes on until the vectors have settled.
+fn leading_eigen(x: &[Vec<f64>], wide: bool, wanted: usize) -> (Vec<f64>, Vec<Vec<f64>>) {
+    let side = if wide { x.len() } else { x[0].len() };
+    let apply = |v: &[f64]| -> Vec<f64> {
+        if wide {
+            let y = combine_rows(x, v);
+            x.iter().map(|row| inner(row, &y)).collect()
+        } else {
+            let y: Vec<f64> = x.iter().map(|row| inner(row, v)).collect();
+            combine_rows(x, &y)
+        }
+    };
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut random = || -> Vec<f64> {
+        (0..side)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+            })
+            .collect()
+    };
+
+    let mut basis: Vec<Vec<f64>> = Vec::new();
+    let (mut diagonal, mut beside): (Vec<f64>, Vec<f64>) = (Vec::new(), Vec::new());
+    let mut next = random();
+    take_off(&mut next, &basis);
+    let mut check = (2 * wanted + 30).min(side);
+    loop {
+        let mut w = apply(&next);
+        let size = inner(&w, &w).sqrt();
+        diagonal.push(inner(&next, &w));
+        basis.push(next);
+        let left = take_off(&mut w, &basis);
+        let mut link = left * size;
+        if left == 0.0 && basis.len() < side {
+            // Nothing new in this direction: go on from another one.
+            link = 0.0;
+            loop {
+                w = random();
+                if take_off(&mut w, &basis) > 0.0 {
+                    break;
+                }
+            }
+        }
+        beside.push(link);
+        next = w;
+
+        let m = basis.len();
+        if m < check {
+            continue;
+        }
+        // How much a vector can still change is told by its last entry alone.
+        let (values, last) = tridiagonal_eigen(&diagonal, &beside, true);
+        let settled = last
+            .iter()
+            .take(wanted)
+            .all(|v| (link * v[0]).abs() <= 1e-11 * values[0].abs());
+        if m == side || settled {
+            let (values, vectors) = tridiagonal_eigen(&diagonal, &beside, false);
+            let found = vectors
+                .iter()
+                .take(wanted)
+                .map(|v| combine_rows(&basis, v))
+                .collect();
+            return (values[..wanted].to_vec(), found);
+        }
+        check = (m + wanted / 2 + 10).min(side);
+    }
 }
 
 pub fn factor_analysis(
