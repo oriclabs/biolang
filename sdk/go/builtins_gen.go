@@ -6682,7 +6682,7 @@ func (s *Session) N50(lengths any) (int64, error) {
 	return asInt("n50")(s.Call("n50", lengths))
 }
 
-// NbFit calls the BioLang builtin nb_fit. Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
+// NbFit calls the BioLang builtin nb_fit. Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
 //
 //	nb_fit(counts, design, options?) → Record
 //
@@ -6712,7 +6712,7 @@ func (s *Session) NbShrink(fit any, coefficient any, options ...any) (map[string
 	return asRecord("nb_shrink")(s.Call("nb_shrink", append([]any{fit, coefficient}, options...)...))
 }
 
-// NbTest calls the BioLang builtin nb_test. Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "control"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.
+// NbTest calls the BioLang builtin nb_test. Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "control"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. {reduced: design}, with a model_matrix() that leaves terms out, instead makes a likelihood ratio test of all of those at once, for a factor with more than two levels or a time course; its `results` have no log2fc and se. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.
 //
 //	nb_test(fit, contrast, options?) → Record
 //

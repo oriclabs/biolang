@@ -130,9 +130,12 @@ them:
 - **`nb_fit()` missed most changed genes in some studies.** The curve of the
   dispersion over the mean was given up when its first step went below 0, and
   one average dispersion was used for every gene. In study GSE50499 it found 672
-  genes where DESeq2 finds 6,511; now it finds 6,456. Run an analysis again if
+  genes where DESeq2 finds 6,511; now it finds 6,468, all of them DESeq2's. Run an analysis again if
   its `notes` say "the dispersions do not follow the curve". `vst()` uses the
   same curve.
+- `nb_test()` leaves out genes with a low mean at the same mean as DESeq2. The
+  curve that decides it was smoothed over more points than there. With DESeq2's
+  dispersions both now find the same genes.
 - `nb_fit()` takes the dispersions of an earlier fit also when some genes have
   no counts.
 - `resume_checkpoint()` is described and typed as giving the saved value. The

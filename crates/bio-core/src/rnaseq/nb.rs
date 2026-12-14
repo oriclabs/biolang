@@ -1455,26 +1455,32 @@ fn filter_threshold(base_mean: &[f64], p: &[f64], alpha: f64) -> f64 {
         .map_or(cutoffs[0], |i| cutoffs[i])
 }
 
-/// A local straight line through the nearest quarter of the points, with
-/// tricube weights, and twice again with points far from it counting less
-/// (Cleveland 1979).
+/// A local straight line through the nearest fifth of the points, with
+/// tricube weights, and three times again with points far from it counting
+/// less (Cleveland 1979), as R's `lowess(x, y, f = 1/5)` does. Weights next to
+/// 1 and 0 are taken as 1 and 0, as there.
 fn smooth(x: &[f64], y: &[f64]) -> Vec<f64> {
     let n = x.len();
-    let near = (n / 4).max(3);
+    let near = (n / 5).max(3);
     let mut trust = vec![1.0; n];
     let mut curve = vec![0.0; n];
-    for round in 0..3 {
+    for round in 0..4 {
         for i in 0..n {
             let mut distance: Vec<f64> = x.iter().map(|v| (v - x[i]).abs()).collect();
             let all = distance.clone();
             distance.sort_by(f64::total_cmp);
-            let reach = distance[near - 1].max(f64::MIN_POSITIVE) * 1.0001;
+            let reach = distance[near - 1].max(f64::MIN_POSITIVE);
             let (mut sw, mut sx, mut sy, mut sxx, mut sxy) = (0.0, 0.0, 0.0, 0.0, 0.0);
             for j in 0..n {
-                if all[j] >= reach {
+                if all[j] > 0.999 * reach {
                     continue;
                 }
-                let w = (1.0 - (all[j] / reach).powi(3)).powi(3) * trust[j];
+                let tricube = if all[j] > 0.001 * reach {
+                    (1.0 - (all[j] / reach).powi(3)).powi(3)
+                } else {
+                    1.0
+                };
+                let w = tricube * trust[j];
                 let d = x[j] - x[i];
                 sw += w;
                 sx += w * d;
@@ -1491,15 +1497,21 @@ fn smooth(x: &[f64], y: &[f64]) -> Vec<f64> {
                 sy / sw
             };
         }
-        if round < 2 {
+        if round < 3 {
             let residuals: Vec<f64> = y.iter().zip(&curve).map(|(y, c)| (y - c).abs()).collect();
             let scale = 6.0 * median(&residuals);
             if scale <= 0.0 {
                 break;
             }
             for j in 0..n {
-                let u = (residuals[j] / scale).min(1.0);
-                trust[j] = (1.0 - u * u).powi(2);
+                let u = residuals[j] / scale;
+                trust[j] = if u > 0.999 {
+                    0.0
+                } else if u > 0.001 {
+                    (1.0 - u * u).powi(2)
+                } else {
+                    1.0
+                };
             }
         }
     }
@@ -1865,6 +1877,33 @@ mod tests {
                 assert!((extra - 1.944710).abs() < 1e-5, "{extra}");
             }
             other => panic!("no curve: {other:?}"),
+        }
+    }
+
+    /// R 4.5.2: lowess(x, y, f = 1/5)$y, with one point far off.
+    #[test]
+    fn smooth_is_the_lowess_of_r() {
+        let x: Vec<f64> = (0..50).map(|i| i as f64 / 49.0).collect();
+        let y: Vec<f64> = (0..50)
+            .map(|i| {
+                let t = i as f64;
+                let off = if i == 17 { 40.0 } else { 0.0 };
+                100.0 + 3.0 * t - 0.09 * t * t + (t * t * 0.7) % 5.0 + off
+            })
+            .collect();
+        let curve = smooth(&x, &y);
+        for (i, want) in [
+            (0, 101.026130139038),
+            (1, 103.796206707649),
+            (9, 121.771504631973),
+            (16, 127.203467504526),
+            (17, 127.079047108530),
+            (18, 126.903010067254),
+            (30, 110.923963967640),
+            (48, 38.057481925101),
+            (49, 32.572304857839),
+        ] {
+            assert!((curve[i] - want).abs() < 1e-8, "{i}: {} {want}", curve[i]);
         }
     }
 
