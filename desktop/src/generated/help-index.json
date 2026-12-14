@@ -4792,13 +4792,13 @@
       "title": "estimate_purity",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns the tumour fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.",
-      "body": "# estimate_purity\n\nReturns the tumour fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.\n\n## Signature\n\n```biolang\nestimate_purity(fractions, tumor_type) → List[Float]\n```\n\n**Returns:** `List[Float]`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Returns the tumor fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.",
+      "body": "# estimate_purity\n\nReturns the tumor fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.\n\n## Signature\n\n```biolang\nestimate_purity(fractions, tumor_type) → List[Float]\n```\n\n**Returns:** `List[Float]`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "estimate_purity(fractions, tumor_type) → List[Float]",
       "example": null,
       "returnType": "List[Float]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "estimate_purity estimate_purity(fractions, tumor_type) → list[float] bio returns the tumour fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name."
+      "keywords": "estimate_purity estimate_purity(fractions, tumor_type) → list[float] bio returns the tumor fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name."
     },
     {
       "id": "builtin:euler",
@@ -8586,13 +8586,13 @@
       "title": "ld_decay",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default).",
-      "body": "# ld_decay\n\nMean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default).\n\n## Signature\n\n```biolang\nld_decay(variants, window_bp?) → List\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default), of variants of one chromosome as records {pos, genotypes}, with 0, 1, 2 or nil for each person. Records {pos, freq} give only the largest r-squared that the frequencies allow.",
+      "body": "# ld_decay\n\nMean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default), of variants of one chromosome as records {pos, genotypes}, with 0, 1, 2 or nil for each person. Records {pos, freq} give only the largest r-squared that the frequencies allow.\n\n## Signature\n\n```biolang\nld_decay(variants, window_bp?) → List\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "ld_decay(variants, window_bp?) → List",
       "example": null,
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "ld_decay ld_decay(variants, window_bp?) → list bio mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 mb by default)."
+      "keywords": "ld_decay ld_decay(variants, window_bp?) → list bio mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 mb by default), of variants of one chromosome as records {pos, genotypes}, with 0, 1, 2 or nil for each person. records {pos, freq} give only the largest r-squared that the frequencies allow."
     },
     {
       "id": "builtin:ld_r2",
@@ -9706,13 +9706,13 @@
       "title": "mode",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "The most frequent value.",
-      "body": "# mode\n\nThe most frequent value.\n\n## Signature\n\n```biolang\nmode(x) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "The most frequent number of a list; of several as frequent, the smallest.",
+      "body": "# mode\n\nThe most frequent number of a list; of several as frequent, the smallest.\n\n## Signature\n\n```biolang\nmode(x) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "mode(x) → Float",
       "example": null,
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "mode mode(x) → float stats the most frequent value."
+      "keywords": "mode mode(x) → float stats the most frequent number of a list; of several as frequent, the smallest."
     },
     {
       "id": "builtin:model_matrix",
@@ -9958,13 +9958,13 @@
       "title": "mutual_information",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "How much knowing x tells about y, whatever the shape of the relationship.",
-      "body": "# mutual_information\n\nHow much knowing x tells about y, whatever the shape of the relationship.\n\n## Signature\n\n```biolang\nmutual_information(x, y) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "How much knowing x tells about y, whatever the shape of the relationship: the mutual information in bits, with each split into ten equal bins.",
+      "body": "# mutual_information\n\nHow much knowing x tells about y, whatever the shape of the relationship: the mutual information in bits, with each split into ten equal bins.\n\n## Signature\n\n```biolang\nmutual_information(x, y) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "mutual_information(x, y) → Float",
       "example": null,
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "mutual_information mutual_information(x, y) → float stats how much knowing x tells about y, whatever the shape of the relationship."
+      "keywords": "mutual_information mutual_information(x, y) → float stats how much knowing x tells about y, whatever the shape of the relationship: the mutual information in bits, with each split into ten equal bins."
     },
     {
       "id": "builtin:mvalue_to_beta",
@@ -10546,13 +10546,13 @@
       "title": "normalize_counts",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Normalise a count matrix. method is tpm, rpkm, cpm, quantile, total, zscore or log1p; tpm and rpkm need {lengths: [...]}.",
-      "body": "# normalize_counts\n\nNormalise a count matrix. method is tpm, rpkm, cpm, quantile, total, zscore or log1p; tpm and rpkm need {lengths: [...]}.\n\n## Signature\n\n```biolang\nnormalize_counts(counts, method, options?) → List\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.",
+      "body": "# normalize_counts\n\nNormalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.\n\n## Signature\n\n```biolang\nnormalize_counts(counts, method, options?) → List\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "normalize_counts(counts, method, options?) → List",
       "example": null,
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "normalize_counts normalize_counts(counts, method, options?) → list stats normalise a count matrix. method is tpm, rpkm, cpm, quantile, total, zscore or log1p; tpm and rpkm need {lengths: [...]}."
+      "keywords": "normalize_counts normalize_counts(counts, method, options?) → list stats normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}."
     },
     {
       "id": "builtin:normalize_samples",
@@ -12604,13 +12604,13 @@
       "title": "quantile_norm",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Quantile normalisation: give every sample the same distribution of values. Rows are samples.",
-      "body": "# quantile_norm\n\nQuantile normalisation: give every sample the same distribution of values. Rows are samples.\n\n## Signature\n\n```biolang\nquantile_norm(matrix) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.",
+      "body": "# quantile_norm\n\nQuantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.\n\n## Signature\n\n```biolang\nquantile_norm(matrix) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "quantile_norm(matrix) → List",
       "example": null,
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "quantile_norm quantile_norm(matrix) → list stats quantile normalisation: give every sample the same distribution of values. rows are samples."
+      "keywords": "quantile_norm quantile_norm(matrix) → list stats quantile normalisation: give every sample the same distribution of values. columns are samples, rows are genes or other features."
     },
     {
       "id": "builtin:quantile_normalize",
@@ -13794,13 +13794,13 @@
       "title": "resume_checkpoint",
       "category": "provenance",
       "collection": "Runtime builtins",
-      "summary": "Returns the text saved by checkpoint(name) in ~/.biolang/checkpoints/name.json as a string, or nil if there is no such checkpoint.",
-      "body": "# resume_checkpoint\n\nReturns the text saved by checkpoint(name) in ~/.biolang/checkpoints/name.json as a string, or nil if there is no such checkpoint.\n\n## Signature\n\n```biolang\nresume_checkpoint(name) → Str|Nil\n```\n\n**Returns:** `Str|Nil`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "resume_checkpoint(name) → Str|Nil",
+      "summary": "Returns the value saved by checkpoint(name) in ~/.biolang/checkpoints/name.json, or nil if there is no such checkpoint.",
+      "body": "# resume_checkpoint\n\nReturns the value saved by checkpoint(name) in ~/.biolang/checkpoints/name.json, or nil if there is no such checkpoint.\n\n## Signature\n\n```biolang\nresume_checkpoint(name) → Value|Nil\n```\n\n**Returns:** `Value|Nil`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "resume_checkpoint(name) → Value|Nil",
       "example": null,
-      "returnType": "Str|Nil",
+      "returnType": "Value|Nil",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "resume_checkpoint resume_checkpoint(name) → str|nil provenance returns the text saved by checkpoint(name) in ~/.biolang/checkpoints/name.json as a string, or nil if there is no such checkpoint."
+      "keywords": "resume_checkpoint resume_checkpoint(name) → value|nil provenance returns the value saved by checkpoint(name) in ~/.biolang/checkpoints/name.json, or nil if there is no such checkpoint."
     },
     {
       "id": "builtin:reversal_distance",
@@ -17644,13 +17644,13 @@
       "title": "tumor_purity",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Estimates tumour purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.",
-      "body": "# tumor_purity\n\nEstimates tumour purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.\n\n## Signature\n\n```biolang\ntumor_purity(vafs) → Record{estimated_purity, dominant_peak_vaf, n_variants}\n```\n\n**Returns:** `Record{estimated_purity, dominant_peak_vaf, n_variants}`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Estimates tumor purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.",
+      "body": "# tumor_purity\n\nEstimates tumor purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.\n\n## Signature\n\n```biolang\ntumor_purity(vafs) → Record{estimated_purity, dominant_peak_vaf, n_variants}\n```\n\n**Returns:** `Record{estimated_purity, dominant_peak_vaf, n_variants}`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "tumor_purity(vafs) → Record{estimated_purity, dominant_peak_vaf, n_variants}",
       "example": null,
       "returnType": "Record{estimated_purity, dominant_peak_vaf, n_variants}",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "tumor_purity tumor_purity(vafs) → record{estimated_purity, dominant_peak_vaf, n_variants} bio estimates tumour purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants."
+      "keywords": "tumor_purity tumor_purity(vafs) → record{estimated_purity, dominant_peak_vaf, n_variants} bio estimates tumor purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants."
     },
     {
       "id": "builtin:type",

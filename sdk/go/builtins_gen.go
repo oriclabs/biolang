@@ -3073,7 +3073,7 @@ func (s *Session) EssentialGenes(scores any, topN ...any) (Table, error) {
 	return asTable("essential_genes")(s.Call("essential_genes", append([]any{scores}, topN...)...))
 }
 
-// EstimatePurity calls the BioLang builtin estimate_purity. Returns the tumour fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.
+// EstimatePurity calls the BioLang builtin estimate_purity. Returns the tumor fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.
 //
 //	estimate_purity(fractions, tumor_type) → List[Float]
 //
@@ -5687,7 +5687,7 @@ func (s *Session) Lcs(a any, b any) (string, error) {
 	return asStr("lcs")(s.Call("lcs", a, b))
 }
 
-// LdDecay calls the BioLang builtin ld_decay. Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default).
+// LdDecay calls the BioLang builtin ld_decay. Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default), of variants of one chromosome as records {pos, genotypes}, with 0, 1, 2 or nil for each person. Records {pos, freq} give only the largest r-squared that the frequencies allow.
 //
 //	ld_decay(variants, window_bp?) → List
 //
@@ -6461,7 +6461,7 @@ func (s *Session) MmcifParse(cifText any, options ...any) (Table, error) {
 	return asTable("mmcif_parse")(s.Call("mmcif_parse", append([]any{cifText}, options...)...))
 }
 
-// Mode calls the BioLang builtin mode. The most frequent value.
+// Mode calls the BioLang builtin mode. The most frequent number of a list; of several as frequent, the smallest.
 //
 //	mode(x) → Float
 //
@@ -6635,7 +6635,7 @@ func (s *Session) MutationalSignature(counts any) (map[string]any, error) {
 	return asRecord("mutational_signature")(s.Call("mutational_signature", counts))
 }
 
-// MutualInformation calls the BioLang builtin mutual_information. How much knowing x tells about y, whatever the shape of the relationship.
+// MutualInformation calls the BioLang builtin mutual_information. How much knowing x tells about y, whatever the shape of the relationship: the mutual information in bits, with each split into ten equal bins.
 //
 //	mutual_information(x, y) → Float
 //
@@ -7059,7 +7059,7 @@ func (s *Session) NormalizeChrom(name any) (any, error) {
 	return s.Call("normalize_chrom", name)
 }
 
-// NormalizeCounts calls the BioLang builtin normalize_counts. Normalise a count matrix. method is tpm, rpkm, cpm, quantile, total, zscore or log1p; tpm and rpkm need {lengths: [...]}.
+// NormalizeCounts calls the BioLang builtin normalize_counts. Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.
 //
 //	normalize_counts(counts, method, options?) → List
 //
@@ -8515,7 +8515,7 @@ func (s *Session) Quantile(values any, q any, options ...any) (any, error) {
 	return s.Call("quantile", append([]any{values, q}, options...)...)
 }
 
-// QuantileNorm calls the BioLang builtin quantile_norm. Quantile normalisation: give every sample the same distribution of values. Rows are samples.
+// QuantileNorm calls the BioLang builtin quantile_norm. Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.
 //
 //	quantile_norm(matrix) → List
 //
@@ -9383,9 +9383,9 @@ func (s *Session) RestrictionSites(seq any, enzyme any) ([]any, error) {
 	return asList("restriction_sites")(s.Call("restriction_sites", seq, enzyme))
 }
 
-// ResumeCheckpoint calls the BioLang builtin resume_checkpoint. Returns the text saved by checkpoint(name) in ~/.biolang/checkpoints/name.json as a string, or nil if there is no such checkpoint.
+// ResumeCheckpoint calls the BioLang builtin resume_checkpoint. Returns the value saved by checkpoint(name) in ~/.biolang/checkpoints/name.json, or nil if there is no such checkpoint.
 //
-//	resume_checkpoint(name) → Str|Nil
+//	resume_checkpoint(name) → Value|Nil
 func (s *Session) ResumeCheckpoint(name any) (any, error) {
 	return s.Call("resume_checkpoint", name)
 }
@@ -12310,7 +12310,7 @@ func (s *Session) TukeyHsd(groups any, options ...any) (map[string]any, error) {
 	return asRecord("tukey_hsd")(s.Call("tukey_hsd", append([]any{groups}, options...)...))
 }
 
-// TumorPurity calls the BioLang builtin tumor_purity. Estimates tumour purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.
+// TumorPurity calls the BioLang builtin tumor_purity. Estimates tumor purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.
 //
 //	tumor_purity(vafs) → Record{estimated_purity, dominant_peak_vaf, n_variants}
 //

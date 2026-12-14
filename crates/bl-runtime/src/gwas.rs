@@ -82,20 +82,6 @@ fn require_col(t: &Table, name: &str, func: &str) -> Result<usize> {
         .ok_or_else(|| BioLangError::type_error(format!("{func}() requires column '{name}'"), None))
 }
 
-/// Inverse normal CDF approximation (Beasley-Springer-Moro rational approximation).
-fn median_f64(mut v: Vec<f64>) -> f64 {
-    v.sort_by(|a, b| a.order(b));
-    let n = v.len();
-    if n == 0 {
-        return 0.0;
-    }
-    if n.is_multiple_of(2) {
-        (v[n / 2 - 1] + v[n / 2]) / 2.0
-    } else {
-        v[n / 2]
-    }
-}
-
 fn chrom_order(chrom: &str) -> u32 {
     let s = chrom.trim_start_matches("chr");
     if let Ok(n) = s.parse::<u32>() {
@@ -481,18 +467,7 @@ fn builtin_lambda_gc(args: Vec<Value>) -> Result<Value> {
             }
         }
     }
-    if pvals.is_empty() {
-        return Ok(Value::Float(1.0));
-    }
-    // chi2 = (inv_normal(p/2))^2
-    let chi2_vals: Vec<f64> = pvals
-        .iter()
-        .map(|&p| {
-            let z = bl_core::bio_core::stats_ops::normal_quantile((p / 2.0).clamp(1e-300, 0.5));
-            z * z
-        })
-        .collect();
-    let med = median_f64(chi2_vals);
-    // The median of chi-square on one degree of freedom, qchisq(0.5, 1).
-    Ok(Value::Float(med / 0.454_936_423_119_572_7))
+    Ok(Value::Float(
+        bl_core::bio_core::stats_ops::genomic_inflation(&pvals),
+    ))
 }

@@ -947,3 +947,97 @@ fn memoize_keeps_plain_results_across_threads() {
         "[9, 9, 16][1]"
     );
 }
+
+#[test]
+fn the_mode_is_a_number_of_the_list() {
+    // It rounded first: the mode of 1.5, 2.5 and 2.5 was 3.
+    assert_eq!(number("mode([1.5, 2.5, 2.5])"), 2.5);
+    assert_eq!(number("mode([0.1, 0.2, 0.3, 0.3])"), 0.3);
+    assert_eq!(number("mode([3, 1, 1, 3, 2])"), 1.0);
+}
+
+#[test]
+fn tied_values_are_quantile_normalized_as_in_limma() {
+    // limma 3.68, normalizeQuantiles(m, ties = TRUE)
+    let table = "quantile_norm([[5, 4, 3], [2, 1, 4], [3, 4, 6], [4, 2, 8], [0, 0, 0], [0, 0, 1], [0, 0, 1.5]])";
+    for (row, column, expected) in [
+        (0, 0, 17.0 / 3.0),
+        (0, 1, 31.0 / 6.0),
+        (2, 1, 31.0 / 6.0),
+        (4, 0, 1.0 / 3.0),
+        (6, 2, 0.5),
+    ] {
+        assert!(
+            close(
+                number(&format!("{table}[{row}][{column}]")),
+                expected,
+                1e-12
+            ),
+            "{row}, {column}"
+        );
+    }
+}
+
+#[test]
+fn normalize_counts_takes_each_row_as_a_sample() {
+    let value = |method: &str, at: &str| {
+        number(&format!(
+            "normalize_counts([[10, 30, 60], [5, 5, 0]], \"{method}\", {{lengths: [1000, 2000, 500]}}){at}"
+        ))
+    };
+    // The second sample: 5 per kilobase and 2.5, of 7.5 together.
+    assert!(close(value("tpm", "[1][0]"), 2e6 / 3.0, 1e-6));
+    assert!(close(value("rpkm", "[1][1]"), 250_000.0, 1e-6));
+    assert!(close(value("cpm", "[0][2]"), 600_000.0, 1e-6));
+    assert!(close(value("total", "[0][0]"), 1000.0, 1e-9));
+    assert!(close(value("log1p", "[1][0]"), 6f64.ln(), 1e-12));
+    // Targets: the means of 10 and 0, 30 and 5, 60 and 5.
+    assert!(close(value("quantile", "[0][2]"), 32.5, 1e-12));
+    assert!(close(value("quantile", "[1][0]"), 25.0, 1e-12));
+    assert!(close(
+        value("zscore", "[0][0]"),
+        -0.927_172_649_945_534_7,
+        1e-12
+    ));
+    // One sample.
+    assert_eq!(number("normalize_counts([1, 3], \"cpm\")[1]"), 750_000.0);
+    // Genes in the rows, as many tables have them, do not fit the lengths.
+    for method in ["tpm", "rpkm"] {
+        let wrong = format!(
+            "normalize_counts([[1, 2], [3, 4], [5, 6]], \"{method}\", {{lengths: [1, 2, 3]}})"
+        );
+        assert!(run(&wrong).unwrap_err().contains("each row is a sample"));
+        assert!(run(&format!("normalize_counts([[1, 2]], \"{method}\")")).is_err());
+    }
+}
+
+#[test]
+fn ld_decay_measures_linkage_from_genotypes() {
+    let decay = |variants: &str, at: &str| number(&format!("ld_decay([{variants}], 100){at}"));
+    let near =
+        "{pos: 10, genotypes: [0, 1, 2, 1, 0, 2]}, {pos: 15, genotypes: [0, 1, 2, 0, nil, 2]}";
+    // numpy: corrcoef([0, 1, 2, 1, 2], [0, 1, 2, 0, 2])[0, 1] ** 2
+    assert!(close(
+        decay(near, "[0].r2_mean"),
+        0.803_571_428_571_428_6,
+        1e-12
+    ));
+    let fixed = format!("{near}, {{pos: 60, genotypes: [1, 1, 1, 1, 1, 1]}}");
+    assert_eq!(decay(&fixed, "[5].n_pairs"), 0.0);
+    // Haplotypes give what ld_r2() gives.
+    let haplotypes = "{pos: 1, genotypes: [0, 1, 1, 0, 0, 1, 1, 0, 1, 0]}, {pos: 2, genotypes: [0, 1, 1, 0, 0, 0, 1, 0, 1, 1]}";
+    assert!(close(decay(haplotypes, "[0].r2_mean"), 0.36, 1e-12));
+    assert!(close(
+        decay("{pos: 1, freq: 0.5}, {pos: 2, freq: 0.5}", "[0].r2_mean"),
+        1.0,
+        1e-12
+    ));
+    for wrong in [
+        "{pos: 1}",
+        "{pos: 1, genotypes: [0, 3]}",
+        "{pos: 1, genotypes: [0, 1]}, {pos: 2, genotypes: [0]}",
+        "{pos: 1, genotypes: [0, 1]}, {pos: 2, freq: 0.5}",
+    ] {
+        assert!(run(&format!("ld_decay([{wrong}])")).is_err(), "{wrong}");
+    }
+}

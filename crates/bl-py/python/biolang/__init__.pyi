@@ -1692,7 +1692,7 @@ def essential_genes(scores: Any, top_n: Any = ..., /, **named: Any) -> Table:
 def estimate_purity(fractions: Any, tumor_type: Any, /, **named: Any) -> List[float]:
     """estimate_purity(fractions, tumor_type) → List[Float]
 
-    Returns the tumour fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name."""
+    Returns the tumor fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name."""
 
 def euler() -> float:
     """euler() → Float
@@ -3154,7 +3154,7 @@ def lcs(a: Any, b: Any, /, **named: Any) -> str:
 def ld_decay(variants: Any, window_bp: Any = ..., /, **named: Any) -> List[Any]:
     """ld_decay(variants, window_bp?) → List
 
-    Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default)."""
+    Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default), of variants of one chromosome as records {pos, genotypes}, with 0, 1, 2 or nil for each person. Records {pos, freq} give only the largest r-squared that the frequencies allow."""
 
 def ld_r2(haplotype_a: Any, haplotype_b: Any, /, **named: Any) -> float:
     """ld_r2(haplotype_a, haplotype_b) → Float
@@ -3590,7 +3590,7 @@ def mmcif_parse(cif_text: Any, options: Any = ..., /, **named: Any) -> Table:
 def mode(x: Any, /, **named: Any) -> float:
     """mode(x) → Float
 
-    The most frequent value."""
+    The most frequent number of a list; of several as frequent, the smallest."""
 
 def model_matrix(table: Any, formula: Any, options: Any = ..., /, **named: Any) -> Any:
     """model_matrix(table, formula, options?) → Matrix
@@ -3684,7 +3684,7 @@ def mutational_signature(counts: Any, /, **named: Any) -> Dict[str, Any]:
 def mutual_information(x: Any, y: Any, /, **named: Any) -> float:
     """mutual_information(x, y) → Float
 
-    How much knowing x tells about y, whatever the shape of the relationship."""
+    How much knowing x tells about y, whatever the shape of the relationship: the mutual information in bits, with each split into ten equal bins."""
 
 def mvalue_to_beta(mvalues: Any, /, **named: Any) -> List[float]:
     """mvalue_to_beta(mvalues) → List[Float]
@@ -3922,7 +3922,7 @@ def normalize_chrom(name: Any, /, **named: Any) -> Any:
 def normalize_counts(counts: Any, method: Any, options: Any = ..., /, **named: Any) -> List[Any]:
     """normalize_counts(counts, method, options?) → List
 
-    Normalise a count matrix. method is tpm, rpkm, cpm, quantile, total, zscore or log1p; tpm and rpkm need {lengths: [...]}."""
+    Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}."""
 
 def normalize_samples(features: Any, method: Any = ..., /, **named: Any) -> Table:
     """normalize_samples(features, method="median") → Table
@@ -4724,7 +4724,7 @@ def quantile(values: Any, q: Any, options: Any = ..., /, **named: Any) -> Any:
 def quantile_norm(matrix: Any, /, **named: Any) -> List[Any]:
     """quantile_norm(matrix) → List
 
-    Quantile normalisation: give every sample the same distribution of values. Rows are samples."""
+    Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features."""
 
 def quantile_normalize(matrix: Any, /, **named: Any) -> Any:
     """quantile_normalize(matrix) → List[List[Float]]
@@ -5206,9 +5206,9 @@ def restriction_sites(seq: Any, enzyme: Any, /, **named: Any) -> List[Dict[str, 
     Where an enzyme cuts a DNA sequence. Name the enzyme (EcoRI), say "all", or give its recognition site in IUPAC letters (GAATTC, GANTC); a name that is neither is an error, listing the known enzymes."""
 
 def resume_checkpoint(name: Any, /, **named: Any) -> Any:
-    """resume_checkpoint(name) → Str|Nil
+    """resume_checkpoint(name) → Value|Nil
 
-    Returns the text saved by checkpoint(name) in ~/.biolang/checkpoints/name.json as a string, or nil if there is no such checkpoint."""
+    Returns the value saved by checkpoint(name) in ~/.biolang/checkpoints/name.json, or nil if there is no such checkpoint."""
 
 def reversal_distance(source: Any, target: Any, /, **named: Any) -> int:
     """reversal_distance(source, target) → Int
@@ -6883,7 +6883,7 @@ def tukey_hsd(groups: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any
 def tumor_purity(vafs: Any, /, **named: Any) -> Dict[str, Any]:
     """tumor_purity(vafs) → Record{estimated_purity, dominant_peak_vaf, n_variants}
 
-    Estimates tumour purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants."""
+    Estimates tumor purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants."""
 
 def type(value: Any, /, **named: Any) -> str:
     """type(value) → Str

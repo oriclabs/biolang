@@ -3510,7 +3510,7 @@ public sealed partial class Session
     public Table EssentialGenes(JsonNode? scores, JsonNode? topN = null) =>
         ReturnType.Table("essential_genes", InvokeBuiltin("essential_genes", 1, [scores, topN]));
 
-    /// <summary>Returns the tumour fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.</summary>
+    /// <summary>Returns the tumor fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.</summary>
     /// <remarks>
     /// <para>BioLang: <c>estimate_purity(fractions, tumor_type) → List[Float]</c></para>
     /// </remarks>
@@ -6455,7 +6455,7 @@ public sealed partial class Session
     public string Lcs(JsonNode? a, JsonNode? b) =>
         ReturnType.Str("lcs", InvokeBuiltin("lcs", 2, [a, b]));
 
-    /// <summary>Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default).</summary>
+    /// <summary>Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default), of variants of one chromosome as records {pos, genotypes}, with 0, 1, 2 or nil for each person. Records {pos, freq} give only the largest r-squared that the frequencies allow.</summary>
     /// <remarks>
     /// <para>BioLang: <c>ld_decay(variants, window_bp?) → List</c></para>
     /// </remarks>
@@ -7338,7 +7338,7 @@ public sealed partial class Session
     public Table MmcifParse(JsonNode? cifText, JsonNode? options = null) =>
         ReturnType.Table("mmcif_parse", InvokeBuiltin("mmcif_parse", 1, [cifText, options]));
 
-    /// <summary>The most frequent value.</summary>
+    /// <summary>The most frequent number of a list; of several as frequent, the smallest.</summary>
     /// <remarks>
     /// <para>BioLang: <c>mode(x) → Float</c></para>
     /// </remarks>
@@ -7539,7 +7539,7 @@ public sealed partial class Session
     public JsonObject MutationalSignature(JsonNode? counts) =>
         ReturnType.Record("mutational_signature", InvokeBuiltin("mutational_signature", 1, [counts]));
 
-    /// <summary>How much knowing x tells about y, whatever the shape of the relationship.</summary>
+    /// <summary>How much knowing x tells about y, whatever the shape of the relationship: the mutual information in bits, with each split into ten equal bins.</summary>
     /// <remarks>
     /// <para>BioLang: <c>mutual_information(x, y) → Float</c></para>
     /// </remarks>
@@ -8007,7 +8007,7 @@ public sealed partial class Session
     public JsonNode? NormalizeChrom(JsonNode? name) =>
         InvokeBuiltin("normalize_chrom", 1, [name]);
 
-    /// <summary>Normalise a count matrix. method is tpm, rpkm, cpm, quantile, total, zscore or log1p; tpm and rpkm need {lengths: [...]}.</summary>
+    /// <summary>Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.</summary>
     /// <remarks>
     /// <para>BioLang: <c>normalize_counts(counts, method, options?) → List</c></para>
     /// </remarks>
@@ -9664,7 +9664,7 @@ public sealed partial class Session
     public JsonNode? Quantile(JsonNode? values, JsonNode? q, JsonNode? options = null) =>
         InvokeBuiltin("quantile", 2, [values, q, options]);
 
-    /// <summary>Quantile normalisation: give every sample the same distribution of values. Rows are samples.</summary>
+    /// <summary>Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.</summary>
     /// <remarks>
     /// <para>BioLang: <c>quantile_norm(matrix) → List</c></para>
     /// </remarks>
@@ -10621,12 +10621,12 @@ public sealed partial class Session
     public JsonArray RestrictionSites(JsonNode? seq, JsonNode? enzyme) =>
         ReturnType.List("restriction_sites", InvokeBuiltin("restriction_sites", 2, [seq, enzyme]));
 
-    /// <summary>Returns the text saved by checkpoint(name) in ~/.biolang/checkpoints/name.json as a string, or nil if there is no such checkpoint.</summary>
+    /// <summary>Returns the value saved by checkpoint(name) in ~/.biolang/checkpoints/name.json, or nil if there is no such checkpoint.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>resume_checkpoint(name) → Str|Nil</c></para>
+    /// <para>BioLang: <c>resume_checkpoint(name) → Value|Nil</c></para>
     /// </remarks>
     /// <param name="name">Required.</param>
-    /// <returns>The value (Str|Nil), in the wire format.</returns>
+    /// <returns>The value (Value|Nil), in the wire format.</returns>
     public JsonNode? ResumeCheckpoint(JsonNode? name) =>
         InvokeBuiltin("resume_checkpoint", 1, [name]);
 
@@ -13820,7 +13820,7 @@ public sealed partial class Session
     public JsonObject TukeyHsd(JsonNode? groups, JsonNode? options = null) =>
         ReturnType.Record("tukey_hsd", InvokeBuiltin("tukey_hsd", 1, [groups, options]));
 
-    /// <summary>Estimates tumour purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.</summary>
+    /// <summary>Estimates tumor purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.</summary>
     /// <remarks>
     /// <para>BioLang: <c>tumor_purity(vafs) → Record{estimated_purity, dominant_peak_vaf, n_variants}</c></para>
     /// </remarks>

@@ -428,6 +428,24 @@ pub fn normal_sf(x: f64) -> f64 {
     normal_cdf(-x)
 }
 
+/// The genomic inflation factor of two-sided p-values: the median of their
+/// chi-squares on one degree of freedom, as a share of qchisq(0.5, 1).
+pub fn genomic_inflation(p_values: &[f64]) -> f64 {
+    if p_values.is_empty() {
+        return 1.0;
+    }
+    let chi_square = |p: &f64| normal_quantile((p / 2.0).clamp(1e-300, 0.5)).powi(2);
+    let mut values: Vec<f64> = p_values.iter().map(chi_square).collect();
+    values.sort_by(f64::total_cmp);
+    let middle = values.len() / 2;
+    let median = if values.len().is_multiple_of(2) {
+        (values[middle - 1] + values[middle]) / 2.0
+    } else {
+        values[middle]
+    };
+    median / 0.454_936_423_119_572_7
+}
+
 pub fn normal_quantile(p: f64) -> f64 {
     if p <= 0.0 || p >= 1.0 {
         return 0.0;

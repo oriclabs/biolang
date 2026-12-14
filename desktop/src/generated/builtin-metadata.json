@@ -5706,7 +5706,7 @@
       "name": "estimate_purity",
       "signature": "estimate_purity(fractions, tumor_type) → List[Float]",
       "category": "bio",
-      "summary": "Returns the tumour fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.",
+      "summary": "Returns the tumor fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.",
       "parameters": [
         "fractions",
         "tumor_type"
@@ -10509,7 +10509,7 @@
       "name": "ld_decay",
       "signature": "ld_decay(variants, window_bp?) → List",
       "category": "bio",
-      "summary": "Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default).",
+      "summary": "Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default), of variants of one chromosome as records {pos, genotypes}, with 0, 1, 2 or nil for each person. Records {pos, freq} give only the largest r-squared that the frequencies allow.",
       "parameters": [
         "variants",
         "window_bp?"
@@ -11942,7 +11942,7 @@
       "name": "mode",
       "signature": "mode(x) → Float",
       "category": "stats",
-      "summary": "The most frequent value.",
+      "summary": "The most frequent number of a list; of several as frequent, the smallest.",
       "parameters": [
         "x"
       ],
@@ -12269,7 +12269,7 @@
       "name": "mutual_information",
       "signature": "mutual_information(x, y) → Float",
       "category": "stats",
-      "summary": "How much knowing x tells about y, whatever the shape of the relationship.",
+      "summary": "How much knowing x tells about y, whatever the shape of the relationship: the mutual information in bits, with each split into ten equal bins.",
       "parameters": [
         "x",
         "y"
@@ -13015,7 +13015,7 @@
       "name": "normalize_counts",
       "signature": "normalize_counts(counts, method, options?) → List",
       "category": "stats",
-      "summary": "Normalise a count matrix. method is tpm, rpkm, cpm, quantile, total, zscore or log1p; tpm and rpkm need {lengths: [...]}.",
+      "summary": "Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.",
       "parameters": [
         "counts",
         "method",
@@ -15670,7 +15670,7 @@
       "name": "quantile_norm",
       "signature": "quantile_norm(matrix) → List",
       "category": "stats",
-      "summary": "Quantile normalisation: give every sample the same distribution of values. Rows are samples.",
+      "summary": "Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.",
       "parameters": [
         "matrix"
       ],
@@ -17188,13 +17188,13 @@
     },
     {
       "name": "resume_checkpoint",
-      "signature": "resume_checkpoint(name) → Str|Nil",
+      "signature": "resume_checkpoint(name) → Value|Nil",
       "category": "provenance",
-      "summary": "Returns the text saved by checkpoint(name) in ~/.biolang/checkpoints/name.json as a string, or nil if there is no such checkpoint.",
+      "summary": "Returns the value saved by checkpoint(name) in ~/.biolang/checkpoints/name.json, or nil if there is no such checkpoint.",
       "parameters": [
         "name"
       ],
-      "returnType": "Str|Nil",
+      "returnType": "Value|Nil",
       "example": null,
       "arity": {
         "kind": "exact",
@@ -22139,7 +22139,7 @@
       "name": "tumor_purity",
       "signature": "tumor_purity(vafs) → Record{estimated_purity, dominant_peak_vaf, n_variants}",
       "category": "bio",
-      "summary": "Estimates tumour purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.",
+      "summary": "Estimates tumor purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.",
       "parameters": [
         "vafs"
       ],

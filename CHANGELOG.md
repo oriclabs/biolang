@@ -92,6 +92,21 @@ them:
   generator or `await_all()` used the wrong variables, never ended, or ended the
   program. It is now an error that says so. A function that `@memoize` or `@once`
   had kept in one thread did the same in another, and is worked out again there.
+- `genomic_inflation()` took the p-values as one-sided, and gave too little for
+  inflated ones: 5.9 for a median p-value of 0.05, which is 8.4. `lambda_gc()`
+  was right, and both are now the same.
+- `ld_decay()` was described as linkage disequilibrium, but from frequencies it
+  gives only the largest r² they allow, for linked and unlinked variants alike.
+  The help now says so. With `genotypes` in place of `freq` it measures r².
+- `mode()` rounded every number first: the mode of 1.5, 2.5 and 2.5 was 3. It is
+  now 2.5, the number that is there most often.
+- `quantile_norm()` gave two equal values of a sample the larger of their two
+  targets. They now get the mean of both, as in limma's `normalizeQuantiles()`.
+  Its help said that rows are samples; columns are.
+- `normalize_counts()` takes each row as a sample, also for `quantile`, which
+  took the columns. `rpkm` and, for several samples, `zscore` were errors, and
+  `tpm` with a wrong number of lengths gave nothing. A list of the counts of one
+  sample works with every method.
 
 ### Changed
 
@@ -108,6 +123,8 @@ them:
 
 ### Fixed
 
+- `resume_checkpoint()` is described and typed as giving the saved value. The
+  help and the types said text.
 - `kaplan_meier()` and `cox_ph()` take events written as 1.0 and 0.0, as every
   plain number from R is. So do `reversal_distance()`, `cut()` and the
   `ms_level` of `read_mzml()` with a list of whole numbers.
