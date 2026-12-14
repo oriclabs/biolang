@@ -158,6 +158,10 @@ jobs:
           ssh-key: ${{ secrets.ROSALIND_DEPLOY_KEY }}
           path: rosalind-private
           persist-credentials: false
+      # The same WebAssembly as the browser runtime above, loaded by Node.
+      - name: Build the npm runtime
+        if: steps.rosalind.outputs.present == 'true'
+        run: node scripts/build-npm.mjs
       - name: Rosalind answers through the SDK
         if: steps.rosalind.outputs.present == 'true'
         # The databases' answers are the recorded ones (scripts/api-fixtures.mjs).

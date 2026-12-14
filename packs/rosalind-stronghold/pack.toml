@@ -36,6 +36,7 @@ url = "https://rosalind.info/problems/dna/"
 status = "solved"
 asserted = true
 note = "A warm-up for the site's input format rather than a biological question — but the four counts it produces are exactly what GC content is computed from, and a lopsided base composition is the first thing a QC tool flags as contamination or adapter read-through."
+sdks = true
 topics = ["sequence", "counting"]
 
 [[problem]]
@@ -46,6 +47,7 @@ url = "https://rosalind.info/problems/rna/"
 status = "solved"
 asserted = true
 note = "One character substituted for another, which is a fair summary of transcription only if you ignore splicing, capping and polyadenylation. SPLC covers the part this leaves out."
+sdks = true
 topics = ["sequence", "transcription"]
 
 [[problem]]
@@ -56,6 +58,7 @@ url = "https://rosalind.info/problems/revc/"
 status = "solved"
 asserted = true
 note = "The most-used operation in the whole track. A read carries no record of which strand it came from, so a motif present on one strand appears as its reverse complement on the other — which is why REVP, BA6E and GASM all have to search both."
+sdks = true
 topics = ["sequence"]
 
 [[problem]]
@@ -66,6 +69,7 @@ url = "https://rosalind.info/problems/hamm/"
 status = "solved"
 asserted = true
 note = "Counts differing positions, which undercounts mutations: a site can change and change back, leaving no trace. RSUB shows exactly that happening, and it is why distance models correct for unseen substitutions rather than using raw counts."
+sdks = true
 topics = ["sequence", "mutations"]
 
 [[problem]]
@@ -86,6 +90,7 @@ url = "https://rosalind.info/problems/gc/"
 status = "solved"
 asserted = true
 note = "GC content ranges from about 16 to 75 percent across bacteria, and a difference under 5 percent is taken as evidence of the same species — which is why a fragment's GC content alone narrows down where it came from. It also biases sequencing: GC-rich regions amplify poorly and end up under-covered."
+sdks = true
 topics = ["sequence", "fasta"]
 
 [[problem]]
@@ -96,6 +101,7 @@ url = "https://rosalind.info/problems/prot/"
 status = "solved"
 asserted = true
 note = "Sixty-four codons encode twenty amino acids and a stop, so the code is degenerate and translation discards information. MRNA counts exactly how much."
+sdks = true
 topics = ["translation"]
 
 [[problem]]
@@ -106,6 +112,7 @@ url = "https://rosalind.info/problems/subs/"
 status = "solved"
 asserted = true
 note = "Finding every occurrence, overlaps included, because real motifs do overlap. The motifs worth finding are restriction sites (REVP) and binding sites — though a real binding site is a tendency rather than a fixed string, which KSIM and MPRT address."
+sdks = true
 topics = ["motifs"]
 
 [[problem]]
@@ -186,6 +193,7 @@ url = "https://rosalind.info/problems/edit/"
 status = "solved"
 asserted = true
 note = "The crude version of sequence comparison, and the pack refines it twice: GLOB stops treating every substitution as equally costly, and GAFF stops treating a gap of k bases as k separate events. Useful mainly as the baseline those two improve on."
+sdks = true
 topics = ["alignment", "edit-distance"]
 
 [[problem]]
@@ -196,6 +204,7 @@ url = "https://rosalind.info/problems/glob/"
 status = "solved"
 asserted = true
 note = "BLOSUM62 is built from substitution frequencies actually observed in aligned protein blocks, so swapping a residue for a chemically similar one costs little and swapping it for an unrelated one costs a lot. That is the information EDIT throws away by charging one for every mismatch."
+sdks = true
 topics = ["alignment", "blosum62"]
 
 [[problem]]
@@ -206,6 +215,7 @@ url = "https://rosalind.info/problems/loca/"
 status = "solved"
 asserted = true
 note = "Two proteins may share a single conserved domain inside otherwise unrelated sequence. A global alignment has to align the unrelated parts too and buries the signal; local alignment reports only the stretch that matches, which is what makes it the basis of database search."
+sdks = true
 topics = ["alignment", "pam250"]
 
 [[problem]]
@@ -216,6 +226,7 @@ url = "https://rosalind.info/problems/gaff/"
 status = "solved"
 asserted = true
 note = "One insertion of ten bases is a single mutational event, not ten. Charging per base makes an aligner scatter several short gaps where one long gap is right, so opening a gap costs more than extending it."
+sdks = true
 topics = ["alignment", "affine-gaps"]
 
 [[problem]]
@@ -347,6 +358,7 @@ url = "https://rosalind.info/problems/splc/"
 status = "solved"
 asserted = true
 note = "What RNA glossed over. A eukaryotic gene is not a contiguous coding sequence — introns are cut out before translation, so the protein comes from the exons joined together. Removing the introns first is the difference between the right protein and nonsense."
+sdks = true
 topics = ["translation", "splicing"]
 
 [[problem]]
@@ -377,6 +389,7 @@ url = "https://rosalind.info/problems/revp/"
 status = "solved"
 asserted = true
 note = "Restriction enzymes cut at reverse palindromes because they bind as symmetric dimers, one subunit per strand, so the site reads the same on both. That is why these particular sequences matter and why they are always even in length."
+sdks = true
 topics = ["sequence", "palindromes"]
 
 [[problem]]
@@ -457,6 +470,7 @@ url = "https://rosalind.info/problems/orf/"
 status = "solved"
 asserted = true
 note = "Six frames, not three — the gene may sit on either strand, and there is no way to tell from the sequence which. Each frame is scanned from every start codon to the first stop."
+sdks = true
 topics = ["orf", "translation"]
 
 [[problem]]
@@ -527,6 +541,7 @@ url = "https://rosalind.info/problems/corr/"
 status = "solved"
 asserted = true
 note = "Assumes a correct read appears at least twice and an erroneous one exactly once — which is what read depth buys and why coverage matters. Reverse complements count as the same read, since strand is not recorded."
+sdks = true
 topics = ["sequence", "error-correction"]
 
 [[problem]]
@@ -788,6 +803,7 @@ url = "https://rosalind.info/problems/gcon/"
 status = "solved"
 asserted = true
 note = "The affine recurrence with a zero extension cost. Cross-checked against GLOB, which scores the same pair at 8 with a per-residue gap of 5."
+sdks = true
 topics = ["alignment", "blosum62"]
 
 [[problem]]
@@ -848,6 +864,7 @@ url = "https://rosalind.info/problems/laff/"
 status = "solved"
 asserted = true
 note = "One call. Local mode and affine gaps were both already in align(); what was missing until recently was any way to reach a substitution matrix from it."
+sdks = true
 topics = ["alignment"]
 
 [[problem]]
@@ -858,6 +875,7 @@ url = "https://rosalind.info/problems/smgb/"
 status = "solved"
 asserted = true
 note = "Semiglobal is one of the two alignment modes added for this pack; before that the problem could not be expressed at all."
+sdks = true
 topics = ["alignment"]
 
 [[problem]]
@@ -959,6 +977,7 @@ status = "solved"
 network = true
 asserted = true
 note = "Fetches from UniProt, so it runs in the advisory job rather than the hermetic gate. The motif matcher itself is asserted offline — N{P}[ST]{P} has alternatives and exclusions, so it is a pattern rather than a substring search."
+sdks = true
 topics = ["motifs", "databases"]
 
 [[problem]]
@@ -1069,6 +1088,7 @@ url = "https://rosalind.info/problems/rear/"
 status = "solved"
 asserted = true
 note = "Where BA6C's 2-break distance had a closed form, this has none at size 10 and must be searched: 45 reversals per step, 3.6 million reachable orders, distance reaching 9. The builtin searches from both ends and meets in the middle, so each side only reaches depth 4 or 5."
+sdks = true
 topics = ["rearrangements", "search"]
 
 [[problem]]
@@ -1079,4 +1099,5 @@ url = "https://rosalind.info/problems/sort/"
 status = "solved"
 asserted = true
 note = "REAR asks how far apart two gene orders are; this asks for the route, which is what actually says how the rearrangement happened. The assertion applies the reversals and checks they produce the target — a plausible list that does not sort is the failure this invites."
+sdks = true
 topics = ["rearrangements", "search"]

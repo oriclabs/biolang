@@ -26,11 +26,13 @@ nothing: the GenBank records they query change, so there is no fixed answer. MEM
 BioLang has no probabilistic motif discovery, so it finds the exact substrings shared by every
 input instead of a MEME position-weight motif.
 
-**The Armory through the SDKs.** 14 of its 15 problems, all but MEME, are also solved in Python,
-R, JavaScript, React Native, C#, Go and Dart, each with the SDK's own methods and no BioLang
-code. CI runs them on every commit and compares 12 answers with Rosalind's. GBK and FRMT read NCBI
-records that change, so they run against recorded responses and have no lasting answer to compare.
-React Native's run in Node here, over the same C library, not on a phone.
+**Through the SDKs.** 65 of the problems are also solved in Python, R, JavaScript, React Native,
+C#, Go and Dart: 14 of the Armory, 21 of the Stronghold and 30 of the Textbook Track. They are the
+ones where BioLang's biology functions do the work, and each solution calls the SDK's own methods,
+with no BioLang code. CI runs them on every commit and compares 63 answers with Rosalind's, on the
+score alone where several alignments or paths are equally good. GBK and FRMT read NCBI records
+that change, so they run against recorded responses and have no lasting answer to compare. React
+Native's run in Node here, over the same C library, not on a phone.
 
 Writing them is also what surfaced most of the language fixes in recent releases: `{}`
 parsing as a block rather than an empty map, quadratic `push` and `unique`, and an

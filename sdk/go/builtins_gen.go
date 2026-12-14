@@ -103,9 +103,9 @@ func (s *Session) Aic(logLikelihood any, k any) (float64, error) {
 	return asFloat("aic")(s.Call("aic", logLikelihood, k))
 }
 
-// Align calls the BioLang builtin align. Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62". A record in place of the settings changes only those it names: {gap_open: -5}.
+// Align calls the BioLang builtin align. Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR, the gapped sequences, and the part of each that is aligned (start1, end1, start2, end2, from 0 and half-open); matrix names a substitution matrix such as "blosum62". A record in place of the settings changes only those it names: {gap_open: -5}.
 //
-//	align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}
+//	align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b, start1, end1, start2, end2}
 //
 // Example, in BioLang:
 //

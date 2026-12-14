@@ -51,8 +51,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "aic"(log_likelihood: unknown, k: unknown): number;
   /**
-   * Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62".
-   * BioLang: `align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}`
+   * Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR, the gapped sequences, and the part of each that is aligned (start1, end1, start2, end2, from 0 and half-open); matrix names a substitution matrix such as "blosum62". A record in place of the settings changes only those it names: {gap_open: -5}.
+   * BioLang: `align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b, start1, end1, start2, end2}`
    * @category bio
    * @example align(dna"ATCG", dna"ATGG")  # → alignment record
    */
@@ -1790,7 +1790,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "error"(message: unknown): null;
   /**
-   * Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string.
+   * Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string; with a list of them, one for each.
    * BioLang: `error_rate(quality) → Float`
    * @category bio
    */
@@ -1880,7 +1880,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "factorial"(n: unknown): number | bigint;
   /**
-   * Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
+   * Streams a FASTA file (plain or gzip), or FASTA text, as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
    * BioLang: `fasta(path, region_or_options?) → Stream|Table`
    * @category bio
    * @example fasta("ref.fa") |> map(|r| r.id) |> collect()  # → ["chr1", "chr2"]
@@ -2186,7 +2186,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "gcBias"(seq_or_path: unknown, window?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead.
+   * Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead. With a list of sequences, returns one fraction for each.
    * BioLang: `gc_content(seq, {ambiguous}?) → Float`
    * @category bio
    * @example dna"ATCGCG" |> gc_content()  # → 0.667
@@ -3134,7 +3134,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "iupacMatch"(seq: unknown, pattern: unknown): boolean;
   /**
-   * Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA string, overlapping matches included, case-insensitive.
+   * Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA or RNA sequence, overlapping matches included, case-insensitive; U counts as T.
    * BioLang: `iupac_scan(seq, pattern) → List[Int]`
    * @category bio
    */
@@ -3705,7 +3705,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "max"(values: unknown, ...rest: unknown[]): BioJsValue;
   /**
-   * Returns the highest Phred score in a Quality value or a Phred+33 quality string.
+   * Returns the highest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.
    * BioLang: `max_phred(quality) → Int`
    * @category bio
    */
@@ -3737,7 +3737,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "mean"(list: unknown): number;
   /**
-   * Mean Phred quality score of a quality string.
+   * Mean Phred quality score of a quality string; with a list of them, one score for each.
    * BioLang: `mean_phred(quality) → Float`
    * @category bio
    */
@@ -3798,7 +3798,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "min"(values: unknown, ...rest: unknown[]): BioJsValue;
   /**
-   * Returns the lowest Phred score in a Quality value or a Phred+33 quality string.
+   * Returns the lowest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.
    * BioLang: `min_phred(quality) → Int`
    * @category bio
    */
@@ -4931,7 +4931,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "pwm"(sequences: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Builds a position weight matrix from equal-length DNA strings and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).
+   * Builds a position weight matrix from equal-length DNA or RNA sequences and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).
    * BioLang: `pwm_from_seqs(seqs) → Table`
    * @category bio
    */
@@ -5243,7 +5243,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readF64Matrix"(path: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Read a FASTA file into a table, one row per record, with columns id, description, seq and length.
+   * Read a FASTA file, or FASTA text such as ncbi_sequence() gives, into a table, one row per record, with columns id, description, seq and length.
    * BioLang: `read_fasta(path, region?) → Table`
    * @category bio
    * @example read_fasta("seqs.fa")  # → Table[id, description, seq, length]
@@ -5291,7 +5291,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readHmmer"(path: unknown): BioTableValue | BioValueHandle;
   /**
-   * Reads a JSON file and returns its contents as BioLang values (objects as records, arrays as lists).
+   * Reads a JSON file, also one compressed as .gz, and returns its contents as BioLang values (objects as records, arrays as lists).
    * BioLang: `read_json(path) → Value`
    * @category data
    */
@@ -5395,7 +5395,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readXpt"(path: unknown, dataset?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
+   * Fold a list, or the rows of a table, into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
    * BioLang: `reduce(list, fn, init?) → Value`
    * @category hof
    * @example [1,2,3] |> reduce(|a,b| a + b)  # → 6
@@ -6971,7 +6971,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "trimLeft"(str: unknown): string;
   /**
-   * With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
+   * With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with a read or a table of reads, trims quality, sequence and length together; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
    * BioLang: `trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record`
    * @category bio
    */
@@ -7473,7 +7473,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "writeHtml"(value: unknown, path: unknown): string;
   /**
-   * Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects.
+   * Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects. A name ending in .gz is compressed.
    * BioLang: `write_json(value, path) → Nil`
    * @category data
    */

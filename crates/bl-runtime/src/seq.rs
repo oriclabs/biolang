@@ -4368,6 +4368,16 @@ fn builtin_align(args: Vec<Value>) -> Result<Value> {
         matrix,
     };
 
+    // It fills three tables of scores, one cell for each pair of letters.
+    let cells = (seq_a.len() + 1).saturating_mul(seq_b.len() + 1);
+    bl_core::memory::ensure(
+        cells.saturating_mul(3 * std::mem::size_of::<i32>()),
+        &format!(
+            "align() of sequences of {} and {} letters",
+            seq_a.len(),
+            seq_b.len()
+        ),
+    )?;
     let result = core_align(&seq_a, &seq_b, &params);
 
     let mut fields = RecordMap::new();
@@ -4381,6 +4391,14 @@ fn builtin_align(args: Vec<Value>) -> Result<Value> {
     fields.insert("aligned_b".to_string(), Value::Str(result.aligned2.clone()));
     fields.insert("aligned1".to_string(), Value::Str(result.aligned1));
     fields.insert("aligned2".to_string(), Value::Str(result.aligned2));
+    for (name, at) in [
+        ("start1", result.range1.start),
+        ("end1", result.range1.end),
+        ("start2", result.range2.start),
+        ("end2", result.range2.end),
+    ] {
+        fields.insert(name.to_string(), Value::Int(at as i64));
+    }
     Ok(Value::Record((fields).into()))
 }
 

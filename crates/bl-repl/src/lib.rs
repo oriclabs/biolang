@@ -2673,7 +2673,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("excel_sheets", "The names of a workbook's sheets, in order."),
     ("write_excel", "Write an .xlsx workbook: one Table as one sheet, or a record of Tables as one sheet each, in the order written, named by their keys. The header row is bold and stays in view when scrolling, and columns are sized to fit. options: sheet (the name for a single Table, default Sheet1). Returns the path."),
     // Bio
-    ("align", "Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as \"blosum62\". A record in place of the settings changes only those it names: {gap_open: -5}."),
+    ("align", "Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR, the gapped sequences, and the part of each that is aligned (start1, end1, start2, end2, from 0 and half-open); matrix names a substitution matrix such as \"blosum62\". A record in place of the settings changes only those it names: {gap_open: -5}."),
     ("aligned_read", "Returns an AlignedRead built from a record of SAM fields qname, flag (0-4095), rname, pos, mapq, cigar, rnext, pnext, tlen, seq and qual; missing fields default to empty or 0, and seq and qual must have equal length."),
     ("allele_freq", "Returns, for each variant of a list or table, the first number of the INFO field (default AF) as a Float, or nil when the field is absent."),
     ("allele_freq_spectrum", "Returns the folded site frequency spectrum of per-site derived allele counts as a table with count (minor allele count 1..n/2), frequency and n_sites; n_sequences defaults to twice the largest count."),
@@ -5427,7 +5427,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("write_gff", "write_gff(records, path) → Int", "bio"),
     ("validate", "validate(path) → Record{valid, format, errors, lines_checked}", "bio"),
     ("vcf_filter", "vcf_filter(table, min_qual?, require_pass?) → Table", "bio"),
-    ("align", "align(seq1, seq2, mode=\"global\", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}", "bio"),
+    ("align", "align(seq1, seq2, mode=\"global\", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b, start1, end1, start2, end2}", "bio"),
     ("edit_distance", "edit_distance(seq1, seq2) → Int", "bio"),
     ("hamming_distance", "hamming_distance(seq1, seq2) → Int", "bio"),
     ("msa", "msa(sequences) → Record{sequences, names, n_seqs, length}", "bio"),

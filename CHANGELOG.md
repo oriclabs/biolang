@@ -53,6 +53,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - C#: `table.Column<double>("score")` and `table.Column<Dna>("seq")` give a
   column's values in that type, and `Wire.Letters(orf["protein"])` the letters
   of a sequence inside a record.
+- `align()` says which part of each sequence is aligned: `start1`, `end1`,
+  `start2` and `end2`, from 0 and half-open.
 - `read_fasta()` and `fasta()` also take FASTA text, such as `ncbi_sequence()`
   and `uniprot_fasta()` give: `read_fasta(ncbi_sequence("NM_007294"))`.
 
@@ -71,6 +73,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `align()` of two sequences too long for the memory is an error that can be
+  caught, and no longer ends the program.
+- `read_json()` of a compressed file looks at the memory as it decompresses, not
+  only at the size of the file.
+- Python: an option named `function` reaches its function, and `help()` of a
+  function without help cannot show the next one's.
+- C#: `table.Column<Dna>("seq")` is a list of `Dna`, not of `Dna?`.
 - A decorator belongs to the function below it. `@memoize`, `@once`,
   `@validate` and `@vectorize` also took hold of any other function of the same
   name: one inside another function, or one written again without the decorator

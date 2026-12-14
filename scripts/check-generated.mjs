@@ -143,6 +143,7 @@ if (!versionOnly) {
     "sdk/go/methods_gen_test.go",
     "sdk/dart/lib/src/builtins.g.dart",
     "sdk/dart/test/methods.g.dart",
+    "sdk/react-native/src/builtins.g.ts",
   ];
   const dirtyBefore = await dirtyPaths(methods);
   await run("node", ["scripts/generate-sdk-methods.mjs"], repositoryRoot);
@@ -153,6 +154,26 @@ if (!versionOnly) {
       fix: dirtyBefore.length
         ? "the methods are regenerated from your working tree, which has uncommitted changes; commit them with their sources"
         : "node scripts/generate-sdk-methods.mjs",
+      files: dirty,
+      corrected: true,
+      fromWorkingTree: dirtyBefore.length > 0,
+    });
+  }
+}
+
+// 1c2. The help texts in the npm package's types. Which functions it has comes
+// from the WebAssembly build, which check-js-builtins.mjs compares in CI.
+{
+  const types = ["npm/generated-builtins.js", "npm/generated-builtins.d.ts", "npm/generated-session-builtins.d.ts", "npm/wasm-builtins.json"];
+  const dirtyBefore = await dirtyPaths(types);
+  await run("node", ["scripts/generate-js-builtins.mjs", "--known-names"], repositoryRoot);
+  const dirty = await dirtyPaths(types);
+  if (dirty.length) {
+    failures.push({
+      what: "npm package types",
+      fix: dirtyBefore.length
+        ? "the types are regenerated from your working tree, which has uncommitted changes; commit them with their sources"
+        : "node scripts/generate-js-builtins.mjs --known-names",
       files: dirty,
       corrected: true,
       fromWorkingTree: dirtyBefore.length > 0,

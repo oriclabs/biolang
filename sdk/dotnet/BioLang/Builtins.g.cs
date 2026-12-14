@@ -126,9 +126,9 @@ public sealed partial class Session
     public double Aic(JsonNode? logLikelihood, JsonNode? k) =>
         ReturnType.Float("aic", InvokeBuiltin("aic", 2, [logLikelihood, k]));
 
-    /// <summary>Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62". A record in place of the settings changes only those it names: {gap_open: -5}.</summary>
+    /// <summary>Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR, the gapped sequences, and the part of each that is aligned (start1, end1, start2, end2, from 0 and half-open); matrix names a substitution matrix such as "blosum62". A record in place of the settings changes only those it names: {gap_open: -5}.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}</c></para>
+    /// <para>BioLang: <c>align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b, start1, end1, start2, end2}</c></para>
     /// <code>
     /// align(dna"ATCG", dna"ATGG")  # → alignment record
     /// </code>

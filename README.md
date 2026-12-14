@@ -54,8 +54,8 @@ Release archives, building from source and checking a download: [Installing BioL
 
 - **278 [Rosalind](https://rosalind.info) problems across all four tracks: 277 solved, 1
   partial.** 276 assert Rosalind's published sample answer, and CI runs all 278 on every
-  commit. 14 of the 15 Armory problems are also solved in Python, R, JavaScript, React
-  Native, C#, Go and Dart with each SDK's own methods. At Rosalind's request the solutions
+  commit. 65 of them are also solved in Python, R, JavaScript, React Native, C#, Go and
+  Dart, with each SDK's own methods. At Rosalind's request the solutions
   are kept in a private repository; the
   [Rosalind page](https://biolang.dev/docs/examples/rosalind.html) lists every problem.
 - **23 tasks compared with Python and R**, 14 on generated data and 9 on real genomes and
