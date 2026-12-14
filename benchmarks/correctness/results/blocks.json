@@ -1282,7 +1282,7 @@
           361.13550000000004,
           55.932250000000025,
           13.613065664656279,
-          0.00022461679778893075,
+          0.00022461679778894072,
           false
         ],
         "python": [
@@ -1386,7 +1386,7 @@
       },
       "values": {
         "biolang": [
-          0.6339386838813608
+          0.6339386838813446
         ],
         "python": [
           0.6339386838813454
@@ -2963,7 +2963,7 @@
       "page": "books/language/src/ch09-file-io.md",
       "file": "book-ch09-file-io.txt",
       "code": {
-        "biolang": "let reads = read_fastq(\"data/reads.fastq\")\n\nlet fasta_records = reads |> map(|r| {\n    header: r.id + \" \" + (r.description ?? \"\"),\n    seq: r.seq\n})\n\nwrite_fasta(fasta_records, \"nanopore_reads.fasta\")\nprintln(\"Converted \" + str(len(fasta_records)) + \" reads to FASTA\")",
+        "biolang": "let reads = read_fastq(\"data/reads.fastq\")\n\nlet fasta_records = reads |> map(|r| {\n    id: r.id,\n    description: r.description ?? \"\",\n    seq: r.seq\n})\n\nwrite_fasta(fasta_records, \"nanopore_reads.fasta\")\nprintln(\"Converted \" + str(len(fasta_records)) + \" reads to FASTA\")",
         "python": "from Bio import SeqIO\n\nreads = SeqIO.parse(\"data/reads.fastq\", \"fastq\")\n\n# SeqIO.write drops the quality scores when it writes FASTA\ncount = SeqIO.write(reads, \"nanopore_reads.fasta\", \"fasta\")\nprint(\"Converted \" + str(count) + \" reads to FASTA\")",
         "r": "library(Biostrings)\n\nreads <- readQualityScaledDNAStringSet(\"data/reads.fastq\")\n\n# writeXStringSet writes FASTA by default, without the qualities\nwriteXStringSet(DNAStringSet(reads), \"nanopore_reads.fasta\")\nprint(paste0(\"Converted \", length(reads), \" reads to FASTA\"))"
       },
@@ -4923,7 +4923,7 @@
       },
       "values": {
         "biolang": [
-          0.001255678311914527
+          0.001255678311914586
         ],
         "python": [
           0.0012556783119145821
@@ -4977,7 +4977,7 @@
       },
       "values": {
         "biolang": [
-          0.054113766222821574
+          0.05411376622282148
         ],
         "python": [
           0.05411376622282158
@@ -5004,7 +5004,7 @@
       },
       "values": {
         "biolang": [
-          0.03496503496503493
+          0.034965034965034975
         ],
         "python": [
           0.034965034965034975
@@ -5085,7 +5085,7 @@
       },
       "values": {
         "biolang": [
-          0.08858700531354044
+          0.08858700531354428
         ],
         "python": [
           0.08858700531354384
@@ -5139,7 +5139,7 @@
       },
       "values": {
         "biolang": [
-          0.07697417298126316
+          0.07697417298126658
         ],
         "python": [
           0.07697417298126674
@@ -5238,7 +5238,7 @@
       },
       "values": {
         "biolang": [
-          0.027323722447292562
+          0.027323722447292514
         ],
         "python": [
           0.02732372244729252
@@ -5265,7 +5265,7 @@
       },
       "values": {
         "biolang": [
-          0.000927987551015752
+          0.0009279875510156973
         ],
         "python": [
           0.0009279875510157005
