@@ -4832,19 +4832,51 @@ fn builtin_pwm_scan(args: &[Value]) -> Result<Value> {
         return Ok(Value::List((vec![]).into()));
     }
 
+    // The log-odds of A, C, G and T at each position: log2(share / 0.25).
+    let weights = pwm
+        .iter()
+        .enumerate()
+        .map(|(position, shares)| {
+            let mut weights = [0.0; 4];
+            for (i, base) in ["A", "C", "G", "T"].into_iter().enumerate() {
+                let share = match shares {
+                    Value::Record(shares) => shares
+                        .get(base)
+                        .or_else(|| shares.get("U").filter(|_| base == "T")),
+                    Value::List(shares) if shares.len() == 4 => shares.get(i),
+                    _ => None,
+                };
+                // A share of 1 may come as a whole number.
+                let share = share
+                    .and_then(Value::as_float)
+                    .filter(|share| share.is_finite() && *share >= 0.0);
+                let share = share.ok_or_else(|| {
+                    BioLangError::type_error(
+                        format!(
+                            "pwm_scan(): position {} of the PWM has no share of 0 or more for {base}; each position is a record {{A, C, G, T}}, as pwm() makes",
+                            position + 1
+                        ),
+                        None,
+                    )
+                })?;
+                weights[i] = (share.max(0.001) / 0.25).log2(); // 0.001 stands for 0
+            }
+            Ok(weights)
+        })
+        .collect::<Result<Vec<[f64; 4]>>>()?;
+
     let mut hits = Vec::new();
     let seq_bytes = seq.as_bytes();
     for i in 0..=(seq.len() - pwm_len) {
         let mut score = 0.0f64;
-        for (j, pos_rec) in pwm.iter().enumerate() {
-            if let Value::Record(rec) = pos_rec {
-                let base = (seq_bytes[i + j] as char).to_ascii_uppercase().to_string();
-                if let Some(Value::Float(f)) = rec.get(&base) {
-                    // Log-odds score: log2(freq / 0.25)
-                    let freq = f.max(0.001); // pseudocount
-                    score += (freq / 0.25).log2();
-                }
-            }
+        for (weights, base) in weights.iter().zip(&seq_bytes[i..]) {
+            score += match base.to_ascii_uppercase() {
+                b'A' => weights[0],
+                b'C' => weights[1],
+                b'G' => weights[2],
+                b'T' | b'U' => weights[3],
+                _ => 0.0,
+            };
         }
         if score >= threshold {
             let mut rec = RecordMap::new();
@@ -6369,7 +6401,7 @@ fn builtin_checkpoint(args: Vec<Value>) -> Result<Value> {
                 None,
             )
         })?;
-        std::fs::write(&path, json).map_err(io_error)?;
+        bl_core::disk::write(&path, json).map_err(io_error)?;
     }
     #[cfg(not(feature = "native"))]
     let _ = name;

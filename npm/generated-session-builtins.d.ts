@@ -631,7 +631,7 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `cbs_segment(log2_ratios, {alpha, min_width, seed}?) → Table`
    * @category bio
    */
-  "cbsSegment"(log2_ratios: unknown): BioTableValue | BioValueHandle;
+  "cbsSegment"(log2_ratios: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
    * Runs Seurat-style canonical correlation analysis on two cells x genes matrices with the same genes (SVD of their cross-product) and returns per-cell canonical vectors u and v, raw vectors and singular values d; `k` sets the components (default 20).
    * BioLang: `cca(cells_a, cells_b, {k, solver, sweeps, oversample, seed, tolerance, max_iterations, work_extra, initial}?) → Record{u, v, u_raw, v_raw, d, method}`
@@ -1158,7 +1158,7 @@ export interface BioLangSessionBuiltinMethods {
    * BioLang: `cox_ph(times, events, covariates, {ties}?) → Record`
    * @category stats
    */
-  "coxPh"(times: unknown, events: unknown, covariates: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "coxPh"(times: unknown, events: unknown, covariates: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Counts CG dinucleotides in a sequence string and returns a one-row table with cpg_count, length and density (CpGs per 100 dinucleotide positions).
    * BioLang: `cpg_density(seq) → Table`

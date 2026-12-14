@@ -25,10 +25,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `@parallel` above a function runs it on several threads: `map`, `filter`,
   `flat_map` and `each` over a list or a table call it for several items at
-  once. `@parallel(workers: 4)` sets how many. The result is the one it gives
-  without `@parallel`, in the same order, also when it draws random numbers.
-  What the function assigns outside itself is lost. In JavaScript, which has no
-  threads here, the items are done one after another.
+  once. `@parallel(workers: 4)` sets how many. The results are in the order of
+  the list and do not depend on the number of threads, also when the function
+  draws random numbers. What it assigns outside itself is lost after each item.
+  In JavaScript, which has no threads here, the items are done one after another.
 - `mutation_burden()` gives the mutations per megabase of each sample of a MAF
   or VCF table. It counts those that change the protein, as the Friends of
   Cancer Research harmonization project does, and those in the target regions.
@@ -68,7 +68,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Results to check
 
-Two functions gave wrong results up to 1.9.1. Look again at what you took from
+These functions gave wrong results up to 1.9.1. Look again at what you took from
 them:
 
 - `gsea()`: the p-values were about half of what they should be, and so was the
@@ -78,6 +78,20 @@ them:
 - `cbs_segment()` cut profiles at places where only the noise changes. It now is
   circular binary segmentation, as its name says, and cuts where DNAcopy does. It
   no longer joins neighbours that differ by less than 0.1.
+- `pwm_scan()` took no notice of a share written as a whole number, 1 instead of
+  1.0, and gave that base no score. From JavaScript this was every profile with
+  a base that is always the same, as 1.0 is 1 there. In RNA every U scored nothing.
+- `kaplan_meier()`, `cox_ph()` and the Kaplan-Meier plot counted an event of 2 as
+  an event. In data that says 1 for censored and 2 for an event, as R's examples
+  do, everyone had one. Anything but 1, 0, true and false is now an error.
+- `par_map()` and `par_filter()` with a function that changes a variable outside
+  itself: an item saw what the items before it on the same thread had assigned,
+  so results could differ from run to run. Every item now starts with the
+  variables as they are at the call.
+- A function made and returned inside `par_map()`, a step of a stream, a
+  generator or `await_all()` used the wrong variables, never ended, or ended the
+  program. It is now an error that says so. A function that `@memoize` or `@once`
+  had kept in one thread did the same in another, and is worked out again there.
 
 ### Changed
 
@@ -94,6 +108,23 @@ them:
 
 ### Fixed
 
+- `kaplan_meier()` and `cox_ph()` take events written as 1.0 and 0.0, as every
+  plain number from R is. So do `reversal_distance()`, `cut()` and the
+  `ms_level` of `read_mzml()` with a list of whole numbers.
+- The Kaplan-Meier plot takes a column of true and false.
+- `network: false` in a browser also holds for files read by their address. It
+  held in Node only.
+- `save_svg()` and `save_plot()` work in JavaScript, in a session with
+  `write: true`. `save_` functions, `write_excel()` and `checkpoint()` leave the
+  old file when they fail.
+- `wc()`, `grep()` and `grep_count()` read the file in JavaScript too when they
+  are given its path. They counted and searched the letters of the path.
+- A large result in JavaScript gives its parts by any name: `genes.field("HLA-A")`
+  and a column called "the word" were refused as no BioLang identifier.
+- A region that starts after its end, `chr1:1520-1500`, is an error. Readers gave
+  the reads over both ends, or nothing.
+- `bl.read10x()`, `read10xH5()` and `read10xSparse()` work in JavaScript. Only
+  `bl.read_10x()` did.
 - A writer that fails leaves the old file also when it has a very long name, when
   its folder takes no new files, and when another program has it open. In 1.9.1
   the old file was emptied first in these cases. Where there can be no new file

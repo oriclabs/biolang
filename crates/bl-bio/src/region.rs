@@ -42,7 +42,7 @@ pub(crate) fn parse_region(func: &str, text: &str) -> Result<Region> {
         Some(colon) => format!("{}{}", &text[..=colon], text[colon + 1..].replace(',', "")),
         None => text.to_string(),
     };
-    cleaned.parse::<Region>().map_err(|e| {
+    let region = cleaned.parse::<Region>().map_err(|e| {
         BioLangError::runtime(
             ErrorKind::TypeError,
             format!(
@@ -51,7 +51,19 @@ pub(crate) fn parse_region(func: &str, text: &str) -> Result<Region> {
             ),
             None,
         )
-    })
+    })?;
+    // Nothing lies in such a region, but a read over both ends was found in it.
+    let interval = region.interval();
+    if let (Some(start), Some(end)) = (interval.start(), interval.end()) {
+        if start > end {
+            return Err(BioLangError::runtime(
+                ErrorKind::TypeError,
+                format!("{func}(): the region '{text}' starts after its end"),
+                None,
+            ));
+        }
+    }
+    Ok(region)
 }
 
 /// A region as a sequence name and 1-based inclusive bounds, for the readers

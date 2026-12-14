@@ -44,14 +44,18 @@ function request(text) {
   }
 }
 
+const NO_NETWORK = "ERROR:network access is disabled (pass { network: true })";
+
 function createBridge(options) {
+  const allowNetwork = options.network !== false;
   const custom = options.fetchSync;
   const customBytes = options.fetchBytesSync;
   globalThis.window ??= globalThis;
   globalThis.__blFiles ??= {};
   const bridge = {
     // With a fetchSync of its own, a page decides what is read, and from where.
-    ...(custom || typeof XMLHttpRequest === "undefined" ? {} : { request }),
+    ...(custom || typeof XMLHttpRequest === "undefined" ? {}
+      : { request: allowNetwork ? request : () => NO_NETWORK }),
     wait,
     sync(url) {
       if (custom) {
@@ -61,6 +65,7 @@ function createBridge(options) {
           return "ERROR:" + String(error?.message ?? error);
         }
       }
+      if (!allowNetwork) return NO_NETWORK;
       // The interpreter calls this mid-evaluation and cannot await, so this is
       // a synchronous XMLHttpRequest. It is deprecated on the main thread and
       // unavailable in workers; supply `fetchSync` to avoid it.
@@ -89,6 +94,7 @@ function createBridge(options) {
           return "ERROR:" + String(error?.message ?? error);
         }
       }
+      if (!allowNetwork) return NO_NETWORK;
       try {
         if (typeof XMLHttpRequest === "undefined") {
           return "ERROR:'" + url + "' has not been provided; hand it over with registerFile";
@@ -116,8 +122,12 @@ function createBridge(options) {
 
 export class BioLang extends BioLangSession {
   /**
-   * @param {{ fetchSync?: (url: string) => string,
+   * @param {{ network?: boolean,
+   *           fetchSync?: (url: string) => string,
    *           fetchBytesSync?: (url: string) => Uint8Array | string }} [options]
+   *   network         allow requests, of files by their address and of databases
+   *                   (default: true). What a fetchSync of your own does is up
+   *                   to it, and files handed over with registerFile need none
    *   fetchSync       synchronous reader for file and URL access
    *   fetchBytesSync  synchronous reader for binary files (.sav, .dta, .xlsx,
    *                   .pzfx); or hand them over with registerFile

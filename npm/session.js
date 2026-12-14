@@ -984,7 +984,10 @@ export class BioLangSession {
 }
 
 function bioLangBuiltinName(name) {
-  return name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+  // read10x is read_10x: a capital cannot say where the _ before a digit was.
+  return name
+    .replace(/^read10x/, "read_10x")
+    .replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 }
 
 function hasSdkMember(target, property) {

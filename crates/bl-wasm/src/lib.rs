@@ -588,6 +588,20 @@ fn execute_value_in(
     result
 }
 
+/// What a record, map or table has under a name that need not be one that
+/// BioLang code can write after a dot, such as the gene HLA-A.
+fn named_part(value: &Value, name: &str) -> Option<Value> {
+    match value {
+        Value::Record(map) | Value::Map(map) => map.get(name).cloned(),
+        Value::Table(table) => {
+            let column = table.col_index(name)?;
+            let cells = table.rows.iter().map(|row| row[column].clone());
+            Some(Value::List(cells.collect::<Vec<_>>().into()))
+        }
+        _ => None,
+    }
+}
+
 fn field_value_in(
     interpreter: &mut Interpreter,
     value: Value,
@@ -1121,7 +1135,6 @@ impl WasmSession {
         optional: bool,
         maximum_inline_bytes: usize,
     ) -> Result<JsValue, JsValue> {
-        validate_host_identifier(field)?;
         let handles = self.handles.borrow();
         let converted = marshalling::js_to_value(value, &|session, id, generation| {
             if session != self.session_id || generation != self.generation.get() {
@@ -1130,6 +1143,10 @@ impl WasmSession {
             handles.get(&id).cloned()
         })?;
         drop(handles);
+        if let Some(found) = named_part(&converted, field) {
+            return self.marshal_or_store(found, maximum_inline_bytes);
+        }
+        validate_host_identifier(field)?;
         let mut interpreter = take_interpreter(&self.interpreter);
         let result = field_value_in(&mut interpreter, converted, field, optional)
             .map_err(|error| js_error(&error));

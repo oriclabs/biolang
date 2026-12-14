@@ -141,6 +141,15 @@ pub struct EnumInstance {
     pub fields: Vec<Value>,
 }
 
+/// The scope a function was made in: its place among the interpreter's scopes,
+/// and the mark of that scope. Parallel and lazy work runs in a copy of the
+/// interpreter, where another scope can have the same place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClosureScope {
+    pub at: usize,
+    pub mark: u64,
+}
+
 /// The fields of a [`Value::Function`]. Held behind a pointer so the
 /// variant does not set the size of every `Value`.
 #[derive(Debug, Clone)]
@@ -149,7 +158,7 @@ pub struct FunctionValue {
     pub params: Vec<Param>,
     pub body: Vec<Spanned<Stmt>>,
     /// Captured environment (lexical scope at definition time)
-    pub closure_env: Option<usize>,
+    pub closure_env: Option<ClosureScope>,
     /// Documentation string from `## ...` comments
     pub doc: Option<String>,
     /// Whether this is a generator function (fn*)
@@ -182,9 +191,18 @@ pub struct Decorated {
     /// The names of named returns; empty without.
     pub named_returns: Vec<String>,
     /// `@once`: the first call's result. Copies of the function share it.
-    pub once: Option<Arc<Mutex<Option<Value>>>>,
+    pub once: Option<Arc<Mutex<Option<Kept>>>>,
     /// `@memoize`: the results so far, by arguments. Copies share it.
-    pub memoize: Option<Arc<Mutex<RecordMap>>>,
+    pub memoize: Option<Arc<Mutex<std::collections::HashMap<String, Kept>>>>,
+}
+
+/// A result that `@once` or `@memoize` keeps.
+#[derive(Clone)]
+pub struct Kept {
+    pub value: Value,
+    /// Whether it is, or holds, a function. Interpreters that run beside each
+    /// other share what is kept, and cannot all use such a function.
+    pub has_function: bool,
 }
 
 /// Without what `@once` and `@memoize` have kept, which changes from one call
@@ -388,7 +406,7 @@ pub enum FutureState {
     Pending {
         params: Vec<Param>,
         body: Vec<Spanned<Stmt>>,
-        closure_env: Option<usize>,
+        closure_env: Option<ClosureScope>,
         args: Vec<Value>,
         /// Arguments passed by name, bound when the future is awaited.
         named: Vec<(String, Value)>,

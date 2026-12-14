@@ -412,3 +412,33 @@ test("await_all runs its futures in WebAssembly", async (context) => {
     [2, 4, 6],
   );
 });
+
+test("every builtin has its JavaScript name", async (context) => {
+  // read10x was no name at all: no capital shows where read_10x has its _.
+  const bl = await BioLang.create({ network: false });
+  context.after(() => bl.dispose());
+  for (const { name } of bl.builtins()) {
+    const javascript = name.replace(/_([a-z0-9])/g, (_, letter) => letter.toUpperCase());
+    if (javascript === name || javascript in BioLang.prototype) continue;
+    try {
+      bl[javascript]();
+    } catch (error) {
+      assert.doesNotMatch(String(error.message), /Unknown BioLang builtin/, name);
+    }
+  }
+});
+
+test("a large map or table is asked for any name", async (context) => {
+  // HLA-A "is not a valid BioLang identifier", so its genes could not be had.
+  const bl = await BioLang.create({ network: false });
+  context.after(() => bl.dispose());
+  const words = Array.from({ length: 60_000 }, (_, i) => `a long enough name ${i}`);
+  bl.setValue("words", words);
+  const map = bl.evalValue('parse_gmt("HLA-A\\tabout\\tB2M\\tTAP1\\nall\\tabout\\t" + join(words, "\\t"))');
+  assert.equal(map.valueType, "Map");
+  assert.deepEqual(map.field("HLA-A"), ["B2M", "TAP1"]);
+  assert.throws(() => map.field("HLA-B"));
+  const table = bl.evalValue('to_table(words |> map(|w| {"the word": w, n: 1}))');
+  assert.equal(table.column("n").length, 60_000);
+  assert.equal([...table.column("the word")][59_999], words[59_999]);
+});

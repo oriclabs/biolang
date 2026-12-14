@@ -427,7 +427,7 @@ pub(super) fn svg_font_database() -> std::sync::Arc<resvg::usvg::fontdb::Databas
 #[cfg(feature = "native")]
 pub(super) fn render_png(svg: &str, path: &str, scale: f64) -> Result<()> {
     let png = png_bytes(svg, scale)?;
-    std::fs::write(path, png).map_err(|e| {
+    bl_core::disk::write(path, png).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("save_png() write failed: {e}"),

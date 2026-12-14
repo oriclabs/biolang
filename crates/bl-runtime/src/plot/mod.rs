@@ -1527,7 +1527,7 @@ fn builtin_save_svg(args: Vec<Value>) -> Result<Value> {
             ))
         }
     }
-    std::fs::write(path, output).map_err(|e| {
+    bl_core::disk::write(path, output).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("save_svg() write failed: {e}"),

@@ -2,7 +2,7 @@ use bl_core::ast::*;
 use bl_core::error::{BioLangError, ErrorKind, ModuleSource, Result, SpanFile, StackFrame};
 use bl_core::span::Spanned;
 use bl_core::value::RecordMap;
-use bl_core::value::{Arity, BioSequence, Value};
+use bl_core::value::{Arity, BioSequence, ClosureScope, Kept, Value};
 
 use crate::builtins::{call_builtin, register_builtins};
 use crate::env::Environment;
@@ -152,6 +152,58 @@ enum LazyStep {
     Fail(BioLangError),
 }
 
+impl LazyStep {
+    /// The step, or its failure when it gives a function that cannot leave.
+    fn checked(self, interp: &Interpreter) -> Self {
+        if let LazyStep::Values(values) = &self {
+            for value in values {
+                if let Err(error) = interp.may_leave(value, None) {
+                    return LazyStep::Fail(error);
+                }
+            }
+        }
+        self
+    }
+}
+
+/// Whether a value is, or holds, a function made in a scope for which `wanted`.
+fn keeps_scope(value: &Value, wanted: &dyn Fn(ClosureScope) -> bool) -> bool {
+    let inside = |value: &Value| keeps_scope(value, wanted);
+    match value {
+        Value::Function(function) => function.closure_env.is_some_and(wanted),
+        Value::List(items) => items.iter().any(inside),
+        Value::Set(items) | Value::Tuple(items) => items.iter().any(inside),
+        Value::Map(map) | Value::Record(map) => map.values().any(inside),
+        Value::Table(table) => table.rows.iter().any(|row| row.iter().any(inside)),
+        Value::EnumValue(instance) => instance.fields.iter().any(inside),
+        Value::Future(state) => match &*state.lock().unwrap() {
+            bl_core::value::FutureState::Resolved(value) => inside(value),
+            bl_core::value::FutureState::Pending {
+                closure_env,
+                args,
+                named,
+                ..
+            } => {
+                closure_env.is_some_and(wanted)
+                    || args.iter().any(inside)
+                    || named.iter().any(|(_, value)| inside(value))
+            }
+        },
+        _ => false,
+    }
+}
+
+/// The error for a function whose variables are in another interpreter.
+#[cold]
+fn stayed_behind(span: Option<bl_core::span::Span>) -> BioLangError {
+    BioLangError::runtime(
+        ErrorKind::TypeError,
+        "a function made in parallel or lazy work cannot be used outside it, as the variables it uses stay behind",
+        span,
+    )
+    .with_suggestion("return the values, and make the function from them afterwards")
+}
+
 /// Whether a lazy stream step may run on a worker thread. A browser build
 /// cannot start threads; there the step runs when a value is asked for.
 fn lazy_steps_use_threads() -> bool {
@@ -192,7 +244,7 @@ impl<F: FnMut(&mut Interpreter) -> LazyStep> Iterator for PulledSteps<F> {
             if self.done {
                 return None;
             }
-            let step = || (self.step)(&mut self.interp);
+            let step = || (self.step)(&mut self.interp).checked(&self.interp);
             match self.random.during(step) {
                 LazyStep::Values(values) => self.pending.extend(values),
                 LazyStep::End => self.done = true,
@@ -207,6 +259,9 @@ impl<F: FnMut(&mut Interpreter) -> LazyStep> Iterator for PulledSteps<F> {
 
 pub struct Interpreter {
     env: Environment,
+    /// For an interpreter that works on a copy of another's variables: how
+    /// many scopes the copy had, and `closures_made`. See `may_leave`.
+    outer: (usize, u64),
     /// Whether the program has declared a `const`. Assignment has to refuse to
     /// overwrite one, and the marker it looks for costs a String and a walk to
     /// the global scope; skipping that when there is nothing to find takes the
@@ -316,6 +371,7 @@ impl Interpreter {
         let mut env = Environment::new();
         register_builtins(&mut env);
         Self {
+            outer: (usize::MAX, 0),
             env,
             declared_const: false,
             loaded_modules: HashMap::new(),
@@ -338,8 +394,10 @@ impl Interpreter {
         }
     }
 
-    pub fn with_env(env: Environment) -> Self {
+    pub fn with_env(mut env: Environment) -> Self {
+        env.forget_outer();
         Self {
+            outer: (env.scope_count(), env.closures_made()),
             env,
             declared_const: false,
             loaded_modules: HashMap::new(),
@@ -941,6 +999,7 @@ impl Interpreter {
             }
             Stmt::Yield(expr) => {
                 let val = self.eval_expr(expr)?;
+                self.may_leave(&val, Some(stmt.span))?;
                 // Lazy generator: send via channel (blocks until consumer pulls)
                 if let Some(ref sender) = self.yield_sender {
                     let _ = sender.send(val); // ignore error if consumer dropped
@@ -2101,53 +2160,71 @@ impl Interpreter {
             }
             Expr::Formula(inner) => Ok(Value::Formula(Box::new(inner.as_ref().clone()))),
             Expr::Match {
-                expr: match_expr,
+                expr: subject,
                 arms,
-            } => {
-                let val = self.eval_expr(match_expr)?;
-                for arm in arms {
-                    if self.pattern_matches(&arm.pattern.node, &val)? {
-                        let prev = self.env.push_scope();
-                        // Bind pattern variables before evaluating guard
-                        match &arm.pattern.node {
-                            Pattern::Ident(name) => {
-                                // A variant's name is a test, not a binding.
-                                if self.unit_variant(name).is_none() {
-                                    self.env.define(name.clone(), val.clone());
-                                }
-                            }
-                            Pattern::EnumVariant { bindings, .. } => {
-                                if let Value::EnumValue(enumvalue_) = &val {
-                                    let bl_core::value::EnumInstance { fields, .. } = &**enumvalue_;
-                                    for (name, field_val) in bindings.iter().zip(fields.iter()) {
-                                        self.env.define(name.clone(), field_val.clone());
-                                    }
-                                }
-                            }
-                            Pattern::TypePattern { binding, .. } => {
-                                if let Some(name) = binding {
-                                    if name != "_" {
-                                        self.env.define(name.clone(), val.clone());
-                                    }
-                                }
-                            }
-                            _ => {}
+            } => self.eval_match(subject, arms),
+            _ => self.eval_rarer_expr(expr),
+        }
+    }
+
+    /// Apart from `eval_expr`, as is `eval_rarer_expr`: a function that calls
+    /// itself goes through `eval_expr` several times at each level, so what its
+    /// frame holds decides how deep it may go. In WebAssembly, where the stack
+    /// is small, all arms in one function halved that.
+    #[inline(never)]
+    fn eval_match(
+        &mut self,
+        subject: &Spanned<Expr>,
+        arms: &[bl_core::ast::MatchArm],
+    ) -> Result<Value> {
+        let val = self.eval_expr(subject)?;
+        for arm in arms {
+            if self.pattern_matches(&arm.pattern.node, &val)? {
+                let prev = self.env.push_scope();
+                // Bind pattern variables before evaluating guard
+                match &arm.pattern.node {
+                    Pattern::Ident(name) => {
+                        // A variant's name is a test, not a binding.
+                        if self.unit_variant(name).is_none() {
+                            self.env.define(name.clone(), val.clone());
                         }
-                        // Evaluate guard if present
-                        if let Some(ref guard) = arm.guard {
-                            let guard_val = self.eval_expr(guard)?;
-                            if !guard_val.is_truthy() {
-                                self.env.pop_scope(prev);
-                                continue; // guard failed, try next arm
+                    }
+                    Pattern::EnumVariant { bindings, .. } => {
+                        if let Value::EnumValue(enumvalue_) = &val {
+                            let bl_core::value::EnumInstance { fields, .. } = &**enumvalue_;
+                            for (name, field_val) in bindings.iter().zip(fields.iter()) {
+                                self.env.define(name.clone(), field_val.clone());
                             }
                         }
-                        let result = self.eval_expr(&arm.body);
+                    }
+                    Pattern::TypePattern { binding, .. } => {
+                        if let Some(name) = binding {
+                            if name != "_" {
+                                self.env.define(name.clone(), val.clone());
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                // Evaluate guard if present
+                if let Some(ref guard) = arm.guard {
+                    let guard_val = self.eval_expr(guard)?;
+                    if !guard_val.is_truthy() {
                         self.env.pop_scope(prev);
-                        return result;
+                        continue; // guard failed, try next arm
                     }
                 }
-                Ok(Value::Nil) // no arm matched
+                let result = self.eval_expr(&arm.body);
+                self.env.pop_scope(prev);
+                return result;
             }
+        }
+        Ok(Value::Nil) // no arm matched
+    }
+
+    #[inline(never)]
+    fn eval_rarer_expr(&mut self, expr: &Spanned<Expr>) -> Result<Value> {
+        match &expr.node {
             Expr::TryCatch {
                 body,
                 error_var,
@@ -2386,8 +2463,7 @@ impl Interpreter {
                                     named,
                                     expr.span,
                                 )?;
-                                let mut guard = state.lock().unwrap();
-                                *guard = bl_core::value::FutureState::Resolved(result.clone());
+                                self.resolve_future(&state, &result);
                                 Ok(result)
                             }
                         }
@@ -2595,6 +2671,7 @@ impl Interpreter {
                     )
                 }))
             } // RecordSpread is now handled by the unified Expr::Record with RecordEntry::Spread
+            _ => unreachable!("eval_expr() handles the other expressions"),
         }
     }
 
@@ -3550,6 +3627,7 @@ impl Interpreter {
         }
         Ok(Value::Nil)
     }
+    #[inline(never)]
     fn eval_pipe(&mut self, left: &Spanned<Expr>, right: &Spanned<Expr>) -> Result<Value> {
         let lhs = self.eval_expr(left)?;
         if self.pipe_trace.is_none() {
@@ -3839,6 +3917,34 @@ impl Interpreter {
         self.call_evaluated(&func, positional, named, span)
     }
 
+    /// Whether a value made here can go back to the interpreter this one
+    /// works for. A function cannot that was made here: the variables it uses
+    /// are in this copy. There its scope would be another one, which gives it
+    /// a wrong value, or is its own parent and never ends the search.
+    fn may_leave(&self, value: &Value, span: Option<bl_core::span::Span>) -> Result<()> {
+        let (scopes, made) = self.outer;
+        if self.env.closures_made() == made || !keeps_scope(value, &|scope| scope.at >= scopes) {
+            return Ok(());
+        }
+        Err(stayed_behind(span))
+    }
+
+    /// Keeps the value of a future for whoever awaits it next. One with a
+    /// function in it is worked out again there when it was made in a copy of
+    /// the interpreter, as its variables are in that copy.
+    fn resolve_future(&self, state: &std::sync::Mutex<bl_core::value::FutureState>, value: &Value) {
+        let copy = self.outer.0 != usize::MAX;
+        if !copy || !keeps_scope(value, &|_| true) {
+            *state.lock().unwrap() = bl_core::value::FutureState::Resolved(value.clone());
+        }
+    }
+
+    /// Whether every function in a value can be called here. One that another
+    /// interpreter kept for `@once` or `@memoize` may not.
+    fn can_use(&self, kept: &Kept) -> bool {
+        !kept.has_function || !keeps_scope(&kept.value, &|scope| !self.env.has_scope(scope))
+    }
+
     /// A lazy `map`, `filter`, `flat_map` or `scan` on a stream. `step` pulls
     /// the next item from the source and runs the function on it. Its error
     /// ends the stream and is kept in `failure`, so draining the stream
@@ -3873,7 +3979,7 @@ impl Interpreter {
         crate::inherit::spawn(move || {
             let mut interp = Interpreter::with_env(env_snapshot);
             while out.wanted() {
-                match step(&mut interp) {
+                match step(&mut interp).checked(&interp) {
                     LazyStep::Values(values) => {
                         for (i, value) in values.into_iter().enumerate() {
                             if (i > 0 && !out.wanted()) || !out.send(value) {
@@ -3899,10 +4005,11 @@ impl Interpreter {
     /// `function` of `item(0)` to `item(n - 1)`, in that order, worked out on
     /// several threads: `workers`, or as many as there are processors.
     ///
-    /// Each thread has a copy of the variables, so what the function assigns
-    /// outside itself is lost. It is also lost where there is one thread only,
-    /// and each item has random numbers of its own: a result must not depend
-    /// on the computer.
+    /// A result must not depend on the computer or on the number of threads.
+    /// So each item starts with the variables as they are here, whatever the
+    /// function assigned to them for the item before, and has random numbers
+    /// of its own. What it assigns outside itself is lost.
+    #[inline(never)]
     fn side_by_side(
         &mut self,
         function: &Value,
@@ -3952,6 +4059,7 @@ impl Interpreter {
             let _restore =
                 Restore(SHARE.with(|share| share.replace(Some((most / threads).max(1)))));
             let mut interp = Interpreter::with_env(env.clone());
+            interp.env.keep_outer();
             let mut results = Vec::new();
             loop {
                 if failed.load(Ordering::Relaxed) {
@@ -3963,7 +4071,10 @@ impl Interpreter {
                 }
                 let call = || {
                     bl_core::memory::room(&mut results, "the result")?;
-                    interp.call_value(function, vec![item(i)], span)
+                    let value = interp.call_value(function, vec![item(i)], span)?;
+                    interp.may_leave(&value, Some(span))?;
+                    interp.env.restore_outer();
+                    Ok(value)
                 };
                 match random.for_item(i).during(call) {
                     Ok(value) => results.push((i, value)),
@@ -4014,6 +4125,7 @@ impl Interpreter {
     /// `map`, `filter`, `flat_map` and `each` over a list or a table with a
     /// function declared `@parallel`; None for anything else, which goes on
     /// one after another.
+    #[inline(never)]
     fn parallel_call(
         &mut self,
         name: &str,
@@ -5257,8 +5369,8 @@ impl Interpreter {
                                         named,
                                         span,
                                     )?;
-                                    let mut guard = state.lock().unwrap();
-                                    *guard = bl_core::value::FutureState::Resolved(result.clone());
+                                    interp.may_leave(&result, Some(span))?;
+                                    interp.resolve_future(&state, &result);
                                     Ok(result)
                                 }
                             }
@@ -6021,8 +6133,13 @@ impl Interpreter {
             // What is kept is whole also after a panic elsewhere.
             kept.lock().unwrap_or_else(|e| e.into_inner())
         }
-        if let Some(result) = decorated.once.as_ref().and_then(|o| lock(o).clone()) {
-            return Ok(result);
+        let keep = |value: &Value| Kept {
+            value: value.clone(),
+            has_function: keeps_scope(value, &|_| true),
+        };
+        let known = decorated.once.as_ref().and_then(|o| lock(o).clone());
+        if let Some(known) = known.filter(|known| self.can_use(known)) {
+            return Ok(known.value);
         }
         let result = match &decorated.memoize {
             None => self.call_each(function, decorated, args, named, span)?,
@@ -6033,18 +6150,18 @@ impl Interpreter {
                     format!("{args:?} {named:?}")
                 };
                 let known = lock(results).get(&key).cloned();
-                match known {
-                    Some(result) => result,
+                match known.filter(|known| self.can_use(known)) {
+                    Some(known) => known.value,
                     None => {
                         let result = self.call_each(function, decorated, args, named, span)?;
-                        lock(results).insert(key, result.clone());
+                        lock(results).insert(key, keep(&result));
                         result
                     }
                 }
             }
         };
         if let Some(once) = &decorated.once {
-            *lock(once) = Some(result.clone());
+            *lock(once) = Some(keep(&result));
         }
         Ok(result)
     }
@@ -6165,11 +6282,14 @@ impl Interpreter {
         &mut self,
         params: &[Param],
         body: &[Spanned<Stmt>],
-        closure_env: &Option<usize>,
+        closure_env: &Option<ClosureScope>,
         positional: Vec<Value>,
         named: Vec<(String, Value)>,
         span: bl_core::span::Span,
     ) -> Result<Value> {
+        if closure_env.is_some_and(|scope| !self.env.has_scope(scope)) {
+            return Err(stayed_behind(Some(span)));
+        }
         // Refuse to recurse past what the stack can carry.
         //
         // Without this, a runaway recursion aborts the process: "thread
@@ -6235,7 +6355,7 @@ impl Interpreter {
 
         // Create a new scope under the closure environment
         let prev = match closure_env {
-            Some(env_id) => self.env.push_scope_under(*env_id),
+            Some(scope) => self.env.push_scope_under(scope.at),
             None => self.env.push_scope(),
         };
 
@@ -6308,6 +6428,7 @@ impl Interpreter {
     }
 
     /// Handle higher-order function builtins (map, filter, reduce, sort).
+    #[inline(never)]
     fn call_hof(&mut self, name: &str, args: &[Arg], span: bl_core::span::Span) -> Result<Value> {
         match name {
             // `case_when(pred, value, pred, value, ...)` — the first value whose

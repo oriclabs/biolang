@@ -353,6 +353,9 @@ Node reads relative paths from `cwd`. Network access can be disabled:
 const bl = await BioLang.create({ cwd: "./data", network: false });
 ```
 
+In a browser a file's address is a request too, so `network: false` leaves only
+files handed over with `registerFile` and what your own `fetchSync` gives.
+
 BioLang writes files only in a session opened with `write: true`, so that code
 you did not write changes nothing on your disk unless you allow it:
 

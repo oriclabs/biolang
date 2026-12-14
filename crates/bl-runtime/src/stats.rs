@@ -3295,6 +3295,24 @@ fn builtin_kendall(args: Vec<Value>) -> Result<Value> {
     ]))
 }
 
+/// Whether the event happened: true or 1, or false or 0 for censored. Any
+/// other number is refused: data that says 1 for censored and 2 for an event,
+/// as R's examples do, would otherwise count as events throughout.
+pub(crate) fn survival_event(value: &Value, func: &str) -> Result<bool> {
+    match value {
+        Value::Bool(happened) => Ok(*happened),
+        other => match other.as_whole() {
+            Some(0) => Ok(false),
+            Some(1) => Ok(true),
+            _ => Err(BioLangError::type_error(
+                format!("{func}() events must be true or 1 for an event and false or 0 for censored, got {other}"),
+                None,
+            )
+            .with_suggestion("recode a status of 1 and 2 first: map(status, |s| s == 2)")),
+        },
+    }
+}
+
 fn builtin_kaplan_meier(args: Vec<Value>) -> Result<Value> {
     let times = require_known_list(&args[0], "kaplan_meier")?;
     let Some(events_arg) = args.get(1) else {
@@ -3307,14 +3325,7 @@ fn builtin_kaplan_meier(args: Vec<Value>) -> Result<Value> {
     let events_val = match events_arg {
         Value::List(items) => items
             .iter()
-            .map(|v| match v {
-                Value::Bool(b) => Ok(*b),
-                Value::Int(n) => Ok(*n != 0),
-                _ => Err(BioLangError::type_error(
-                    "kaplan_meier() events must be Bool or Int",
-                    None,
-                )),
-            })
+            .map(|v| survival_event(v, "kaplan_meier"))
             .collect::<Result<Vec<bool>>>()?,
         _ => {
             return Err(BioLangError::type_error(
@@ -3475,10 +3486,8 @@ fn builtin_cox_ph(args: Vec<Value>) -> Result<Value> {
         let t = model_cell(&times[i])
             .map_err(|()| bad(format!("cox_ph() time at row {} is not a number", i + 1)))?;
         let e = match &events[i] {
-            Value::Bool(b) => Some(*b),
-            Value::Int(n) => Some(*n != 0),
             Value::Nil => None,
-            _ => return Err(bad("cox_ph() event must be Bool or Int".into())),
+            event => Some(survival_event(event, "cox_ph")?),
         };
         let mut values = Vec::with_capacity(row.len());
         let mut complete = t.is_some() && e.is_some();
@@ -6040,15 +6049,7 @@ fn log_rank_events(value: &Value) -> Result<Vec<bool>> {
     };
     items
         .iter()
-        .map(|item| match item {
-            Value::Bool(value) => Ok(*value),
-            Value::Int(value) if *value == 0 || *value == 1 => Ok(*value == 1),
-            Value::Float(value) if *value == 0.0 || *value == 1.0 => Ok(*value == 1.0),
-            _ => Err(BioLangError::type_error(
-                "log_rank_test() events must contain Bool, 0, or 1",
-                None,
-            )),
-        })
+        .map(|item| survival_event(item, "log_rank_test"))
         .collect()
 }
 

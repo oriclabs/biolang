@@ -202,6 +202,37 @@ fn limits_leave_out_unsure_mutations() {
     assert_eq!(burdens("1", ", {min_depth: 25}"), "a:2:2.0 b:1:1.0 c:0:0.0");
     assert_eq!(burdens("1", ", {min_alt: 5}"), "a:2:2.0 b:1:1.0 c:0:0.0");
     assert_eq!(burdens("1", ", {min_vaf: 0.05}"), "a:2:2.0 b:1:1.0 c:0:0.0");
+    // 5 is meant as 5 percent, and left out every mutation.
+    let percent = run(&format!("{MAF}mutation_burden(t, 1, {{min_vaf: 5}})"));
+    assert!(percent.unwrap_err().contains("between 0 and 1"));
+}
+
+/// One read with the mutation of none at all is not a share of 5 in 100, and a
+/// column of percentages would let everything through.
+#[test]
+fn a_share_that_is_not_one_does_not_pass() {
+    let table = |columns: &str| {
+        format!(
+            "let t = table({{chrom: [\"1\", \"1\"], pos: [10, 20], ref: [\"A\", \"C\"], alt: [\"G\", \"T\"], \
+             Variant_Classification: [\"Missense_Mutation\", \"Missense_Mutation\"], {columns}}})\n\
+             let b = mutation_burden(t, 1, {{min_vaf: 0.05}})[0]\nstr([b.mutations, b.below_limits])\n"
+        )
+    };
+    assert_eq!(
+        ok(&table("t_depth: [0, 100], t_alt_count: [1, 20]")),
+        "[1, 1]"
+    );
+    assert_eq!(ok(&table("vaf: [0.01, 1.0]")), "[1, 1]");
+    let percent = run(&table("vaf: [12.5, 40]")).unwrap_err();
+    assert!(percent.contains("percentages"), "{percent}");
+    for wrong in [
+        "vaf: [-0.5, 1.0]",
+        "t_depth: [10, 100], t_alt_count: [20, 20]",
+        "t_depth: [-10, 100], t_alt_count: [-2, 20]",
+    ] {
+        let error = run(&table(wrong)).expect_err(wrong);
+        assert!(error.contains("row 1 has"), "{wrong}: {error}");
+    }
 }
 
 /// Regions that overlap count once, and what lies outside them does not.

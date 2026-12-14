@@ -416,7 +416,7 @@
     },
     {
       "name": "cbs_segment",
-      "arity": "Exact(1)"
+      "arity": "Range(1, 2)"
     },
     {
       "name": "cca",
@@ -764,7 +764,7 @@
     },
     {
       "name": "cox_ph",
-      "arity": "Exact(3)"
+      "arity": "Range(3, 4)"
     },
     {
       "name": "cpg_density",
