@@ -82,6 +82,24 @@ test("a database function reads, sends and follows", async (t) => {
   assert.ok(JSON.stringify(JSON.parse(sent.body)).includes(JSON.stringify(text).slice(1, -1)), sent.body);
 });
 
+test("an answer is kept while the program runs", async (t) => {
+  const asked = await serve(t);
+  // Answers of this machine's own services are not kept; with the dot at the
+  // end the name is not taken for this machine.
+  process.env.BIOLANG_UNIPROT_URL = process.env.BIOLANG_UNIPROT_URL.replace("127.0.0.1", "localhost.");
+  const bl = await BioLang.create();
+  t.after(() => bl.dispose());
+  for (let i = 0; i < 3; i++) assert.equal(bl.uniprotFasta("P00001"), ">sp|P00001\nMVHLT\nPEEKS\n");
+  assert.equal((await asked()).length, 1, "asked once for three calls");
+  assert.throws(() => bl.uniprotFasta("NONE"), /HTTP 404/);
+  assert.throws(() => bl.uniprotFasta("NONE"), /HTTP 404/);
+  assert.equal((await asked()).length, 3, "a refusal is not kept");
+  process.env.BIOLANG_API_CACHE = "0";
+  t.after(() => { delete process.env.BIOLANG_API_CACHE; });
+  bl.uniprotFasta("P00001");
+  assert.equal((await asked()).length, 4, "BIOLANG_API_CACHE=0 asks each time");
+});
+
 test("what goes wrong is told", async (t) => {
   await serve(t);
   const bl = await BioLang.create();

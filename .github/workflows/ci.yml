@@ -142,6 +142,11 @@ jobs:
       # npm pack runs this too, but that is the day of the release.
       - name: Check the npm package covers the browser runtime
         run: node scripts/check-js-builtins.mjs
+      # The same WebAssembly as the browser runtime above, loaded by Node.
+      - name: Build the npm runtime
+        run: node scripts/build-npm.mjs
+      - name: Test the npm package
+        run: npm test --prefix npm
 
       # The Rosalind problems solved with the JavaScript SDK's own methods. Private
       # like the others: see the rosalind job for the key and what is printed.
@@ -158,10 +163,6 @@ jobs:
           ssh-key: ${{ secrets.ROSALIND_DEPLOY_KEY }}
           path: rosalind-private
           persist-credentials: false
-      # The same WebAssembly as the browser runtime above, loaded by Node.
-      - name: Build the npm runtime
-        if: steps.rosalind.outputs.present == 'true'
-        run: node scripts/build-npm.mjs
       - name: Rosalind answers through the SDK
         if: steps.rosalind.outputs.present == 'true'
         # The databases' answers are the recorded ones (scripts/api-fixtures.mjs).
@@ -371,6 +372,8 @@ jobs:
           dart analyze --fatal-infos
           dart test
           dart run example/hello.dart ${{ github.workspace }}/${{ matrix.lib }}
+          # What pub.dev would refuse, found before the day of the release.
+          dart pub publish --dry-run
       - name: React Native package's JavaScript against the C interface
         working-directory: sdk/react-native
         # npm test runs sdk/conformance/cases.json through the package's

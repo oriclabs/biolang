@@ -59,6 +59,17 @@ test("direct values cross the JavaScript and BioLang boundary", async (context) 
   }));
   assert.ok(Number.isNaN(bl.getValue("nan_matrix").data[1]));
 
+  // A design keeps its categories on the way out and back.
+  const samples = bl.table(["a", "a", "b", "b"].map((group, i) => ({ sample: `s${i + 1}`, group })));
+  const design = bl.modelMatrix(samples, "~ group", { rows: "sample" });
+  assert.deepEqual(design.levels, { group: ["a", "b"] });
+  const counts = bl.table([
+    { gene: "g1", s1: 1, s2: 1.5, s3: 3, s4: 3.5 },
+    { gene: "g2", s1: 2, s2: 2.5, s3: 2, s4: 3.5 },
+  ]);
+  const fitted = bl.geneLmTest(bl.geneLmFit(counts, design), { factor: "group", level: "b", versus: "a" });
+  assert.equal(fitted.contrast, "group: b versus a");
+
   const people = bl.table([
     { age: 17, height: 160, group: "A" },
     { age: 31, height: 180, group: "B" },

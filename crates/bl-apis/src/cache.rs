@@ -13,6 +13,10 @@
 //!   and the use is recorded so the caller can warn (see `client::take_stale_uses`).
 //! - `BIOLANG_API_STALE_MAX_DAYS`: the oldest answer offered that way (default: `30`).
 //!
+//! In WebAssembly (the JavaScript package) there is no directory: answers are kept in
+//! memory while the program runs, up to 32 MB (`BIOLANG_API_CACHE_MAX_MB`) and 24 hours.
+//! `BIOLANG_API_CACHE` and `BIOLANG_API_CACHE_TTL_SECS` mean the same there.
+//!
 //! Safety guarantees:
 //! - Loopback hosts (`localhost`, `127.0.0.1`, `::1`) are never cached.
 //! - Requests carrying credential headers (`Authorization`, `Cookie`, `api-key`, `token`) are never cached.
@@ -26,22 +30,23 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::client::{authority, is_credential, redact_keys};
+use crate::variable::variable;
 
 /// Default entry TTL: 24 hours.
 pub const DEFAULT_TTL_SECS: u64 = 24 * 60 * 60;
 /// Skip caching huge genomic downloads (e.g. whole-chromosome FASTA).
 const MAX_CACHE_ENTRY_BYTES: usize = 16 * 1024 * 1024;
-/// Default limit on the whole directory.
-const DEFAULT_MAX_TOTAL_MB: u64 = 512;
+/// Default limit on the whole directory, or in WebAssembly on the memory.
+const DEFAULT_MAX_TOTAL_MB: u64 = if cfg!(target_arch = "wasm32") {
+    32
+} else {
+    512
+};
 /// Prune after this many writes.
 const PRUNE_EVERY: u64 = 64;
 
 pub(crate) fn is_enabled() -> bool {
-    // There is no disk of its own in WebAssembly, and no clock.
-    if cfg!(target_arch = "wasm32") {
-        return false;
-    }
-    if let Ok(val) = std::env::var("BIOLANG_API_CACHE") {
+    if let Some(val) = variable("BIOLANG_API_CACHE") {
         let lower = val.trim().to_ascii_lowercase();
         if matches!(lower.as_str(), "0" | "false" | "off" | "no") {
             return false;
@@ -51,8 +56,7 @@ pub(crate) fn is_enabled() -> bool {
 }
 
 pub(crate) fn ttl_secs() -> u64 {
-    std::env::var("BIOLANG_API_CACHE_TTL_SECS")
-        .ok()
+    variable("BIOLANG_API_CACHE_TTL_SECS")
         .and_then(|v| v.trim().parse::<u64>().ok())
         .unwrap_or(DEFAULT_TTL_SECS)
 }
@@ -241,8 +245,7 @@ pub(crate) fn put_in(dir: &Path, url: &str, headers: &[(&str, &str)], body: &str
 }
 
 fn max_total_bytes() -> u64 {
-    std::env::var("BIOLANG_API_CACHE_MAX_MB")
-        .ok()
+    variable("BIOLANG_API_CACHE_MAX_MB")
         .and_then(|v| v.trim().parse::<u64>().ok())
         .unwrap_or(DEFAULT_MAX_TOTAL_MB)
         .saturating_mul(1024 * 1024)
@@ -292,6 +295,9 @@ pub(crate) fn get(url: &str, headers: &[(&str, &str)]) -> Option<String> {
     if !is_cacheable(url, headers) {
         return None;
     }
+    #[cfg(target_arch = "wasm32")]
+    return memory::get(url, headers);
+    #[cfg(not(target_arch = "wasm32"))]
     get_in(&cache_dir(), url, headers)
 }
 
@@ -300,6 +306,9 @@ pub(crate) fn forget(url: &str, headers: &[(&str, &str)]) {
     if let Some(dir) = test_dir() {
         return forget_in(&dir, url, headers);
     }
+    #[cfg(target_arch = "wasm32")]
+    memory::forget(url, headers);
+    #[cfg(not(target_arch = "wasm32"))]
     forget_in(&cache_dir(), url, headers);
 }
 
@@ -323,7 +332,93 @@ pub(crate) fn put(url: &str, headers: &[(&str, &str)], body: &str) {
     if !is_cacheable(url, headers) {
         return;
     }
+    #[cfg(target_arch = "wasm32")]
+    memory::put(url, headers, body);
+    #[cfg(not(target_arch = "wasm32"))]
     put_in(&cache_dir(), url, headers, body, ttl_secs());
+}
+
+/// Answers kept in memory, for WebAssembly, which has no disk of its own.
+#[cfg(any(test, target_arch = "wasm32"))]
+mod memory {
+    use std::collections::HashMap;
+
+    use super::MAX_CACHE_ENTRY_BYTES;
+
+    /// Answers by [`super::cache_key`], each with the time it came. Times are
+    /// milliseconds on a clock that only goes forward.
+    #[derive(Default)]
+    pub(super) struct Answers {
+        kept: HashMap<String, (f64, String)>,
+        bytes: usize,
+    }
+
+    impl Answers {
+        pub fn get(&mut self, key: &str, now: f64, ttl_ms: f64) -> Option<String> {
+            let (came, body) = self.kept.get(key)?;
+            if now - came < ttl_ms {
+                return Some(body.clone());
+            }
+            self.forget(key);
+            None
+        }
+
+        pub fn put(&mut self, key: String, body: &str, now: f64, most_bytes: usize) {
+            self.forget(&key);
+            if body.len() > MAX_CACHE_ENTRY_BYTES.min(most_bytes) {
+                return;
+            }
+            while self.bytes + body.len() > most_bytes {
+                let oldest = self.kept.iter().min_by(|a, b| a.1 .0.total_cmp(&b.1 .0));
+                let Some(key) = oldest.map(|(key, _)| key.clone()) else {
+                    break;
+                };
+                self.forget(&key);
+            }
+            self.bytes += body.len();
+            self.kept.insert(key, (now, body.to_string()));
+        }
+
+        pub fn forget(&mut self, key: &str) {
+            if let Some((_, body)) = self.kept.remove(key) {
+                self.bytes -= body.len();
+            }
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(super) use here::{forget, get, put};
+
+    #[cfg(target_arch = "wasm32")]
+    mod here {
+        use std::cell::RefCell;
+
+        use super::super::{cache_key, max_total_bytes, ttl_secs};
+        use super::Answers;
+        use crate::around::now;
+
+        thread_local! {
+            static ANSWERS: RefCell<Answers> = RefCell::default();
+        }
+
+        pub fn get(url: &str, headers: &[(&str, &str)]) -> Option<String> {
+            let (key, ttl) = (cache_key(url, headers), ttl_secs() as f64 * 1000.0);
+            ANSWERS.with(|answers| answers.borrow_mut().get(&key, now()?, ttl))
+        }
+
+        pub fn put(url: &str, headers: &[(&str, &str)], body: &str) {
+            let most = usize::try_from(max_total_bytes()).unwrap_or(usize::MAX);
+            if let Some(now) = now() {
+                let key = cache_key(url, headers);
+                ANSWERS.with(|answers| answers.borrow_mut().put(key, body, now, most));
+            }
+        }
+
+        pub fn forget(url: &str, headers: &[(&str, &str)]) {
+            let key = cache_key(url, headers);
+            ANSWERS.with(|answers| answers.borrow_mut().forget(&key));
+        }
+    }
 }
 
 /// Remove all cached API responses from the default cache directory.
@@ -412,6 +507,31 @@ pub(crate) fn clear_in(dir: &Path) -> std::io::Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn answers_in_memory_expire_and_stay_under_their_limit() {
+        let mut answers = memory::Answers::default();
+        let key = |k: &str| k.to_string();
+        answers.put(key("a"), "12345", 0.0, 10);
+        answers.put(key("b"), "1234", 1.0, 10);
+        assert_eq!(answers.get("a", 50.0, 100.0).as_deref(), Some("12345"));
+        // A third one takes the place of the oldest.
+        answers.put(key("c"), "12", 2.0, 10);
+        assert_eq!(answers.get("a", 50.0, 100.0), None);
+        assert_eq!(answers.get("b", 50.0, 100.0).as_deref(), Some("1234"));
+        // Too old, and gone from then on.
+        assert_eq!(answers.get("b", 101.0, 100.0), None);
+        assert_eq!(answers.get("b", 2.0, 100.0), None);
+        // Written again, its size counts once; too large a one is not kept.
+        for _ in 0..5 {
+            answers.put(key("c"), "123456", 3.0, 10);
+        }
+        answers.put(key("d"), "1234", 4.0, 10);
+        assert!(answers.get("c", 5.0, 100.0).is_some());
+        answers.put(key("e"), "12345678901", 5.0, 10);
+        assert_eq!(answers.get("e", 5.0, 100.0), None);
+        assert!(answers.get("d", 5.0, 100.0).is_some());
+    }
 
     #[test]
     fn stores_hits_and_keeps_expired_entries_for_outages() {

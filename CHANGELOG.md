@@ -16,6 +16,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   FASTA file, indexes, `bgzip`, CRAM and bigWig, trimming and filtering reads
   from file to file, writing files, and the public databases (NCBI, Ensembl,
   UniProt, KEGG, PDB, STRING, gnomAD and others).
+- JavaScript keeps the databases' answers in memory for a day while the program
+  runs, up to 32 MB, so that the same question is asked once. The variables
+  `BIOLANG_API_CACHE` and `BIOLANG_API_CACHE_TTL_SECS` work as elsewhere.
 - JavaScript writes files only in a session opened with
   `BioLang.create({ write: true })`. A file that was there stays until the new
   one is complete.
