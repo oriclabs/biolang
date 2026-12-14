@@ -190,6 +190,10 @@ of them need to be worked out again.
 
 ### Fixed
 
+- A function that calls itself 100 times or more ended the whole program, and
+  the Python or R session with it, when it ran in `par_map()`, `par_filter()`,
+  `await_all()`, a generator or a step of a stream. It now works there as
+  deeply as anywhere else, up to 600 calls.
 - A damaged BAM file could end the program: one wrong bit in the size that a
   block states. It is an error that says the file is damaged.
 - An optional argument that cannot be used is now an error in the functions
