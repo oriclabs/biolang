@@ -7479,15 +7479,15 @@ public sealed partial class Session
     public JsonObject Msa(JsonNode? sequences) =>
         ReturnType.Record("msa", InvokeBuiltin("msa", 1, [sequences]));
 
-    /// <summary>Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested; sites come from microsatellites() or a BED table.</summary>
+    /// <summary>Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested, too_few_reads counts the others, and the score is nil when none is; sites come from microsatellites() or a BED table.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, sites}</c></para>
+    /// <para>BioLang: <c>msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, too_few_reads, sites}</c></para>
     /// </remarks>
     /// <param name="tumorBam">Required.</param>
     /// <param name="normalBam">Required.</param>
     /// <param name="sites">Required.</param>
     /// <param name="options">Optional: a record of options, {min_reads, min_mapq, flank, fdr}.</param>
-    /// <returns>Returns the BioLang Record (Record{score, unstable, tested, sites}) as <c>JsonObject</c>.</returns>
+    /// <returns>Returns the BioLang Record (Record{score, unstable, tested, too_few_reads, sites}) as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject MsiScore(JsonNode? tumorBam, JsonNode? normalBam, JsonNode? sites, JsonNode? options = null) =>
         ReturnType.Record("msi_score", InvokeBuiltin("msi_score", 3, [tumorBam, normalBam, sites, options]));
@@ -7517,7 +7517,7 @@ public sealed partial class Session
     public Table Mutate(JsonNode? table, JsonNode? col, JsonNode? fn) =>
         ReturnType.Table("mutate", InvokeBuiltin("mutate", 3, [table, col, fn]));
 
-    /// <summary>Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: "coding"} adds the silent ones and "all" takes every one. Variants outside the regions are left out.</summary>
+    /// <summary>Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: "coding"} adds the silent ones and "all" takes every one. Variants outside the regions are left out. The other columns say where the variants of a sample went: outside_target, below_limits, other_effect, effect_unknown (no annotation) and repeated.</summary>
     /// <remarks>
     /// <para>BioLang: <c>mutation_burden(variants, target, {count, min_vaf, min_depth, min_alt}?) → Table</c></para>
     /// </remarks>

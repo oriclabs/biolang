@@ -32,6 +32,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `mutation_burden()` gives the mutations per megabase of each sample of a MAF
   or VCF table. It counts those that change the protein, as the Friends of
   Cancer Research harmonization project does, and those in the target regions.
+  Its other columns say how many variants were left out and why.
 - `msi_score()` compares the lengths of short repeats in a tumor BAM with those
   in its normal, as MSIsensor does, and gives the percent that differ.
   `microsatellites()` finds the repeats in a FASTA file.
@@ -93,6 +94,11 @@ them:
 
 ### Fixed
 
+- A writer that fails leaves the old file also when it has a very long name, when
+  its folder takes no new files, and when another program has it open. In 1.9.1
+  the old file was emptied first in these cases. Where there can be no new file
+  beside the old one, writing is now refused. `write_text()` and the other
+  writers of whole files, `bl fmt` and saving a notebook follow the same rule.
 - JavaScript draws the same random numbers as the other packages from one seed in
   `gsea()`, `shuffle()`, the bootstrap functions and the single-cell neighbours.
 - `align()` of two sequences too long for the memory is an error that can be

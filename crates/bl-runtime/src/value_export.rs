@@ -98,47 +98,18 @@ pub fn export_value_to_path(
     destination: &std::path::Path,
     format: ValueExportFormat,
 ) -> Result<ValueExportSummary, String> {
-    use std::fs::{self, OpenOptions};
     use std::io::BufWriter;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
-    let parent = destination
-        .parent()
-        .filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or_else(|| std::path::Path::new("."));
-    let filename = destination
-        .file_name()
-        .and_then(|value| value.to_str())
-        .ok_or_else(|| "export destination must include a valid filename".to_string())?;
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|value| value.as_nanos())
-        .unwrap_or(0);
-    let temporary = parent.join(format!(".{filename}.part-{}-{nonce}", std::process::id()));
-
-    let result = (|| {
-        let file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
-            .map_err(|error| format!("cannot create '{}': {error}", temporary.display()))?;
-        let mut writer = BufWriter::new(file);
-        let summary = export_value_to_writer(value, format, &mut writer)
-            .map_err(|error| error.to_string())?;
-        writer.flush().map_err(|error| error.to_string())?;
-        writer
-            .get_ref()
-            .sync_all()
-            .map_err(|error| error.to_string())?;
-        drop(writer);
-        fs::rename(&temporary, destination)
-            .map_err(|error| format!("cannot replace '{}': {error}", destination.display()))?;
-        Ok(summary)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
+    if destination.file_name().is_none() {
+        return Err("export destination must include a valid filename".to_string());
     }
-    result
+    let cannot = |error: io::Error| format!("cannot write '{}': {error}", destination.display());
+    let file = bl_core::new_file::NewFile::create(destination).map_err(cannot)?;
+    let mut writer = BufWriter::new(file);
+    let summary = export_value_to_writer(value, format, &mut writer).map_err(cannot)?;
+    let file = writer.into_inner().map_err(|error| cannot(error.into()))?;
+    file.finish().map_err(cannot)?;
+    Ok(summary)
 }
 
 struct CappedWriter {

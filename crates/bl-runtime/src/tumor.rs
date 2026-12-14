@@ -503,6 +503,10 @@ fn msi_score(args: &[Value]) -> Result<Value> {
     result.insert("score".to_string(), score);
     result.insert("unstable".to_string(), Value::Int(unstable as i64));
     result.insert("tested".to_string(), Value::Int(tested.len() as i64));
+    result.insert(
+        "too_few_reads".to_string(),
+        Value::Int((n - tested.len()) as i64),
+    );
     result.insert("sites".to_string(), table(&columns, rows));
     Ok(Value::Record(result.into()))
 }
@@ -633,6 +637,18 @@ fn effect(words: &str) -> Option<Effect> {
         .find(|kind| effects.contains(kind))
 }
 
+/// Where the variants of a sample went: `variants` is the sum of the others.
+#[derive(Default)]
+struct Counted {
+    variants: i64,
+    mutations: i64,
+    outside_target: i64,
+    below_limits: i64,
+    other_effect: i64,
+    effect_unknown: i64,
+    repeated: i64,
+}
+
 fn mutation_burden(args: &[Value]) -> Result<Value> {
     let func = "mutation_burden";
     let given = options(
@@ -721,7 +737,7 @@ fn mutation_burden(args: &[Value]) -> Result<Value> {
         });
     }
 
-    let mut burdens: BTreeMap<Option<String>, i64> = BTreeMap::new();
+    let mut burdens: BTreeMap<Option<String>, Counted> = BTreeMap::new();
     let mut seen = HashSet::new();
     let mut unexplained = 0;
     let mut chroms: BTreeSet<String> = BTreeSet::new();
@@ -731,6 +747,7 @@ fn mutation_burden(args: &[Value]) -> Result<Value> {
         let total = burdens
             .entry(name.as_ref().map(|name| name.to_string()))
             .or_default();
+        total.variants += 1;
         let (Some(chrom), Some(position)) = (row[chrom].as_name(), row[position].as_whole()) else {
             return Err(wrong(format!(
                 "{func}(): row {} has no position: {} {}",
@@ -743,6 +760,7 @@ fn mutation_burden(args: &[Value]) -> Result<Value> {
             chroms.insert(chrom.to_string());
         }
         if !target.has(&chrom, position) {
+            total.outside_target += 1;
             continue;
         }
         let number = |column: usize| {
@@ -762,6 +780,7 @@ fn mutation_burden(args: &[Value]) -> Result<Value> {
             }
             // A depth of 0 makes the share NaN, which is below any limit.
             if value.is_nan() || value < least {
+                total.below_limits += 1;
                 continue 'variant;
             }
         }
@@ -769,8 +788,12 @@ fn mutation_burden(args: &[Value]) -> Result<Value> {
             match effects.and_then(|column| effect(&row[column].as_name()?)) {
                 Some(Effect::Changes) => {}
                 Some(Effect::Silent) if count == "coding" => {}
-                Some(_) => continue,
+                Some(_) => {
+                    total.other_effect += 1;
+                    continue;
+                }
                 None => {
+                    total.effect_unknown += 1;
                     unexplained += 1;
                     continue;
                 }
@@ -780,7 +803,9 @@ fn mutation_burden(args: &[Value]) -> Result<Value> {
         // callers, is one mutation.
         let alleles = (row[reference].to_string(), row[alternative].to_string());
         if seen.insert((name, chrom, position, alleles)) {
-            *total += 1;
+            total.mutations += 1;
+        } else {
+            total.repeated += 1;
         }
     }
     if unexplained > 0 {
@@ -797,18 +822,36 @@ fn mutation_burden(args: &[Value]) -> Result<Value> {
     }
     // One sample without any variants has a burden of 0 too.
     if burdens.is_empty() && sample.is_none() {
-        burdens.insert(None, 0);
+        burdens.insert(None, Counted::default());
     }
     let rows = burdens
         .into_iter()
-        .map(|(sample, mutations)| {
+        .map(|(sample, counted)| {
             vec![
                 sample.map_or(Value::Nil, Value::Str),
-                Value::Int(mutations),
+                Value::Int(counted.mutations),
                 Value::Float(target.megabases),
-                Value::Float(mutations as f64 / target.megabases),
+                Value::Float(counted.mutations as f64 / target.megabases),
+                Value::Int(counted.variants),
+                Value::Int(counted.outside_target),
+                Value::Int(counted.below_limits),
+                Value::Int(counted.other_effect),
+                Value::Int(counted.effect_unknown),
+                Value::Int(counted.repeated),
             ]
         })
         .collect();
-    Ok(table(&["sample", "mutations", "megabases", "burden"], rows))
+    let columns = [
+        "sample",
+        "mutations",
+        "megabases",
+        "burden",
+        "variants",
+        "outside_target",
+        "below_limits",
+        "other_effect",
+        "effect_unknown",
+        "repeated",
+    ];
+    Ok(table(&columns, rows))
 }

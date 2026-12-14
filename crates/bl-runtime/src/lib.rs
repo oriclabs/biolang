@@ -17,6 +17,9 @@ pub mod bio_plots;
 pub mod bio_wasm;
 pub mod biostat;
 pub mod browser_files;
+/// The version of BioLang, for programs that keep or export its results.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub mod builtins;
 pub mod checker;
 pub mod chipseq;

@@ -125,6 +125,8 @@ fn no_site_with_enough_reads_is_no_score() {
                 read_tsv(\"FILES/sites.tsv\"), {min_reads: 500})";
     assert_eq!(ok(&format!("str({call}.score)")), "nil");
     assert_eq!(ok(&format!("{call}.tested")), "0");
+    let sites = ok("str(nrow(read_tsv(\"FILES/sites.tsv\")))");
+    assert_eq!(ok(&format!("str({call}.too_few_reads)")), sites);
 }
 
 const MAF: &str = "let t = table({\
@@ -157,6 +159,29 @@ fn a_burden_is_mutations_per_megabase_for_each_sample() {
     assert_eq!(
         burdens("2", ", {count: \"all\"}"),
         "a:4:2.0 b:1:0.5 c:1:0.5"
+    );
+}
+
+/// Every variant of a sample is counted once, as a mutation or under the
+/// reason that it is not one.
+#[test]
+fn a_burden_says_what_was_left_out() {
+    let columns =
+        "variants mutations outside_target below_limits other_effect effect_unknown repeated";
+    let list = columns.split(' ').map(|name| format!("r.{name}"));
+    let code = |options: &str| {
+        format!(
+            "{MAF}let t = mutate(t, \"Variant_Classification\", |r| \
+             if r.Start_Position == 200 {{ \"\" }} else {{ r.Variant_Classification }})\n\
+             mutation_burden(t, table({{chrom: [1], start: [0], end: [250]}}){options}) \
+             |> map(|r| [{}] |> map(|n| str(n)) |> join(\" \")) |> join(\", \")",
+            list.clone().collect::<Vec<_>>().join(", ")
+        )
+    };
+    assert_eq!(ok(&code("")), "5 1 1 0 1 1 1, 1 1 0 0 0 0 0, 1 0 0 0 1 0 0");
+    assert_eq!(
+        ok(&code(", {min_alt: 6, count: \"all\"}")),
+        "5 3 1 0 0 0 1, 1 0 0 1 0 0 0, 1 1 0 0 0 0 0"
     );
 }
 

@@ -100,15 +100,20 @@ fn cuts(
         0.0
     };
     let limit = between * (1.0 - 1e-10);
-    let seldom = seldom(options.alpha - of_long, seed, run, |rng| {
-        let mut shuffled = centred.clone();
-        rng.shuffle(&mut shuffled);
-        if n > EXACT {
-            short_reaches(&shuffled, width, limit)
-        } else {
-            any_reaches(&shuffled, width, limit)
-        }
-    })?;
+    let seldom = if n > EXACT && width > SHORT {
+        // No stretch is short, so there is nothing to shuffle for.
+        of_long <= options.alpha
+    } else {
+        seldom(options.alpha - of_long, seed, run, |rng| {
+            let mut shuffled = centred.clone();
+            rng.shuffle(&mut shuffled);
+            if n > EXACT {
+                short_reaches(&shuffled, width, limit)
+            } else {
+                any_reaches(&shuffled, width, limit)
+            }
+        })?
+    };
     if !seldom {
         return Ok(Vec::new());
     }

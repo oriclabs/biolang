@@ -1739,7 +1739,7 @@ fn format_files(files: &[String], check: bool, to_stdout: bool, indent: usize) {
             println!("{path}");
             continue;
         }
-        if let Err(error) = std::fs::write(path, &formatted) {
+        if let Err(error) = bl_core::disk::write(path, &formatted) {
             eprintln!("{path}: cannot write file: {error}");
             failures += 1;
         } else {
@@ -2429,7 +2429,7 @@ fn cmd_import(
 
     match out_path {
         Some(out_path) => {
-            if let Err(e) = std::fs::write(out_path, &converted) {
+            if let Err(e) = bl_core::disk::write(out_path, &converted) {
                 eprintln!("Error writing '{out_path}': {e}");
                 process::exit(1);
             }

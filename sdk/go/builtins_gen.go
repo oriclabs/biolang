@@ -6586,13 +6586,13 @@ func (s *Session) Msa(sequences any) (map[string]any, error) {
 	return asRecord("msa")(s.Call("msa", sequences))
 }
 
-// MsiScore calls the BioLang builtin msi_score. Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested; sites come from microsatellites() or a BED table.
+// MsiScore calls the BioLang builtin msi_score. Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested, too_few_reads counts the others, and the score is nil when none is; sites come from microsatellites() or a BED table.
 //
-//	msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, sites}
+//	msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, too_few_reads, sites}
 //
 // options is optional (a record of options, {min_reads, min_mapq, flank, fdr}): pass one value or none.
 //
-// Returns the BioLang Record (Record{score, unstable, tested, sites}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+// Returns the BioLang Record (Record{score, unstable, tested, too_few_reads, sites}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) MsiScore(tumorBam any, normalBam any, sites any, options ...any) (map[string]any, error) {
 	return asRecord("msi_score")(s.Call("msi_score", append([]any{tumorBam, normalBam, sites}, options...)...))
 }
@@ -6615,7 +6615,7 @@ func (s *Session) Mutate(table any, col any, fn any) (Table, error) {
 	return asTable("mutate")(s.Call("mutate", table, col, fn))
 }
 
-// MutationBurden calls the BioLang builtin mutation_burden. Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: "coding"} adds the silent ones and "all" takes every one. Variants outside the regions are left out.
+// MutationBurden calls the BioLang builtin mutation_burden. Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: "coding"} adds the silent ones and "all" takes every one. Variants outside the regions are left out. The other columns say where the variants of a sample went: outside_target, below_limits, other_effect, effect_unknown (no annotation) and repeated.
 //
 //	mutation_burden(variants, target, {count, min_vaf, min_depth, min_alt}?) → Table
 //

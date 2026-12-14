@@ -70,12 +70,29 @@ test("a write that fails leaves the file that was there", async (t) => {
   assert.deepEqual(fs.readdirSync(cwd), ["kept.fa"]);
 });
 
+test("a long name is no reason to lose a file", async (t) => {
+  const cwd = folder(t);
+  const bl = await BioLang.create({ cwd, write: true });
+  t.after(() => bl.dispose());
+  const name = "n".repeat(247) + ".fa";
+  try {
+    fs.writeFileSync(path.join(cwd, name), "what was there");
+  } catch {
+    return t.skip("no file here may have a name this long");
+  }
+  assert.throws(() => bl.writeFasta([{ id: "a", seq: "ACGT" }, 5], name));
+  assert.equal(fs.readFileSync(path.join(cwd, name), "utf8"), "what was there");
+  bl.writeText(name, "new");
+  assert.equal(fs.readFileSync(path.join(cwd, name), "utf8"), "new");
+  assert.deepEqual(fs.readdirSync(cwd), [name]);
+});
+
 test("what stopped programs and sessions left behind is not in the way", async (t) => {
   const cwd = folder(t);
   const bl = await BioLang.create({ cwd, write: true });
   const other = await BioLang.create({ cwd, write: true });
   t.after(() => other.dispose());
-  for (let n = 0; n < 60; n++) fs.writeFileSync(path.join(cwd, `.new.txt.${process.pid}-${n}.part`), "old");
+  for (let n = 0; n < 60; n++) fs.writeFileSync(path.join(cwd, `.bl-${process.pid}-${n}.part`), "old");
   other.writeText("new.txt", "other");
   bl.writeText("new.txt", "text");
   assert.equal(fs.readFileSync(path.join(cwd, "new.txt"), "utf8"), "text");
