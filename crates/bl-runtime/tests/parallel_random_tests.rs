@@ -94,3 +94,19 @@ fn par_filter_draws_for_each_item() {
         .unwrap();
     assert!((400.0..600.0).contains(&kept), "{kept}");
 }
+
+/// A thread had 2 MB of stack, so a function that calls itself 100 times ended
+/// the whole program in `par_map`, and worked in `map`.
+#[test]
+fn a_function_may_call_itself_as_deeply_as_anywhere_else() {
+    let deep = "fn down(n) { if n == 0 { 0 } else { 1 + down(n - 1) } }\n\
+                async fn later(n) { down(n) }\nfn* many() { yield down(500) }\n";
+    for call in [
+        "[500] |> par_map(down)",
+        "await_all([later(500)])",
+        "many() |> collect()",
+        "many() |> map(|x| down(x)) |> collect()",
+    ] {
+        assert_eq!(run(&format!("{deep}str({call})")), "[500]", "{call}");
+    }
+}

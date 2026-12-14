@@ -50,6 +50,28 @@ impl Inherited {
     }
 }
 
+/// Room for a script that calls itself as deeply as the interpreter allows
+/// (`MAX_CALL_DEPTH`). A thread gets 2 MB otherwise, which a function 100 calls
+/// deep used up: that ends the whole process, and cannot be caught.
+///
+/// The deepest script needed 16 MB in a 64-bit release build and 8 MB in a
+/// 32-bit one; a debug build needs far more. This is address space reserved,
+/// not memory used, but a script can have hundreds of these threads, so it is
+/// less than the main thread's.
+const STACK_SIZE: usize = 1024
+    * 1024
+    * if cfg!(debug_assertions) {
+        256
+    } else if cfg!(target_pointer_width = "32") {
+        16
+    } else {
+        64
+    };
+
+fn builder() -> std::thread::Builder {
+    std::thread::Builder::new().stack_size(STACK_SIZE)
+}
+
 /// `std::thread::spawn`, for a thread that runs user code.
 pub fn spawn<F, T>(body: F) -> JoinHandle<T>
 where
@@ -57,10 +79,12 @@ where
     T: Send + 'static,
 {
     let inherited = capture();
-    std::thread::spawn(move || {
-        inherited.install();
-        body()
-    })
+    builder()
+        .spawn(move || {
+            inherited.install();
+            body()
+        })
+        .expect("failed to spawn thread")
 }
 
 /// `Scope::spawn`, for a scoped thread that runs user code.
@@ -73,10 +97,12 @@ where
     T: Send + 'scope,
 {
     let inherited = capture();
-    scope.spawn(move || {
-        inherited.install();
-        body()
-    })
+    builder()
+        .spawn_scoped(scope, move || {
+            inherited.install();
+            body()
+        })
+        .expect("failed to spawn thread")
 }
 
 #[cfg(test)]
