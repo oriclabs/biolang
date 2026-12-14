@@ -25,7 +25,7 @@ jobs:
           path: tools
       - uses: actions/checkout@v4
         with:
-          ref: f68a7466
+          ref: f68a74660e3851e964ed7f9020ba22eb9348f8ed
           path: old
       - uses: actions/checkout@v4
         with:
