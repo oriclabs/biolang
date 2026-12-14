@@ -1,0 +1,153 @@
+# Calls that read and write files, each followed by its answer on a line that
+# starts with "= ". The native program and the JavaScript package both run them
+# (files_everywhere_tests.rs, npm/tests/files-everywhere.integration.test.mjs),
+# so both must give the same. files.txt names the files in their folder. New
+# answers:
+# UPDATE_FILES_EVERYWHERE=1 cargo test -p bl-runtime --test files_everywhere_tests
+
+# intervals
+let a = to_table([{chrom: "chr1", start: 10, end: 20}, {chrom: "chr1", start: 15, end: 30}, {chrom: "chr2", start: 5, end: 8}])
+let b = to_table([{chrom: "chr1", start: 18, end: 25}, {chrom: "chr2", start: 8, end: 12}])
+intersect(a, b)
+= Table: 2 rows x 3 cols\n chrom | start | end  \n <str> | <int> | <int>\n ------+-------+------\n chr1  | 10    | 20   \n chr1  | 15    | 30   \n
+merge_intervals(a)
+= Table: 2 rows x 3 cols\n chrom | start | end  \n <str> | <int> | <int>\n ------+-------+------\n chr1  | 10    | 30   \n chr2  | 5     | 8    \n
+subtract(a, b)
+= Table: 1 rows x 3 cols\n chrom | start | end  \n <str> | <int> | <int>\n ------+-------+------\n chr2  | 5     | 8    \n
+closest(a, b)
+= Table: 3 rows x 4 cols\n chrom | start | end   | distance\n <str> | <int> | <int> | <int>   \n ------+-------+-------+---------\n chr1  | 10    | 20    | 6       \n chr1  | 15    | 30    | 1       \n chr2  | 5     | 8     | 4       \n
+
+# text and records
+parse_info("DP=10;AF=0.5;DB")
+= {AF: 0.5, DB: true, DP: 10}
+parse_attr("ID=gene1;Name=TP53")
+= {ID: gene1, Name: TP53}
+parse_qual("II5!")
+= [40, 40, 20, 0]
+let counts = to_table([{gene: "A", count: 10}, {gene: "B", count: 90}])
+cpm(counts)
+= Table: 2 rows x 2 cols\n gene  | cpm     \n <str> | <dbl>   \n ------+---------\n A     | 100000.0\n B     | 900000.0\n
+fpkm(counts, to_table([{gene: "A", length: 1000}, {gene: "B", length: 2000}]), 1000000)
+= Table: 2 rows x 2 cols\n gene  | fpkm \n <str> | <dbl>\n ------+------\n A     | 10.0 \n B     | 45.0 \n
+variant_stats(vcf("a.vcf") |> collect())
+= {indel: 3, mnp: 0, multiallelic: 0, other: 0, snp: 0, total: 3, transitions: 0, transversions: 0, ts_tv_ratio: 0.0}
+filter_pass(vcf("a.vcf") |> collect()) |> len()
+= 3
+distance_matrix(["ACGTACGT", "ACGTTCGT", "ACGAACGA"])
+= Matrix: 3x3\n [0.0000, 0.1250, 0.2500]\n [0.1250, 0.0000, 0.3750]\n [0.2500, 0.3750, 0.0000]\n
+conservation_scores(["ACGT", "ACGA", "ACGT"])
+= [1.0, 1.0, 1.0, 0.08170416594551044]
+
+# gene sets
+let sets = read_gmt("sets.gmt")
+len(sets)
+= 40
+let genes = values(sets)[0]
+ora(genes |> take(5), sets, 20000) |> head(2)
+= Table: 2 rows x 5 cols\n term  | overlap | p_value                           | fdr                             | genes                        \n <str> | <int>   | <dbl>                             | <dbl>                           | <str>                        \n ------+---------+-----------------------------------+---------------------------------+------------------------------\n set01 | 5       | 0.0000000000000005816907945029457 | 0.00000000000002326763178011783 | g1668,g1793,g1486,g1369,g1086\n set15 | 2       | 0.0009754910012640242             | 0.019509820025280483            | g1793,g1086                  \n
+parse_gmt("one\tabout\tA\tB\ntwo\tabout\tC\tD")
+= {one: [A, B], two: [C, D]}
+
+# reads
+fasta_stats("a.fa")
+= {count: 3, gc_values: [0.45454545454545453, 0.6666666666666666, 0.5], lengths: [11, 12, 12], max_length: 12, mean_gc: 0.5404040404040403, mean_length: 11.666666666666666, median_length: 12.0, min_length: 11, n50: 12, total_bp: 35}
+read_stats("a.fq")
+= {adapters: Table: 3 rows x 4 cols\n adapter      | count | name               | rate \n <str>        | <int> | <str>              | <dbl>\n -------------+-------+--------------------+------\n AGATCGGAAGAG | 0     | Illumina Universal | 0.0  \n CTGTCTCTTATA | 0     | Nextera            | 0.0  \n TGGAATTCTCGG | 0     | Small RNA          | 0.0  \n, duplication_rate: 0.0, gc_content: 0.5428571428571428, length: {max: 12, mean: 11.666666666666666, median: 12, min: 11, n50: 12}, n_content: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], quality: {mean: 40.0, per_position: [40.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0], q20_pct: 100.0, q30_pct: 100.0}, total_bases: 35, total_reads: 3}
+detect_adapters("a.fq")
+= []
+filter_reads("a.fq", "kept.fq", {min_len: 1, min_quality: 1})
+= {low_complexity: 0, low_quality: 0, passed: 3, too_long: 0, too_many_n: 0, too_short: 0, total: 3}
+read_fastq("kept.fq") |> nrow()
+= 3
+trim_reads("a.fq", "trimmed.fq.gz", {quality: 20, min_len: 1})
+= {failed_reads: 0, mean_length_after: 11.666666666666666, mean_length_before: 11.666666666666666, output: trimmed.fq.gz, passed_reads: 3, total_bases_in: 35, total_bases_out: 35, total_reads: 3}
+read_fastq("trimmed.fq.gz") |> nrow()
+= 3
+count_lines("a.fq")
+= 12
+stream_lines("a.fq") |> take(1) |> collect()
+= [@read1 description1]
+
+# alignments
+read_bam("reads.bam") |> nrow()
+= 307
+sam_header("a.sam")
+= Table: 4 rows x 2 cols\n fields                     | tag  \n <any>                      | <str>\n ---------------------------+------\n {SO: coordinate, VN: 1.6}  | HD   \n {LN: 248956422, SN: chr1}  | SQ   \n {LN: 242193529, SN: chr2}  | SQ   \n {ID: sample1, SM: NA12878} | RG   \n
+mapping_rate("reads.bam")
+= {duplicates: 0, mapped: 305, mapping_rate: 0.993485342019544, paired: 2, primary_mapped: 305, proper_pair: 1, secondary: 1, supplementary: 0, total: 307}
+insert_size("reads.bam") |> type()
+= Record
+depth("reads.bam") |> type()
+= Record
+index_file("reads.bam")
+= error: index_file(): cannot index 'reads.bam': it is not sorted by coordinate (sort it first)
+index_file("sorted.bam")
+= sorted.bam.bai
+read_bam("sorted.bam", "chr1:20391-20591") |> nrow()
+= 43
+bam("sorted.bam", {region: "chr1:20391-20591"}) |> count()
+= 43
+index_file("ref.fa")
+= ref.fa.fai
+read_cram("v30.cram", {reference: "ref.fa", region: "chr1:1-2000"}) |> nrow()
+= 50
+read_cram("embedded.cram") |> nrow()
+= 470
+read_cram("v30.cram", {reference: "ref.fa"}) |> nrow()
+= 470
+read_cram("v31.cram", {reference: "ref.fa"}) |> nrow()
+= 470
+
+# signals and regions
+read_bigwig("track.bw") |> nrow()
+= 6500
+read_bigwig("track.bw") |> head(2)
+= Table: 2 rows x 4 cols\n chrom | start | end   | value \n <str> | <int> | <int> | <dbl> \n ------+-------+-------+-------\n chr1  | 24    | 68    | 380.25\n chr1  | 89    | 130   | 618.75\n
+read_bedgraph("a.bedgraph") |> nrow()
+= 4
+read_maf("a.maf") |> nrow()
+= 3
+read_fasta("ref.fa", "chr1:101-160") |> col("length")
+= [60]
+
+# writing, and reading back
+write_fasta([{id: "s1", seq: dna"ACGTACGT"}, {id: "s2", seq: dna"GGCC"}], "new.fa")
+= 2
+read_fasta("new.fa") |> col("length")
+= [8, 4]
+write_fastq([{id: "r1", seq: "ACGT", quality: "IIII"}], "new.fq.gz")
+= 1
+read_fastq("new.fq.gz") |> col("quality")
+= [IIII]
+write_bed([{chrom: "chr1", start: 1, end: 5}], "new.bed")
+= 1
+read_bed("new.bed") |> nrow()
+= 1
+write_vcf(read_vcf("a.vcf"), "new.vcf")
+= 3
+read_vcf("new.vcf") |> len()
+= 3
+write_csv(to_table([{a: 1, b: "x"}, {a: 2, b: "y, z"}]), "new.csv")
+= {cols: 2, output: new.csv, rows: 2}
+read_csv("new.csv")
+= Table: 2 rows x 2 cols\n a     | b    \n <int> | <str>\n ------+------\n 1     | x    \n 2     | y, z \n
+write_json({a: [1, 2.5, nil]}, "new.json")
+= nil
+read_json("new.json")
+= {a: [1, 2.5, nil]}
+write_text("new.txt", "one\ntwo\n")
+= nil
+read_lines("new.txt")
+= [one, two]
+write_lines("new.txt", ["three", "four"])
+= nil
+read_text("new.txt")
+= three\nfour\n
+file_exists("new.txt")
+= true
+file_exists("no such file.txt")
+= false
+write_alignment({names: ["a", "b"], sequences: ["AC-T", "ACGT"]}, "new.aln")
+= 1
+read_alignment("new.aln") |> type()
+= Record

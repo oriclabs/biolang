@@ -72,7 +72,11 @@ pub fn set_chunk_hook(hook: Option<Arc<ChunkHook>>) {
 
 /// Up to `len` bytes of `path` from `offset`, from the registered files or
 /// the chunk hook. `Ok(None)` when neither holds the file.
-fn read_piece(path: &str, offset: u64, len: usize) -> std::result::Result<Option<Vec<u8>>, String> {
+pub fn read_piece(
+    path: &str,
+    offset: u64,
+    len: usize,
+) -> std::result::Result<Option<Vec<u8>>, String> {
     if let Some(bytes) = FILES.with(|files| files.borrow().get(path).cloned()) {
         let start = usize::try_from(offset)
             .unwrap_or(usize::MAX)
@@ -84,6 +88,15 @@ fn read_piece(path: &str, offset: u64, len: usize) -> std::result::Result<Option
         Some(hook) => hook(path, offset, len),
         None => Ok(None),
     }
+}
+
+/// As [`read_piece`], for a path as a script wrote it.
+pub fn read_piece_of(
+    path: &str,
+    offset: u64,
+    len: usize,
+) -> std::result::Result<Option<Vec<u8>>, String> {
+    read_piece(&normalize(path), offset, len)
 }
 
 /// Reads a file the host holds, one piece at a time, so that a file larger

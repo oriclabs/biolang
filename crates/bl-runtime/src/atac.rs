@@ -484,9 +484,8 @@ fn for_each_fragment(
     mut f: impl FnMut(&str, i64, i64, &str, f64),
 ) -> Result<()> {
     match src {
-        // Reading a fragments file needs filesystem + gzip, neither of which
-        // exists in the browser build. Pass a Table instead there.
-        #[cfg(not(feature = "native"))]
+        // A build without the file readers takes a Table.
+        #[cfg(not(feature = "files"))]
         FragSource::Path(path) => Err(BioLangError::runtime(
             ErrorKind::IOError,
             format!(
@@ -494,9 +493,9 @@ fn for_each_fragment(
             ),
             None,
         )),
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         FragSource::Path(path) => {
-            let file = std::fs::File::open(path).map_err(|e| {
+            let file = bl_core::disk::File::open(path).map_err(|e| {
                 BioLangError::runtime(
                     ErrorKind::IOError,
                     format!("{func}(): cannot open '{path}': {e}"),

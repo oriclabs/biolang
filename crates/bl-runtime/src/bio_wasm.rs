@@ -31,17 +31,23 @@ const PIECE: usize = 1 << 20;
 
 // ── Registration ────────────────────────────────────────────────
 
+/// A path, and where the readers of `bl-bio` are there too, options.
+#[cfg(feature = "files")]
+const WITH_OPTIONS: Arity = Arity::Range(1, 2);
+#[cfg(not(feature = "files"))]
+const WITH_OPTIONS: Arity = Arity::Exact(1);
+
 pub fn bio_wasm_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
         ("read_text", Arity::Exact(1)),
-        ("read_fasta", Arity::Exact(1)),
+        ("read_fasta", WITH_OPTIONS),
         ("read_fastq", Arity::Exact(1)),
-        ("read_vcf", Arity::Exact(1)),
-        ("read_bed", Arity::Exact(1)),
-        ("read_gff", Arity::Exact(1)),
+        ("read_vcf", WITH_OPTIONS),
+        ("read_bed", WITH_OPTIONS),
+        ("read_gff", WITH_OPTIONS),
         ("read_gtf", Arity::Exact(1)),
-        ("read_bam", Arity::Exact(1)),
-        ("read_sam", Arity::Exact(1)),
+        ("read_bam", WITH_OPTIONS),
+        ("read_sam", WITH_OPTIONS),
         ("fasta", Arity::Range(1, 2)),
         ("fastq", Arity::Range(1, 2)),
         ("vcf", Arity::Range(1, 2)),
@@ -75,6 +81,15 @@ pub fn is_bio_wasm_builtin(name: &str) -> bool {
 }
 
 pub fn call_bio_wasm_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
+    // A region, and whatever else the options say, is for the full readers.
+    // They open files themselves, and no addresses.
+    #[cfg(feature = "files")]
+    if matches!(
+        args.get(1),
+        Some(Value::Record(_) | Value::Map(_) | Value::Str(_))
+    ) {
+        return bl_bio::call_bio_builtin(name, args);
+    }
     match name {
         "read_text" => read_text(args),
         "read_fasta" => parse_fasta(args),
@@ -794,14 +809,14 @@ mod streaming_tests {
         );
     }
 
+    /// What a build without the full readers (`files`) says.
     #[test]
     fn streams_say_regions_need_the_desktop_app() {
         browser_files::register_file("r.vcf", b"chr1\t10\t.\tA\tG\t50\tPASS\t.\n".to_vec());
         let options = Value::Record(
             RecordMap::from([("region".to_string(), Value::Str("chr1:1-20".into()))]).into(),
         );
-        let error =
-            call_bio_wasm_builtin("vcf", vec![Value::Str("r.vcf".into()), options]).unwrap_err();
+        let error = stream_reader("vcf", vec![Value::Str("r.vcf".into()), options]).unwrap_err();
         assert!(error.message.contains("index"), "{}", error.message);
     }
 

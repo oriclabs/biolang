@@ -689,7 +689,7 @@ fn suggest_bio_builtin(name: &str) -> Option<String> {
 
 /// Open a FASTQ file (plain or gzipped) and return a boxed BufRead.
 fn open_fastq_reader(path: &str) -> Result<Box<dyn std::io::BufRead>> {
-    let file = std::fs::File::open(path).map_err(|e| {
+    let file = bl_core::disk::File::open(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("cannot open '{path}': {e}"),
@@ -2833,7 +2833,7 @@ fn open_bam_reader(
     noodles_sam::Header,
     noodles_bam::io::Reader<noodles_bgzf::io::Reader<crate::bgzf_blocks::BlockFile>>,
 )> {
-    let file = std::fs::File::open(path).map_err(|e| {
+    let file = bl_core::disk::File::open(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("cannot open '{path}': {e}"),

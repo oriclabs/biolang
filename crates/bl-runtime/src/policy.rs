@@ -7,9 +7,11 @@
 //! with a friendlier extension.
 //!
 //! The real answer to that is the WASM sandbox, where the dangerous modules are
-//! not blocked but absent — `container`, `http`, `interop`, `fs`, `apis` and the
+//! not blocked but absent — `container`, `http`, `interop`, `apis` and the
 //! rest sit behind `#[cfg(feature = "native")]`, and a build without that
-//! feature cannot reach them however hard it tries. A deny-list is a list
+//! feature cannot reach them however hard it tries. What it can do with files
+//! is what the program around it offers (`bl_core::disk::host`): a web page
+//! gives no way to write one, and the npm package only with `{ write: true }`. A deny-list is a list
 //! somebody forgets to extend when they add the twenty-third API client; a
 //! missing module cannot be forgotten.
 //!
@@ -215,7 +217,7 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         }
         "fasta_stats" | "sam_header" | "validate" | "vcf_filter" | "read_stats"
         | "detect_adapters" | "depth" | "insert_size" | "mapping_rate" | "coverage_hist"
-        | "gc_bias" | "on_target" => &[FsRead],
+        | "gc_bias" | "on_target" | "microsatellites" | "msi_score" => &[FsRead],
         // Single-cell and ATAC inputs.
         "read_10x" | "read_10x_sparse" | "read_10x_h5" | "read_anndata" | "read_h5ad"
         | "atac_fragment_qc" | "atac_tss_qc" | "peak_matrix" | "peak_matrix_sparse"
@@ -829,7 +831,7 @@ pub fn check_request(url: &str) -> Result<()> {
 
 /// The same, in the shape `bl-apis` asks for: it cannot see this crate, so it
 /// is handed this function and calls it before every request.
-#[cfg(feature = "native")]
+#[cfg(feature = "apis")]
 pub(crate) fn guard_api_request(url: &str) -> std::result::Result<(), String> {
     check_request(url).map_err(|error| error.message)
 }

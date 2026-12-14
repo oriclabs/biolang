@@ -6390,6 +6390,17 @@ func (s *Session) MetaAnalysis(effects any, variances any, method ...any) (map[s
 	return asRecord("meta_analysis")(s.Call("meta_analysis", append([]any{effects, variances}, method...)...))
 }
 
+// Microsatellites calls the BioLang builtin microsatellites. Finds the short repeats of a FASTA file or its records: units of 1 to 5 bases, repeated at least 10 times for a single base and 5 times for longer units. Positions are 0-based half-open.
+//
+//	microsatellites(reference, {min_homopolymer, min_repeats, max_unit}?) → Table
+//
+// options is optional (a record of options, {min_homopolymer, min_repeats, max_unit}): pass one value or none.
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Microsatellites(reference any, options ...any) (Table, error) {
+	return asTable("microsatellites")(s.Call("microsatellites", append([]any{reference}, options...)...))
+}
+
 // Min calls the BioLang builtin min. Returns the smallest element of a list, or of the arguments when given several; Int and Float compare together and strings compare alphabetically. Errors when empty.
 //
 //	min(values...) → Value
@@ -6571,6 +6582,17 @@ func (s *Session) Msa(sequences any) (map[string]any, error) {
 	return asRecord("msa")(s.Call("msa", sequences))
 }
 
+// MsiScore calls the BioLang builtin msi_score. Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested; sites come from microsatellites() or a BED table.
+//
+//	msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, sites}
+//
+// options is optional (a record of options, {min_reads, min_mapq, flank, fdr}): pass one value or none.
+//
+// Returns the BioLang Record (Record{score, unstable, tested, sites}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) MsiScore(tumorBam any, normalBam any, sites any, options ...any) (map[string]any, error) {
+	return asRecord("msi_score")(s.Call("msi_score", append([]any{tumorBam, normalBam, sites}, options...)...))
+}
+
 // MultiFilterBy calls the BioLang builtin multi_filter_by. filter_by with several conditions at once, each a field, op, value triple; a row must meet all of them.
 //
 //	multi_filter_by(collection, field, op, value, more...) → Table|List
@@ -6587,6 +6609,17 @@ func (s *Session) MultiFilterBy(collection any, field any, op any, value any, mo
 // Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) Mutate(table any, col any, fn any) (Table, error) {
 	return asTable("mutate")(s.Call("mutate", table, col, fn))
+}
+
+// MutationBurden calls the BioLang builtin mutation_burden. Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: "coding"} adds the silent ones and "all" takes every one. Variants outside the regions are left out.
+//
+//	mutation_burden(variants, target, {count, min_vaf, min_depth, min_alt}?) → Table
+//
+// options is optional (a record of options, {count, min_vaf, min_depth, min_alt}): pass one value or none.
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) MutationBurden(variants any, target any, options ...any) (Table, error) {
+	return asTable("mutation_burden")(s.Call("mutation_burden", append([]any{variants, target}, options...)...))
 }
 
 // MutationalSignature calls the BioLang builtin mutational_signature. Fits 96 trinucleotide SBS mutation counts to 10 built-in signatures (SBS1, 2, 3, 4, 5, 13, 17a, 17b, 18, 40) by projected gradient descent and returns contributions (signature, weight; weights sum to 1), r_squared and total_mutations.

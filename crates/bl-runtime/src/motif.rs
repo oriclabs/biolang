@@ -536,9 +536,9 @@ fn builtin_gc_bias(args: Vec<Value>) -> Result<Value> {
                     None,
                 ));
             }
-            #[cfg(feature = "native")]
+            #[cfg(feature = "files")]
             return bl_bio::call_bio_builtin("gc_bias", args);
-            #[cfg(not(feature = "native"))]
+            #[cfg(not(feature = "files"))]
             return Err(BioLangError::runtime(
                 ErrorKind::IOError,
                 "gc_bias() on an alignment file needs the native build",

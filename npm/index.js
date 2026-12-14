@@ -35,6 +35,155 @@ function loadWasm() {
   return wasm;
 }
 
+// Counted over all sessions, as two may write files of the same name.
+let parts = 0;
+
+/** A new file beside `target`, to be put in its place: [its path, its number]. */
+function beside(target, mode) {
+  for (;;) {
+    const place = path.join(
+      path.dirname(target), `.${path.basename(target)}.${process.pid}-${parts++}.part`);
+    try {
+      return [place, fs.openSync(place, "wx", mode)];
+    } catch (error) {
+      // One that a program which was stopped has left behind.
+      if (error?.code !== "EEXIST") throw error;
+    }
+  }
+}
+
+/**
+ * The files a session writes. While one is written, what was under its name
+ * stays: the new text goes to a file beside it, which takes its place when it
+ * is complete. The methods for the module give a string starting "ERROR:" when
+ * they fail. `drop` removes what was not finished.
+ */
+function createWriter(cwd, allowed) {
+  const open = new Map();
+  let last = 0;
+  const attempt = (work) => {
+    try {
+      return work();
+    } catch (error) {
+      return "ERROR:" + String(error?.message ?? error);
+    }
+  };
+  const drop = ({ file, place, target }) => {
+    fs.closeSync(file);
+    if (place !== target) fs.rmSync(place, { force: true });
+  };
+  return {
+    drop() {
+      for (const one of open.values()) attempt(() => drop(one));
+      open.clear();
+    },
+    createFile(name) {
+      if (!allowed) {
+        return "ERROR:this session may not write files; open it with "
+          + "BioLang.create({ write: true }) to allow it";
+      }
+      return attempt(() => {
+        let target = path.resolve(cwd, name);
+        const old = fs.statSync(target, { throwIfNoEntry: false });
+        if (old?.isFile()) {
+          // Through any links to it. One that may not be written to may not
+          // be replaced either.
+          target = fs.realpathSync(target);
+          fs.accessSync(target, fs.constants.W_OK);
+        }
+        const [place, file] = !old || old.isFile()
+          ? beside(target, old?.mode)
+          : [target, fs.openSync(target, "w")];
+        open.set(++last, { file, place, target });
+        return last;
+      });
+    },
+    writeFile(number, bytes) {
+      return attempt(() => {
+        const { file } = open.get(number);
+        for (let at = 0; at < bytes.length;) at += fs.writeSync(file, bytes, at);
+        return null;
+      });
+    },
+    closeFile(number, keep) {
+      return attempt(() => {
+        const one = open.get(number);
+        const { file, place, target } = one;
+        open.delete(number);
+        if (!keep || place === target) {
+          drop(one);
+          return null;
+        }
+        fs.closeSync(file);
+        try {
+          fs.renameSync(place, target);
+        } catch (error) {
+          // Windows does not replace a file that another program has open.
+          try {
+            fs.copyFileSync(place, target);
+          } catch {
+            throw error;
+          } finally {
+            fs.rmSync(place, { force: true });
+          }
+        }
+        return null;
+      });
+    },
+  };
+}
+
+// What the database functions may read from the environment.
+const VARIABLES = /^(BIOLANG_\w+|NCBI_API_KEY|COSMIC_API_KEY|GITHUB_TOKEN)$/;
+
+/** Waits without using the processor; nothing else runs meanwhile. */
+function wait(milliseconds) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+}
+
+/**
+ * One request of a database function, as JSON: { method, url, headers, body,
+ * seconds }. Gives the answer as JSON, also when it is a redirect or a
+ * refusal, or a string starting "ERROR:" when there is none. curl reads the
+ * request from its input, so that no key is seen in the list of programs.
+ */
+function request(text) {
+  const { method, url, headers, body, seconds } = JSON.parse(text);
+  const quoted = (value) => `"${value.replace(/[\\"]/g, "\\$&").replace(/\n/g, "\\n").replace(/\r/g, "\\r").replace(/\t/g, "\\t")}"`;
+  const settings = [
+    "silent", "show-error", "include", "suppress-connect-headers", "globoff",
+    'proto = "=http,https"', 'user-agent = "bio-apis/0.1"',
+    `max-time = ${seconds}`, `url = ${quoted(url)}`,
+    ...headers.map(([name, value]) => `header = ${quoted(`${name}: ${value}`)}`),
+  ];
+  if (body !== null) settings.push('header = "Expect:"', `data-raw = ${quoted(body)}`);
+  settings.push(`request = ${quoted(method)}`);
+  let output;
+  try {
+    output = execFileSync("curl", ["--config", "-"], {
+      input: settings.join("\n"), maxBuffer: 512 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"],
+    });
+  } catch (error) {
+    if (error?.code === "ENOENT") return "ERROR:the program curl, which sends the requests, is not installed";
+    const said = error?.stderr?.toString().trim();
+    return "ERROR:" + (said || String(error?.message ?? error));
+  }
+  for (;;) {
+    const end = output.indexOf("\r\n\r\n");
+    if (end < 0) return "ERROR:the answer has no headers";
+    const [first, ...lines] = output.subarray(0, end).toString("latin1").split("\r\n");
+    output = output.subarray(end + 4);
+    const status = Number(first.split(" ")[1]);
+    if (!Number.isInteger(status)) return `ERROR:the answer does not begin as HTTP does: ${first.slice(0, 80)}`;
+    if (status < 200) continue; // "go on"; the answer follows
+    const named = lines.map((line) => {
+      const colon = line.indexOf(":");
+      return [line.slice(0, colon).toLowerCase(), line.slice(colon + 1).trim()];
+    });
+    return JSON.stringify({ status, headers: Object.fromEntries(named), body: output.toString("utf8") });
+  }
+}
+
 /**
  * The hook is synchronous because the interpreter calls it mid-evaluation and
  * cannot await. Node has no synchronous HTTP, so remote reads shell out to
@@ -43,10 +192,17 @@ function loadWasm() {
 function createBridge(options) {
   const allowNetwork = options.network !== false;
   const cwd = options.cwd ?? process.cwd();
+  const { drop, ...files } = createWriter(cwd, options.write === true);
 
   globalThis.window ??= globalThis;
   globalThis.__blFiles ??= {};
   const bridge = {
+    ...files,
+    request: (text) => (allowNetwork
+      ? request(text)
+      : "ERROR:network access is disabled (pass { network: true })"),
+    wait,
+    variable: (name) => (VARIABLES.test(name) ? process.env[name] : undefined),
     sync(url) {
       try {
         if (/^https?:\/\//.test(url)) {
@@ -97,7 +253,7 @@ function createBridge(options) {
       }
     },
   };
-  return () => { globalThis.__blFetch = bridge; };
+  return { activate: () => { globalThis.__blFetch = bridge; }, drop };
 }
 
 /** A BioLang interpreter instance. */
@@ -106,18 +262,19 @@ export class BioLang extends BioLangSession {
   /**
    * Load the WebAssembly module and return an interpreter.
    *
-   * @param {{ cwd?: string, network?: boolean }} [options]
+   * @param {{ cwd?: string, network?: boolean, write?: boolean }} [options]
    *   cwd      base directory for relative paths (default: process.cwd())
    *   network  allow http(s) reads (default: true)
+   *   write    allow BioLang to write files (default: false)
    *   onOutput receives what BioLang prints during evalValue, callValue
    *            and direct calls (default: written to stdout)
    */
   static async create(options = {}) {
-    const activateBridge = createBridge(options);
-    activateBridge();
+    const { activate, drop } = createBridge(options);
+    activate();
     const wasm = loadWasm();
     wasm.init();
-    return new BioLang(wasm, new wasm.WasmSession(), activateBridge, options);
+    return new BioLang(wasm, new wasm.WasmSession(), activate, options, drop);
   }
 }
 

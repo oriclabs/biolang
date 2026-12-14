@@ -107,6 +107,13 @@ fn a_function_may_call_itself_as_deeply_as_anywhere_else() {
         "many() |> collect()",
         "many() |> map(|x| down(x)) |> collect()",
     ] {
-        assert_eq!(run(&format!("{deep}str({call})")), "[500]", "{call}");
+        // One item is worked out on the caller's own thread, which in a program
+        // has this much.
+        let code = format!("{deep}str({call})");
+        let program = std::thread::Builder::new()
+            .stack_size(256 * 1024 * 1024)
+            .spawn(move || run(&code))
+            .unwrap();
+        assert_eq!(program.join().unwrap(), "[500]", "{call}");
     }
 }

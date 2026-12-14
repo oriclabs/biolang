@@ -5418,9 +5418,9 @@ fn builtin_tpm(args: Vec<Value>) -> Result<Value> {
     // form was documented, but asked for lists and failed.
     if matches!((&args[0], &args[1]), (Value::Table(_), Value::Table(_))) {
         // The bio library is not in the browser build.
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         return bl_bio::call_bio_builtin("tpm", args);
-        #[cfg(not(feature = "native"))]
+        #[cfg(not(feature = "files"))]
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
             "tpm(): two tables of gene, count and gene, length need the CLI; \

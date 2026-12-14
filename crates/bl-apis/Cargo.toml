@@ -9,6 +9,11 @@ description = "Typed bioinformatics API clients for NCBI, Ensembl, UniProt, KEGG
 
 [dependencies]
 bio-core = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# In WebAssembly the program around the module sends the requests (src/around.rs).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ureq = { version = "2", default-features = false, features = ["tls"] }
 # TLS roots for every agent (see src/net.rs): the Mozilla set compiled in, and
 # the operating system's store beside it. rustls with ring, exactly as ureq
@@ -16,5 +21,3 @@ ureq = { version = "2", default-features = false, features = ["tls"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"] }
 rustls-native-certs = "0.8"
 webpki-roots = "0.26"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"

@@ -7,6 +7,41 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- JavaScript has nearly all the functions of the other packages: 1,227 of 1,316,
+  where 1.9.1 has 1,084. New are reading a region of a BAM, VCF, BED, GFF or
+  FASTA file, indexes, `bgzip`, CRAM and bigWig, trimming and filtering reads
+  from file to file, writing files, and the public databases (NCBI, Ensembl,
+  UniProt, KEGG, PDB, STRING, gnomAD and others).
+- JavaScript writes files only in a session opened with
+  `BioLang.create({ write: true })`. A file that was there stays until the new
+  one is complete.
+
+- `@parallel` above a function runs it on several threads: `map`, `filter`,
+  `flat_map` and `each` over a list or a table call it for several items at
+  once. `@parallel(workers: 4)` sets how many. The result is the one it gives
+  without `@parallel`, in the same order, also when it draws random numbers.
+  What the function assigns outside itself is lost. In JavaScript, which has no
+  threads here, the items are done one after another.
+- `mutation_burden()` gives the mutations per megabase of each sample of a MAF
+  or VCF table. It counts those that change the protein, as the Friends of
+  Cancer Research harmonization project does, and those in the target regions.
+- `msi_score()` compares the lengths of short repeats in a tumor BAM with those
+  in its normal, as MSIsensor does, and gives the percent that differ.
+  `microsatellites()` finds the repeats in a FASTA file.
+
+### Changed
+
+- `par_map()` and `par_filter()` hand each thread the next item when it is
+  done with one, so items that take long no longer hold up a whole share of the
+  list. When several items fail, the error is that of the first in the list.
+- `index_file()` looks at the order of the reads in a BAM file itself, and no
+  longer at what the header says about it. A file that is sorted but not marked
+  so can now be indexed, and one that is marked but not sorted is an error.
+
 ## [1.9.1] - 2026-12-14
 
 ### Check earlier results

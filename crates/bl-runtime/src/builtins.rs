@@ -158,7 +158,7 @@ pub fn flush_trailing_newline() {
 pub fn register_builtins(env: &mut Environment) {
     // The database clients pick their own hosts, so the host allowlist is
     // enforced where they make the request.
-    #[cfg(feature = "native")]
+    #[cfg(feature = "apis")]
     bl_apis::client::set_request_guard(crate::policy::guard_api_request);
     for (name, arity) in builtin_registrations() {
         env.define(
@@ -471,7 +471,7 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
     // registered keeps the runtime's arity. Letting bl-bio's entry replace it
     // made `flank`, `gc_bias` and `vcf_filter` refuse arguments that the
     // implementation actually reached accepts.
-    #[cfg(feature = "native")]
+    #[cfg(feature = "files")]
     for (name, arity) in bl_bio::bio_builtin_list() {
         if !builtins.iter().any(|(known, _)| *known == name) {
             builtins.push((name, arity));
@@ -484,7 +484,7 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
     builtins.push(("rank", Arity::Range(1, 3)));
     // Native BioLang also supports file-oriented FASTQ trimming in addition to
     // the two-argument Quality-value operation from the statistics module.
-    #[cfg(feature = "native")]
+    #[cfg(feature = "files")]
     for entry in builtins
         .iter_mut()
         .filter(|(name, _)| *name == "trim_quality")
@@ -2312,7 +2312,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             Some(Value::Str(_)) if args.len() == 2 => {
                 crate::stats::call_stats_builtin("trim_quality", args)
             }
-            #[cfg(feature = "native")]
+            #[cfg(feature = "files")]
             Some(Value::Str(_)) => bl_bio::call_bio_builtin("trim_quality", args),
             _ => Err(BioLangError::type_error(
                 "trim_quality() requires a Quality value or FASTQ input path",
@@ -2732,7 +2732,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             Some(module) => (module.call)(name, args),
             None => unreachable!("module_for answered twice differently"),
         },
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         _ => {
             // The index goes beside the file as the reader resolves it, which
             // a data directory can put outside the folder writes are confined
@@ -2758,7 +2758,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 result
             }
         }
-        #[cfg(not(feature = "native"))]
+        #[cfg(not(feature = "files"))]
         _ => {
             let mut err = BioLangError::runtime(
                 ErrorKind::NameError,
@@ -6508,7 +6508,7 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::json::is_json_builtin,
             call: crate::json::call_json_builtin,
         },
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         Module {
             name: "fs",
             list: crate::fs::fs_builtin_list,
@@ -6656,14 +6656,14 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::bio_ops::is_bio_ops_builtin,
             call: crate::bio_ops::call_bio_ops_builtin,
         },
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         Module {
             name: "enrich",
             list: crate::enrich::enrich_builtin_list,
             claims: crate::enrich::is_enrich_builtin,
             call: crate::enrich::call_enrich_builtin,
         },
-        #[cfg(feature = "native")]
+        #[cfg(feature = "apis")]
         Module {
             name: "apis",
             list: crate::apis::apis_builtin_list,
@@ -6884,6 +6884,13 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::popgen::is_popgen_builtin,
             call: crate::popgen::call_popgen_builtin,
         },
+        #[cfg(feature = "files")]
+        Module {
+            name: "tumor",
+            list: crate::tumor::tumor_builtin_list,
+            claims: crate::tumor::is_tumor_builtin,
+            call: crate::tumor::call_tumor_builtin,
+        },
         #[cfg(feature = "builtins-omics")]
         Module {
             name: "crispr",
@@ -6996,7 +7003,7 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::seq_properties::is_seq_properties_builtin,
             call: crate::seq_properties::call_seq_properties_builtin,
         },
-        #[cfg(all(not(feature = "native"), feature = "builtins-ncbi"))]
+        #[cfg(all(not(feature = "apis"), feature = "builtins-ncbi"))]
         Module {
             name: "ncbi_wasm",
             list: crate::ncbi_wasm::ncbi_wasm_builtin_list,

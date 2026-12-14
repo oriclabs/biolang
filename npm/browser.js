@@ -9,12 +9,50 @@
 import { BioLangSession } from "./session.js";
 import { version } from "./version.js";
 
+/** Waits. Where a page may not sleep, it keeps the processor busy. */
+function wait(milliseconds) {
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+  } catch {
+    const end = performance.now() + milliseconds;
+    while (performance.now() < end);
+  }
+}
+
+/**
+ * One request of a database function, as JSON: { method, url, headers, body }.
+ * Gives the answer as JSON, or a string starting "ERROR:" when there is none.
+ * The browser follows redirects by itself. Not every database lets a page of another site read its answers.
+ */
+function request(text) {
+  const { method, url, headers, body } = JSON.parse(text);
+  try {
+    const sent = new XMLHttpRequest();
+    sent.open(method, url, false);
+    for (const [name, value] of headers) {
+      // The browser keeps this one to itself.
+      if (name.toLowerCase() !== "accept-encoding") sent.setRequestHeader(name, value);
+    }
+    sent.send(body);
+    const named = sent.getAllResponseHeaders().trim().split("\r\n").filter(Boolean).map((line) => {
+      const colon = line.indexOf(":");
+      return [line.slice(0, colon).toLowerCase(), line.slice(colon + 1).trim()];
+    });
+    return JSON.stringify({ status: sent.status, headers: Object.fromEntries(named), body: sent.responseText });
+  } catch (error) {
+    return "ERROR:" + String(error?.message ?? error);
+  }
+}
+
 function createBridge(options) {
   const custom = options.fetchSync;
   const customBytes = options.fetchBytesSync;
   globalThis.window ??= globalThis;
   globalThis.__blFiles ??= {};
   const bridge = {
+    // With a fetchSync of its own, a page decides what is read, and from where.
+    ...(custom || typeof XMLHttpRequest === "undefined" ? {} : { request }),
+    wait,
     sync(url) {
       if (custom) {
         try {

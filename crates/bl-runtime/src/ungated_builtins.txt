@@ -587,6 +587,7 @@ motif_score
 multi_filter_by
 mutate
 mutational_signature
+mutation_burden
 mutual_information
 mvalue_to_beta
 mz_match

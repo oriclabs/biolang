@@ -27,7 +27,7 @@ pub fn genbank_builtin_list() -> Vec<(&'static str, Arity)> {
         ("feature_seq", Arity::Range(2, 3)),
         ("feature_translate", Arity::Range(2, 3)),
         // Like the other writers, only where there is a file system.
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         ("write_genbank", Arity::Range(2, 3)),
     ]
 }
@@ -41,7 +41,7 @@ pub fn is_genbank_builtin(name: &str) -> bool {
             | "genbank_text"
             | "feature_seq"
             | "feature_translate"
-    ) || (cfg!(feature = "native") && name == "write_genbank")
+    ) || (cfg!(feature = "files") && name == "write_genbank")
 }
 
 pub fn call_genbank_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
@@ -52,7 +52,7 @@ pub fn call_genbank_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "genbank_text" => builtin_genbank_text(args),
         "feature_seq" => builtin_feature_seq(args),
         "feature_translate" => builtin_feature_translate(args),
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         "write_genbank" => builtin_write_genbank(args),
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
@@ -335,7 +335,7 @@ fn one_record_text(value: &Value, n: usize, flavor: Flavor, func: &str) -> Resul
 }
 
 /// write_genbank(records, path, {format}) — returns how many were written.
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 fn builtin_write_genbank(args: Vec<Value>) -> Result<Value> {
     let func = "write_genbank";
     let path = str_arg(&args, 1, func, "path")?;

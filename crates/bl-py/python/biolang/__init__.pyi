@@ -3551,6 +3551,11 @@ def meta_analysis(effects: Any, variances: Any, method: Any = ..., /) -> Any:
 
     Pooled effect across studies with its interval and heterogeneity (Q, I-squared). method is fixed (default) or random."""
 
+def microsatellites(reference: Any, arg2: Any = ..., /) -> Any:
+    """microsatellites(reference, {min_homopolymer, min_repeats, max_unit}?) → Table
+
+    Finds the short repeats of a FASTA file or its records: units of 1 to 5 bases, repeated at least 10 times for a single base and 5 times for longer units. Positions are 0-based half-open."""
+
 def min(arg1: Any, /, *rest: Any) -> Any:
     """min(values...) → Value
 
@@ -3650,6 +3655,11 @@ def msa(sequences: Any, /) -> Any:
 
     Aligns two or more sequences with MAFFT or MUSCLE when installed, else by progressive alignment to a consensus, and returns the gapped sequences, names (seq1, seq2, ...), count and alignment length."""
 
+def msi_score(tumor_bam: Any, normal_bam: Any, sites: Any, arg4: Any = ..., /) -> Any:
+    """msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, sites}
+
+    Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested; sites come from microsatellites() or a BED table."""
+
 def multi_filter_by(collection: Any, field: Any, op: Any, value: Any, /, *rest: Any) -> Any:
     """multi_filter_by(collection, field, op, value, more...) → Table|List
 
@@ -3659,6 +3669,11 @@ def mutate(table: Any, col: Any, fn: Any, /) -> Any:
     """mutate(table, col, fn) → Table
 
     Add a column, or replace one, computed from each row: mutate(table, "name", |row| ...)."""
+
+def mutation_burden(variants: Any, target: Any, arg3: Any = ..., /) -> Any:
+    """mutation_burden(variants, target, {count, min_vaf, min_depth, min_alt}?) → Table
+
+    Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: "coding"} adds the silent ones and "all" takes every one. Variants outside the regions are left out."""
 
 def mutational_signature(counts: Any, /) -> Any:
     """mutational_signature(counts) → Record{contributions, r_squared, total_mutations}

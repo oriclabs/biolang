@@ -53,7 +53,7 @@ fn builtin_read_gmt(args: Vec<Value>) -> Result<Value> {
     };
 
     bl_core::memory::ensure_file(&path, "read_gmt()")?;
-    let file = std::fs::File::open(&path).map_err(|e| {
+    let file = bl_core::disk::File::open(&path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("read_gmt() failed to read '{}': {}", path, e),

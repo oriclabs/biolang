@@ -101,7 +101,7 @@ pub mod viz;
 pub mod xport;
 
 // Native-only (require filesystem, network, or subprocess)
-#[cfg(feature = "native")]
+#[cfg(feature = "apis")]
 pub mod apis;
 
 pub mod capabilities;
@@ -116,9 +116,9 @@ pub mod anndata_zarr;
 pub mod blosc;
 #[cfg(feature = "native")]
 pub mod container;
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 pub mod enrich;
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 pub mod fs;
 #[cfg(feature = "native")]
 pub mod http;
@@ -143,6 +143,8 @@ pub mod references;
 pub mod sqlite;
 #[cfg(feature = "native")]
 pub mod transfer;
+#[cfg(feature = "files")]
+mod tumor;
 #[cfg(feature = "native")]
 pub mod workspace;
 

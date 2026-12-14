@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "counts": {
     "language": 31,
-    "builtin": 1313,
+    "builtin": 1316,
     "tutorial": 0,
     "example": 114
   },
@@ -9603,6 +9603,20 @@
       "keywords": "meta_analysis meta_analysis(effects, variances, method?) → record stats pooled effect across studies with its interval and heterogeneity (q, i-squared). method is fixed (default) or random."
     },
     {
+      "id": "builtin:microsatellites",
+      "kind": "builtin",
+      "title": "microsatellites",
+      "category": "bio",
+      "collection": "Runtime builtins",
+      "summary": "Finds the short repeats of a FASTA file or its records: units of 1 to 5 bases, repeated at least 10 times for a single base and 5 times for longer units. Positions are 0-based half-open.",
+      "body": "# microsatellites\n\nFinds the short repeats of a FASTA file or its records: units of 1 to 5 bases, repeated at least 10 times for a single base and 5 times for longer units. Positions are 0-based half-open.\n\n## Signature\n\n```biolang\nmicrosatellites(reference, {min_homopolymer, min_repeats, max_unit}?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "microsatellites(reference, {min_homopolymer, min_repeats, max_unit}?) → Table",
+      "example": null,
+      "returnType": "Table",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "microsatellites microsatellites(reference, {min_homopolymer, min_repeats, max_unit}?) → table bio finds the short repeats of a fasta file or its records: units of 1 to 5 bases, repeated at least 10 times for a single base and 5 times for longer units. positions are 0-based half-open."
+    },
+    {
       "id": "builtin:min",
       "kind": "builtin",
       "title": "min",
@@ -9869,6 +9883,20 @@
       "keywords": "msa msa(sequences) → record{sequences, names, n_seqs, length} bio aligns two or more sequences with mafft or muscle when installed, else by progressive alignment to a consensus, and returns the gapped sequences, names (seq1, seq2, ...), count and alignment length."
     },
     {
+      "id": "builtin:msi_score",
+      "kind": "builtin",
+      "title": "msi_score",
+      "category": "bio",
+      "collection": "Runtime builtins",
+      "summary": "Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested; sites come from microsatellites() or a BED table.",
+      "body": "# msi_score\n\nCompares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested; sites come from microsatellites() or a BED table.\n\n## Signature\n\n```biolang\nmsi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, sites}\n```\n\n**Returns:** `Record{score, unstable, tested, sites}`\n\n**Arity:** range, minimum 3, maximum 4",
+      "signature": "msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, sites}",
+      "example": null,
+      "returnType": "Record{score, unstable, tested, sites}",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "msi_score msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → record{score, unstable, tested, sites} bio compares the lengths of short repeats between the reads of a tumor bam and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as msisensor does, with a table of the sites. only sites with 20 reads over them in both samples are tested; sites come from microsatellites() or a bed table."
+    },
+    {
       "id": "builtin:multi_filter_by",
       "kind": "builtin",
       "title": "multi_filter_by",
@@ -9895,6 +9923,20 @@
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "mutate mutate(table, col, fn) → table hof add a column, or replace one, computed from each row: mutate(table, \"name\", |row| ...)."
+    },
+    {
+      "id": "builtin:mutation_burden",
+      "kind": "builtin",
+      "title": "mutation_burden",
+      "category": "bio",
+      "collection": "Runtime builtins",
+      "summary": "Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: \"coding\"} adds the silent ones and \"all\" takes every one. Variants outside the regions are left out.",
+      "body": "# mutation_burden\n\nCounts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: \"coding\"} adds the silent ones and \"all\" takes every one. Variants outside the regions are left out.\n\n## Signature\n\n```biolang\nmutation_burden(variants, target, {count, min_vaf, min_depth, min_alt}?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "mutation_burden(variants, target, {count, min_vaf, min_depth, min_alt}?) → Table",
+      "example": null,
+      "returnType": "Table",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "mutation_burden mutation_burden(variants, target, {count, min_vaf, min_depth, min_alt}?) → table bio counts the mutations of each tumor sample in a maf or vcf table and divides them by the size of the sequenced target, given in megabases or as a table of regions. counts those that change the protein; {count: \"coding\"} adds the silent ones and \"all\" takes every one. variants outside the regions are left out."
     },
     {
       "id": "builtin:mutational_signature",

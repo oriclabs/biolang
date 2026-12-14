@@ -240,8 +240,9 @@ differences:
 - `run_file` reads a path relative to `cwd` (an option, or the process's
   directory), under Node only.
 - `bl mcp`'s limits on files and network do not apply. The code can do what
-  the session can: read files under its `cwd`, and fetch from the web unless
-  the session was created with `network: false`.
+  the session can: read files under its `cwd`, fetch from the web unless
+  the session was created with `network: false`, and write files if it was
+  created with `write: true`.
 
 ## Direct values and JavaScript callbacks
 
@@ -351,6 +352,36 @@ Node reads relative paths from `cwd`. Network access can be disabled:
 ```js
 const bl = await BioLang.create({ cwd: "./data", network: false });
 ```
+
+BioLang writes files only in a session opened with `write: true`, so that code
+you did not write changes nothing on your disk unless you allow it:
+
+```js
+const bl = await BioLang.create({ write: true });
+bl.filterReads("reads.fastq.gz", "kept.fastq.gz", { min_len: 50, min_quality: 20 });
+bl.writeFasta([{ id: "s1", seq: "ACGT" }], "new.fa");
+```
+
+A file that was there stays until the new one is complete. In a browser there is
+no disk to write to.
+
+The functions for public databases, such as NCBI, Ensembl and UniProt, send
+their requests through `curl`, which Windows 10 and later, macOS and most Linux
+systems have:
+
+```js
+const entry = bl.uniprotEntry("P68871");
+console.log(entry.name, entry.sequence_length);
+```
+
+A session waits for each answer, and so does the rest of your program: put it in
+a Worker when that matters. Answers are not kept between calls, as they are in
+the other packages. `NCBI_API_KEY` and the `BIOLANG_..._URL` variables work as
+they do there.
+
+In a browser the page asks by itself, and some databases do not let a page of
+another site read their answers. Run the session in a Web Worker: in the page
+itself, everything stands still until the answer is there.
 
 `bl.fastq(path)`, `bl.fasta(path)` and the other streams of records read a local
 file in pieces of 1 MB, `.gz` files too, so the file can be larger than memory.

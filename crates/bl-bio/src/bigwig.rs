@@ -16,8 +16,8 @@
 //! end excluded. A region is written as everywhere else: 1-based, both ends
 //! included.
 
+use bl_core::disk::{self, File};
 use std::collections::{HashMap, HashSet};
-use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
@@ -187,8 +187,8 @@ impl BigWig {
     fn open(path: &str, func: &str) -> Result<BigWig> {
         let path = existing(path, func)?;
         let fail = |why: String| io_error(format!("{func}(): cannot read '{path}': {why}"));
-        let file = File::open(&path).map_err(|e| fail(e.to_string()))?;
-        let length = file.metadata().map_err(|e| fail(e.to_string()))?.len();
+        let mut file = File::open(&path).map_err(|e| fail(e.to_string()))?;
+        let length = disk::length(&mut file).map_err(|e| fail(e.to_string()))?;
         let mut bigwig = BigWig {
             file,
             length,

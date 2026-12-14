@@ -4,6 +4,22 @@ use bl_core::value::{Arity, Value};
 
 /// Returns the list of (name, arity) for all filesystem builtins.
 pub fn fs_builtin_list() -> Vec<(&'static str, Arity)> {
+    all_fs_builtins()
+        .into_iter()
+        .filter(|(name, _)| cfg!(feature = "native") || is_for_every_host(name))
+        .collect()
+}
+
+/// What a build without a file system of its own can still do, by asking the
+/// program around it. `read_text` has a version for such a build in `bio_wasm`.
+fn is_for_every_host(name: &str) -> bool {
+    matches!(
+        name,
+        "file_exists" | "write_text" | "read_lines" | "write_lines"
+    )
+}
+
+fn all_fs_builtins() -> Vec<(&'static str, Arity)> {
     vec![
         ("file_exists", Arity::Exact(1)),
         ("read_text", Arity::Exact(1)),
@@ -33,6 +49,9 @@ pub fn fs_builtin_list() -> Vec<(&'static str, Arity)> {
 
 /// Check if a name is a known filesystem builtin.
 pub fn is_fs_builtin(name: &str) -> bool {
+    if cfg!(not(feature = "native")) {
+        return is_for_every_host(name);
+    }
     matches!(
         name,
         "file_exists"
@@ -85,6 +104,7 @@ pub fn call_fs_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "rename_file" => builtin_rename_file(args),
         "temp_file" => builtin_temp_file(),
         "temp_dir" => builtin_temp_dir(),
+        #[cfg(feature = "native")]
         "glob" => builtin_glob(args),
         "remove_dir" => builtin_remove_dir(args),
         _ => Err(BioLangError::runtime(
@@ -107,13 +127,13 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
 
 fn builtin_file_exists(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "file_exists")?;
-    Ok(Value::Bool(std::path::Path::new(path).exists()))
+    Ok(Value::Bool(bl_core::disk::exists(path)))
 }
 
 fn builtin_read_text(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "read_text")?;
     bl_core::memory::ensure_file(path, "read_text()")?;
-    let content = std::fs::read_to_string(path).map_err(|e| {
+    let content = bl_core::disk::read_to_string(path).map_err(|e| {
         BioLangError::runtime(ErrorKind::IOError, format!("read_text() failed: {e}"), None)
     })?;
     Ok(Value::Str(content))
@@ -122,7 +142,7 @@ fn builtin_read_text(args: Vec<Value>) -> Result<Value> {
 fn builtin_write_text(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "write_text")?;
     let content = require_str(&args[1], "write_text")?;
-    std::fs::write(path, content).map_err(|e| {
+    bl_core::disk::write(path, content).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("write_text() failed: {e}"),
@@ -201,7 +221,7 @@ fn builtin_read_lines(args: Vec<Value>) -> Result<Value> {
             None,
         )
     };
-    let file = std::fs::File::open(path).map_err(failed)?;
+    let file = bl_core::disk::File::open(path).map_err(failed)?;
     let mut lines = Vec::new();
     // Line by line, so the file's text is not held twice.
     for line in std::io::BufRead::lines(std::io::BufReader::new(file)) {
@@ -230,7 +250,7 @@ fn builtin_write_lines(args: Vec<Value>) -> Result<Value> {
         content.push_str(&format!("{line}"));
         content.push('\n');
     }
-    std::fs::write(path, content).map_err(|e| {
+    bl_core::disk::write(path, content).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("write_lines() failed: {e}"),
@@ -396,7 +416,7 @@ fn temp_name() -> String {
 
 fn builtin_temp_file() -> Result<Value> {
     let tmp = std::env::temp_dir().join(temp_name());
-    std::fs::write(&tmp, "").map_err(|e| {
+    bl_core::disk::write(&tmp, "").map_err(|e| {
         BioLangError::runtime(ErrorKind::IOError, format!("temp_file() failed: {e}"), None)
     })?;
     Ok(Value::Str(tmp.to_string_lossy().to_string()))
@@ -410,6 +430,7 @@ fn builtin_temp_dir() -> Result<Value> {
     Ok(Value::Str(tmp.to_string_lossy().to_string()))
 }
 
+#[cfg(feature = "native")]
 fn builtin_glob(args: Vec<Value>) -> Result<Value> {
     let pattern = require_str(&args[0], "glob")?;
     let paths = glob::glob(pattern).map_err(|e| {

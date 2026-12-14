@@ -26,7 +26,7 @@ pub fn alignment_files_builtin_list() -> Vec<(&'static str, Arity)> {
         ("parse_alignments", Arity::Range(1, 2)),
         ("alignment_text", Arity::Range(1, 2)),
         // Like the other writers, only where there is a file system.
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         ("write_alignment", Arity::Range(2, 3)),
     ]
 }
@@ -35,7 +35,7 @@ pub fn is_alignment_files_builtin(name: &str) -> bool {
     matches!(
         name,
         "alignments" | "read_alignment" | "parse_alignment" | "parse_alignments" | "alignment_text"
-    ) || (cfg!(feature = "native") && name == "write_alignment")
+    ) || (cfg!(feature = "files") && name == "write_alignment")
 }
 
 pub fn call_alignment_files_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
@@ -60,7 +60,7 @@ pub fn call_alignment_files_builtin(name: &str, args: Vec<Value>) -> Result<Valu
             let pieces = texts(&args[0], &args, 1, "", "alignment_text")?;
             Ok(Value::Str(pieces.concat()))
         }
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         "write_alignment" => {
             let path = str_arg(&args, 1, "write_alignment", "path")?;
             let mut pieces = texts(&args[0], &args, 2, path, "write_alignment")?.into_iter();
