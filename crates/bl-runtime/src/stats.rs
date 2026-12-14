@@ -4642,9 +4642,71 @@ fn builtin_rpois(args: Vec<Value>) -> Result<Value> {
     Ok(Value::List((result).into()))
 }
 
-// Thread-local xorshift64 PRNG state, accessible by set_seed().
+/// Where a run of random numbers is: the xorshift64 state, the seed it began
+/// with, and how many runs of their own it has given to other work.
+#[derive(Clone, Copy)]
+pub(crate) struct Random {
+    state: u64,
+    seed: u64,
+    given: u64,
+}
+
+// The run in force on this thread, set by set_seed().
 thread_local! {
-    static XORSHIFT_STATE: std::cell::Cell<u64> = const { std::cell::Cell::new(0x12345678_9abcdef0) };
+    static RANDOM: std::cell::Cell<Random> = const {
+        std::cell::Cell::new(Random { state: 0x12345678_9abcdef0, seed: 0, given: 0 })
+    };
+}
+
+const GOLDEN: u64 = 0x9E3779B97F4A7C15;
+
+/// splitmix64: neighbouring numbers give results that have nothing in common.
+fn mixed(n: u64) -> u64 {
+    let mut s = n.wrapping_add(GOLDEN);
+    s = (s ^ (s >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+    s = (s ^ (s >> 27)).wrapping_mul(0x94D049BB133111EB);
+    s ^ (s >> 31)
+}
+
+impl Random {
+    fn new(seed: u64) -> Self {
+        Random {
+            state: mixed(seed).max(1), // xorshift must not be zero
+            seed,
+            given: 0,
+        }
+    }
+
+    /// A run for work that goes on beside this thread's. It follows from the
+    /// seed and from how many were given before, and leaves the numbers this
+    /// thread will draw as they are.
+    pub(crate) fn for_other_work() -> Self {
+        RANDOM.with(|random| {
+            let mut here = random.get();
+            let seed =
+                mixed(here.seed ^ 0x5851F42D4C957F2D).wrapping_add(here.given.wrapping_mul(GOLDEN));
+            here.given += 1;
+            random.set(here);
+            Random::new(mixed(seed))
+        })
+    }
+
+    /// The run for item `n` of some work, whichever thread does it.
+    pub(crate) fn for_item(self, n: usize) -> Self {
+        Random::new(mixed(self.seed).wrapping_add((n as u64).wrapping_mul(GOLDEN)))
+    }
+
+    pub(crate) fn install(self) {
+        RANDOM.with(|random| random.set(self));
+    }
+
+    /// Does `work` with this run in force, and keeps how far it came.
+    pub(crate) fn during<T>(&mut self, work: impl FnOnce() -> T) -> T {
+        let before = RANDOM.with(|random| random.replace(*self));
+        let result = work();
+        *self = RANDOM.with(|random| random.replace(before));
+        result
+    }
 }
 
 /// Thread-local xorshift64 PRNG (same as used in random() builtin).
@@ -4654,12 +4716,14 @@ fn xorshift_f64() -> f64 {
 }
 
 pub(crate) fn xorshift_next_u64() -> u64 {
-    XORSHIFT_STATE.with(|s| {
-        let mut x = s.get();
+    RANDOM.with(|random| {
+        let mut here = random.get();
+        let mut x = here.state;
         x ^= x << 13;
         x ^= x >> 7;
         x ^= x << 17;
-        s.set(x);
+        here.state = x;
+        random.set(here);
         x
     })
 }
@@ -4674,16 +4738,7 @@ fn builtin_set_seed(args: Vec<Value>) -> Result<Value> {
 /// Seed the runtime PRNG from a host integration such as `bl run --seed`.
 /// This uses exactly the same stream as the public `set_seed()` builtin.
 pub fn set_random_seed(seed: u64) {
-    // Mix the seed through splitmix64 to avoid bad initial states
-    let mut s = seed;
-    s = s.wrapping_add(0x9E3779B97F4A7C15);
-    s = (s ^ (s >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
-    s = (s ^ (s >> 27)).wrapping_mul(0x94D049BB133111EB);
-    s ^= s >> 31;
-    if s == 0 {
-        s = 1;
-    } // xorshift must not be zero
-    XORSHIFT_STATE.with(|state| state.set(s));
+    Random::new(seed).install();
 }
 
 /// power_t_test(effect_size, alpha?, power?, options?) — required sample size per group.

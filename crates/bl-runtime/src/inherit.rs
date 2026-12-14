@@ -1,9 +1,10 @@
 //! What a thread started by the interpreter takes with it.
 //!
 //! The capability policy, the stop flag, the output targets, the run's
-//! warnings and what to do without memory are per-thread,
+//! warnings, the random numbers and what to do without memory are per-thread,
 //! so a worker thread starts with none: unrestricted, deaf to a stop request,
-//! and printing to the terminal behind the back of a notebook or the REPL. Every thread
+//! printing to the terminal behind the back of a notebook or the REPL, and
+//! drawing the same random numbers as every other worker. Every thread
 //! the interpreter starts for user code goes through here instead, so the
 //! script keeps its limits wherever it runs.
 
@@ -21,9 +22,11 @@ pub struct Inherited {
     output: crate::builtins::OutputTargets,
     warnings: bl_core::warnings::Context,
     starved: bl_core::bio_core::starved::WhenStarved,
+    random: crate::stats::Random,
 }
 
-/// Capture what the current thread runs under.
+/// Capture what the current thread runs under, for one other thread: it gets
+/// random numbers of its own.
 pub fn capture() -> Inherited {
     Inherited {
         policy: crate::policy::current(),
@@ -31,6 +34,7 @@ pub fn capture() -> Inherited {
         output: crate::builtins::capture_output(),
         warnings: bl_core::warnings::capture(),
         starved: bl_core::bio_core::starved::current(),
+        random: crate::stats::Random::for_other_work(),
     }
 }
 
@@ -42,6 +46,7 @@ impl Inherited {
         crate::builtins::install_output(self.output);
         self.warnings.install();
         self.starved.install();
+        self.random.install();
     }
 }
 

@@ -163,6 +163,9 @@ struct PulledSteps<F> {
     pending: std::collections::VecDeque<Value>,
     failure: bl_core::value::StreamFailure,
     done: bool,
+    /// The steps run on the caller's thread, but draw numbers of their own, as
+    /// they do where they have a thread.
+    random: crate::stats::Random,
 }
 
 impl<F: FnMut(&mut Interpreter) -> LazyStep> Iterator for PulledSteps<F> {
@@ -176,7 +179,8 @@ impl<F: FnMut(&mut Interpreter) -> LazyStep> Iterator for PulledSteps<F> {
             if self.done {
                 return None;
             }
-            match (self.step)(&mut self.interp) {
+            let step = || (self.step)(&mut self.interp);
+            match self.random.during(step) {
                 LazyStep::Values(values) => self.pending.extend(values),
                 LazyStep::End => self.done = true,
                 LazyStep::Fail(error) => {
@@ -3876,6 +3880,7 @@ impl Interpreter {
                 pending: std::collections::VecDeque::new(),
                 failure: failure.clone(),
                 done: false,
+                random: crate::stats::Random::for_other_work(),
             };
             return Value::Stream(bl_core::value::StreamValue::with_failure(
                 label,
@@ -5033,12 +5038,16 @@ impl Interpreter {
                     }
                 };
                 let func = args[1].clone();
+                // Each item has its own, so that the result does not depend on
+                // how many threads there are.
+                let random = crate::stats::Random::for_other_work();
                 #[cfg(target_arch = "wasm32")]
                 {
                     let mut results = bl_core::memory::list(items.len())?;
-                    for item in items.iter().cloned() {
+                    for (n, item) in items.iter().cloned().enumerate() {
                         bl_core::memory::room(&mut results, "the result")?;
-                        results.push(self.call_value(&func, vec![item], span)?);
+                        let call = || self.call_value(&func, vec![item], span);
+                        results.push(random.for_item(n).during(call)?);
                     }
                     return Ok(Value::List(results.into()));
                 }
@@ -5054,13 +5063,16 @@ impl Interpreter {
                     std::thread::scope(|s| {
                         let handles: Vec<_> = chunks
                             .into_iter()
-                            .map(|chunk| {
+                            .enumerate()
+                            .map(|(chunk_number, chunk)| {
+                                let first = chunk_number * chunk_size;
                                 let func = func.clone();
                                 let env = env_snapshot.clone();
                                 crate::inherit::scoped(s, move || {
                                     let mut interp = Interpreter::with_env(env);
                                     let mut results = Vec::with_capacity(chunk.len());
-                                    for item in chunk {
+                                    for (n, item) in chunk.into_iter().enumerate() {
+                                        random.for_item(first + n).install();
                                         results.push(interp.call_value(&func, vec![item], span)?);
                                     }
                                     Ok(results)
@@ -5094,14 +5106,15 @@ impl Interpreter {
                     }
                 };
                 let func = args[1].clone();
+                // Each item has its own, so that the result does not depend on
+                // how many threads there are.
+                let random = crate::stats::Random::for_other_work();
                 #[cfg(target_arch = "wasm32")]
                 {
                     let mut kept = Vec::new();
-                    for item in items.iter().cloned() {
-                        if self
-                            .call_value(&func, vec![item.clone()], span)?
-                            .is_truthy()
-                        {
+                    for (n, item) in items.iter().cloned().enumerate() {
+                        let call = || self.call_value(&func, vec![item.clone()], span);
+                        if random.for_item(n).during(call)?.is_truthy() {
                             kept.push(item);
                         }
                     }
@@ -5119,13 +5132,16 @@ impl Interpreter {
                     std::thread::scope(|s| {
                         let handles: Vec<_> = chunks
                             .into_iter()
-                            .map(|chunk| {
+                            .enumerate()
+                            .map(|(chunk_number, chunk)| {
+                                let first = chunk_number * chunk_size;
                                 let func = func.clone();
                                 let env = env_snapshot.clone();
                                 crate::inherit::scoped(s, move || {
                                     let mut interp = Interpreter::with_env(env);
                                     let mut kept = Vec::new();
-                                    for item in chunk {
+                                    for (n, item) in chunk.into_iter().enumerate() {
+                                        random.for_item(first + n).install();
                                         let keep =
                                             interp.call_value(&func, vec![item.clone()], span)?;
                                         if keep.is_truthy() {
@@ -5211,7 +5227,10 @@ impl Interpreter {
                         futures
                             .iter()
                             .cloned()
-                            .map(|val| resolve(val, env_snapshot.clone()))
+                            .map(|val| {
+                                crate::stats::Random::for_other_work()
+                                    .during(|| resolve(val, env_snapshot.clone()))
+                            })
                             .collect()
                     } else {
                         std::thread::scope(|s| {
@@ -5885,7 +5904,9 @@ impl Interpreter {
                 // end now and hand its values on as a stream.
                 let mut interp = Interpreter::with_env(env_snapshot);
                 interp.yield_collector = Some(Vec::new());
-                interp.call_function(&params, &body, &closure_env, args, named, span)?;
+                crate::stats::Random::for_other_work().during(|| {
+                    interp.call_function(&params, &body, &closure_env, args, named, span)
+                })?;
                 let values = interp.yield_collector.take().unwrap_or_default();
                 return Ok(Value::Stream(bl_core::value::StreamValue::new(
                     "generator",
