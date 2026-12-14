@@ -11,7 +11,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- JavaScript has nearly all the functions of the other packages: 1,224 of 1,313,
+- JavaScript has nearly all the functions of the other packages: 1,227 of 1,316,
   where 1.9.1 has 1,084. New are reading a region of a BAM, VCF, BED, GFF or
   FASTA file, indexes, `bgzip`, CRAM and bigWig, trimming and filtering reads
   from file to file, writing files, and the public databases (NCBI, Ensembl,

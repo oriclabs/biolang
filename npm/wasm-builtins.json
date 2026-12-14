@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 1224,
+  "count": 1227,
   "builtins": [
     {
       "name": "abs",
@@ -2491,6 +2491,10 @@
       "arity": "Range(2, 3)"
     },
     {
+      "name": "microsatellites",
+      "arity": "Range(1, 2)"
+    },
+    {
       "name": "min",
       "arity": "AtLeast(1)"
     },
@@ -2563,12 +2567,20 @@
       "arity": "Exact(1)"
     },
     {
+      "name": "msi_score",
+      "arity": "Range(3, 4)"
+    },
+    {
       "name": "multi_filter_by",
       "arity": "AtLeast(4)"
     },
     {
       "name": "mutate",
       "arity": "Exact(3)"
+    },
+    {
+      "name": "mutation_burden",
+      "arity": "Range(2, 3)"
     },
     {
       "name": "mutational_signature",
