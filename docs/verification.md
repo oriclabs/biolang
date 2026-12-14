@@ -28,7 +28,8 @@ input instead of a MEME position-weight motif.
 
 **The Armory through the SDKs.** 14 of its 15 problems, all but MEME, are also solved in Python,
 R, JavaScript, React Native, C#, Go and Dart, each with the SDK's own methods and no BioLang
-code. CI runs them on every commit and compares 13 answers with Rosalind's; GBK only has to run.
+code. CI runs them on every commit and compares 12 answers with Rosalind's. GBK and FRMT read NCBI
+records that change, so they run against recorded responses and have no lasting answer to compare.
 React Native's run in Node here, over the same C library, not on a phone.
 
 Writing them is also what surfaced most of the language fixes in recent releases: `{}`
