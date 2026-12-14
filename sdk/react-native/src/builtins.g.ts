@@ -4470,6 +4470,13 @@ export interface BioLangBuiltins {
    */
   metaAnalysis(effects: unknown, variances: unknown, method?: unknown): BioJsValue;
   /**
+   * Finds the short repeats of a FASTA file or its records: units of 1 to 5 bases, repeated at least 10 times for a single base and 5 times for longer units. Positions are 0-based half-open.
+   *
+   * BioLang: `microsatellites(reference, {min_homopolymer, min_repeats, max_unit}?) → Table`
+   * @param options Optional: a record of options, {min_homopolymer, min_repeats, max_unit}.
+   */
+  microsatellites(reference: unknown, options?: unknown): BioJsValue;
+  /**
    * Returns the smallest element of a list, or of the arguments when given several; Int and Float compare together and strings compare alphabetically. Errors when empty.
    *
    * BioLang: `min(values...) → Value`
@@ -4595,6 +4602,13 @@ export interface BioLangBuiltins {
    */
   msa(sequences: unknown): BioJsValue;
   /**
+   * Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested; sites come from microsatellites() or a BED table.
+   *
+   * BioLang: `msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, sites}`
+   * @param options Optional: a record of options, {min_reads, min_mapq, flank, fdr}.
+   */
+  msiScore(tumorBam: unknown, normalBam: unknown, sites: unknown, options?: unknown): BioJsValue;
+  /**
    * filter_by with several conditions at once, each a field, op, value triple; a row must meet all of them.
    *
    * BioLang: `multi_filter_by(collection, field, op, value, more...) → Table|List`
@@ -4607,6 +4621,13 @@ export interface BioLangBuiltins {
    * BioLang: `mutate(table, col, fn) → Table`
    */
   mutate(table: unknown, col: unknown, fn: unknown): BioJsValue;
+  /**
+   * Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: "coding"} adds the silent ones and "all" takes every one. Variants outside the regions are left out.
+   *
+   * BioLang: `mutation_burden(variants, target, {count, min_vaf, min_depth, min_alt}?) → Table`
+   * @param options Optional: a record of options, {count, min_vaf, min_depth, min_alt}.
+   */
+  mutationBurden(variants: unknown, target: unknown, options?: unknown): BioJsValue;
   /**
    * Fits 96 trinucleotide SBS mutation counts to 10 built-in signatures (SBS1, 2, 3, 4, 5, 13, 17a, 17b, 18, 40) by projected gradient descent and returns contributions (signature, weight; weights sum to 1), r_squared and total_mutations.
    *
@@ -9856,6 +9877,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["mergeIntervals", "merge_intervals", 1, 1],
   ["mergePeaks", "merge_peaks", 1, 1],
   ["metaAnalysis", "meta_analysis", 2, 3],
+  ["microsatellites", "microsatellites", 1, 2],
   ["min", "min", 1, -1],
   ["minPhred", "min_phred", 1, 1],
   ["minimizers", "minimizers", 3, 3],
@@ -9875,8 +9897,10 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["motifProfile", "motif_profile", 1, 2],
   ["motifScore", "motif_score", 1, 1],
   ["msa", "msa", 1, 1],
+  ["msiScore", "msi_score", 3, 4],
   ["multiFilterBy", "multi_filter_by", 4, -1],
   ["mutate", "mutate", 3, 3],
+  ["mutationBurden", "mutation_burden", 2, 3],
   ["mutationalSignature", "mutational_signature", 1, 1],
   ["mutualInformation", "mutual_information", 2, 2],
   ["mvalueToBeta", "mvalue_to_beta", 1, 1],

@@ -7262,6 +7262,17 @@ public sealed partial class Session
     public JsonObject MetaAnalysis(JsonNode? effects, JsonNode? variances, JsonNode? method = null) =>
         ReturnType.Record("meta_analysis", InvokeBuiltin("meta_analysis", 2, [effects, variances, method]));
 
+    /// <summary>Finds the short repeats of a FASTA file or its records: units of 1 to 5 bases, repeated at least 10 times for a single base and 5 times for longer units. Positions are 0-based half-open.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>microsatellites(reference, {min_homopolymer, min_repeats, max_unit}?) → Table</c></para>
+    /// </remarks>
+    /// <param name="reference">Required.</param>
+    /// <param name="options">Optional: a record of options, {min_homopolymer, min_repeats, max_unit}.</param>
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table Microsatellites(JsonNode? reference, JsonNode? options = null) =>
+        ReturnType.Table("microsatellites", InvokeBuiltin("microsatellites", 1, [reference, options]));
+
     /// <summary>Returns the smallest element of a list, or of the arguments when given several; Int and Float compare together and strings compare alphabetically. Errors when empty.</summary>
     /// <remarks>
     /// <para>BioLang: <c>min(values...) → Value</c></para>
@@ -7466,6 +7477,19 @@ public sealed partial class Session
     public JsonObject Msa(JsonNode? sequences) =>
         ReturnType.Record("msa", InvokeBuiltin("msa", 1, [sequences]));
 
+    /// <summary>Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested; sites come from microsatellites() or a BED table.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, sites}</c></para>
+    /// </remarks>
+    /// <param name="tumorBam">Required.</param>
+    /// <param name="normalBam">Required.</param>
+    /// <param name="sites">Required.</param>
+    /// <param name="options">Optional: a record of options, {min_reads, min_mapq, flank, fdr}.</param>
+    /// <returns>Returns the BioLang Record (Record{score, unstable, tested, sites}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject MsiScore(JsonNode? tumorBam, JsonNode? normalBam, JsonNode? sites, JsonNode? options = null) =>
+        ReturnType.Record("msi_score", InvokeBuiltin("msi_score", 3, [tumorBam, normalBam, sites, options]));
+
     /// <summary>filter_by with several conditions at once, each a field, op, value triple; a row must meet all of them.</summary>
     /// <remarks>
     /// <para>BioLang: <c>multi_filter_by(collection, field, op, value, more...) → Table|List</c></para>
@@ -7490,6 +7514,18 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public Table Mutate(JsonNode? table, JsonNode? col, JsonNode? fn) =>
         ReturnType.Table("mutate", InvokeBuiltin("mutate", 3, [table, col, fn]));
+
+    /// <summary>Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: "coding"} adds the silent ones and "all" takes every one. Variants outside the regions are left out.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>mutation_burden(variants, target, {count, min_vaf, min_depth, min_alt}?) → Table</c></para>
+    /// </remarks>
+    /// <param name="variants">Required.</param>
+    /// <param name="target">Required.</param>
+    /// <param name="options">Optional: a record of options, {count, min_vaf, min_depth, min_alt}.</param>
+    /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public Table MutationBurden(JsonNode? variants, JsonNode? target, JsonNode? options = null) =>
+        ReturnType.Table("mutation_burden", InvokeBuiltin("mutation_burden", 2, [variants, target, options]));
 
     /// <summary>Fits 96 trinucleotide SBS mutation counts to 10 built-in signatures (SBS1, 2, 3, 4, 5, 13, 17a, 17b, 18, 40) by projected gradient descent and returns contributions (signature, weight; weights sum to 1), r_squared and total_mutations.</summary>
     /// <remarks>
