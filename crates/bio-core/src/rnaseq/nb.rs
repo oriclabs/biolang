@@ -212,6 +212,91 @@ impl DispersionProblem<'_> {
         log_likelihood(self.k, self.mu, alpha) - half_log_det
     }
 
+    /// The derivative of `adjusted` by log(alpha).
+    fn slope(&self, log_alpha: f64) -> f64 {
+        let alpha = log_alpha.exp();
+        let r = 1.0 / alpha;
+        let p = self.design.coefficients;
+        let likelihood: f64 = self
+            .k
+            .iter()
+            .zip(self.mu)
+            .map(|(&k, &mu)| {
+                let x = alpha * mu;
+                rising_over_power_slope(k, r) + r * x.ln_1p() - (k + r) * x / (1.0 + x)
+            })
+            .sum();
+        let w: Vec<f64> = self.mu.iter().map(|mu| 1.0 / (1.0 / mu + alpha)).collect();
+        let w2: Vec<f64> = w.iter().map(|w| w * w).collect();
+        let adjustment = match cholesky(&cross_product(&self.design.x, &w, p), p) {
+            Some(l) => {
+                let inverse = cholesky_inverse(&l, p);
+                let change = cross_product(&self.design.x, &w2, p);
+                0.5 * alpha * inverse.iter().zip(&change).map(|(a, b)| a * b).sum::<f64>()
+            }
+            None => 0.0,
+        };
+        likelihood + adjustment
+    }
+
+    /// The peak near `at`, to the last digits. Close to a peak the likelihood
+    /// is flat: comparing its values finds the place to five digits or so, and
+    /// the rest is rounding, which differs between compilers. Its slope is
+    /// steep there and goes through nought at the peak.
+    fn settle(&self, at: f64, low: f64, high: f64, prior: Option<(f64, f64)>) -> f64 {
+        let slope = |a: f64| {
+            self.slope(a) - prior.map_or(0.0, |(centre, variance)| (a - centre) / variance)
+        };
+        let mut width = 1e-5;
+        let (mut left, mut right, mut up, mut down);
+        loop {
+            (left, right) = ((at - width).max(low), (at + width).min(high));
+            (up, down) = (slope(left), slope(right));
+            if up > 0.0 && down < 0.0 {
+                break;
+            }
+            width *= 10.0;
+            if width > 0.2 {
+                // No peak here: the highest place is an end of the range.
+                return at;
+            }
+        }
+        // False position, with the Illinois rule against one side sticking.
+        let mut last = 0;
+        for _ in 0..100 {
+            let mut middle = (left * down - right * up) / (down - up);
+            if !(middle > left && middle < right) {
+                middle = 0.5 * (left + right);
+            }
+            let value = slope(middle);
+            if value == 0.0 || right - left <= 1e-13 * (1.0 + middle.abs()) {
+                return middle;
+            }
+            if value > 0.0 {
+                let moved = middle - left;
+                (left, up) = (middle, value);
+                if last == 1 {
+                    down *= 0.5;
+                }
+                last = 1;
+                if moved <= 1e-14 * (1.0 + middle.abs()) {
+                    return middle;
+                }
+            } else {
+                let moved = right - middle;
+                (right, down) = (middle, value);
+                if last == -1 {
+                    up *= 0.5;
+                }
+                last = -1;
+                if moved <= 1e-14 * (1.0 + middle.abs()) {
+                    return middle;
+                }
+            }
+        }
+        0.5 * (left + right)
+    }
+
     /// The peak of the adjusted likelihood reached by going uphill from
     /// `start`, as log dispersion. It is not always the highest point: the
     /// adjustment grows with log(alpha) without end, so with few counts the
@@ -236,7 +321,8 @@ impl DispersionProblem<'_> {
                 break;
             }
         }
-        maximise(&score, (at - STEP).max(low), (at + STEP).min(high), 1e-9)
+        let near = maximise(&score, (at - STEP).max(low), (at + STEP).min(high), 1e-6);
+        self.settle(near, low, high, None)
     }
 
     /// The log dispersion with the highest adjusted likelihood, or
@@ -263,12 +349,13 @@ impl DispersionProblem<'_> {
                 (best, best_score) = (i, value);
             }
         }
-        maximise(
+        let near = maximise(
             &score,
             at(best.saturating_sub(1)),
             at((best + 1).min(STEPS)),
-            1e-9,
-        )
+            1e-6,
+        );
+        self.settle(near, low, high, prior)
     }
 }
 
@@ -331,6 +418,7 @@ fn fit_means(
         }
     };
     let mut converged = false;
+    let mut settling = 0;
     let mut deviance = f64::INFINITY;
     for _ in 0..200 {
         let mu: Vec<f64> = means(&beta).iter().map(|mu| mu.max(MIN_MEAN)).collect();
@@ -342,13 +430,23 @@ fn fit_means(
         if next.iter().any(|b| !b.is_finite() || b.abs() > 30.0) {
             break;
         }
+        let change = next
+            .iter()
+            .zip(&beta)
+            .map(|(new, old)| (new - old).abs())
+            .fold(0.0, f64::max);
         beta = next;
         let mu: Vec<f64> = means(&beta).iter().map(|mu| mu.max(MIN_MEAN)).collect();
         let now = -2.0 * log_likelihood(k, &mu, alpha);
-        if (now - deviance).abs() / (now.abs() + 0.1) < 1e-13 {
-            converged = true;
+        // The deviance stops changing while the last digits of the
+        // coefficients still do, so a few more rounds settle those.
+        if converged && (change < 1e-13 || settling == 20) {
             break;
         }
+        if converged {
+            settling += 1;
+        }
+        converged |= (now - deviance).abs() / (now.abs() + 0.1) < 1e-13;
         deviance = now;
     }
     if !converged {
@@ -1877,6 +1975,66 @@ mod tests {
                 assert!((extra - 1.944710).abs() < 1e-5, "{extra}");
             }
             other => panic!("no curve: {other:?}"),
+        }
+    }
+
+    /// The peaks by mpmath with 40 digits. Every computer and compiler must
+    /// find them to nearly all digits, or the SDKs give different results.
+    #[test]
+    fn the_dispersion_is_the_peak_to_the_last_digits() {
+        let x = [[1.0, 1.0, 0.0]; 2]
+            .iter()
+            .chain(&[[1.0, 0.0, 1.0]; 3])
+            .chain(&[[1.0, 0.0, 0.0]; 3])
+            .flatten()
+            .copied()
+            .collect();
+        let design = Design {
+            samples: 8,
+            coefficients: 3,
+            x,
+        };
+        let genes = [
+            (
+                [
+                    1596.0, 1044.0, 71279.0, 65140.0, 31998.0, 1733.0, 1476.0, 1366.0,
+                ],
+                -2.3913427781347091,
+                0.9064443332947565,
+            ),
+            (
+                [16.0, 9.0, 1.0, 0.0, 0.0, 6.0, 7.0, 3.0],
+                -3.1737991844062296,
+                0.023453898791325772,
+            ),
+            (
+                [
+                    4309.0, 2674.0, 3301.0, 2799.0, 2215.0, 2702.0, 2322.0, 1677.0,
+                ],
+                -2.8122673809237116,
+                0.88406878765407978,
+            ),
+        ];
+        for (k, peak, slope_before) in genes {
+            let mean = |a: usize, b: usize| k[a..b].iter().sum::<f64>() / (b - a) as f64;
+            let (kd, oe, control) = (mean(0, 2), mean(2, 5), mean(5, 8));
+            let mu: Vec<f64> = [kd, kd, oe, oe, oe, control, control, control]
+                .iter()
+                .map(|mu: &f64| mu.max(MIN_MEAN))
+                .collect();
+            let problem = DispersionProblem {
+                k: &k,
+                mu: &mu,
+                design: &design,
+            };
+            for start in [0.001, 0.05, 0.5] {
+                let found = problem.climb(start, 10.0);
+                assert!((found - peak).abs() < 1e-11, "{start}: {found} {peak}");
+            }
+            let found = problem.maximum(10.0, None);
+            assert!((found - peak).abs() < 1e-11, "{found} {peak}");
+            let slope = problem.slope(peak - 0.3);
+            assert!((slope - slope_before).abs() < 1e-11, "{slope}");
         }
     }
 

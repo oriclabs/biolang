@@ -141,6 +141,9 @@ them:
   R's `prcomp` gives. A matrix gets the same fields as a table (`scores`,
   `loadings`, `mean`), besides its own `components` and `transformed`, and a
   matrix with many more features than samples no longer needs much memory.
+- `nb_fit()`, `nb_test()` and `nb_shrink()` gave slightly different numbers, from
+  the 5th digit on, in builds made by different compilers, such as `bl` and the
+  R package. The search for a gene's dispersion now goes on to the last digits.
 - `nb_fit()` takes the dispersions of an earlier fit also when some genes have
   no counts.
 - `resume_checkpoint()` is described and typed as giving the saved value. The
