@@ -128,7 +128,7 @@ fn variables_outside_the_function_keep_their_value() {
 fn other_decorators_still_work_beside_it() {
     let code = "@memoize\n@parallel\nfn f(x) { x * 2 }\nstr([1, 2, 1] |> map(f))";
     assert_eq!(ok(code), "[2, 4, 2]");
-    let code = "@parallel\nfn f(x: Int) -> Int { x * 2 }\n## parallel for is as it was\n\
+    let code = "@parallel\nfn f(x: Int) -> Int { x * 2 }\n# parallel for is as it was\n\
                 let n = 0\nparallel for x in [1, 2] { n = n + f(x) }\nn";
     assert_eq!(ok(code), "6");
 }

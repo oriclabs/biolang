@@ -143,6 +143,8 @@ pub mod references;
 pub mod sqlite;
 #[cfg(feature = "native")]
 pub mod transfer;
+#[cfg(feature = "files")]
+mod tumor;
 #[cfg(feature = "native")]
 pub mod workspace;
 

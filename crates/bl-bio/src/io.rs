@@ -1565,6 +1565,86 @@ pub fn read_bam(path: &str) -> Result<Value> {
     Ok(Value::Table(Table::new(columns, rows)))
 }
 
+/// What a pass over the reads of a BAM needs of one, without its letters.
+pub struct PlacedRead<'a> {
+    pub name: &'a [u8],
+    pub flags: u16,
+    /// 255 where the aligner gave none.
+    pub mapq: u8,
+    pub chrom: &'a str,
+    /// Counted from 0.
+    pub start: usize,
+    pub cigar: &'a [(char, usize)],
+}
+
+/// Hands every mapped read of a BAM to `each`, one at a time, so a file of any
+/// size takes the memory of one read. Returns the names of its references.
+pub fn each_placed_read(
+    path: &str,
+    func: &str,
+    mut each: impl FnMut(&PlacedRead<'_>),
+) -> Result<Vec<String>> {
+    use noodles_sam::alignment::record::cigar::op::Kind;
+
+    let path = resolve_data_path(path);
+    if !disk::exists(Path::new(&path)) {
+        return Err(BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("file not found: {path}"),
+            None,
+        ));
+    }
+    check_format_mismatch(&path, "bam")?;
+    warn_without_end_marker(&path);
+    let failed = |e: std::io::Error| bam_error(func, &e);
+    let mut reader = noodles_bam::io::Reader::new(block_file(open_file(&path)?));
+    let header = reader.read_header().map_err(failed)?;
+    let chroms: Vec<String> = header
+        .reference_sequences()
+        .iter()
+        .map(|(name, _)| name.to_string())
+        .collect();
+    let mut record = noodles_bam::Record::default();
+    let mut cigar = Vec::new();
+    while reader.read_record(&mut record).map_err(failed)? != 0 {
+        let reference = record.reference_sequence_id().transpose().map_err(failed)?;
+        let start = record.alignment_start().transpose().map_err(failed)?;
+        let (Some(reference), Some(start)) = (reference, start) else {
+            continue;
+        };
+        let Some(chrom) = chroms.get(reference) else {
+            continue;
+        };
+        cigar.clear();
+        for op in record.cigar().iter() {
+            let op = op.map_err(failed)?;
+            let kind = match op.kind() {
+                Kind::Match => 'M',
+                Kind::Insertion => 'I',
+                Kind::Deletion => 'D',
+                Kind::Skip => 'N',
+                Kind::SoftClip => 'S',
+                Kind::HardClip => 'H',
+                Kind::Pad => 'P',
+                Kind::SequenceMatch => '=',
+                Kind::SequenceMismatch => 'X',
+            };
+            cigar.push((kind, op.len()));
+        }
+        each(&PlacedRead {
+            name: record.name().map_or(&b""[..], |name| name.as_ref()),
+            flags: record.flags().bits(),
+            mapq: record
+                .mapping_quality()
+                .map_or(255, |quality| quality.get()),
+            chrom,
+            start: usize::from(start) - 1,
+            cigar: &cigar,
+        });
+    }
+    Ok(chroms)
+}
+
 // ── MAF reader ──────────────────────────────────────────────────
 
 /// Read a MAF (Mutation Annotation Format) file, returning a Table.

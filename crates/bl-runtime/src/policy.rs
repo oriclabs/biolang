@@ -217,7 +217,7 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         }
         "fasta_stats" | "sam_header" | "validate" | "vcf_filter" | "read_stats"
         | "detect_adapters" | "depth" | "insert_size" | "mapping_rate" | "coverage_hist"
-        | "gc_bias" | "on_target" => &[FsRead],
+        | "gc_bias" | "on_target" | "microsatellites" | "msi_score" => &[FsRead],
         // Single-cell and ATAC inputs.
         "read_10x" | "read_10x_sparse" | "read_10x_h5" | "read_anndata" | "read_h5ad"
         | "atac_fragment_qc" | "atac_tss_qc" | "peak_matrix" | "peak_matrix_sparse"

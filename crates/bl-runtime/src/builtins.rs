@@ -6884,6 +6884,13 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::popgen::is_popgen_builtin,
             call: crate::popgen::call_popgen_builtin,
         },
+        #[cfg(feature = "files")]
+        Module {
+            name: "tumor",
+            list: crate::tumor::tumor_builtin_list,
+            claims: crate::tumor::is_tumor_builtin,
+            call: crate::tumor::call_tumor_builtin,
+        },
         #[cfg(feature = "builtins-omics")]
         Module {
             name: "crispr",

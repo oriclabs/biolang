@@ -17,12 +17,12 @@ runtime at 1.4.0 rather than assumed:
 | 2. Table operations | **Complete.** All 8 "Missing now (critical)" entries exist, including the joins called highest single impact |
 | 3. Sparse matrix type | Present (`sparse_matrix`, AnnData `.zarr` read/write) |
 | 6. Single-cell primitives | **Complete.** All 7 entries exist |
-| 7. Cancer-specific primitives | Partial — `tumor_purity` exists; `msi_score` and `mutation_burden` do not |
+| 7. Cancer-specific primitives | Done in 1.10: `msi_score`, `mutation_burden`, `microsatellites` |
 | 8. File formats | `read_anndata` covers the zarr path; `read_h5ad` does not exist (HDF5 avoided deliberately) |
-| 9. Language features | `@compile`, `@memoize`/`@memo`/`@cache` and `@vectorize`/`@vec` are implemented. **`@parallel`, called the highest single impact language feature, is not** |
+| 9. Language features | `@compile`, `@memoize`/`@memo`/`@cache` and `@vectorize`/`@vec` are implemented, and `@parallel` since 1.10 |
 | 11. Packages | 40 packages ship |
 
-The single largest item still open is `@parallel`. Everything the document
+`@parallel`, then the single largest item open, is done in 1.10. Everything the document
 called critical or highest-impact in the runtime sections is done.
 
 This table is a checkpoint, not a rewrite: the per-section design notes below
@@ -230,6 +230,8 @@ Broad enough to be shared across `variants`, `cnv`, `survival`, and `singlecell`
 | `cnv_segment(log_ratio, min_segment=5)` | Basic circular binary segmentation |
 | `loh_detect(het_snp_vafs)` | Loss of heterozygosity from SNP VAFs |
 | `tumor_purity(vaf_distribution)` | Estimate purity from VAF histogram |
+| `mutation_burden(variants, target)` | Mutations per megabase, for each sample |
+| `msi_score(tumor, normal, sites)` | Percent of short repeats that changed length |
 | `clonal_analysis(vafs, cn_states)` | Clonal fraction estimation |
 | `mutational_signature(mut_counts_96)` | Fit COSMIC SBS signatures |
 | `vaf_to_ccf(vaf, purity, cn_total, cn_minor)` | VAF → cancer cell fraction |
@@ -259,7 +261,7 @@ alongside `fasta()`, `fastq()`, `vcf()`.
 ### `@parallel` decorator — highest single impact
 
 ```biolang
-@parallel(workers=8)
+@parallel(workers: 8)
 fn process_sample(sample_id) {
     load_counts(sample_id) |> normalize("tpm") |> qc_metrics()
 }

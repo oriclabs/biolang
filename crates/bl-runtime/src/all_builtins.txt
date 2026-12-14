@@ -661,6 +661,7 @@ merge
 merge_intervals
 merge_peaks
 meta_analysis
+microsatellites
 min
 min_phred
 minimizers
@@ -680,8 +681,10 @@ motif_find
 motif_profile
 motif_score
 msa
+msi_score
 multi_filter_by
 mutate
+mutation_burden
 mutational_signature
 mutual_information
 mvalue_to_beta
