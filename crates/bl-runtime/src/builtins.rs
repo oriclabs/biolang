@@ -6359,7 +6359,13 @@ fn checkpoint_name(value: &Value, func: &str) -> Result<String> {
     Ok(name)
 }
 
-/// Where a checkpoint lives: `~/.biolang/checkpoints/<name>.json`.
+/// Where a checkpoint lives: `~/.biolang/checkpoints/<name>.json`. The program
+/// around a build without a file system knows what `~` is (npm/index.js).
+#[cfg(not(feature = "native"))]
+fn checkpoint_path(name: &str, _func: &str) -> Result<std::path::PathBuf> {
+    Ok(format!("~/.biolang/checkpoints/{name}.json").into())
+}
+
 #[cfg(feature = "native")]
 fn checkpoint_path(name: &str, func: &str) -> Result<std::path::PathBuf> {
     let home = dirs::home_dir().ok_or_else(|| {
@@ -6381,65 +6387,53 @@ fn checkpoint_path(name: &str, func: &str) -> Result<std::path::PathBuf> {
 /// sequence is kept as its letters and a table as a list of records.
 fn builtin_checkpoint(args: Vec<Value>) -> Result<Value> {
     let name = checkpoint_name(&args[0], "checkpoint")?;
-    #[cfg(feature = "native")]
-    {
-        let path = checkpoint_path(&name, "checkpoint")?;
-        let io_error = |e: std::io::Error| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("checkpoint(): cannot write '{}': {e}", path.display()),
-                None,
-            )
-        };
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(io_error)?;
-        }
-        let json = serde_json::to_string(&crate::json::value_to_json(&args[1])).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("checkpoint(): cannot save the value as JSON: {e}"),
-                None,
-            )
-        })?;
-        bl_core::disk::write(&path, json).map_err(io_error)?;
+    let path = checkpoint_path(&name, "checkpoint")?;
+    let io_error = |e: std::io::Error| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("checkpoint(): cannot write '{}': {e}", path.display()),
+            None,
+        )
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(io_error)?;
     }
-    #[cfg(not(feature = "native"))]
-    let _ = name;
+    let json = serde_json::to_string(&crate::json::value_to_json(&args[1])).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("checkpoint(): cannot save the value as JSON: {e}"),
+            None,
+        )
+    })?;
+    bl_core::disk::write(&path, json).map_err(io_error)?;
     Ok(args[1].clone())
 }
 
 fn builtin_resume_checkpoint(args: Vec<Value>) -> Result<Value> {
     let name = checkpoint_name(&args[0], "resume_checkpoint")?;
-    #[cfg(feature = "native")]
-    {
-        let path = checkpoint_path(&name, "resume_checkpoint")?;
-        if !path.exists() {
-            return Ok(Value::Nil);
-        }
-        let contents = std::fs::read_to_string(&path).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("resume_checkpoint(): cannot read '{}': {e}", path.display()),
-                None,
-            )
-        })?;
-        let json: serde_json::Value = serde_json::from_str(&contents).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!(
-                    "resume_checkpoint(): '{}' is not a saved checkpoint: {e}",
-                    path.display()
-                ),
-                None,
-            )
-        })?;
-        return Ok(crate::json::json_to_value(json));
+    let path = checkpoint_path(&name, "resume_checkpoint")?;
+    if !bl_core::disk::exists(&path) {
+        return Ok(Value::Nil);
     }
-    #[cfg(not(feature = "native"))]
-    {
-        let _ = name;
-        Ok(Value::Nil)
-    }
+    let contents = bl_core::disk::read_to_string(&path).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("resume_checkpoint(): cannot read '{}': {e}", path.display()),
+            None,
+        )
+    })?;
+    let json: serde_json::Value = serde_json::from_str(&contents).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!(
+                "resume_checkpoint(): '{}' is not a saved checkpoint: {e}",
+                path.display()
+            ),
+            None,
+        )
+    })?;
+    Ok(crate::json::json_to_value(json))
 }
 
 // ── Builtin modules ─────────────────────────────────────────────────────

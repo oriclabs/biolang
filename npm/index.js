@@ -12,6 +12,7 @@
  * synchronously.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -118,7 +119,8 @@ function createWriter(cwd, allowed) {
           + "BioLang.create({ write: true }) to allow it";
       }
       return attempt(() => {
-        let target = path.resolve(cwd, name);
+        let target = located(cwd, name);
+        if (name.startsWith(CHECKPOINTS)) fs.mkdirSync(path.dirname(target), { recursive: true });
         const old = fs.statSync(target, { throwIfNoEntry: false });
         if (old?.isFile()) {
           // Through any links to it. One that may not be written to may not
@@ -164,6 +166,16 @@ function createWriter(cwd, allowed) {
       });
     },
   };
+}
+
+// Where checkpoint() keeps its files, in the home folder as everywhere else.
+const CHECKPOINTS = "~/.biolang/checkpoints/";
+
+/** The place on the disk of a file that BioLang names. */
+function located(cwd, name) {
+  return name.startsWith(CHECKPOINTS)
+    ? path.join(os.homedir(), name.slice(2))
+    : path.resolve(cwd, name);
 }
 
 // What the database functions may read from the environment.
@@ -259,7 +271,7 @@ function createBridge(options) {
       if (/^https?:\/\//.test(url)) return null;
       let file;
       try {
-        file = fs.openSync(path.resolve(cwd, url), "r");
+        file = fs.openSync(located(cwd, url), "r");
       } catch {
         return null;
       }

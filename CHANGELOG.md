@@ -119,6 +119,9 @@ them:
   old file when they fail.
 - `wc()`, `grep()` and `grep_count()` read the file in JavaScript too when they
   are given its path. They counted and searched the letters of the path.
+- `checkpoint()` saves in JavaScript, in a session with `write: true`, and
+  `resume_checkpoint()` finds it. It saved nothing and did not say so. Without
+  `write: true` it is now an error.
 - A large result in JavaScript gives its parts by any name: `genes.field("HLA-A")`
   and a column called "the word" were refused as no BioLang identifier.
 - A region that starts after its end, `chr1:1520-1500`, is an error. Readers gave

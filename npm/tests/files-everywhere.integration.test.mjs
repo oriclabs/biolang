@@ -105,3 +105,24 @@ test("what stopped programs and sessions left behind is not in the way", async (
   bl.dispose();
   assert.equal(fs.readdirSync(cwd).length, before);
 });
+
+test("a checkpoint is in the home folder, and needs write: true", async (t) => {
+  const home = folder(t);
+  const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  Object.assign(process.env, { HOME: home, USERPROFILE: home });
+  t.after(() => {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  const bl = await BioLang.create({ cwd: folder(t), write: true });
+  t.after(() => bl.dispose());
+  assert.equal(bl.resumeCheckpoint("step-1"), null);
+  assert.deepEqual({ ...bl.checkpoint("step-1", { genes: ["TP53"], n: 2 }) }, { genes: ["TP53"], n: 2 });
+  assert.ok(fs.existsSync(path.join(home, ".biolang/checkpoints/step-1.json")));
+  const later = await BioLang.create({ cwd: folder(t) });
+  t.after(() => later.dispose());
+  assert.deepEqual({ ...later.resumeCheckpoint("step-1") }, { genes: ["TP53"], n: 2 });
+  assert.throws(() => later.checkpoint("step-2", 1), /write: true/);
+});
