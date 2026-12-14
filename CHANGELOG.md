@@ -56,10 +56,27 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - C#: `table.Column<double>("score")` and `table.Column<Dna>("seq")` give a
   column's values in that type, and `Wire.Letters(orf["protein"])` the letters
   of a sequence inside a record.
+- `cox_ph()` takes `{ties: "efron"}`, the way R and lifelines treat events at the
+  same time. Breslow's stays the default.
+- `cbs_segment()` takes `alpha`, `min_width` and `seed`, and leaves out bins that
+  have no ratio.
 - `align()` says which part of each sequence is aligned: `start1`, `end1`,
   `start2` and `end2`, from 0 and half-open.
 - `read_fasta()` and `fasta()` also take FASTA text, such as `ncbi_sequence()`
   and `uniprot_fasta()` give: `read_fasta(ncbi_sequence("NM_007294"))`.
+
+### Results to check
+
+Two functions gave wrong results up to 1.9.1. Look again at what you took from
+them:
+
+- `gsea()`: the p-values were about half of what they should be, and so was the
+  false discovery rate. A score is now compared with the shuffled ones of its own
+  sign, as the method says, and the p-values are those of fgsea. The scores
+  themselves were right, and so were the p-values of `gsea_multilevel()`.
+- `cbs_segment()` cut profiles at places where only the noise changes. It now is
+  circular binary segmentation, as its name says, and cuts where DNAcopy does. It
+  no longer joins neighbours that differ by less than 0.1.
 
 ### Changed
 
@@ -76,6 +93,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- JavaScript draws the same random numbers as the other packages from one seed in
+  `gsea()`, `shuffle()`, the bootstrap functions and the single-cell neighbours.
 - `align()` of two sequences too long for the memory is an error that can be
   caught, and no longer ends the program.
 - `read_json()` of a compressed file looks at the memory as it decompresses, not

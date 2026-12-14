@@ -1258,15 +1258,16 @@ public sealed partial class Session
     public JsonArray CbioStudies(JsonNode? keyword = null) =>
         ReturnType.List("cbio_studies", InvokeBuiltin("cbio_studies", 0, [keyword]));
 
-    /// <summary>Segments a list of log2 ratios by recursive binary splitting (Welch t-test p &lt; 0.05), merging neighbours whose means differ by under 0.1; returns start and end (0-based half-open bin indices), mean_ratio and n_bins.</summary>
+    /// <summary>Finds where the mean of a list of log2 ratios changes, by circular binary segmentation (Olshen 2004, the method of DNAcopy), and returns one row per segment: start and end (0-based half-open bin indices), mean_ratio and n_bins. Options: alpha (0.01, the p-value for a cut), min_width (2 bins) and seed for its shuffles. Bins that are nil or NaN are left out.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>cbs_segment(log2_ratios) → Table</c></para>
+    /// <para>BioLang: <c>cbs_segment(log2_ratios, {alpha, min_width, seed}?) → Table</c></para>
     /// </remarks>
     /// <param name="log2Ratios">Required.</param>
+    /// <param name="options">Optional: a record of options, {alpha, min_width, seed}.</param>
     /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public Table CbsSegment(JsonNode? log2Ratios) =>
-        ReturnType.Table("cbs_segment", InvokeBuiltin("cbs_segment", 1, [log2Ratios]));
+    public Table CbsSegment(JsonNode? log2Ratios, JsonNode? options = null) =>
+        ReturnType.Table("cbs_segment", InvokeBuiltin("cbs_segment", 1, [log2Ratios, options]));
 
     /// <summary>Runs Seurat-style canonical correlation analysis on two cells x genes matrices with the same genes (SVD of their cross-product) and returns per-cell canonical vectors u and v, raw vectors and singular values d; `k` sets the components (default 20).</summary>
     /// <remarks>
@@ -2267,17 +2268,18 @@ public sealed partial class Session
     public JsonNode? CoverageTrack(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("coverage_track", 1, [data, options]);
 
-    /// <summary>Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance.</summary>
+    /// <summary>Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance. Events at the same time are treated as Breslow does; {ties: "efron"} is the default of R and lifelines.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>cox_ph(times, events, covariates) → Record</c></para>
+    /// <para>BioLang: <c>cox_ph(times, events, covariates, {ties}?) → Record</c></para>
     /// </remarks>
     /// <param name="times">Required.</param>
     /// <param name="events">Required.</param>
     /// <param name="covariates">Required.</param>
+    /// <param name="options">Optional: a record of options, {ties}.</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonObject CoxPh(JsonNode? times, JsonNode? events, JsonNode? covariates) =>
-        ReturnType.Record("cox_ph", InvokeBuiltin("cox_ph", 3, [times, events, covariates]));
+    public JsonObject CoxPh(JsonNode? times, JsonNode? events, JsonNode? covariates, JsonNode? options = null) =>
+        ReturnType.Record("cox_ph", InvokeBuiltin("cox_ph", 3, [times, events, covariates, options]));
 
     /// <summary>Counts CG dinucleotides in a sequence string and returns a one-row table with cpg_count, length and density (CpGs per 100 dinucleotide positions).</summary>
     /// <remarks>
@@ -4841,7 +4843,7 @@ public sealed partial class Session
     public string GroupedDensityPlot(JsonNode? values, JsonNode? groups, JsonNode? options = null) =>
         ReturnType.Str("grouped_density_plot", InvokeBuiltin("grouped_density_plot", 2, [values, groups, options]));
 
-    /// <summary>Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.</summary>
+    /// <summary>Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). A score is compared with the shuffled ones of its own sign, so no p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.</summary>
     /// <remarks>
     /// <para>BioLang: <c>gsea(ranked, sets, seed?) → Table</c></para>
     /// </remarks>

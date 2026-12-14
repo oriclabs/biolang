@@ -167,7 +167,7 @@ pub fn stats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("spearman", Arity::Range(2, 3)),
         ("kendall", Arity::Range(2, 3)),
         ("kaplan_meier", Arity::Range(1, 3)),
-        ("cox_ph", Arity::Exact(3)),
+        ("cox_ph", Arity::Range(3, 4)),
         ("mean_phred", Arity::Exact(1)),
         ("min_phred", Arity::Exact(1)),
         ("max_phred", Arity::Exact(1)),
@@ -1216,7 +1216,7 @@ pub(crate) fn sample_indices(len: usize, n: usize) -> Vec<usize> {
     let n = n.min(len);
     let mut indices: Vec<usize> = (0..len).collect();
     for i in 0..n {
-        let j = i + (xorshift_next_u64() as usize) % (len - i);
+        let j = i + (xorshift_next_u64() % (len - i) as u64) as usize;
         indices.swap(i, j);
     }
     indices.truncate(n);
@@ -3407,7 +3407,36 @@ fn builtin_kaplan_meier(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_cox_ph(args: Vec<Value>) -> Result<Value> {
+    use bl_core::bio_core::stats_ops::CoxTies;
     let bad = |message: String| BioLangError::type_error(message, None);
+    let mut ties = CoxTies::Breslow;
+    match args.get(3) {
+        None | Some(Value::Nil) => {}
+        Some(Value::Record(options) | Value::Map(options)) => {
+            for (name, value) in options.iter() {
+                ties = match (name.as_str(), value) {
+                    ("ties", Value::Str(how)) if how.as_str() == "breslow" => CoxTies::Breslow,
+                    ("ties", Value::Str(how)) if how.as_str() == "efron" => CoxTies::Efron,
+                    ("ties", other) => {
+                        return Err(bad(format!(
+                            "cox_ph() ties must be \"breslow\" or \"efron\", got {other}"
+                        )))
+                    }
+                    (other, _) => {
+                        return Err(bad(format!(
+                            "cox_ph(): unknown option '{other}'; the option is ties"
+                        )))
+                    }
+                };
+            }
+        }
+        Some(other) => {
+            return Err(bad(format!(
+                "cox_ph(): options must be a Record, got {}",
+                other.type_of()
+            )))
+        }
+    }
     let times = match &args[0] {
         Value::List(items) => items,
         _ => return Err(bad("cox_ph() time must be a List".into())),
@@ -3481,7 +3510,7 @@ fn builtin_cox_ph(args: Vec<Value>) -> Result<Value> {
         ));
     }
     let [rows_used, rows_dropped] = row_counts(time.len(), dropped);
-    let res = bl_core::bio_core::stats_ops::cox_ph(&time, &event_val, &covariates)
+    let res = bl_core::bio_core::stats_ops::cox_ph(&time, &event_val, &covariates, ties)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
     // Wald interval on the log hazard ratio, the interval R's summary prints.
     let z95 = bl_core::bio_core::stats_ops::normal_quantile(0.975);

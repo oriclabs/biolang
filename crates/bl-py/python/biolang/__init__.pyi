@@ -606,10 +606,10 @@ def cbio_studies(keyword: Any = ..., /, **named: Any) -> List[Dict[str, Any]]:
 
     Lists up to 50 cBioPortal cancer studies, optionally filtered by keyword, as records {study_id, name, description, cancer_type, reference_genome, n_samples}."""
 
-def cbs_segment(log2_ratios: Any, /, **named: Any) -> Table:
-    """cbs_segment(log2_ratios) → Table
+def cbs_segment(log2_ratios: Any, options: Any = ..., /, **named: Any) -> Table:
+    """cbs_segment(log2_ratios, {alpha, min_width, seed}?) → Table
 
-    Segments a list of log2 ratios by recursive binary splitting (Welch t-test p < 0.05), merging neighbours whose means differ by under 0.1; returns start and end (0-based half-open bin indices), mean_ratio and n_bins."""
+    Finds where the mean of a list of log2 ratios changes, by circular binary segmentation (Olshen 2004, the method of DNAcopy), and returns one row per segment: start and end (0-based half-open bin indices), mean_ratio and n_bins. Options: alpha (0.01, the p-value for a cut), min_width (2 bins) and seed for its shuffles. Bins that are nil or NaN are left out."""
 
 def cca(cells_a: Any, cells_b: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """cca(cells_a, cells_b, {k, solver, sweeps, oversample, seed, tolerance, max_iterations, work_extra, initial}?) → Record{u, v, u_raw, v_raw, d, method}
@@ -1101,10 +1101,10 @@ def coverage_track(data: Any, options: Any = ..., /, **named: Any) -> Any:
 
     Draws a genome-browser coverage track for one chromosome from a Table or records with pos points or start/end intervals and a value/coverage/signal/score column, clipped to the region. Returns SVG text; format "spec" returns a Record."""
 
-def cox_ph(times: Any, events: Any, covariates: Any, /, **named: Any) -> Dict[str, Any]:
-    """cox_ph(times, events, covariates) → Record
+def cox_ph(times: Any, events: Any, covariates: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
+    """cox_ph(times, events, covariates, {ties}?) → Record
 
-    Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance."""
+    Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance. Events at the same time are treated as Breslow does; {ties: "efron"} is the default of R and lifelines."""
 
 def cpg_density(seq: Any, /, **named: Any) -> Table:
     """cpg_density(seq) → Table
@@ -2359,7 +2359,7 @@ def grouped_density_plot(values: Any, groups: Any, options: Any = ..., /, **name
 def gsea(ranked: Any, sets: Any, seed: Any = ..., /, **named: Any) -> Table:
     """gsea(ranked, sets, seed?) → Table
 
-    Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits."""
+    Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). A score is compared with the shuffled ones of its own sign, so no p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits."""
 
 def gsea_multilevel(ranked: Any, sets: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """gsea_multilevel(ranked, sets, {min_size, max_size, weight, ties, seed, permutations, sample_size, smallest_p, gene_col, score_col}?) → Record

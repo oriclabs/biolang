@@ -218,7 +218,7 @@ fn builtin_bootstrap_ci(args: Vec<Value>) -> Result<Value> {
         let mut sample = Vec::with_capacity(n);
         for _ in 0..n {
             state = lcg_next(state);
-            sample.push(vals[(state as usize) % n]);
+            sample.push(vals[(state % n as u64) as usize]);
         }
         boot_means.push(vec_mean(&sample));
     }

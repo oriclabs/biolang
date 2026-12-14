@@ -627,8 +627,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "cbioStudies"(keyword?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Segments a list of log2 ratios by recursive binary splitting (Welch t-test p < 0.05), merging neighbours whose means differ by under 0.1; returns start and end (0-based half-open bin indices), mean_ratio and n_bins.
-   * BioLang: `cbs_segment(log2_ratios) → Table`
+   * Finds where the mean of a list of log2 ratios changes, by circular binary segmentation (Olshen 2004, the method of DNAcopy), and returns one row per segment: start and end (0-based half-open bin indices), mean_ratio and n_bins. Options: alpha (0.01, the p-value for a cut), min_width (2 bins) and seed for its shuffles. Bins that are nil or NaN are left out.
+   * BioLang: `cbs_segment(log2_ratios, {alpha, min_width, seed}?) → Table`
    * @category bio
    */
   "cbsSegment"(log2_ratios: unknown): BioTableValue | BioValueHandle;
@@ -1154,8 +1154,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "coverageTrack"(data: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance.
-   * BioLang: `cox_ph(times, events, covariates) → Record`
+   * Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance. Events at the same time are treated as Breslow does; {ties: "efron"} is the default of R and lifelines.
+   * BioLang: `cox_ph(times, events, covariates, {ties}?) → Record`
    * @category stats
    */
   "coxPh"(times: unknown, events: unknown, covariates: unknown): Record<string, BioJsValue> | BioValueHandle;
@@ -2488,7 +2488,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "groupedDensityPlot"(values: unknown, groups: unknown, options?: unknown): string;
   /**
-   * Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.
+   * Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). A score is compared with the shuffled ones of its own sign, so no p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.
    * BioLang: `gsea(ranked, sets, seed?) → Table`
    * @category enrich
    */

@@ -65,6 +65,31 @@ fn number(value: &Value) -> f64 {
     }
 }
 
+/// gsea() compared the score with shuffled ones of either sign, which made the
+/// p-values about half of fgsea's.
+#[test]
+fn gsea_gives_the_p_values_of_fgsea() {
+    let Value::Table(got) = run(&data("gsea(ranked, sets)")).unwrap() else {
+        panic!("expected a table")
+    };
+    let mut compared = 0;
+    for want in csv("fgsea.csv") {
+        let expected: f64 = want[4].parse().unwrap();
+        let name = Value::Str(want[0].clone());
+        let row = got.rows.iter().find(|row| row[0] == name).unwrap();
+        let p = number(&row[3]);
+        // About half of the 1000 shuffled scores have the sign.
+        let error = (expected * (1.0 - expected) / 400.0).sqrt() + 1.0 / 400.0;
+        assert!(
+            (p - expected).abs() < 4.0 * error,
+            "{}: {p} {expected}",
+            want[0]
+        );
+        compared += usize::from(expected > 0.05);
+    }
+    assert!(compared >= 3, "only {compared} sets without a signal");
+}
+
 #[test]
 fn scores_and_p_values_agree_with_fgsea() {
     let out = run(&data(

@@ -1214,13 +1214,15 @@ extension SessionBuiltins on Session {
   List<Object?> cbioStudies([Object? keyword]) =>
       _list(this, 'cbio_studies', 0, [keyword]);
 
-  /// Segments a list of log2 ratios by recursive binary splitting (Welch t-test p \< 0.05), merging neighbours whose means differ by under 0.1; returns start and end (0-based half-open bin indices), mean_ratio and n_bins.
+  /// Finds where the mean of a list of log2 ratios changes, by circular binary segmentation (Olshen 2004, the method of DNAcopy), and returns one row per segment: start and end (0-based half-open bin indices), mean_ratio and n_bins. Options: alpha (0.01, the p-value for a cut), min_width (2 bins) and seed for its shuffles. Bins that are nil or NaN are left out.
   ///
-  /// BioLang: `cbs_segment(log2_ratios) → Table`
+  /// BioLang: `cbs_segment(log2_ratios, {alpha, min_width, seed}?) → Table`
+  ///
+  /// - `options`: Optional: a record of options, {alpha, min_width, seed}.
   ///
   /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  BlTable cbsSegment(Object? log2Ratios) =>
-      _table(this, 'cbs_segment', 1, [log2Ratios]);
+  BlTable cbsSegment(Object? log2Ratios, [Object? options]) =>
+      _table(this, 'cbs_segment', 1, [log2Ratios, options]);
 
   /// Runs Seurat-style canonical correlation analysis on two cells x genes matrices with the same genes (SVD of their cross-product) and returns per-cell canonical vectors u and v, raw vectors and singular values d; \`k\` sets the components (default 20).
   ///
@@ -2020,17 +2022,20 @@ extension SessionBuiltins on Session {
   Object? coverageTrack(Object? data, [Object? options]) =>
       _invoke(this, 'coverage_track', 1, [data, options]);
 
-  /// Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance.
+  /// Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance. Events at the same time are treated as Breslow does; {ties: "efron"} is the default of R and lifelines.
   ///
-  /// BioLang: `cox_ph(times, events, covariates) → Record`
+  /// BioLang: `cox_ph(times, events, covariates, {ties}?) → Record`
+  ///
+  /// - `options`: Optional: a record of options, {ties}.
   ///
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> coxPh(
     Object? times,
     Object? events,
-    Object? covariates,
-  ) =>
-      _record(this, 'cox_ph', 3, [times, events, covariates]);
+    Object? covariates, [
+    Object? options,
+  ]) =>
+      _record(this, 'cox_ph', 3, [times, events, covariates, options]);
 
   /// Counts CG dinucleotides in a sequence string and returns a one-row table with cpg_count, length and density (CpGs per 100 dinucleotide positions).
   ///
@@ -4169,7 +4174,7 @@ extension SessionBuiltins on Session {
   ]) =>
       _str(this, 'grouped_density_plot', 2, [values, groups, options]);
 
-  /// Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.
+  /// Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). A score is compared with the shuffled ones of its own sign, so no p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.
   ///
   /// BioLang: `gsea(ranked, sets, seed?) → Table`
   ///

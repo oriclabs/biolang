@@ -3873,7 +3873,7 @@ fn count_sketch_rows(matrix: &[Vec<f64>], width: usize) -> Vec<Vec<f64>> {
                 let hash = (feature as u64)
                     .wrapping_mul(0x9e3779b97f4a7c15)
                     .rotate_left(17);
-                let bucket = (hash as usize) % width;
+                let bucket = (hash % width as u64) as usize;
                 let sign = if hash & (1_u64 << 63) == 0 { 1.0 } else { -1.0 };
                 sketch[bucket] += sign * value;
             }
@@ -4968,12 +4968,12 @@ fn build_cross_rp_tree(
     *state = state
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);
-    let first_position = (*state as usize) % indices.len();
+    let first_position = (*state % indices.len() as u64) as usize;
     let first = indices[first_position];
     *state = state
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);
-    let mut second_position = (*state as usize) % indices.len();
+    let mut second_position = (*state % indices.len() as u64) as usize;
     if second_position == first_position {
         second_position = (second_position + 1) % indices.len();
     }
@@ -7395,12 +7395,12 @@ fn rp_tree_candidates(
     *state = state
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);
-    let first_position = (*state as usize) % indices.len();
+    let first_position = (*state % indices.len() as u64) as usize;
     let first = indices[first_position];
     *state = state
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);
-    let mut second_position = (*state as usize) % indices.len();
+    let mut second_position = (*state % indices.len() as u64) as usize;
     if second_position == first_position {
         second_position = (second_position + 1) % indices.len();
     }
@@ -8062,9 +8062,9 @@ fn builtin_doublet_score(args: Vec<Value>) -> Result<Value> {
     let mut artificial: Vec<Vec<f64>> = Vec::with_capacity(n_simulated);
     for _ in 0..n_simulated {
         lcg_state = lcg_next(lcg_state);
-        let i = (lcg_state as usize) % n_cells;
+        let i = (lcg_state % n_cells as u64) as usize;
         lcg_state = lcg_next(lcg_state);
-        let j = (lcg_state as usize) % n_cells;
+        let j = (lcg_state % n_cells as u64) as usize;
         let summed: Vec<f64> = (0..n_genes)
             .map(|g| mat[i].get(g).copied().unwrap_or(0.0) + mat[j].get(g).copied().unwrap_or(0.0))
             .collect();
