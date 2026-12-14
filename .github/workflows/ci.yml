@@ -139,6 +139,9 @@ jobs:
       # defines for the browser.
       - name: Check the browser runtime matches the source
         run: node scripts/check-wasm-fresh.mjs
+      # npm pack runs this too, but that is the day of the release.
+      - name: Check the npm package covers the browser runtime
+        run: node scripts/check-js-builtins.mjs
       # The core build (wasm-targets.json) leaves builtin groups out; a check is
       # enough to catch code that only compiles with all of them.
       - name: Check the core browser build compiles
