@@ -619,12 +619,23 @@ fn quote_if_needed(text: &str, sep: &str) -> String {
     }
 }
 
+/// A number as every reader of such files takes it, and as Python and R write
+/// it: with an exponent where the zeros would be most of it. A p-value of
+/// 1e-200 is not 200 zeros.
+fn short_number(f: f64) -> String {
+    if f != 0.0 && f.is_finite() && !(1e-4..1e16).contains(&f.abs()) {
+        format!("{f:e}")
+    } else {
+        f.to_string()
+    }
+}
+
 fn format_csv_field(val: &Value, sep: &str) -> String {
     match val {
         Value::Nil => String::new(),
         Value::Str(s) => quote_if_needed(s, sep),
         Value::Int(i) => i.to_string(),
-        Value::Float(f) => f.to_string(),
+        Value::Float(f) => short_number(*f),
         Value::Bool(b) => b.to_string(),
         other => quote_if_needed(&other.to_string(), sep),
     }

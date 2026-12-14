@@ -399,20 +399,7 @@ fn builtin_mageck_score(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_essential_genes(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "essential_genes")?.clone();
-    let top_n = if args.len() > 1 {
-        match &args[1] {
-            Value::Int(n) => *n as usize,
-            _ => {
-                return Err(BioLangError::type_error(
-                    "essential_genes() top_n must be Int",
-                    None,
-                ))
-            }
-        }
-    } else {
-        20
-    };
-
+    let top_n = crate::arguments::whole_or(args.get(1), 20, "essential_genes", "top_n")?;
     let take = top_n.min(table.rows.len());
     Ok(Value::Table(Table::new(
         table.columns.clone(),

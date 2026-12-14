@@ -61,6 +61,12 @@ export class BioMatrixValue {
   /** The column names, or null. */
   readonly columnNames: string[] | null;
   /**
+   * Of a design from modelMatrix(), the categories of each factor, the
+   * reference first; null for any other matrix. A contrast with `versus`
+   * needs them.
+   */
+  readonly levels: Record<string, string[]> | null;
+  /**
    * Makes a matrix from its shape and cells.
    *
    * @throws TypeError when data is not a Float64Array; RangeError when its length is not nrow times ncol.
@@ -68,6 +74,7 @@ export class BioMatrixValue {
   constructor(value: {
     nrow: number; ncol: number; data: Float64Array;
     rowNames?: string[] | null; columnNames?: string[] | null;
+    levels?: Record<string, string[]> | null;
   });
   /** The shape, as [nrow, ncol]. */
   readonly shape: [number, number];

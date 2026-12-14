@@ -3553,6 +3553,41 @@ fn str_to_phred(s: &str) -> Vec<u8> {
     s.bytes().map(|b| b.saturating_sub(33)).collect()
 }
 
+/// The same of every quality in a list, such as a column of a table of reads.
+/// A missing one stays missing.
+fn for_each_quality(
+    column: &[Value],
+    func: &str,
+    of_one: fn(Vec<Value>) -> Result<Value>,
+) -> Result<Value> {
+    column
+        .iter()
+        .enumerate()
+        .map(|(i, quality)| match quality {
+            Value::Nil => Ok(Value::Nil),
+            Value::Quality(_) | Value::Str(_) => of_one(vec![quality.clone()]),
+            other => Err(BioLangError::type_error(
+                format!(
+                    "{func}(): item {i} is {}, not a quality string",
+                    other.type_of()
+                ),
+                None,
+            )),
+        })
+        .collect::<Result<Vec<_>>>()
+        .map(|values| Value::List(values.into()))
+}
+
+fn needs_quality(func: &str, got: &Value) -> BioLangError {
+    BioLangError::type_error(
+        format!(
+            "{func}() requires a quality string, a Quality or a list of them, got {}",
+            got.type_of()
+        ),
+        None,
+    )
+}
+
 fn builtin_mean_phred(args: Vec<Value>) -> Result<Value> {
     match &args[0] {
         Value::Quality(scores) => Ok(Value::Float(bl_core::bio_core::QualityOps::mean_phred(
@@ -3564,10 +3599,8 @@ fn builtin_mean_phred(args: Vec<Value>) -> Result<Value> {
                 &scores,
             )))
         }
-        _ => Err(BioLangError::type_error(
-            "mean_phred() requires Quality or Str value",
-            None,
-        )),
+        Value::List(column) => for_each_quality(column, "mean_phred", builtin_mean_phred),
+        other => Err(needs_quality("mean_phred", other)),
     }
 }
 
@@ -3582,10 +3615,8 @@ fn builtin_min_phred(args: Vec<Value>) -> Result<Value> {
                 bl_core::bio_core::QualityOps::min_phred(&scores) as i64,
             ))
         }
-        _ => Err(BioLangError::type_error(
-            "min_phred() requires Quality or Str value",
-            None,
-        )),
+        Value::List(column) => for_each_quality(column, "min_phred", builtin_min_phred),
+        other => Err(needs_quality("min_phred", other)),
     }
 }
 
@@ -3595,10 +3626,8 @@ fn builtin_max_phred(args: Vec<Value>) -> Result<Value> {
     match &args[0] {
         Value::Quality(scores) => Ok(Value::Int(best(scores))),
         Value::Str(s) => Ok(Value::Int(best(&str_to_phred(s)))),
-        _ => Err(BioLangError::type_error(
-            "max_phred() requires Quality or Str value",
-            None,
-        )),
+        Value::List(column) => for_each_quality(column, "max_phred", builtin_max_phred),
+        other => Err(needs_quality("max_phred", other)),
     }
 }
 
@@ -3613,34 +3642,90 @@ fn builtin_error_rate(args: Vec<Value>) -> Result<Value> {
                 &scores,
             )))
         }
-        _ => Err(BioLangError::type_error(
-            "error_rate() requires Quality or Str value",
-            None,
-        )),
+        Value::List(column) => for_each_quality(column, "error_rate", builtin_error_rate),
+        other => Err(needs_quality("error_rate", other)),
     }
 }
 
+/// How much of a read to keep: cut where the mean of five bases falls below
+/// the threshold, from the 3' end.
+fn kept_bases(quality: &Value, threshold: f64) -> Option<usize> {
+    let window =
+        |scores: &[u8]| bl_core::bio_core::QualityOps::trim_quality_window(scores, threshold, 5);
+    match quality {
+        Value::Quality(scores) => Some(window(scores)),
+        Value::Str(s) => Some(window(&str_to_phred(s))),
+        _ => None,
+    }
+}
+
+/// The first `keep` letters of a sequence or a quality.
+fn first_letters(value: &Value, keep: usize) -> Option<Value> {
+    let cut = |text: &str| text.get(..keep).map(str::to_string);
+    let sequence = |data: &str| cut(data).map(|data| bl_core::value::BioSequence { data });
+    match value {
+        Value::Quality(scores) => scores.get(..keep).map(|s| Value::Quality(s.to_vec())),
+        Value::Str(s) => cut(s).map(Value::Str),
+        Value::DNA(s) => sequence(&s.data).map(Value::DNA),
+        Value::RNA(s) => sequence(&s.data).map(Value::RNA),
+        _ => None,
+    }
+}
+
+/// trim_quality(quality, threshold) gives the quality that is left. Of a read
+/// it trims the sequence and the quality together, and of a table of reads
+/// every row.
 fn builtin_trim_quality(args: Vec<Value>) -> Result<Value> {
+    let func = "trim_quality";
+    let threshold = require_num(&args[1], func)?;
+    let trimmed_read = |read: &RecordMap, which: &dyn Fn() -> String| -> Result<RecordMap> {
+        let fail =
+            |what: String| BioLangError::type_error(format!("{func}(): {} {what}", which()), None);
+        let field = |name: &str| read.get(name).ok_or_else(|| fail(format!("has no {name}")));
+        let (seq, quality) = (field("seq")?, field("quality")?);
+        let keep = kept_bases(quality, threshold)
+            .ok_or_else(|| fail(format!("has a quality that is {}", quality.type_of())))?;
+        let mut read = read.clone();
+        let seq = first_letters(seq, keep)
+            .ok_or_else(|| fail("has a sequence shorter than its quality".to_string()))?;
+        read.insert("seq".to_string(), seq);
+        read.insert(
+            "quality".to_string(),
+            first_letters(quality, keep).unwrap_or(Value::Nil),
+        );
+        if read.contains_key("length") {
+            read.insert("length".to_string(), Value::Int(keep as i64));
+        }
+        Ok(read)
+    };
     match &args[0] {
-        Value::Quality(scores) => {
-            let threshold = require_num(&args[1], "trim_quality")?;
-            let trim_pos = bl_core::bio_core::QualityOps::trim_quality_window(scores, threshold, 5);
-            Ok(Value::Quality(scores[..trim_pos].to_vec()))
-        }
-        // A FASTQ record's quality string (Phred+33), as mean_phred takes
-        // it; the trimmed string comes back, so `len()` of it is how much of
-        // the sequence to keep.
-        Value::Str(s) => {
-            let threshold = require_num(&args[1], "trim_quality")?;
-            let scores = str_to_phred(s);
-            let trim_pos =
-                bl_core::bio_core::QualityOps::trim_quality_window(&scores, threshold, 5);
-            Ok(Value::Str(s[..trim_pos].to_string()))
-        }
-        _ => Err(BioLangError::type_error(
-            "trim_quality() requires Quality value or a quality string",
-            None,
+        Value::Record(read) => Ok(Value::Record(
+            trimmed_read(read, &|| "the read".to_string())?.into(),
         )),
+        Value::Table(table) => {
+            let mut rows = bl_core::memory::list(table.rows.len())?;
+            for i in 0..table.rows.len() {
+                let read = trimmed_read(&table.row_to_record(i), &|| format!("row {}", i + 1))?;
+                rows.push(
+                    table
+                        .columns
+                        .iter()
+                        .map(|column| read.get(column).cloned().unwrap_or(Value::Nil))
+                        .collect(),
+                );
+            }
+            Ok(Value::Table(Table::new(table.columns.clone(), rows)))
+        }
+        quality => match kept_bases(quality, threshold) {
+            Some(keep) => Ok(first_letters(quality, keep).unwrap_or(Value::Nil)),
+            None => Err(BioLangError::type_error(
+                format!(
+                    "{func}() requires a quality string, a read or a table of reads, got {}",
+                    quality.type_of()
+                ),
+                None,
+            )),
+        },
     }
 }
 

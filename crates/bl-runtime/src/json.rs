@@ -1,6 +1,8 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Value};
+#[cfg(feature = "files")]
+use std::io::{Read, Write};
 
 /// Convert a serde_json::Value to a BioLang Value.
 pub fn json_to_value(j: serde_json::Value) -> Value {
@@ -175,13 +177,29 @@ fn builtin_json_stringify(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Str(s))
 }
 
+/// Whether a file is compressed, by its name.
+#[cfg(feature = "files")]
+fn compressed(path: &str) -> bool {
+    path.ends_with(".gz") || path.ends_with(".bgz")
+}
+
 #[cfg(feature = "files")]
 fn builtin_read_json(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "read_json")?;
     bl_core::memory::ensure_file(path, "read_json()")?;
-    let content = bl_core::disk::read_to_string(path).map_err(|e| {
+    let failed = |e: std::io::Error| {
         BioLangError::runtime(ErrorKind::IOError, format!("read_json() failed: {e}"), None)
-    })?;
+    };
+    let content = if compressed(path) {
+        let mut text = String::new();
+        let file = bl_core::disk::File::open(path).map_err(failed)?;
+        flate2::read::MultiGzDecoder::new(std::io::BufReader::new(file))
+            .read_to_string(&mut text)
+            .map_err(failed)?;
+        text
+    } else {
+        bl_core::disk::read_to_string(path).map_err(failed)?
+    };
     let json: serde_json::Value = serde_json::from_str(&content).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::TypeError,
@@ -203,7 +221,15 @@ fn builtin_write_json(args: Vec<Value>) -> Result<Value> {
             None,
         )
     })?;
-    bl_core::disk::write(path, content).map_err(|e| {
+    let write = || -> std::io::Result<()> {
+        if !compressed(path) {
+            return bl_core::disk::write(path, &content);
+        }
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(content.as_bytes())?;
+        bl_core::disk::write(path, encoder.finish()?)
+    };
+    write().map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("write_json() failed: {e}"),

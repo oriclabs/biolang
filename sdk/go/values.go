@@ -66,6 +66,10 @@ type Matrix struct {
 	NRow, NCol         int
 	Data               []float64
 	RowNames, ColNames []string
+	// Levels are, for a design from ModelMatrix, the categories of each
+	// factor, the reference first; nil for any other matrix. A contrast with
+	// "versus" needs them.
+	Levels map[string][]string
 }
 
 // At returns the value at a row and column.
@@ -253,6 +257,14 @@ func toWire(value any, depth int) (any, error) {
 		}
 		if v.ColNames != nil {
 			body["col_names"] = v.ColNames
+		}
+		if v.Levels != nil {
+			for factor, categories := range v.Levels {
+				if err := texts(append([]string{factor}, categories...), "a category"); err != nil {
+					return nil, err
+				}
+			}
+			body["levels"] = v.Levels
 		}
 		return map[string]any{"$matrix": body}, nil
 	case Opaque:
@@ -460,6 +472,12 @@ func tagged(tag string, body any) (any, error) {
 		data, _ := object["data"].([]any)
 		matrix := Matrix{NRow: size("nrow"), NCol: size("ncol"), Data: make([]float64, len(data)),
 			RowNames: strs(object["row_names"]), ColNames: strs(object["col_names"])}
+		if levels, ok := object["levels"].(map[string]any); ok {
+			matrix.Levels = make(map[string][]string, len(levels))
+			for factor, categories := range levels {
+				matrix.Levels[factor] = strs(categories)
+			}
+		}
 		for i, x := range data {
 			d, err := fromWire(x)
 			if err != nil {

@@ -95,6 +95,16 @@ fn to_python(py: Python<'_>, value: &Value, engine: &Weak<Engine>) -> PyResult<P
                 matrix.data.clone(),
                 matrix.row_names.clone(),
                 matrix.col_names.clone(),
+                match matrix.levels.as_ref().filter(|levels| !levels.is_empty()) {
+                    Some(levels) => {
+                        let dict = PyDict::new(py);
+                        for (factor, categories) in levels {
+                            dict.set_item(factor, categories.clone())?;
+                        }
+                        Some(dict)
+                    }
+                    None => None,
+                },
             ),
         )?,
         other => Py::new(
@@ -193,6 +203,14 @@ fn from_python(object: &Bound<'_, PyAny>, depth: usize) -> PyResult<Value> {
         .map_err(|e| argument_error(py, e))?;
         matrix.row_names = object.getattr("row_names")?.extract()?;
         matrix.col_names = object.getattr("col_names")?.extract()?;
+        if let Ok(levels) = object.getattr("levels")?.downcast::<PyDict>() {
+            matrix.levels = Some(
+                levels
+                    .iter()
+                    .map(|(factor, categories)| Ok((factor.extract()?, categories.extract()?)))
+                    .collect::<PyResult<_>>()?,
+            );
+        }
         return Ok(Value::Matrix(matrix.into()));
     }
     if let Ok(dict) = object.downcast::<PyDict>() {

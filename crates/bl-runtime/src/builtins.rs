@@ -2306,7 +2306,9 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             )),
         },
         "trim_quality" => match args.first() {
-            Some(Value::Quality(_)) => crate::stats::call_stats_builtin("trim_quality", args),
+            Some(Value::Quality(_) | Value::Record(_) | Value::Table(_)) if args.len() == 2 => {
+                crate::stats::call_stats_builtin("trim_quality", args)
+            }
             // Two arguments: a FASTQ record's quality string and a threshold.
             // The file form takes three (input, output, threshold).
             Some(Value::Str(_)) if args.len() == 2 => {
@@ -2315,7 +2317,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             #[cfg(feature = "files")]
             Some(Value::Str(_)) => bl_bio::call_bio_builtin("trim_quality", args),
             _ => Err(BioLangError::type_error(
-                "trim_quality() requires a Quality value or FASTQ input path",
+                "trim_quality() requires a quality string, a read or a table of reads and a threshold, \
+                 or a FASTQ path, an output path and a threshold",
                 None,
             )),
         },

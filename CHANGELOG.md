@@ -33,6 +33,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in its normal, as MSIsensor does, and gives the percent that differ.
   `microsatellites()` finds the repeats in a FASTA file.
 
+- `trim_quality()` trims a read, its sequence together with its quality, and
+  every read of a table. `mean_phred()`, `min_phred()`, `max_phred()`,
+  `error_rate()` and `gc_content()` of a column give a value for each row.
+- `reduce()` goes over the rows of a table, as `map()` and `filter()` do.
+- `read_json()` and `write_json()` read and write compressed files, named
+  `.gz`. `write_json()` wrote plain text under such a name.
+
 ### Changed
 
 - `par_map()` and `par_filter()` hand each thread the next item when it is
@@ -41,6 +48,30 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `index_file()` looks at the order of the reads in a BAM file itself, and no
   longer at what the header says about it. A file that is sorted but not marked
   so can now be indexed, and one that is marked but not sorted is an error.
+- `write_csv()` and `write_tsv()` write very small and very large numbers with
+  an exponent: `1e-200`, and not two hundred zeros.
+- A decorator that does not exist, such as `@paralel`, is named in a warning. It
+  was ignored without a word.
+
+### Fixed
+
+- A decorator belongs to the function below it. `@memoize`, `@once`,
+  `@validate` and `@vectorize` also took hold of any other function of the same
+  name: one inside another function, or one written again without the decorator
+  as in a notebook, so that `@memoize` gave the results of the wrong function. A
+  function returned by another lost its decorators.
+- Decorators work together: `@time_it` above `@memoize` switched the memory
+  off, `@memoize` dropped the names of named returns, and a `where` clause took
+  away a decorator of the script's own.
+- A contrast with `versus` can name the reference in Python, R, JavaScript, C#,
+  Go, Dart and React Native too. A design from `model_matrix()` lost its
+  categories on the way out of BioLang and back; a matrix now has them as
+  `levels`.
+- `essential_genes()` refuses a negative number, which gave every gene. The
+  functions for databases refuse a negative limit, which was sent as a huge one.
+- `feature_seq()` and `feature_translate()` no longer copy the whole genome for
+  each feature.
+
 
 ## [1.9.1] - 2026-12-14
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import html
 from collections.abc import Mapping, Sequence
-from typing import Any, Iterable, Iterator, List, Optional
+from typing import Any, Dict, Iterable, Iterator, List, Optional
 
 
 class BioLangError(Exception):
@@ -241,7 +241,7 @@ class Matrix:
     column names. ``to_numpy()`` and ``to_pandas()`` convert it; a 2-D NumPy
     array passed to BioLang becomes one."""
 
-    __slots__ = ("nrow", "ncol", "data", "row_names", "col_names")
+    __slots__ = ("nrow", "ncol", "data", "row_names", "col_names", "levels")
 
     nrow: int
     """The number of rows."""
@@ -258,8 +258,14 @@ class Matrix:
     col_names: Optional[List[str]]
     """The column names, or ``None`` when the columns have none."""
 
+    levels: Optional[Dict[str, List[str]]]
+    """Of a design from ``model_matrix()``, the categories of each factor, the
+    reference first; ``None`` for any other matrix. ``de_test()`` and the like
+    need them for a contrast with ``versus``."""
+
     def __init__(self, nrow: int, ncol: int, data: Iterable[float],
-                 row_names: Optional[List[str]] = None, col_names: Optional[List[str]] = None):
+                 row_names: Optional[List[str]] = None, col_names: Optional[List[str]] = None,
+                 levels: Optional[Dict[str, List[str]]] = None):
         """A matrix of ``nrow`` rows and ``ncol`` columns from ``data``, row by
         row, with optional names::
 
@@ -272,6 +278,8 @@ class Matrix:
             raise ValueError(f"{len(self.data)} values do not fill {self.nrow} x {self.ncol}")
         self.row_names = None if row_names is None else [str(n) for n in row_names]
         self.col_names = None if col_names is None else [str(n) for n in col_names]
+        self.levels = None if levels is None else {
+            str(factor): [str(c) for c in categories] for factor, categories in levels.items()}
 
     @classmethod
     def from_rows(cls, rows: Sequence[Sequence[float]], row_names=None, col_names=None) -> "Matrix":
@@ -326,7 +334,7 @@ class Matrix:
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Matrix) and all(
-            getattr(self, s) == getattr(other, s) for s in self.__slots__)
+            getattr(self, s) == getattr(other, s) for s in self.__slots__ if s != "levels")
 
     def __repr__(self) -> str:
         return f"Matrix {self.nrow} x {self.ncol}"

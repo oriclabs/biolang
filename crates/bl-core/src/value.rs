@@ -158,6 +158,50 @@ pub struct FunctionValue {
     /// being traced, so that a pipe inside a function imported from another
     /// file is reported against that file and not the caller's.
     pub file: Option<Arc<std::path::PathBuf>>,
+    /// What the decorators above it ask of a call; `None` for most functions.
+    pub decorated: Option<Box<Decorated>>,
+}
+
+/// What the decorators above a function, `async` and named returns ask of a
+/// call.
+///
+/// It belongs to the function and not to its name: another function of the
+/// same name has nothing of it, and the function keeps it wherever it goes.
+#[derive(Clone, Default)]
+pub struct Decorated {
+    /// `@validate`: the arguments are checked against the types declared.
+    pub validate: bool,
+    /// `@vectorize`: called for each item of a list given first.
+    pub vectorize: bool,
+    /// `@time_it`: says how long each call took.
+    pub time_it: bool,
+    /// `async fn`: a call gives a future.
+    pub is_async: bool,
+    /// `@parallel`, and the number of threads if it says one.
+    pub parallel: Option<Option<usize>>,
+    /// The names of named returns; empty without.
+    pub named_returns: Vec<String>,
+    /// `@once`: the first call's result. Copies of the function share it.
+    pub once: Option<Arc<Mutex<Option<Value>>>>,
+    /// `@memoize`: the results so far, by arguments. Copies share it.
+    pub memoize: Option<Arc<Mutex<RecordMap>>>,
+}
+
+/// Without what `@once` and `@memoize` have kept, which changes from one call
+/// to the next.
+impl fmt::Debug for Decorated {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Decorated")
+            .field("validate", &self.validate)
+            .field("vectorize", &self.vectorize)
+            .field("time_it", &self.time_it)
+            .field("is_async", &self.is_async)
+            .field("parallel", &self.parallel)
+            .field("named_returns", &self.named_returns)
+            .field("once", &self.once.is_some())
+            .field("memoize", &self.memoize.is_some())
+            .finish()
+    }
 }
 
 /// The fields of a [`Value::PluginFunction`]. Held behind a pointer so the
@@ -1761,6 +1805,7 @@ mod layout_tests {
             doc: None,
             is_generator: false,
             file: None,
+            decorated: None,
         }));
         let copy = function.clone();
         let (Value::Function(a), Value::Function(b)) = (&function, &copy) else {

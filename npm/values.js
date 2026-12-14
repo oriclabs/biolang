@@ -39,7 +39,7 @@ export class BioTableValue {
 
 /** A small dense row-major matrix copied into JavaScript. */
 export class BioMatrixValue {
-  constructor({ nrow, ncol, data, rowNames = null, columnNames = null }) {
+  constructor({ nrow, ncol, data, rowNames = null, columnNames = null, levels = null }) {
     if (!(data instanceof Float64Array)) throw new TypeError("matrix data must be Float64Array");
     if (data.length !== nrow * ncol) throw new RangeError("matrix shape does not match its data");
     this.nrow = nrow;
@@ -47,6 +47,7 @@ export class BioMatrixValue {
     this.data = data;
     this.rowNames = rowNames;
     this.columnNames = columnNames;
+    this.levels = levels;
   }
 
   get shape() { return [this.nrow, this.ncol]; }
@@ -258,6 +259,7 @@ export function decodeBioValue(value, host = null) {
       data: value.data,
       rowNames: value.rowNames ?? null,
       columnNames: value.columnNames ?? null,
+      levels: value.levels ? Object.fromEntries(value.levels) : null,
     });
     case "sequence": return new BioSequenceValue(value.sequenceKind, value.data);
     case "quality": return new BioQualityValue(value.data);
@@ -362,6 +364,7 @@ export function encodeBioValue(value, seen = new WeakSet()) {
     return {
       [TYPE_KEY]: "matrix", nrow: value.nrow, ncol: value.ncol,
       data: value.data, rowNames: value.rowNames, columnNames: value.columnNames,
+      levels: value.levels && Object.entries(value.levels),
     };
   }
   if (value instanceof Uint8Array) {

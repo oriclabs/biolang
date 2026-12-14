@@ -208,6 +208,31 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 None,
             )),
         },
+        // Of every sequence in a list, such as a column of a table.
+        "gc_content" if matches!(args[0], Value::List(_)) => {
+            let Value::List(column) = &args[0] else {
+                unreachable!("matched above")
+            };
+            let mut values = bl_core::memory::list(column.len())?;
+            for (i, seq) in column.iter().enumerate() {
+                values.push(match seq {
+                    Value::Nil => Value::Nil,
+                    Value::DNA(seq) | Value::RNA(seq) => {
+                        Value::Float(bl_core::gc::gc_content_with(&seq.data, args.get(1))?)
+                    }
+                    other => {
+                        return Err(BioLangError::type_error(
+                            format!(
+                                "gc_content(): item {i} is {}, not DNA or RNA",
+                                other.type_of()
+                            ),
+                            None,
+                        ))
+                    }
+                });
+            }
+            Ok(Value::List(values.into()))
+        }
         "gc_content" => {
             let seq = require_nucleic(&args[0], "gc_content")?;
             Ok(Value::Float(bl_core::gc::gc_content_with(
