@@ -6,7 +6,9 @@
 
 use super::special::*;
 use crate::parallel::Run;
-use crate::stats_ops::{f_distribution_quantile, ln_gamma, normal_cdf, normal_quantile, normal_sf};
+use crate::stats_ops::{
+    chi_square_sf, f_distribution_quantile, ln_gamma, normal_cdf, normal_quantile, normal_sf,
+};
 
 /// The smallest dispersion considered; a gene there varies no more than
 /// Poisson counts do.
@@ -82,6 +84,32 @@ impl Design {
         });
         let raised: f64 = weights.iter().zip(&level).map(|(w, b)| w * b).sum();
         !is_level || raised.abs() < 1e-6
+    }
+
+    /// Whether every column of `other` can be made from these columns.
+    pub fn contains(&self, other: &Design) -> bool {
+        let (m, p) = (self.samples, self.coefficients);
+        let ones = vec![1.0; m];
+        let Some(l) = cholesky(&cross_product(&self.x, &ones, p), p) else {
+            return false;
+        };
+        other.samples == m
+            && (0..other.coefficients).all(|c| {
+                let mut weights = vec![0.0; p];
+                for j in 0..m {
+                    for (sum, x) in weights.iter_mut().zip(self.row(j)) {
+                        *sum += x * other.row(j)[c];
+                    }
+                }
+                cholesky_solve(&l, p, &mut weights);
+                let (mut left, mut whole) = (0.0, 0.0);
+                for j in 0..m {
+                    let made: f64 = self.row(j).iter().zip(&weights).map(|(x, b)| x * b).sum();
+                    left += (other.row(j)[c] - made).powi(2);
+                    whole += other.row(j)[c].powi(2);
+                }
+                left <= 1e-12 * whole
+            })
     }
 
     /// Whether the columns are linearly independent.
@@ -583,12 +611,21 @@ fn parametric_trend(means: &[f64], dispersions: &[f64]) -> Option<Trend> {
                 t1 += w * x * d;
             }
             let determinant = s0 * s2 - s1 * s1;
-            let next = [
+            let mut next = [
                 (s2 * t0 - s1 * t1) / determinant,
                 (s0 * t1 - s1 * t0) / determinant,
             ];
             if !next.iter().all(|v| v.is_finite()) {
                 return None;
+            }
+            // A step from far away can overshoot to a curve that is negative
+            // for some genes, though the best one is not. Half the step, as
+            // often as it takes, keeps it positive.
+            for _ in 0..60 {
+                if used.iter().all(|(x, _)| next[0] + next[1] * x > 0.0) {
+                    break;
+                }
+                next = [(next[0] + a[0]) / 2.0, (next[1] + a[1]) / 2.0];
             }
             let change = (next[0] - a[0]).abs() + (next[1] - a[1]).abs();
             a = next;
@@ -1227,14 +1264,92 @@ pub fn test(fit: &Tested, contrast: &[f64], options: &TestOptions) -> TestResult
             out.p[g] = value;
         }
     }
+    adjust(&mut out, fit.base_mean, options);
+    out
+}
+
+/// Likelihood ratio tests: how much worse the counts fit a `reduced` design,
+/// with the dispersions of the fit. Twice the difference of the
+/// log-likelihoods is chi-squared with as many degrees of freedom as the
+/// reduced design has coefficients fewer. Of the options only `alpha`,
+/// `filter` and `cooks_cutoff` have a say.
+pub fn likelihood_ratio(
+    fit: &Tested,
+    size_factors: &[f64],
+    dispersion: &[f64],
+    reduced: &Design,
+    options: &TestOptions,
+    run: &Run,
+) -> Result<TestResult, String> {
+    let (n, p) = (fit.counts.genes, fit.design.coefficients);
+    if reduced.coefficients >= p {
+        return Err(format!(
+            "the reduced design has {} coefficients and the fit {p}; it must have fewer",
+            reduced.coefficients
+        ));
+    }
+    if !fit.design.contains(reduced) {
+        return Err("the reduced design is not part of the design of the fit: leave terms out of that one and add none".into());
+    }
+    let df = p - reduced.coefficients;
+    let ridge = vec![RIDGE / (LN2 * LN2); reduced.coefficients];
+    let found = run.each(n, |g| {
+        let beta = &fit.beta[g * p..(g + 1) * p];
+        if beta.iter().any(|b| !b.is_finite()) {
+            return None;
+        }
+        let k = fit.counts.row(g);
+        let full: Vec<f64> = (0..fit.design.samples)
+            .map(|j| {
+                let eta: f64 = fit.design.row(j).iter().zip(beta).map(|(x, b)| x * b).sum();
+                (size_factors[j] * (eta * LN2).exp()).max(f64::MIN_POSITIVE)
+            })
+            .collect();
+        let less = fit_means(k, size_factors, reduced, dispersion[g], &ridge, None).mu;
+        let gain =
+            log_likelihood(k, &full, dispersion[g]) - log_likelihood(k, &less, dispersion[g]);
+        Some((2.0 * gain).max(0.0))
+    })?;
+    let mut out = TestResult {
+        change: vec![f64::NAN; n],
+        se: vec![f64::NAN; n],
+        statistic: vec![f64::NAN; n],
+        p: vec![f64::NAN; n],
+        adjusted: vec![f64::NAN; n],
+        status: vec![""; n],
+        filter_threshold: 0.0,
+    };
+    for (g, found) in found.into_iter().enumerate() {
+        let Some(statistic) = found else {
+            out.status[g] = "no counts";
+            continue;
+        };
+        out.statistic[g] = statistic;
+        if options
+            .cooks_cutoff
+            .is_some_and(|cutoff| fit.max_cooks[g] > cutoff)
+        {
+            out.status[g] = "outlier";
+        } else {
+            out.p[g] = chi_square_sf(statistic, df);
+        }
+    }
+    adjust(&mut out, fit.base_mean, options);
+    Ok(out)
+}
+
+/// Leave out genes with a low mean where that finds more, and adjust the
+/// p-values of the others.
+fn adjust(out: &mut TestResult, base_mean: &[f64], options: &TestOptions) {
+    let n = out.p.len();
     if options.filter {
-        out.filter_threshold = filter_threshold(fit.base_mean, &out.p, options.alpha);
+        out.filter_threshold = filter_threshold(base_mean, &out.p, options.alpha);
     }
     let kept: Vec<usize> = (0..n)
-        .filter(|&g| out.p[g].is_finite() && fit.base_mean[g] >= out.filter_threshold)
+        .filter(|&g| out.p[g].is_finite() && base_mean[g] >= out.filter_threshold)
         .collect();
     for g in 0..n {
-        if out.p[g].is_finite() && fit.base_mean[g] < out.filter_threshold {
+        if out.p[g].is_finite() && base_mean[g] < out.filter_threshold {
             out.status[g] = "low mean";
         }
     }
@@ -1242,7 +1357,6 @@ pub fn test(fit: &Tested, contrast: &[f64], options: &TestOptions) -> TestResult
     for (g, value) in kept.into_iter().zip(adjusted) {
         out.adjusted[g] = value;
     }
-    out
 }
 
 /// The samples whose counts bear on a comparison: those with a weight in the
@@ -1726,6 +1840,31 @@ mod tests {
             genes,
             samples,
             values,
+        }
+    }
+
+    /// Well expressed genes hardly vary and rare ones vary more than the
+    /// curve says, as in study GSE50499: the first step from the start goes
+    /// below 0, and the curve is still there to be found.
+    #[test]
+    fn the_trend_is_found_when_a_step_overshoots() {
+        let means: Vec<f64> = (0..500)
+            .map(|i| 0.3 * 10f64.powf(5.5 * i as f64 / 499.0))
+            .collect();
+        let dispersions: Vec<f64> = means
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let rare = if *m < 3.0 { 2.0 } else { 1.0 };
+                (0.0016 + 1.47 / m) * rare * [0.6, 1.0, 1.4][i % 3]
+            })
+            .collect();
+        match parametric_trend(&means, &dispersions) {
+            Some(Trend::Parametric { asymptotic, extra }) => {
+                assert!((asymptotic - 1.49116e-3).abs() < 1e-7, "{asymptotic}");
+                assert!((extra - 1.944710).abs() < 1e-5, "{extra}");
+            }
+            other => panic!("no curve: {other:?}"),
         }
     }
 

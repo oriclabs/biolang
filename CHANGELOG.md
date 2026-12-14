@@ -37,6 +37,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in its normal, as MSIsensor does, and gives the percent that differ.
   `microsatellites()` finds the repeats in a FASTA file.
 
+- `nb_test(fit, {reduced: design})` makes a likelihood ratio test: which genes
+  fit a design with terms left out worse. Use it for a factor with more than two
+  levels, or for a time course.
+
 - `trim_quality()` trims a read, its sequence together with its quality, and
   every read of a table. `mean_phred()`, `min_phred()`, `max_phred()`,
   `error_rate()` and `gc_content()` of a column give a value for each row.
@@ -123,6 +127,14 @@ them:
 
 ### Fixed
 
+- **`nb_fit()` missed most changed genes in some studies.** The curve of the
+  dispersion over the mean was given up when its first step went below 0, and
+  one average dispersion was used for every gene. In study GSE50499 it found 672
+  genes where DESeq2 finds 6,511; now it finds 6,456. Run an analysis again if
+  its `notes` say "the dispersions do not follow the curve". `vst()` uses the
+  same curve.
+- `nb_fit()` takes the dispersions of an earlier fit also when some genes have
+  no counts.
 - `resume_checkpoint()` is described and typed as giving the saved value. The
   help and the types said text.
 - `kaplan_meier()` and `cox_ph()` take events written as 1.0 and 0.0, as every

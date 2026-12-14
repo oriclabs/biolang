@@ -575,3 +575,51 @@ fn the_reference_is_the_one_chosen_and_may_be_a_coded_value() {
     ));
     assert_eq!(coded.unwrap(), Value::Bool(true));
 }
+
+/// A factor with four levels tested as a whole, at DESeq2's dispersions.
+#[test]
+fn a_reduced_design_gives_the_likelihood_ratio_test_of_deseq2() {
+    let theirs = csv("few_lrt.csv");
+    let given: Vec<String> = theirs["dispersion"]
+        .iter()
+        .map(|d| format!("{d:?}"))
+        .collect();
+    let code = format!(
+        "let counts = read_csv(\"{0}/few_counts.csv\")\nlet samples = read_csv(\"{0}/few_samples.csv\")\nlet fit = nb_fit(counts, model_matrix(samples, \"~ cell + dex\", {{rows: \"sample\"}}), {{dispersions: [{1}]}})\nnb_test(fit, {{reduced: model_matrix(samples, \"~ dex\", {{rows: \"sample\"}})}}, {{alpha: 0.05, cooks: false, filter: false}})",
+        folder(),
+        given.join(", ")
+    );
+    let found = run(&code).unwrap();
+    assert_eq!(field(&found, "df").to_string(), "3");
+    let results = field(&found, "results");
+    for (name, close) in [("stat", 1e-4), ("pvalue", 1e-4), ("padj", 1e-4)] {
+        for (g, (ours, theirs)) in column(&results, name).iter().zip(&theirs[name]).enumerate() {
+            assert!(
+                (ours - theirs).abs() < close * theirs.abs().max(1.0),
+                "{name} of gene {g}: {ours}, DESeq2 {theirs}"
+            );
+        }
+    }
+    let found = |padj: &[f64]| padj.iter().map(|p| *p < 0.05).collect::<Vec<_>>();
+    assert_eq!(found(&column(&results, "padj")), found(&theirs["padj"]));
+}
+
+#[test]
+fn a_reduced_design_must_be_part_of_the_design() {
+    let start = "let samples = table({s: [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\"], g: [\"x\", \"x\", \"x\", \"y\", \"y\", \"y\"], h: [1, 2, 4, 1, 2, 4]})\nlet counts = table({gene: [\"g1\", \"g2\", \"none\"], a: [10, 200, 0], b: [12, 180, 0], c: [30, 210, 0], d: [41, 190, 0], e: [39, 230, 0], f: [70, 170, 0]})\nlet fit = nb_fit(counts, model_matrix(samples, \"~ g\", {rows: \"s\"}))\n";
+    let message = |code: &str| run(&format!("{start}{code}")).unwrap_err();
+    let other =
+        message("nb_test(fit, {reduced: model_matrix(samples, \"~ 0 + h\", {rows: \"s\"})})");
+    assert!(other.contains("not part of the design"), "{other}");
+    let same = message("nb_test(fit, {reduced: model_matrix(samples, \"~ g\", {rows: \"s\"})})");
+    assert!(same.contains("must have fewer"), "{same}");
+    let size = message(
+        "nb_test(fit, {reduced: model_matrix(samples, \"~ 1\", {rows: \"s\"})}, {threshold: 1.0})",
+    );
+    assert!(size.contains("no threshold"), "{size}");
+    // The dispersions of a fit can be given to another, also when a gene has
+    // no counts and so no dispersion.
+    run(&format!("{start}nb_fit(counts, model_matrix(samples, \"~ 1\", {{rows: \"s\"}}), {{dispersions: fit.genes |> col(\"dispersion\")}})")).unwrap();
+    let missing = message("nb_fit(counts, model_matrix(samples, \"~ 1\", {rows: \"s\"}), {dispersions: [nil, 0.1, nil]})");
+    assert!(missing.contains("one for each gene"), "{missing}");
+}

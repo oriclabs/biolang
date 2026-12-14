@@ -301,6 +301,27 @@ fn positive_list(
     }
 }
 
+/// The `dispersions` option. A gene without counts has none, so its place
+/// may hold nil, as it does in the `genes` of a fit.
+fn given_dispersions(opts: &RecordMap, data: &Expression, func: &str) -> Result<Option<Vec<f64>>> {
+    let Some(Value::List(items)) = opts.get("dispersions") else {
+        return positive_list(opts, "dispersions", data.genes.len(), "gene", func);
+    };
+    let filled = items
+        .iter()
+        .enumerate()
+        .map(|(g, v)| match v {
+            Value::Nil if g < data.genes.len() && data.values.row(g).iter().all(|k| *k == 0.0) => {
+                Value::Float(1.0)
+            }
+            _ => v.clone(),
+        })
+        .collect::<Vec<_>>();
+    let mut opts = opts.clone();
+    opts.insert("dispersions".into(), list(filled.into_iter()));
+    positive_list(&opts, "dispersions", data.genes.len(), "gene", func)
+}
+
 fn strings(names: &[String]) -> Value {
     list(names.iter().map(|name| Value::Str(name.as_str().into())))
 }
@@ -658,7 +679,7 @@ fn nb_fit(args: &[Value]) -> Result<Value> {
             return Err(type_error(func, format!("replace_outliers must be true, false or the smallest number of replicates (3 or more) to replace in, got {other}")))
         }
     };
-    let dispersions = positive_list(&opts, "dispersions", data.genes.len(), "gene", func)?;
+    let dispersions = given_dispersions(&opts, &data, func)?;
     let options = nb::Options {
         size_factors: positive_list(&opts, "size_factors", data.samples.len(), "sample", func)?,
         mean_trend: trend == "mean",
@@ -792,6 +813,8 @@ fn failed(func: &str, message: String) -> BioLangError {
 /// A fit made by [`nb_fit`], read back from its record.
 struct NbFit {
     genes: Vec<String>,
+    /// The names of the samples, when they had some.
+    samples: Option<Vec<String>>,
     names: Vec<String>,
     levels: Levels,
     counts: nb::Counts,
@@ -844,6 +867,7 @@ impl NbFit {
         };
         let out = Self {
             genes: beta.row_names.clone().ok_or_else(wrong)?,
+            samples: design.row_names.clone().and(counts.col_names.clone()),
             names: beta.col_names.clone().ok_or_else(wrong)?,
             levels: design.levels.clone().unwrap_or_default(),
             counts: nb::Counts {
@@ -893,7 +917,34 @@ impl NbFit {
 fn nb_test(args: &[Value]) -> Result<Value> {
     let func = "nb_test";
     let fit = NbFit::read(&args[0], func)?;
-    let (weights, label) = contrast(&args[1], &fit.names, &fit.levels, &fit.design, func)?;
+    let reduced = match &args[1] {
+        Value::Record(map) | Value::Map(map) if map.get("reduced").is_some() => {
+            let record = options_arg(args, 1, func, &["reduced"])?;
+            let data = Expression {
+                values: fit.counts.clone(),
+                genes: Vec::new(),
+                samples: fit.samples.clone().unwrap_or_default(),
+                named: fit.samples.is_some(),
+            };
+            Some(design_for(&record["reduced"], &data, func)?)
+        }
+        _ => None,
+    };
+    let (weights, label) = match &reduced {
+        Some((_, names)) => (
+            Vec::new(),
+            format!("without {}", {
+                let left: Vec<&str> = fit
+                    .names
+                    .iter()
+                    .filter(|name| !names.contains(name))
+                    .map(String::as_str)
+                    .collect();
+                left.join(", ")
+            }),
+        ),
+        None => contrast(&args[1], &fit.names, &fit.levels, &fit.design, func)?,
+    };
     let opts = options_arg(
         args,
         2,
@@ -931,22 +982,28 @@ fn nb_test(args: &[Value]) -> Result<Value> {
             fit.design.coefficients,
         )),
     };
-    let found = nb::test(
-        &fit.tested(),
-        &weights,
-        &nb::TestOptions {
-            threshold,
-            alternative: match alternative {
-                "greater" => nb::Alternative::Greater,
-                "less" => nb::Alternative::Less,
-                "within" => nb::Alternative::Within,
-                _ => nb::Alternative::Beyond,
-            },
-            alpha,
-            filter,
-            cooks_cutoff: cutoff,
+    let how = nb::TestOptions {
+        threshold,
+        alternative: match alternative {
+            "greater" => nb::Alternative::Greater,
+            "less" => nb::Alternative::Less,
+            "within" => nb::Alternative::Within,
+            _ => nb::Alternative::Beyond,
         },
-    );
+        alpha,
+        filter,
+        cooks_cutoff: cutoff,
+    };
+    if let Some((reduced, _)) = reduced {
+        if threshold != 0.0 || alternative != "two_sided" {
+            return Err(type_error(
+                func,
+                "a test against a reduced design has no direction or size, so it takes no threshold or alternative",
+            ));
+        }
+        return likelihood_ratio(&fit, &reduced, label, &how, func);
+    }
+    let found = nb::test(&fit.tested(), &weights, &how);
     let significant: Vec<usize> = (0..fit.genes.len())
         .filter(|&g| found.adjusted[g] < alpha)
         .collect();
@@ -987,14 +1044,7 @@ fn nb_test(args: &[Value]) -> Result<Value> {
                 ("stat", cells(&found.statistic)),
                 ("pvalue", cells(&found.p)),
                 ("padj", cells(&found.adjusted)),
-                (
-                    "status",
-                    found
-                        .status
-                        .iter()
-                        .map(|s| Value::Str(if s.is_empty() { "tested" } else { s }.into()))
-                        .collect(),
-                ),
+                ("status", statuses(&found)),
             ]),
         ),
         ("summary", record(summary)),
@@ -1010,6 +1060,87 @@ fn nb_test(args: &[Value]) -> Result<Value> {
             ]),
         ),
     ]))
+}
+
+/// The answer of `nb_test(fit, {reduced: design})`. There is no change or
+/// standard error: several coefficients are tested at once.
+fn likelihood_ratio(
+    fit: &NbFit,
+    reduced: &nb::Design,
+    label: String,
+    how: &nb::TestOptions,
+    func: &str,
+) -> Result<Value> {
+    let stop = crate::interrupt::stopper();
+    let found = nb::likelihood_ratio(
+        &fit.tested(),
+        &fit.size_factors,
+        &fit.dispersion,
+        reduced,
+        how,
+        &Run::new(&stop),
+    )
+    .map_err(|e| failed(func, e))?;
+    let count =
+        |status: &str| Value::Int(found.status.iter().filter(|s| **s == status).count() as i64);
+    Ok(record(vec![
+        (
+            "method",
+            Value::Str(
+                format!("likelihood ratio test of a {NB_METHOD}; adjusted by Benjamini-Hochberg")
+                    .into(),
+            ),
+        ),
+        ("contrast", Value::Str(label.into())),
+        (
+            "df",
+            Value::Int((fit.design.coefficients - reduced.coefficients) as i64),
+        ),
+        (
+            "results",
+            table(vec![
+                ("gene", texts(&fit.genes)),
+                ("base_mean", cells(&fit.base_mean)),
+                ("stat", cells(&found.statistic)),
+                ("pvalue", cells(&found.p)),
+                ("padj", cells(&found.adjusted)),
+                ("status", statuses(&found)),
+            ]),
+        ),
+        (
+            "summary",
+            record(vec![
+                (
+                    "significant",
+                    Value::Int(found.adjusted.iter().filter(|p| **p < how.alpha).count() as i64),
+                ),
+                ("no_counts", count("no counts")),
+                ("outliers", count("outlier")),
+                ("low_mean", count("low mean")),
+            ]),
+        ),
+        ("filter_threshold", cell(found.filter_threshold)),
+        (
+            "options",
+            record(vec![
+                ("alpha", Value::Float(how.alpha)),
+                ("filter", Value::Bool(how.filter)),
+                (
+                    "cooks",
+                    how.cooks_cutoff.map_or(Value::Bool(false), Value::Float),
+                ),
+            ]),
+        ),
+    ]))
+}
+
+/// Why each gene was or was not tested.
+fn statuses(found: &nb::TestResult) -> Vec<Value> {
+    found
+        .status
+        .iter()
+        .map(|s| Value::Str(if s.is_empty() { "tested" } else { s }.into()))
+        .collect()
 }
 
 fn nb_shrink(args: &[Value]) -> Result<Value> {
