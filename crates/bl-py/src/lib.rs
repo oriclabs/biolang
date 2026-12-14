@@ -508,7 +508,7 @@ impl Session {
     ///
     /// Keyword arguments are the record of options many builtins take last:
     /// `s.call("align", a, b, gap_open=-5)` is `align(a, b, {gap_open: -5})`.
-    #[pyo3(signature = (function, *args, **options))]
+    #[pyo3(signature = (function, /, *args, **options))]
     fn call(
         &self,
         py: Python<'_>,

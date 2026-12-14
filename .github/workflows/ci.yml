@@ -142,6 +142,33 @@ jobs:
       # npm pack runs this too, but that is the day of the release.
       - name: Check the npm package covers the browser runtime
         run: node scripts/check-js-builtins.mjs
+
+      # The Rosalind problems solved with the JavaScript SDK's own methods. Private
+      # like the others: see the rosalind job for the key and what is printed.
+      - name: Check for the Rosalind deploy key
+        id: rosalind
+        env:
+          KEY: ${{ secrets.ROSALIND_DEPLOY_KEY }}
+        run: if [ -n "$KEY" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Check out the private solutions
+        if: steps.rosalind.outputs.present == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: oriclabs/biolang-rosalind
+          ssh-key: ${{ secrets.ROSALIND_DEPLOY_KEY }}
+          path: rosalind-private
+          persist-credentials: false
+      - name: Rosalind answers through the SDK
+        if: steps.rosalind.outputs.present == 'true'
+        # The databases' answers are the recorded ones (scripts/api-fixtures.mjs).
+        run: |
+          node scripts/api-fixtures.mjs --serve > /dev/null &
+          server=$!
+          trap "kill $server; rm -rf rosalind-private" EXIT
+          sleep 2
+          export BIOLANG_NCBI_URL=http://127.0.0.1:8787/ncbi/entrez/eutils
+          export BIOLANG_UNIPROT_URL=http://127.0.0.1:8787/uniprot
+          python3 rosalind-private/sdk/check.py --source . --require --sdk javascript
       # The core build (wasm-targets.json) leaves builtin groups out; a check is
       # enough to catch code that only compiles with all of them.
       - name: Check the core browser build compiles
@@ -360,6 +387,33 @@ jobs:
           go vet ./...
           go test -count=1 ./...
           go run ./example/hello ${{ github.workspace }}/${{ matrix.lib }}
+
+      # The Rosalind problems solved with each SDK's own methods. Private
+      # like the others: see the rosalind job for the key and what is printed.
+      - name: Check for the Rosalind deploy key
+        id: rosalind
+        env:
+          KEY: ${{ secrets.ROSALIND_DEPLOY_KEY }}
+        run: if [ -n "$KEY" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Check out the private solutions
+        if: steps.rosalind.outputs.present == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: oriclabs/biolang-rosalind
+          ssh-key: ${{ secrets.ROSALIND_DEPLOY_KEY }}
+          path: rosalind-private
+          persist-credentials: false
+      - name: Rosalind answers through the SDKs
+        if: steps.rosalind.outputs.present == 'true'
+        # The databases' answers are the recorded ones (scripts/api-fixtures.mjs).
+        run: |
+          node scripts/api-fixtures.mjs --serve > /dev/null &
+          server=$!
+          trap "kill $server; rm -rf rosalind-private" EXIT
+          sleep 2
+          export BIOLANG_NCBI_URL=http://127.0.0.1:8787/ncbi/entrez/eutils
+          export BIOLANG_UNIPROT_URL=http://127.0.0.1:8787/uniprot
+          PYTHON="$PWD/crates/bl-py/.venv/bin/python" python3 rosalind-private/sdk/check.py --source . --require --sdk python,r,react-native,dotnet,go,dart
       - name: R source package, installed offline
         if: runner.os == 'Linux'
         env:

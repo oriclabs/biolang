@@ -2229,7 +2229,7 @@ export interface BioLangBuiltins {
    */
   factorial(n: unknown): BioJsValue;
   /**
-   * Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
+   * Streams a FASTA file (plain or gzip), or FASTA text, as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
    *
    * BioLang: `fasta(path, region_or_options?) → Stream|Table`
    *
@@ -6193,7 +6193,7 @@ export interface BioLangBuiltins {
    */
   readF64Matrix(path: unknown): BioJsValue;
   /**
-   * Read a FASTA file into a table, one row per record, with columns id, description, seq and length.
+   * Read a FASTA file, or FASTA text such as ncbi_sequence() gives, into a table, one row per record, with columns id, description, seq and length.
    *
    * BioLang: `read_fasta(path, region?) → Table`
    *

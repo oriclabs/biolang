@@ -63,7 +63,7 @@ def eval(source: str) -> Any:  # noqa: A001 - BioLang's eval, by name
     return session().eval(source)
 
 
-def call(function: str, *args: Any, **options: Any) -> Any:
+def call(function: str, /, *args: Any, **options: Any) -> Any:
     """Calls a builtin by name in the shared session, for names this module
     uses itself (``eval``, ``call``, ``session``, ``version``)."""
     return session().call(function, *args, **options)
@@ -82,7 +82,8 @@ def _doc(name: str) -> str:
     """What ``help(bl.align)`` and ``bl.align?`` show."""
     stubs = _stubs()
     at = stubs.find(f"\ndef {name}(")
-    text = _DOCSTRING.search(stubs, at) if at >= 0 else None
+    end = stubs.find("\ndef ", at + 1)
+    text = _DOCSTRING.search(stubs, at, end if end >= 0 else len(stubs)) if at >= 0 else None
     if text is None:
         return f"BioLang's {name}(); see https://biolang.dev for what it takes."
     return ast.literal_eval(text.group())

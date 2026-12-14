@@ -172,6 +172,8 @@ await Check("Typed methods return .NET types", () =>
     var missing = Assert.Throws(() => reads.Column<double>("score"));
     if (missing != "ReturnTypeError: column score, row 1 holds Nil, not Float") wrong.Add($"Column<double> over a missing value threw {missing}");
     if (sum != 6.0) wrong.Add($"Sum gave {sum}");
+    var orf = session.FindOrfs(Wire.Dna("ATGGCCTAA"), 1)[0]!;
+    if (Wire.Letters(orf["protein"]) != "MA" || Wire.Letters("ACGT") != "ACGT") wrong.Add("Wire.Letters");
     // The typed values go back in as they came out.
     if (session.Nrow(table) != 2 || session.Len(protein) != 2) wrong.Add("a Table or Protein passed back");
     if (Wire.From(new { seq = rna })!.ToJsonString() != "{\"seq\":{\"$rna\":\"AUGGCC\"}}") wrong.Add("Wire.From of an Rna");

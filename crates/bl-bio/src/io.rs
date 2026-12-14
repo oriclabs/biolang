@@ -83,8 +83,12 @@ fn resolve_write_path(path: &str) -> String {
 
 /// Read a FASTA file, returning a Stream of records.
 /// Each record is a Record { id: Str, description: Str, seq: DNA(...), length: Int }.
-/// Supports .gz compressed files.
+/// Supports .gz compressed files. FASTA text, such as `ncbi_sequence()` gives,
+/// is read itself.
 pub fn read_fasta(path: &str) -> Result<Value> {
+    if is_fasta_text(path) {
+        return read_fasta_from_text(path, "text");
+    }
     let path = resolve_data_path(path);
     let path_obj = Path::new(&path);
     if !disk::exists(path_obj) {
@@ -121,7 +125,13 @@ pub fn read_fasta(path: &str) -> Result<Value> {
     }
 }
 
-/// Parse FASTA from an in-memory string (used by WASM fetch hook).
+/// Whether a string is FASTA text rather than a path: a header and a line after it.
+pub fn is_fasta_text(text: &str) -> bool {
+    let text = text.trim_start();
+    text.starts_with('>') && text.contains('\n')
+}
+
+/// Parse FASTA from an in-memory string.
 fn read_fasta_from_text(text: &str, path: &str) -> Result<Value> {
     let cursor = std::io::Cursor::new(text.as_bytes().to_vec());
     let reader = noodles_fasta::io::Reader::new(BufReader::new(cursor));

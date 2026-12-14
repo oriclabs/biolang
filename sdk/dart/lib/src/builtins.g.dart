@@ -3127,7 +3127,7 @@ extension SessionBuiltins on Session {
   /// BioLang: `factorial(n) → Int|Float`
   Object? factorial(Object? n) => _invoke(this, 'factorial', 1, [n]);
 
-  /// Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
+  /// Streams a FASTA file (plain or gzip), or FASTA text, as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
   ///
   /// BioLang: `fasta(path, region_or_options?) → Stream|Table`
   ///
@@ -8448,7 +8448,7 @@ extension SessionBuiltins on Session {
   Object? readF64Matrix(Object? path) =>
       _invoke(this, 'read_f64_matrix', 1, [path]);
 
-  /// Read a FASTA file into a table, one row per record, with columns id, description, seq and length.
+  /// Read a FASTA file, or FASTA text such as ncbi_sequence() gives, into a table, one row per record, with columns id, description, seq and length.
   ///
   /// BioLang: `read_fasta(path, region?) → Table`
   ///

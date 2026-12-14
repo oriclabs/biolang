@@ -26,6 +26,11 @@ nothing: the GenBank records they query change, so there is no fixed answer. MEM
 BioLang has no probabilistic motif discovery, so it finds the exact substrings shared by every
 input instead of a MEME position-weight motif.
 
+**The Armory through the SDKs.** 14 of its 15 problems, all but MEME, are also solved in Python,
+R, JavaScript, React Native, C#, Go and Dart, each with the SDK's own methods and no BioLang
+code. CI runs them on every commit and compares 13 answers with Rosalind's; GBK only has to run.
+React Native's run in Node here, over the same C library, not on a phone.
+
 Writing them is also what surfaced most of the language fixes in recent releases: `{}`
 parsing as a block rather than an empty map, quadratic `push` and `unique`, and an
 alignment builtin that could not reach a substitution matrix.

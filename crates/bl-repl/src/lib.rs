@@ -2333,7 +2333,7 @@ fn cmd_history(arg: &str, history: &dyn History) {
 const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     // The functions a first script uses (the Core 30 on biolang.dev).
     ("read_fastq", "Read a FASTQ file into a table, one row per read, with columns id, description, seq, length and quality."),
-    ("read_fasta", "Read a FASTA file into a table, one row per record, with columns id, description, seq and length."),
+    ("read_fasta", "Read a FASTA file, or FASTA text such as ncbi_sequence() gives, into a table, one row per record, with columns id, description, seq and length."),
     ("read_vcf", "Read a VCF file into a list of variants, each with chrom, pos, ref, alt, qual, info and the first sample's genotype."),
     ("read_bed", "Read a BED file into a table; columns include chrom, start and end."),
     ("read_csv", "Read a comma-separated file into a table, taking column names from the first row. Options: sep, header, skip: 2 to leave out the first two lines, comment: \"#\" to pass lines that start with it, and stream: true to read row by row instead of loading the file. Also reads http(s) URLs."),
@@ -2741,7 +2741,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("essential_genes", "Returns the first top_n rows (default 20) of a gene score table such as mageck_score output, which is already sorted most depleted first."),
     ("estimate_purity", "Returns the tumour fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name."),
     ("expected_contacts", "Returns a contact-matrix table of the same shape in which each cell holds the mean contact at its diagonal distance (the distance-decay expectation)."),
-    ("fasta", "Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a Table."),
+    ("fasta", "Streams a FASTA file (plain or gzip), or FASTA text, as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a Table."),
     ("fasta_stats", "Returns assembly-style statistics for a FASTA file: record count, total bases, min/max/mean/median length, N50, mean GC, and the per-record lengths and GC fractions."),
     ("fastq", "Streams a FASTQ file (plain or gzip) as records {id, description, seq, length, quality}; pass \"table\" or {table: true} for a Table instead."),
     ("fastq_stats", "Returns read-count, length (mean, median, N50, min, max) and mean Phred+33 base quality statistics for FASTQ text (not a path)."),

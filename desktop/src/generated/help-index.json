@@ -4988,13 +4988,13 @@
       "title": "fasta",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a Table.",
-      "body": "# fasta\n\nStreams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a Table.\n\n## Signature\n\n```biolang\nfasta(path, region_or_options?) → Stream|Table\n```\n\n## Example\n\n```biolang\nfasta(\"ref.fa\") |> map(|r| r.id) |> collect()  # → [\"chr1\", \"chr2\"]\n```\n\n**Returns:** `Stream|Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Streams a FASTA file (plain or gzip), or FASTA text, as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a Table.",
+      "body": "# fasta\n\nStreams a FASTA file (plain or gzip), or FASTA text, as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a Table.\n\n## Signature\n\n```biolang\nfasta(path, region_or_options?) → Stream|Table\n```\n\n## Example\n\n```biolang\nfasta(\"ref.fa\") |> map(|r| r.id) |> collect()  # → [\"chr1\", \"chr2\"]\n```\n\n**Returns:** `Stream|Table`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "fasta(path, region_or_options?) → Stream|Table",
       "example": "fasta(\"ref.fa\") |> map(|r| r.id) |> collect()  # → [\"chr1\", \"chr2\"]",
       "returnType": "Stream|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "fasta fasta(path, region_or_options?) → stream|table bio streams a fasta file (plain or gzip) as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a table."
+      "keywords": "fasta fasta(path, region_or_options?) → stream|table bio streams a fasta file (plain or gzip), or fasta text, as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a table."
     },
     {
       "id": "builtin:fasta_stats",
@@ -13080,13 +13080,13 @@
       "title": "read_fasta",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Read a FASTA file into a table, one row per record, with columns id, description, seq and length.",
-      "body": "# read_fasta\n\nRead a FASTA file into a table, one row per record, with columns id, description, seq and length.\n\n## Signature\n\n```biolang\nread_fasta(path, region?) → Table\n```\n\n## Example\n\n```biolang\nread_fasta(\"seqs.fa\")  # → Table[id, description, seq, length]\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Read a FASTA file, or FASTA text such as ncbi_sequence() gives, into a table, one row per record, with columns id, description, seq and length.",
+      "body": "# read_fasta\n\nRead a FASTA file, or FASTA text such as ncbi_sequence() gives, into a table, one row per record, with columns id, description, seq and length.\n\n## Signature\n\n```biolang\nread_fasta(path, region?) → Table\n```\n\n## Example\n\n```biolang\nread_fasta(\"seqs.fa\")  # → Table[id, description, seq, length]\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "read_fasta(path, region?) → Table",
       "example": "read_fasta(\"seqs.fa\")  # → Table[id, description, seq, length]",
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_fasta read_fasta(path, region?) → table bio read a fasta file into a table, one row per record, with columns id, description, seq and length."
+      "keywords": "read_fasta read_fasta(path, region?) → table bio read a fasta file, or fasta text such as ncbi_sequence() gives, into a table, one row per record, with columns id, description, seq and length."
     },
     {
       "id": "builtin:read_fastq",

@@ -47,11 +47,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Python: keyword arguments, sent as the record of options a function takes
   last: `bl.align(a, b, gap_open=-5)`. Sequences join with `+` and answer `in`,
   which was always False. Editors and type checkers know what each function
-  returns, and `help(bl.align)` says what it does.
+  returns, and `help(bl.align)` says what it does. `table["seq"]` is a column.
 - R: `bl_help("align")` shows a function's signature, what it does and an
   example, and `bl_help("phred")` lists the functions about a word.
 - C#: `table.Column<double>("score")` and `table.Column<Dna>("seq")` give a
-  column's values in that type.
+  column's values in that type, and `Wire.Letters(orf["protein"])` the letters
+  of a sequence inside a record.
+- `read_fasta()` and `fasta()` also take FASTA text, such as `ncbi_sequence()`
+  and `uniprot_fasta()` give: `read_fasta(ncbi_sequence("NM_007294"))`.
 
 ### Changed
 

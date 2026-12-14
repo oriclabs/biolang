@@ -18,6 +18,26 @@ fn tmp_path(name: &str) -> std::path::PathBuf {
 // FASTA
 // ════════════════════════════════════════════════════════════════
 
+/// What a database gives is read as a file with the same text is.
+#[test]
+fn fasta_text_is_read_as_a_file_is() {
+    let path = test_data_dir().join("test.fa");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        read_fasta_table(&text).unwrap(),
+        read_fasta_table(path.to_str().unwrap()).unwrap()
+    );
+    // Blank lines before the first header, as some servers send.
+    let Value::Table(table) = read_fasta_table("\n>a first\nAC\nGT\n").unwrap() else {
+        panic!("expected a table");
+    };
+    assert_eq!(table.rows.len(), 1);
+    assert_eq!(table.rows[0][0], Value::Str("a".into()));
+    assert_eq!(table.rows[0][3], Value::Int(4));
+    // A header alone is a file name, however odd.
+    assert!(read_fasta_table(">a").is_err());
+}
+
 #[test]
 fn test_fasta_stream_basic() {
     let path = test_data_dir().join("test.fa");

@@ -5946,7 +5946,7 @@
       "name": "fasta",
       "signature": "fasta(path, region_or_options?) → Stream|Table",
       "category": "bio",
-      "summary": "Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a Table.",
+      "summary": "Streams a FASTA file (plain or gzip), or FASTA text, as records {id, description, seq, length, gc}; a region like \"chr1:100-200\" (1-based, needs a .fai) reads just that slice and \"table\" or {table: true} returns a Table.",
       "parameters": [
         "path",
         "region_or_options?"
@@ -16281,7 +16281,7 @@
       "name": "read_fasta",
       "signature": "read_fasta(path, region?) → Table",
       "category": "bio",
-      "summary": "Read a FASTA file into a table, one row per record, with columns id, description, seq and length.",
+      "summary": "Read a FASTA file, or FASTA text such as ncbi_sequence() gives, into a table, one row per record, with columns id, description, seq and length.",
       "parameters": [
         "path",
         "region?"

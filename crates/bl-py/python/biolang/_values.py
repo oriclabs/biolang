@@ -202,6 +202,15 @@ class Table:
         index = self.columns.index(name)
         return [row[index] for row in self.rows]
 
+    def __getitem__(self, name: str) -> list:
+        """One column's values, as ``column()`` gives them: ``reads["quality"]``.
+        Raises ``KeyError`` if the table has no such column."""
+        if not isinstance(name, str):
+            raise TypeError("a table is indexed by a column's name; its rows are in .rows")
+        if name not in self.columns:
+            raise KeyError(f"no column {name!r}; the table has {', '.join(self.columns)}")
+        return self.column(name)
+
     def to_pandas(self):
         """A pandas DataFrame with the same columns; nil is ``None``, or NaN in
         a numeric column. Needs pandas installed."""

@@ -3193,7 +3193,7 @@ func (s *Session) Factorial(n any) (any, error) {
 	return s.Call("factorial", n)
 }
 
-// Fasta calls the BioLang builtin fasta. Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
+// Fasta calls the BioLang builtin fasta. Streams a FASTA file (plain or gzip), or FASTA text, as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
 //
 //	fasta(path, region_or_options?) → Stream|Table
 //
@@ -8866,7 +8866,7 @@ func (s *Session) ReadF64Matrix(path any) (any, error) {
 	return s.Call("read_f64_matrix", path)
 }
 
-// ReadFasta calls the BioLang builtin read_fasta. Read a FASTA file into a table, one row per record, with columns id, description, seq and length.
+// ReadFasta calls the BioLang builtin read_fasta. Read a FASTA file, or FASTA text such as ncbi_sequence() gives, into a table, one row per record, with columns id, description, seq and length.
 //
 //	read_fasta(path, region?) → Table
 //

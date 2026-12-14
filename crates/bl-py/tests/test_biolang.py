@@ -50,6 +50,13 @@ class ModuleFunctions(unittest.TestCase):
             bl.align("ACGT", "ACG", gap_opn=-5)
         self.assertIn("gap_opn", str(caught.exception))
 
+    def test_an_option_may_be_called_function(self):
+        # It goes to the builtin, which says that it does not know it.
+        with self.assertRaisesRegex(bl.BioLangError, "function"):
+            bl.align("ACGT", "ACGA", function=1)
+        with self.assertRaisesRegex(bl.BioLangError, "function"):
+            bl.call("align", "ACGT", "ACGA", function=1)
+
     def test_help_is_the_builtins_own(self):
         self.assertIn("align(seq1, seq2", bl.align.__doc__)
         self.assertIn('"blosum62"', bl.align.__doc__)
@@ -115,6 +122,15 @@ class Values(unittest.TestCase):
         with self.assertRaises(bl.BioLangError) as caught:
             self.session["x"] = bl.DNA("ACGZ")
         self.assertIn("'Z'", caught.exception.message)
+
+    def test_a_table_is_indexed_by_column(self):
+        table = bl.Table(["gene", "n"], [["TP53", 1], ["MYC", 2]])
+        self.assertEqual(table["n"], [1, 2])
+        with self.assertRaisesRegex(KeyError, "no column 'count'; the table has gene, n"):
+            table["count"]
+        with self.assertRaises(TypeError):
+            table[0]
+        self.assertEqual(bl.read_fasta(">a\nACGT\n")["seq"], [bl.DNA("ACGT")])
 
     def test_a_table_round_trips(self):
         table = bl.Table(["gene", "n"], [["TP53", 1], ["MYC", None]])

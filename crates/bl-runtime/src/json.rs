@@ -183,6 +183,25 @@ fn compressed(path: &str) -> bool {
     path.ends_with(".gz") || path.ends_with(".bgz")
 }
 
+/// Everything a decompressor gives. The size of the compressed file says little
+/// about it, so there must be memory for each piece.
+#[cfg(feature = "files")]
+fn read_all(
+    mut reader: impl Read,
+    failed: impl Fn(std::io::Error) -> BioLangError,
+) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let mut piece = vec![0; 256 * 1024];
+    loop {
+        let count = reader.read(&mut piece).map_err(&failed)?;
+        if count == 0 {
+            return Ok(bytes);
+        }
+        bl_core::memory::room_for(&mut bytes, count, "what read_json() decompressed")?;
+        bytes.extend_from_slice(&piece[..count]);
+    }
+}
+
 #[cfg(feature = "files")]
 fn builtin_read_json(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "read_json")?;
@@ -191,12 +210,11 @@ fn builtin_read_json(args: Vec<Value>) -> Result<Value> {
         BioLangError::runtime(ErrorKind::IOError, format!("read_json() failed: {e}"), None)
     };
     let content = if compressed(path) {
-        let mut text = String::new();
         let file = bl_core::disk::File::open(path).map_err(failed)?;
-        flate2::read::MultiGzDecoder::new(std::io::BufReader::new(file))
-            .read_to_string(&mut text)
-            .map_err(failed)?;
-        text
+        let reader = flate2::read::MultiGzDecoder::new(std::io::BufReader::new(file));
+        let bytes = read_all(reader, failed)?;
+        String::from_utf8(bytes)
+            .map_err(|e| failed(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))?
     } else {
         bl_core::disk::read_to_string(path).map_err(failed)?
     };

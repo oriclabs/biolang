@@ -3649,7 +3649,7 @@ public sealed partial class Session
     public JsonNode? Factorial(JsonNode? n) =>
         InvokeBuiltin("factorial", 1, [n]);
 
-    /// <summary>Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.</summary>
+    /// <summary>Streams a FASTA file (plain or gzip), or FASTA text, as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.</summary>
     /// <remarks>
     /// <para>BioLang: <c>fasta(path, region_or_options?) → Stream|Table</c></para>
     /// <code>
@@ -10048,7 +10048,7 @@ public sealed partial class Session
     public JsonNode? ReadF64Matrix(JsonNode? path) =>
         InvokeBuiltin("read_f64_matrix", 1, [path]);
 
-    /// <summary>Read a FASTA file into a table, one row per record, with columns id, description, seq and length.</summary>
+    /// <summary>Read a FASTA file, or FASTA text such as ncbi_sequence() gives, into a table, one row per record, with columns id, description, seq and length.</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_fasta(path, region?) → Table</c></para>
     /// <code>

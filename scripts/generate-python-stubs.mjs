@@ -118,7 +118,7 @@ const out = [
   "def eval(source: str) -> Any:",
   '    """Runs BioLang source in the shared session."""',
   "",
-  "def call(function: str, *args: Any, **options: Any) -> Any:",
+  "def call(function: str, /, *args: Any, **options: Any) -> Any:",
   '    """Calls a builtin by name in the shared session."""',
   "",
   "# A builtin added after this file was generated, or one whose name Python",

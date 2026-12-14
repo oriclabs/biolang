@@ -24,7 +24,7 @@ def session() -> Session:
 def eval(source: str) -> Any:
     """Runs BioLang source in the shared session."""
 
-def call(function: str, *args: Any, **options: Any) -> Any:
+def call(function: str, /, *args: Any, **options: Any) -> Any:
     """Calls a builtin by name in the shared session."""
 
 # A builtin added after this file was generated, or one whose name Python
@@ -1762,7 +1762,7 @@ def factorial(n: Any, /, **named: Any) -> Any:
 def fasta(path: Any, region_or_options: Any = ..., /, **named: Any) -> Any:
     """fasta(path, region_or_options?) → Stream|Table
 
-    Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
+    Streams a FASTA file (plain or gzip), or FASTA text, as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
 
     Example (BioLang):
 
@@ -4915,7 +4915,7 @@ def read_f64_matrix(path: Any, /, **named: Any) -> Any:
 def read_fasta(path: Any, region: Any = ..., /, **named: Any) -> Table:
     """read_fasta(path, region?) → Table
 
-    Read a FASTA file into a table, one row per record, with columns id, description, seq and length.
+    Read a FASTA file, or FASTA text such as ncbi_sequence() gives, into a table, one row per record, with columns id, description, seq and length.
 
     Example (BioLang):
 
