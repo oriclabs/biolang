@@ -31,6 +31,32 @@ class ModuleFunctions(unittest.TestCase):
         with self.assertRaises(AttributeError):
             bl.DNA("A").no_such_builtin
 
+    def test_sequences_join_and_are_searched(self):
+        self.assertEqual(bl.DNA("ATG") + bl.DNA("C"), bl.DNA("ATGC"))
+        self.assertEqual("GG" + bl.DNA("ATG") + "C", bl.DNA("GGATGC"))
+        self.assertIn("TG", bl.DNA("ATGC"))
+        self.assertIn(bl.DNA("TG"), bl.DNA("ATGC"))
+        self.assertNotIn("GT", bl.DNA("ATGC"))
+        with self.assertRaises(TypeError):
+            bl.DNA("ATG") + bl.RNA("AUG")
+
+    def test_keyword_arguments_are_the_options_record(self):
+        placed = bl.align("ACGTACGT", "ACGTTACGT", "global", 2, -1, -2, -5)
+        self.assertEqual(bl.align("ACGTACGT", "ACGTTACGT", gap_open=-5), placed)
+        self.assertEqual(bl.call("align", "ACGTACGT", "ACGTTACGT", gap_open=-5), placed)
+        self.assertEqual(bl.DNA("ACGTACGT").align("ACGTTACGT", gap_open=-5), placed)
+        self.assertEqual(bl.gc_content(bl.DNA("GCNN"), ambiguous="count"), 0.5)
+        with self.assertRaises(bl.BioLangError) as caught:
+            bl.align("ACGT", "ACG", gap_opn=-5)
+        self.assertIn("gap_opn", str(caught.exception))
+
+    def test_help_is_the_builtins_own(self):
+        self.assertIn("align(seq1, seq2", bl.align.__doc__)
+        self.assertIn('"blosum62"', bl.align.__doc__)
+
+    def test_a_list_of_sequences_gives_a_list(self):
+        self.assertEqual(bl.gc_content([bl.DNA("GC"), bl.DNA("AT")]), [1.0, 0.0])
+
     def test_an_unknown_name_is_an_attribute_error(self):
         with self.assertRaises(AttributeError):
             bl.no_such_builtin

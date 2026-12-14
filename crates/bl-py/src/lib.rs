@@ -505,17 +505,24 @@ impl Session {
     /// Calls a builtin, or a function this session defined, with Python
     /// values as its arguments. The function is a name, or a function value
     /// BioLang gave back (`s.eval("|x| x * 2")`).
-    #[pyo3(signature = (function, *args))]
+    ///
+    /// Keyword arguments are the record of options many builtins take last:
+    /// `s.call("align", a, b, gap_open=-5)` is `align(a, b, {gap_open: -5})`.
+    #[pyo3(signature = (function, *args, **options))]
     fn call(
         &self,
         py: Python<'_>,
         function: &Bound<'_, PyAny>,
         args: &Bound<'_, PyTuple>,
+        options: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<PyObject> {
-        let arguments = args
+        let mut arguments = args
             .iter()
             .map(|arg| from_python(&arg, 0))
             .collect::<PyResult<Vec<_>>>()?;
+        if let Some(options) = options.filter(|options| !options.is_empty()) {
+            arguments.push(from_python(options.as_any(), 0)?);
+        }
         if let Ok(name) = function.extract::<String>() {
             return self.run(py, move |interpreter| {
                 bl_embed::call_function(interpreter, &name, arguments)

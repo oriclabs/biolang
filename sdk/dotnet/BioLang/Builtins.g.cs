@@ -126,7 +126,7 @@ public sealed partial class Session
     public double Aic(JsonNode? logLikelihood, JsonNode? k) =>
         ReturnType.Float("aic", InvokeBuiltin("aic", 2, [logLikelihood, k]));
 
-    /// <summary>Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62".</summary>
+    /// <summary>Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62". A record in place of the settings changes only those it names: {gap_open: -5}.</summary>
     /// <remarks>
     /// <para>BioLang: <c>align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}</c></para>
     /// <code>
@@ -3487,7 +3487,7 @@ public sealed partial class Session
     public JsonNode? Error(JsonNode? message) =>
         InvokeBuiltin("error", 1, [message]);
 
-    /// <summary>Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string.</summary>
+    /// <summary>Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string; with a list of them, one for each.</summary>
     /// <remarks>
     /// <para>BioLang: <c>error_rate(quality) → Float</c></para>
     /// </remarks>
@@ -4256,7 +4256,7 @@ public sealed partial class Session
     public Table GcBias(JsonNode? seqOrPath, JsonNode? window = null) =>
         ReturnType.Table("gc_bias", InvokeBuiltin("gc_bias", 1, [seqOrPath, window]));
 
-    /// <summary>Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead.</summary>
+    /// <summary>Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead. With a list of sequences, returns one fraction for each.</summary>
     /// <remarks>
     /// <para>BioLang: <c>gc_content(seq, {ambiguous}?) → Float</c></para>
     /// <code>
@@ -6064,7 +6064,7 @@ public sealed partial class Session
     public bool IupacMatch(JsonNode? seq, JsonNode? pattern) =>
         ReturnType.Bool("iupac_match", InvokeBuiltin("iupac_match", 2, [seq, pattern]));
 
-    /// <summary>Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA string, overlapping matches included, case-insensitive.</summary>
+    /// <summary>Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA or RNA sequence, overlapping matches included, case-insensitive; U counts as T.</summary>
     /// <remarks>
     /// <para>BioLang: <c>iupac_scan(seq, pattern) → List[Int]</c></para>
     /// </remarks>
@@ -7123,7 +7123,7 @@ public sealed partial class Session
     public JsonNode? Max(JsonNode? values, params JsonNode?[]? more) =>
         InvokeVariadic("max", [values], more);
 
-    /// <summary>Returns the highest Phred score in a Quality value or a Phred+33 quality string.</summary>
+    /// <summary>Returns the highest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.</summary>
     /// <remarks>
     /// <para>BioLang: <c>max_phred(quality) → Int</c></para>
     /// </remarks>
@@ -7179,7 +7179,7 @@ public sealed partial class Session
     public double Mean(JsonNode? list) =>
         ReturnType.Float("mean", InvokeBuiltin("mean", 1, [list]));
 
-    /// <summary>Mean Phred quality score of a quality string.</summary>
+    /// <summary>Mean Phred quality score of a quality string; with a list of them, one score for each.</summary>
     /// <remarks>
     /// <para>BioLang: <c>mean_phred(quality) → Float</c></para>
     /// </remarks>
@@ -7283,7 +7283,7 @@ public sealed partial class Session
     public JsonNode? Min(JsonNode? values, params JsonNode?[]? more) =>
         InvokeVariadic("min", [values], more);
 
-    /// <summary>Returns the lowest Phred score in a Quality value or a Phred+33 quality string.</summary>
+    /// <summary>Returns the lowest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.</summary>
     /// <remarks>
     /// <para>BioLang: <c>min_phred(quality) → Int</c></para>
     /// </remarks>
@@ -9439,7 +9439,7 @@ public sealed partial class Session
     public JsonArray Pwm(JsonNode? sequences) =>
         ReturnType.List("pwm", InvokeBuiltin("pwm", 1, [sequences]));
 
-    /// <summary>Builds a position weight matrix from equal-length DNA strings and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).</summary>
+    /// <summary>Builds a position weight matrix from equal-length DNA or RNA sequences and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).</summary>
     /// <remarks>
     /// <para>BioLang: <c>pwm_from_seqs(seqs) → Table</c></para>
     /// </remarks>
@@ -10136,7 +10136,7 @@ public sealed partial class Session
     public Table ReadHmmer(JsonNode? path) =>
         ReturnType.Table("read_hmmer", InvokeBuiltin("read_hmmer", 1, [path]));
 
-    /// <summary>Reads a JSON file and returns its contents as BioLang values (objects as records, arrays as lists).</summary>
+    /// <summary>Reads a JSON file, also one compressed as .gz, and returns its contents as BioLang values (objects as records, arrays as lists).</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_json(path) → Value</c></para>
     /// </remarks>
@@ -10331,7 +10331,7 @@ public sealed partial class Session
     public Table ReadXpt(JsonNode? path, JsonNode? dataset = null) =>
         ReturnType.Table("read_xpt", InvokeBuiltin("read_xpt", 1, [path, dataset]));
 
-    /// <summary>Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.</summary>
+    /// <summary>Fold a list, or the rows of a table, into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.</summary>
     /// <remarks>
     /// <para>BioLang: <c>reduce(list, fn, init?) → Value</c></para>
     /// <code>
@@ -13647,7 +13647,7 @@ public sealed partial class Session
     public string TrimLeft(JsonNode? str) =>
         ReturnType.Str("trim_left", InvokeBuiltin("trim_left", 1, [str]));
 
-    /// <summary>With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.</summary>
+    /// <summary>With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with a read or a table of reads, trims quality, sequence and length together; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.</summary>
     /// <remarks>
     /// <para>BioLang: <c>trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record</c></para>
     /// </remarks>
@@ -14605,7 +14605,7 @@ public sealed partial class Session
     public string WriteHtml(JsonNode? value, JsonNode? path) =>
         ReturnType.Str("write_html", InvokeBuiltin("write_html", 2, [value, path]));
 
-    /// <summary>Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects.</summary>
+    /// <summary>Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects. A name ending in .gz is compressed.</summary>
     /// <remarks>
     /// <para>BioLang: <c>write_json(value, path) → Nil</c></para>
     /// </remarks>

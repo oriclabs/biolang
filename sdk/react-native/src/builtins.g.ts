@@ -76,7 +76,7 @@ export interface BioLangBuiltins {
    */
   aic(logLikelihood: unknown, k: unknown): BioJsValue;
   /**
-   * Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62".
+   * Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62". A record in place of the settings changes only those it names: {gap_open: -5}.
    *
    * BioLang: `align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}`
    *
@@ -2129,7 +2129,7 @@ export interface BioLangBuiltins {
    */
   error(message: unknown): BioJsValue;
   /**
-   * Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string.
+   * Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string; with a list of them, one for each.
    *
    * BioLang: `error_rate(quality) → Float`
    */
@@ -2608,7 +2608,7 @@ export interface BioLangBuiltins {
    */
   gcBias(seqOrPath: unknown, window?: unknown): BioJsValue;
   /**
-   * Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead.
+   * Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead. With a list of sequences, returns one fraction for each.
    *
    * BioLang: `gc_content(seq, {ambiguous}?) → Float`
    *
@@ -3716,7 +3716,7 @@ export interface BioLangBuiltins {
    */
   iupacMatch(seq: unknown, pattern: unknown): BioJsValue;
   /**
-   * Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA string, overlapping matches included, case-insensitive.
+   * Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA or RNA sequence, overlapping matches included, case-insensitive; U counts as T.
    *
    * BioLang: `iupac_scan(seq, pattern) → List[Int]`
    */
@@ -4378,7 +4378,7 @@ export interface BioLangBuiltins {
    */
   max(values: unknown, ...more: unknown[]): BioJsValue;
   /**
-   * Returns the highest Phred score in a Quality value or a Phred+33 quality string.
+   * Returns the highest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.
    *
    * BioLang: `max_phred(quality) → Int`
    */
@@ -4417,7 +4417,7 @@ export interface BioLangBuiltins {
    */
   mean(list: unknown): BioJsValue;
   /**
-   * Mean Phred quality score of a quality string.
+   * Mean Phred quality score of a quality string; with a list of them, one score for each.
    *
    * BioLang: `mean_phred(quality) → Float`
    */
@@ -4484,7 +4484,7 @@ export interface BioLangBuiltins {
    */
   min(values: unknown, ...more: unknown[]): BioJsValue;
   /**
-   * Returns the lowest Phred score in a Quality value or a Phred+33 quality string.
+   * Returns the lowest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.
    *
    * BioLang: `min_phred(quality) → Int`
    */
@@ -5810,7 +5810,7 @@ export interface BioLangBuiltins {
    */
   pwm(sequences: unknown): BioJsValue;
   /**
-   * Builds a position weight matrix from equal-length DNA strings and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).
+   * Builds a position weight matrix from equal-length DNA or RNA sequences and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).
    *
    * BioLang: `pwm_from_seqs(seqs) → Table`
    */
@@ -6259,7 +6259,7 @@ export interface BioLangBuiltins {
    */
   readHmmer(path: unknown): BioJsValue;
   /**
-   * Reads a JSON file and returns its contents as BioLang values (objects as records, arrays as lists).
+   * Reads a JSON file, also one compressed as .gz, and returns its contents as BioLang values (objects as records, arrays as lists).
    *
    * BioLang: `read_json(path) → Value`
    */
@@ -6385,7 +6385,7 @@ export interface BioLangBuiltins {
    */
   readXpt(path: unknown, dataset?: unknown): BioJsValue;
   /**
-   * Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
+   * Fold a list, or the rows of a table, into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
    *
    * BioLang: `reduce(list, fn, init?) → Value`
    *
@@ -8535,7 +8535,7 @@ export interface BioLangBuiltins {
    */
   trimLeft(str: unknown): BioJsValue;
   /**
-   * With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
+   * With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with a read or a table of reads, trims quality, sequence and length together; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
    *
    * BioLang: `trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record`
    * @param threshold Optional.
@@ -9146,7 +9146,7 @@ export interface BioLangBuiltins {
    */
   writeHtml(value: unknown, path: unknown): BioJsValue;
   /**
-   * Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects.
+   * Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects. A name ending in .gz is compressed.
    *
    * BioLang: `write_json(value, path) → Nil`
    */

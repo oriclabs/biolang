@@ -72,6 +72,49 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
     }
 }
 
+/// The letters of a sequence, given as text or as DNA or RNA.
+fn require_seq<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
+    match val {
+        Value::Str(s) => Ok(s.as_str()),
+        Value::DNA(s) | Value::RNA(s) => Ok(s.data.as_str()),
+        other => Err(BioLangError::type_error(
+            format!(
+                "{func}() needs a sequence (Str, DNA or RNA), got {}",
+                other.type_of()
+            ),
+            None,
+        )),
+    }
+}
+
+/// The sequences of a list. An item that is none is named by its place.
+fn require_seqs<'a>(val: &'a Value, func: &str, what: &str) -> Result<Vec<&'a str>> {
+    let Value::List(items) = val else {
+        return Err(BioLangError::type_error(
+            format!(
+                "{func}() {what} must be a list of sequences, got {}",
+                val.type_of()
+            ),
+            None,
+        ));
+    };
+    items
+        .iter()
+        .enumerate()
+        .map(|(i, v)| match v {
+            Value::Str(s) => Ok(s.as_str()),
+            Value::DNA(s) | Value::RNA(s) => Ok(s.data.as_str()),
+            other => Err(BioLangError::type_error(
+                format!(
+                    "{func}() {what} must be sequences (Str, DNA or RNA), but item {i} is {}",
+                    other.type_of()
+                ),
+                None,
+            )),
+        })
+        .collect()
+}
+
 fn require_table<'a>(val: &'a Value, func: &str) -> Result<&'a Table> {
     match val {
         Value::Table(t) => Ok(t),
@@ -88,7 +131,8 @@ fn iupac_matches(ch: u8) -> &'static [u8] {
         b'A' => b"A",
         b'C' => b"C",
         b'G' => b"G",
-        b'T' => b"T",
+        // U in RNA is read as T, in the pattern and in the sequence.
+        b'T' | b'U' => b"T",
         b'R' => b"AG",
         b'Y' => b"CT",
         b'S' => b"GC",
@@ -105,7 +149,10 @@ fn iupac_matches(ch: u8) -> &'static [u8] {
 }
 
 fn iupac_match_base(seq_base: u8, pattern_base: u8) -> bool {
-    let sb = seq_base.to_ascii_uppercase();
+    let sb = match seq_base.to_ascii_uppercase() {
+        b'U' => b'T',
+        base => base,
+    };
     iupac_matches(pattern_base).contains(&sb)
 }
 
@@ -171,7 +218,7 @@ fn fisher_two_sided(a: u64, b: u64, c: u64, d: u64) -> f64 {
 // ── iupac_scan ────────────────────────────────────────────────────────
 
 fn builtin_iupac_scan(args: Vec<Value>) -> Result<Value> {
-    let seq = require_str(&args[0], "iupac_scan")?;
+    let seq = require_seq(&args[0], "iupac_scan")?;
     let pattern = require_str(&args[1], "iupac_scan")?;
     let positions = scan_iupac(seq, pattern);
     Ok(Value::List(
@@ -186,24 +233,7 @@ fn builtin_iupac_scan(args: Vec<Value>) -> Result<Value> {
 // ── pwm_from_seqs ─────────────────────────────────────────────────────
 
 fn builtin_pwm_from_seqs(args: Vec<Value>) -> Result<Value> {
-    let seqs: Vec<String> = match &args[0] {
-        Value::List(l) => l
-            .iter()
-            .map(|v| match v {
-                Value::Str(s) => Ok(s.clone()),
-                _ => Err(BioLangError::type_error(
-                    "pwm_from_seqs() sequences must be List[Str]",
-                    None,
-                )),
-            })
-            .collect::<Result<_>>()?,
-        _ => {
-            return Err(BioLangError::type_error(
-                "pwm_from_seqs() requires List[Str]",
-                None,
-            ))
-        }
-    };
+    let seqs = require_seqs(&args[0], "pwm_from_seqs", "sequences")?;
 
     if seqs.is_empty() {
         return Ok(Value::Table(Table::new(
@@ -238,7 +268,7 @@ fn builtin_pwm_from_seqs(args: Vec<Value>) -> Result<Value> {
                 b'A' => 0,
                 b'C' => 1,
                 b'G' => 2,
-                b'T' => 3,
+                b'T' | b'U' => 3,
                 _ => continue,
             };
             counts[i][idx] += 1.0;
@@ -284,7 +314,7 @@ fn builtin_pwm_from_seqs(args: Vec<Value>) -> Result<Value> {
 // ── pwm_scan ──────────────────────────────────────────────────────────
 
 fn builtin_pwm_scan(args: Vec<Value>) -> Result<Value> {
-    let seq = require_str(&args[0], "pwm_scan")?;
+    let seq = require_seq(&args[0], "pwm_scan")?;
     let pwm = require_table(&args[1], "pwm_scan")?;
     let threshold = if args.len() > 2 {
         to_f64(&args[2]).unwrap_or(0.8)
@@ -352,7 +382,7 @@ fn builtin_pwm_scan(args: Vec<Value>) -> Result<Value> {
                     b'A' => 0,
                     b'C' => 1,
                     b'G' => 2,
-                    b'T' => 3,
+                    b'T' | b'U' => 3,
                     _ => return 0.0,
                 };
                 w[idx]
@@ -438,42 +468,8 @@ fn builtin_motif_consensus(args: Vec<Value>) -> Result<Value> {
 // ── motif_enrichment ──────────────────────────────────────────────────
 
 fn builtin_motif_enrichment(args: Vec<Value>) -> Result<Value> {
-    let fg_seqs: Vec<String> = match &args[0] {
-        Value::List(l) => l
-            .iter()
-            .map(|v| match v {
-                Value::Str(s) => Ok(s.clone()),
-                _ => Err(BioLangError::type_error(
-                    "motif_enrichment() fg_seqs must be List[Str]",
-                    None,
-                )),
-            })
-            .collect::<Result<_>>()?,
-        _ => {
-            return Err(BioLangError::type_error(
-                "motif_enrichment() first arg must be List[Str]",
-                None,
-            ))
-        }
-    };
-    let bg_seqs: Vec<String> = match &args[1] {
-        Value::List(l) => l
-            .iter()
-            .map(|v| match v {
-                Value::Str(s) => Ok(s.clone()),
-                _ => Err(BioLangError::type_error(
-                    "motif_enrichment() bg_seqs must be List[Str]",
-                    None,
-                )),
-            })
-            .collect::<Result<_>>()?,
-        _ => {
-            return Err(BioLangError::type_error(
-                "motif_enrichment() second arg must be List[Str]",
-                None,
-            ))
-        }
-    };
+    let fg_seqs = require_seqs(&args[0], "motif_enrichment", "fg_seqs")?;
+    let bg_seqs = require_seqs(&args[1], "motif_enrichment", "bg_seqs")?;
     let pattern = require_str(&args[2], "motif_enrichment")?;
 
     let fg_hits = fg_seqs
@@ -546,10 +542,7 @@ fn builtin_gc_bias(args: Vec<Value>) -> Result<Value> {
             ));
         }
     }
-    let seq = match &args[0] {
-        Value::DNA(s) | Value::RNA(s) => s.data.as_str(),
-        other => require_str(other, "gc_bias")?,
-    };
+    let seq = require_seq(&args[0], "gc_bias")?;
     let window: usize = crate::arguments::whole_or(args.get(1), 100, "gc_bias", "window")?.max(1);
 
     let bytes = seq.as_bytes();

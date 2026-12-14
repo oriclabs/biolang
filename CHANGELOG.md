@@ -39,6 +39,19 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `reduce()` goes over the rows of a table, as `map()` and `filter()` do.
 - `read_json()` and `write_json()` read and write compressed files, named
   `.gz`. `write_json()` wrote plain text under such a name.
+- `align()` takes its settings as a record, so a call names only those it
+  changes: `align(a, b, {gap_open: -5})`.
+- `iupac_scan()`, `pwm_from_seqs()`, `pwm_scan()` and `motif_enrichment()` take
+  DNA and RNA as well as text, and read U as T. An item of a list that is not a
+  sequence is named by its place.
+- Python: keyword arguments, sent as the record of options a function takes
+  last: `bl.align(a, b, gap_open=-5)`. Sequences join with `+` and answer `in`,
+  which was always False. Editors and type checkers know what each function
+  returns, and `help(bl.align)` says what it does.
+- R: `bl_help("align")` shows a function's signature, what it does and an
+  example, and `bl_help("phred")` lists the functions about a word.
+- C#: `table.Column<double>("score")` and `table.Column<Dna>("seq")` give a
+  column's values in that type.
 
 ### Changed
 

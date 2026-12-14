@@ -157,3 +157,64 @@ fn a_decorator_that_does_not_exist_is_named_in_a_warning() {
         ]
     );
 }
+
+#[test]
+fn motif_functions_take_dna_and_rna() {
+    // The same answers for text, DNA and RNA; U is read as T.
+    for (one, two) in [
+        (r#""TATAAT""#, r#""TATGAT""#),
+        (r#"dna"TATAAT""#, r#"dna"TATGAT""#),
+        (r#"rna"UAUAAU""#, r#"rna"UAUGAU""#),
+    ] {
+        assert_eq!(shown(&format!(r#"iupac_scan({one}, "TATRAT")"#)), "[0]");
+        assert_eq!(
+            shown(&format!(
+                "let m = pwm_from_seqs([{one}, {two}])\n[nrow(m), pwm_scan({one}, m, 0.9) |> nrow()]"
+            )),
+            "[6, 1]"
+        );
+        assert_eq!(
+            shown(&format!(
+                r#"let e = motif_enrichment([{one}, {two}], ["GGGGGG"], "TATRAT")
+[e.fg_hits, e.bg_hits]"#
+            )),
+            "[2, 0]"
+        );
+    }
+    assert_eq!(
+        shown(r#"to_string(pwm_from_seqs([rna"UAU"])) == to_string(pwm_from_seqs(["TAT"]))"#),
+        "true"
+    );
+}
+
+#[test]
+fn a_missing_sequence_is_named_by_its_place() {
+    let message = try_run(r#"motif_enrichment(["ACGT", nil], ["ACGT"], "ACG")"#).unwrap_err();
+    assert!(
+        message.contains("fg_seqs must be sequences") && message.contains("item 1 is Nil"),
+        "{message}"
+    );
+}
+
+#[test]
+fn align_takes_its_settings_as_a_record() {
+    let same = |named: &str, placed: &str| {
+        assert_eq!(
+            shown(&format!(r#"align("HEAGAWGHEE", "PAWHEAE", {named})"#)),
+            shown(&format!(r#"align("HEAGAWGHEE", "PAWHEAE", {placed})"#)),
+            "{named}"
+        )
+    };
+    same("{gap_open: -5}", r#""global", 2, -1, -2, -5"#);
+    same("{match: 3}", r#""global", 3"#);
+    same("{mode: \"local\"}", r#""local""#);
+    same(
+        "{matrix: \"blosum62\", gap_open: -10, gap: -1}",
+        r#""global", 2, -1, -1, -10, "blosum62""#,
+    );
+    same("\"local\", {gap: -4}", r#""local", 2, -1, -4"#);
+    let message = try_run(r#"align("ACGT", "ACG", {gap_opn: -5})"#).unwrap_err();
+    assert!(message.contains("unknown option 'gap_opn'"), "{message}");
+    let message = try_run(r#"align("ACGT", "ACG", "local", {mode: "global"})"#).unwrap_err();
+    assert!(message.contains("given twice"), "{message}");
+}

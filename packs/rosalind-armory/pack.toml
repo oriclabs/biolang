@@ -21,7 +21,7 @@ version = "0.1.0"
 track = "bioinformatics-armory"
 description = "The Rosalind Bioinformatics Armory, all 15 problems: 14 solved and one partial."
 list_url = "https://rosalind.info/problems/list-view/?location=bioinformatics-armory"
-requires = ">=0.4"
+requires = ">=1.0"
 
 # Solutions are MIT, same as BioLang. Problem statements belong to Rosalind:
 # each file paraphrases Given/Return in a line or two and links to the source
@@ -87,7 +87,7 @@ url = "https://rosalind.info/problems/need/"
 status = "solved"
 network = true
 asserted = true
-note = "Reproduces the EMBOSS Needle score of 257 using align() with affine gaps (match 5, mismatch -4, gap_open -9, gap_extend -1). Asserted, but excluded from the hermetic CI gate because it fetches from NCBI."
+note = "Reproduces the EMBOSS Needle score of 257 using align() with affine gaps (match 5, mismatch -4, gap_open -9, gap_extend -1). It reads its two sequences from NCBI; CI checks the answer against recorded responses, and live in a separate job."
 topics = ["alignment"]
 
 [[problem]]

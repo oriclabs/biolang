@@ -67,6 +67,33 @@ internal static class ReturnType
         throw Wrong(builtin, "Record", value);
     }
 
+    // One cell of a table's column, for Table.Column<T>.
+    public static T? Cell<T>(string column, int row, JsonNode? cell)
+    {
+        var type = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
+        if (cell is null && default(T) is null) return default;
+        // A table made in C# may hold plain numbers; read them as the wire does.
+        if (cell is JsonValue value && !value.TryGetValue<JsonElement>(out _)) cell = JsonNode.Parse(Wire.ToJson(writer => Wire.WriteTo(writer, value)).Span[..^1]); // without its NUL
+        var place = $"column {column}, row {row}";
+        object read =
+            type == typeof(double) ? Float(place, cell)
+            : type == typeof(long) ? Int(place, cell)
+            : type == typeof(int) ? checked((int)Int(place, cell))
+            : type == typeof(bool) ? Bool(place, cell)
+            : type == typeof(string) ? Text(place, cell)
+            : type == typeof(Dna) ? DNA(place, cell)
+            : type == typeof(Rna) ? RNA(place, cell)
+            : type == typeof(Protein) ? Protein(place, cell)
+            : throw new NotSupportedException($"Column<{type.Name}>: use double, long, int, bool, string, Dna, Rna or Protein");
+        return (T)read;
+    }
+
+    private static string Text(string builtin, JsonNode? value) =>
+        (Tagged(value, "$dna") ?? Tagged(value, "$rna") ?? Tagged(value, "$protein") ?? value) is JsonValue v
+        && v.GetValueKind() == JsonValueKind.String
+            ? v.GetValue<string>()
+            : throw Wrong(builtin, "Str", value);
+
     private static string Letters(string builtin, string tag, string type, JsonNode? value) =>
         Tagged(value, tag) is JsonValue v && v.TryGetValue<string>(out var letters) ? letters : throw Wrong(builtin, type, value);
 
@@ -81,7 +108,8 @@ internal static class ReturnType
     private static bool IsInt(JsonElement number) => number.GetRawText().IndexOfAny(['.', 'e', 'E']) < 0;
 
     private static BioLangException Wrong(string builtin, string expected, JsonNode? value) =>
-        new("ReturnTypeError", $"{builtin} returned {TypeName(value)}, not {expected}", "");
+        // "nrow returned Str" of a builtin, "column gene, row 2 holds Nil" of a cell.
+        new("ReturnTypeError", $"{builtin} {(builtin.Contains(' ') ? "holds" : "returned")} {TypeName(value)}, not {expected}", "");
 
     // The BioLang type of a wire value, for the message.
     internal static string TypeName(JsonNode? value) => value switch

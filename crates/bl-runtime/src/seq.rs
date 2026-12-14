@@ -4241,11 +4241,53 @@ fn builtin_score_matrix(args: Vec<Value>) -> Result<Value> {
 /// cost of starting a gap. `gap_open` defaults to 0, which makes a gap of
 /// length L cost `L * gap` exactly as the previous linear scoring did, so
 /// existing callers are unaffected.
+/// align()'s arguments in order, from a call whose last one is a record of
+/// the scores to change: align(a, b, {gap_open: -5}).
+fn align_options(mut args: Vec<Value>) -> Result<Vec<Value>> {
+    const NAMES: [&str; 6] = ["mode", "match", "mismatch", "gap", "gap_open", "matrix"];
+    let options = match args.last() {
+        Some(Value::Record(map)) | Some(Value::Map(map)) if args.len() > 2 => map.clone(),
+        _ => return Ok(args),
+    };
+    args.pop();
+    let given = args.len();
+    for (name, value) in options.iter() {
+        let Some(place) = NAMES.iter().position(|known| known == name) else {
+            return Err(BioLangError::type_error(
+                format!(
+                    "align(): unknown option '{name}'; the options are {}",
+                    NAMES.join(", ")
+                ),
+                None,
+            ));
+        };
+        if place + 2 < given {
+            return Err(BioLangError::type_error(
+                format!("align(): {name} is given twice, by place and as an option"),
+                None,
+            ));
+        }
+        while args.len() <= place + 2 {
+            // What each is when it is left out.
+            args.push(match args.len() {
+                3 => Value::Int(2),
+                4 => Value::Int(-1),
+                5 => Value::Int(-2),
+                6 => Value::Int(0),
+                _ => Value::Nil,
+            });
+        }
+        args[place + 2] = value.clone();
+    }
+    Ok(args)
+}
+
 fn builtin_align(args: Vec<Value>) -> Result<Value> {
     use bl_core::bio_core::alignment::{
         align as core_align, AlignMode, AlignParams, SubstitutionMatrix,
     };
 
+    let args = align_options(args)?;
     let seq_a = get_seq_data_or_str(&args[0], "align")?;
     let seq_b = get_seq_data_or_str(&args[1], "align")?;
 

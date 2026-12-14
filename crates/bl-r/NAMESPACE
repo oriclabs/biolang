@@ -4,7 +4,7 @@ export(bl)
 export(bl_session, bl_close, bl_default_session)
 export(bl_eval, bl_call, bl_get, bl_assign)
 export(bl_dna, bl_rna, bl_protein, bl_as_set, bl_tuple)
-export(bl_version, bl_builtins)
+export(bl_version, bl_builtins, bl_help)
 
 S3method(print, bl_session)
 S3method(print, bl_dna)

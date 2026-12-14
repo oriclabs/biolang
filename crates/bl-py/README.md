@@ -105,6 +105,11 @@ with bl.Session() as s:
 - **The module-level functions** (`bl.gc_content(...)`, `bl.eval(...)`)
   share one session. Use `bl.call("name", ...)` for a builtin whose name the
   module uses itself (`eval`, `call`, `session`, `version`).
+- **Settings by name:** keyword arguments go to a function as the record of
+  options it takes last: `bl.align(a, b, gap_open=-5)`,
+  `bl.gc_content(seq, ambiguous="count")`.
+- **Help:** `help(bl.align)`, or `bl.align?` in Jupyter. Editors show the same,
+  with the type each function returns.
 
 ## In Jupyter
 

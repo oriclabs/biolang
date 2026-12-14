@@ -13,7 +13,7 @@ version = "0.1.0"
 track = "bioinformatics-textbook-track"
 description = "The Bioinformatics Textbook Track, all 124 problems, from pattern finding through assembly graphs to alignment."
 list_url = "https://rosalind.info/problems/list-view/?location=bioinformatics-textbook-track"
-requires = ">=0.4"
+requires = ">=1.9"
 
 license = "MIT"
 # Rosalind asks that solutions not be posted outside their site, so the

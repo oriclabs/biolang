@@ -112,6 +112,25 @@ if (!versionOnly) {
   }
 }
 
+// 1b2. What bl_help() shows in R (crates/bl-r/inst/builtins.tsv), likewise.
+if (!versionOnly) {
+  const help = ["crates/bl-r/inst/builtins.tsv"];
+  const dirtyBefore = await dirtyPaths(help);
+  await run("node", ["scripts/generate-r-help.mjs"], repositoryRoot);
+  const dirty = await dirtyPaths(help);
+  if (dirty.length) {
+    failures.push({
+      what: "R help",
+      fix: dirtyBefore.length
+        ? "the help is regenerated from your working tree, which has uncommitted changes; commit it with its sources"
+        : "node scripts/generate-r-help.mjs",
+      files: dirty,
+      corrected: true,
+      fromWorkingTree: dirtyBefore.length > 0,
+    });
+  }
+}
+
 // 1c. The .NET, Go and Dart SDKs' builtin methods, built from the same
 // metadata, and their conformance tables from sdk/conformance/cases.json.
 // Regenerated from the committed metadata without the CLI, so this runs under

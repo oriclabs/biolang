@@ -480,13 +480,13 @@
       "title": "align",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as \"blosum62\".",
-      "body": "# align\n\nAligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as \"blosum62\".\n\n## Signature\n\n```biolang\nalign(seq1, seq2, mode=\"global\", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}\n```\n\n## Example\n\n```biolang\nalign(dna\"ATCG\", dna\"ATGG\")  # → alignment record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 8",
+      "summary": "Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as \"blosum62\". A record in place of the settings changes only those it names: {gap_open: -5}.",
+      "body": "# align\n\nAligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as \"blosum62\". A record in place of the settings changes only those it names: {gap_open: -5}.\n\n## Signature\n\n```biolang\nalign(seq1, seq2, mode=\"global\", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}\n```\n\n## Example\n\n```biolang\nalign(dna\"ATCG\", dna\"ATGG\")  # → alignment record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 8",
       "signature": "align(seq1, seq2, mode=\"global\", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}",
       "example": "align(dna\"ATCG\", dna\"ATGG\")  # → alignment record",
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "align align(seq1, seq2, mode=\"global\", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b} bio aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, cigar and the gapped sequences; matrix names a substitution matrix such as \"blosum62\"."
+      "keywords": "align align(seq1, seq2, mode=\"global\", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b} bio aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, cigar and the gapped sequences; matrix names a substitution matrix such as \"blosum62\". a record in place of the settings changes only those it names: {gap_open: -5}."
     },
     {
       "id": "builtin:aligned_read",
@@ -4764,13 +4764,13 @@
       "title": "error_rate",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string.",
-      "body": "# error_rate\n\nReturns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string.\n\n## Signature\n\n```biolang\nerror_rate(quality) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string; with a list of them, one for each.",
+      "body": "# error_rate\n\nReturns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string; with a list of them, one for each.\n\n## Signature\n\n```biolang\nerror_rate(quality) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "error_rate(quality) → Float",
       "example": null,
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "error_rate error_rate(quality) → float bio returns the mean per-base error probability, 10^(-q/10) averaged over bases, of a quality value or a phred+33 quality string."
+      "keywords": "error_rate error_rate(quality) → float bio returns the mean per-base error probability, 10^(-q/10) averaged over bases, of a quality value or a phred+33 quality string; with a list of them, one for each."
     },
     {
       "id": "builtin:essential_genes",
@@ -5758,13 +5758,13 @@
       "title": "gc_content",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: \"count\"} divides by the full length instead.",
-      "body": "# gc_content\n\nFraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: \"count\"} divides by the full length instead.\n\n## Signature\n\n```biolang\ngc_content(seq, {ambiguous}?) → Float\n```\n\n## Example\n\n```biolang\ndna\"ATCGCG\" |> gc_content()  # → 0.667\n```\n\n**Returns:** `Float`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: \"count\"} divides by the full length instead. With a list of sequences, returns one fraction for each.",
+      "body": "# gc_content\n\nFraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: \"count\"} divides by the full length instead. With a list of sequences, returns one fraction for each.\n\n## Signature\n\n```biolang\ngc_content(seq, {ambiguous}?) → Float\n```\n\n## Example\n\n```biolang\ndna\"ATCGCG\" |> gc_content()  # → 0.667\n```\n\n**Returns:** `Float`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "gc_content(seq, {ambiguous}?) → Float",
       "example": "dna\"ATCGCG\" |> gc_content()  # → 0.667",
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "gc_content gc_content(seq, {ambiguous}?) → float bio fraction of known bases that are g or c, from 0.0 to 1.0. s counts as gc and w as not; n, other ambiguity codes and gaps are left out. {ambiguous: \"count\"} divides by the full length instead."
+      "keywords": "gc_content gc_content(seq, {ambiguous}?) → float bio fraction of known bases that are g or c, from 0.0 to 1.0. s counts as gc and w as not; n, other ambiguity codes and gaps are left out. {ambiguous: \"count\"} divides by the full length instead. with a list of sequences, returns one fraction for each."
     },
     {
       "id": "builtin:gc_per_read",
@@ -8096,13 +8096,13 @@
       "title": "iupac_scan",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA string, overlapping matches included, case-insensitive.",
-      "body": "# iupac_scan\n\nReturns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA string, overlapping matches included, case-insensitive.\n\n## Signature\n\n```biolang\niupac_scan(seq, pattern) → List[Int]\n```\n\n**Returns:** `List[Int]`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA or RNA sequence, overlapping matches included, case-insensitive; U counts as T.",
+      "body": "# iupac_scan\n\nReturns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA or RNA sequence, overlapping matches included, case-insensitive; U counts as T.\n\n## Signature\n\n```biolang\niupac_scan(seq, pattern) → List[Int]\n```\n\n**Returns:** `List[Int]`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "iupac_scan(seq, pattern) → List[Int]",
       "example": null,
       "returnType": "List[Int]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "iupac_scan iupac_scan(seq, pattern) → list[int] bio returns the 0-based start positions where an iupac pattern (n, r, y, ...) matches a dna string, overlapping matches included, case-insensitive."
+      "keywords": "iupac_scan iupac_scan(seq, pattern) → list[int] bio returns the 0-based start positions where an iupac pattern (n, r, y, ...) matches a dna or rna sequence, overlapping matches included, case-insensitive; u counts as t."
     },
     {
       "id": "builtin:jaccard",
@@ -9426,13 +9426,13 @@
       "title": "max_phred",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns the highest Phred score in a Quality value or a Phred+33 quality string.",
-      "body": "# max_phred\n\nReturns the highest Phred score in a Quality value or a Phred+33 quality string.\n\n## Signature\n\n```biolang\nmax_phred(quality) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns the highest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.",
+      "body": "# max_phred\n\nReturns the highest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.\n\n## Signature\n\n```biolang\nmax_phred(quality) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "max_phred(quality) → Int",
       "example": null,
       "returnType": "Int",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "max_phred max_phred(quality) → int bio returns the highest phred score in a quality value or a phred+33 quality string."
+      "keywords": "max_phred max_phred(quality) → int bio returns the highest phred score in a quality value or a phred+33 quality string; with a list of them, one for each."
     },
     {
       "id": "builtin:mb",
@@ -9496,13 +9496,13 @@
       "title": "mean_phred",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Mean Phred quality score of a quality string.",
-      "body": "# mean_phred\n\nMean Phred quality score of a quality string.\n\n## Signature\n\n```biolang\nmean_phred(quality) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Mean Phred quality score of a quality string; with a list of them, one score for each.",
+      "body": "# mean_phred\n\nMean Phred quality score of a quality string; with a list of them, one score for each.\n\n## Signature\n\n```biolang\nmean_phred(quality) → Float\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "mean_phred(quality) → Float",
       "example": null,
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "mean_phred mean_phred(quality) → float bio mean phred quality score of a quality string."
+      "keywords": "mean_phred mean_phred(quality) → float bio mean phred quality score of a quality string; with a list of them, one score for each."
     },
     {
       "id": "builtin:median",
@@ -9636,13 +9636,13 @@
       "title": "min_phred",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns the lowest Phred score in a Quality value or a Phred+33 quality string.",
-      "body": "# min_phred\n\nReturns the lowest Phred score in a Quality value or a Phred+33 quality string.\n\n## Signature\n\n```biolang\nmin_phred(quality) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns the lowest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.",
+      "body": "# min_phred\n\nReturns the lowest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.\n\n## Signature\n\n```biolang\nmin_phred(quality) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "min_phred(quality) → Int",
       "example": null,
       "returnType": "Int",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "min_phred min_phred(quality) → int bio returns the lowest phred score in a quality value or a phred+33 quality string."
+      "keywords": "min_phred min_phred(quality) → int bio returns the lowest phred score in a quality value or a phred+33 quality string; with a list of them, one for each."
     },
     {
       "id": "builtin:minimizers",
@@ -12324,13 +12324,13 @@
       "title": "pwm_from_seqs",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Builds a position weight matrix from equal-length DNA strings and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).",
-      "body": "# pwm_from_seqs\n\nBuilds a position weight matrix from equal-length DNA strings and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).\n\n## Signature\n\n```biolang\npwm_from_seqs(seqs) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Builds a position weight matrix from equal-length DNA or RNA sequences and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).",
+      "body": "# pwm_from_seqs\n\nBuilds a position weight matrix from equal-length DNA or RNA sequences and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).\n\n## Signature\n\n```biolang\npwm_from_seqs(seqs) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "pwm_from_seqs(seqs) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "pwm_from_seqs pwm_from_seqs(seqs) → table bio builds a position weight matrix from equal-length dna strings and returns a table with pos (0-based) and log2-odds weights a, c, g, t against a uniform background (pseudocount 0.25)."
+      "keywords": "pwm_from_seqs pwm_from_seqs(seqs) → table bio builds a position weight matrix from equal-length dna or rna sequences and returns a table with pos (0-based) and log2-odds weights a, c, g, t against a uniform background (pseudocount 0.25)."
     },
     {
       "id": "builtin:pwm_scan",
@@ -13178,13 +13178,13 @@
       "title": "read_json",
       "category": "data",
       "collection": "Runtime builtins",
-      "summary": "Reads a JSON file and returns its contents as BioLang values (objects as records, arrays as lists).",
-      "body": "# read_json\n\nReads a JSON file and returns its contents as BioLang values (objects as records, arrays as lists).\n\n## Signature\n\n```biolang\nread_json(path) → Value\n```\n\n**Returns:** `Value`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Reads a JSON file, also one compressed as .gz, and returns its contents as BioLang values (objects as records, arrays as lists).",
+      "body": "# read_json\n\nReads a JSON file, also one compressed as .gz, and returns its contents as BioLang values (objects as records, arrays as lists).\n\n## Signature\n\n```biolang\nread_json(path) → Value\n```\n\n**Returns:** `Value`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "read_json(path) → Value",
       "example": null,
       "returnType": "Value",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_json read_json(path) → value data reads a json file and returns its contents as biolang values (objects as records, arrays as lists)."
+      "keywords": "read_json read_json(path) → value data reads a json file, also one compressed as .gz, and returns its contents as biolang values (objects as records, arrays as lists)."
     },
     {
       "id": "builtin:read_length_hist",
@@ -13430,13 +13430,13 @@
       "title": "reduce",
       "category": "hof",
       "collection": "Runtime builtins",
-      "summary": "Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.",
-      "body": "# reduce\n\nFold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.\n\n## Signature\n\n```biolang\nreduce(list, fn, init?) → Value\n```\n\n## Example\n\n```biolang\n[1,2,3] |> reduce(|a,b| a + b)  # → 6\n```\n\n**Returns:** `Value`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Fold a list, or the rows of a table, into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.",
+      "body": "# reduce\n\nFold a list, or the rows of a table, into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.\n\n## Signature\n\n```biolang\nreduce(list, fn, init?) → Value\n```\n\n## Example\n\n```biolang\n[1,2,3] |> reduce(|a,b| a + b)  # → 6\n```\n\n**Returns:** `Value`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "reduce(list, fn, init?) → Value",
       "example": "[1,2,3] |> reduce(|a,b| a + b)  # → 6",
       "returnType": "Value",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "reduce reduce(list, fn, init?) → value hof fold a list into one value. the function takes the running value and the next element; it starts from init, or from the first element when init is left out."
+      "keywords": "reduce reduce(list, fn, init?) → value hof fold a list, or the rows of a table, into one value. the function takes the running value and the next element; it starts from init, or from the first element when init is left out."
     },
     {
       "id": "builtin:ref",
@@ -17448,13 +17448,13 @@
       "title": "trim_quality",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.",
-      "body": "# trim_quality\n\nWith a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.\n\n## Signature\n\n```biolang\ntrim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record\n```\n\n**Returns:** `Str|Quality|Record`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with a read or a table of reads, trims quality, sequence and length together; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.",
+      "body": "# trim_quality\n\nWith a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with a read or a table of reads, trims quality, sequence and length together; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.\n\n## Signature\n\n```biolang\ntrim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record\n```\n\n**Returns:** `Str|Quality|Record`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record",
       "example": null,
       "returnType": "Str|Quality|Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "trim_quality trim_quality(input, output_or_threshold, threshold?) → str|quality|record bio with a quality string or quality and a phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}."
+      "keywords": "trim_quality trim_quality(input, output_or_threshold, threshold?) → str|quality|record bio with a quality string or quality and a phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with a read or a table of reads, trims quality, sequence and length together; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}."
     },
     {
       "id": "builtin:trim_reads",
@@ -18624,13 +18624,13 @@
       "title": "write_json",
       "category": "data",
       "collection": "Runtime builtins",
-      "summary": "Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects.",
-      "body": "# write_json\n\nWrites a value to a file as indented JSON and returns nil; tables become arrays of row objects.\n\n## Signature\n\n```biolang\nwrite_json(value, path) → Nil\n```\n\n**Returns:** `Nil`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects. A name ending in .gz is compressed.",
+      "body": "# write_json\n\nWrites a value to a file as indented JSON and returns nil; tables become arrays of row objects. A name ending in .gz is compressed.\n\n## Signature\n\n```biolang\nwrite_json(value, path) → Nil\n```\n\n**Returns:** `Nil`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "write_json(value, path) → Nil",
       "example": null,
       "returnType": "Nil",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "write_json write_json(value, path) → nil data writes a value to a file as indented json and returns nil; tables become arrays of row objects."
+      "keywords": "write_json write_json(value, path) → nil data writes a value to a file as indented json and returns nil; tables become arrays of row objects. a name ending in .gz is compressed."
     },
     {
       "id": "builtin:write_lines",

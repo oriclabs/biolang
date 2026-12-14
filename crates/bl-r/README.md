@@ -47,6 +47,16 @@ install.packages("biolang_<version>_R_x86_64-pc-linux-gnu.tar.gz", repos = NULL)
 install.packages("biolang_<version>.tar.gz", repos = NULL, type = "source")       # anywhere; needs Rust
 ```
 
+## Help
+
+```r
+bl_help("align")      # its signature, what it does and an example
+bl_help("phred")      # the functions about Phred scores
+```
+
+Settings a function takes as a record are a named list:
+`bl$align(a, b, list(gap_open = -5L))`.
+
 ## Values
 
 | BioLang | R |

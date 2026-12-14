@@ -103,7 +103,7 @@ func (s *Session) Aic(logLikelihood any, k any) (float64, error) {
 	return asFloat("aic")(s.Call("aic", logLikelihood, k))
 }
 
-// Align calls the BioLang builtin align. Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62".
+// Align calls the BioLang builtin align. Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62". A record in place of the settings changes only those it names: {gap_open: -5}.
 //
 //	align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}
 //
@@ -3049,7 +3049,7 @@ func (s *Session) ErrorBuiltin(message any) (any, error) {
 	return s.Call("error", message)
 }
 
-// ErrorRate calls the BioLang builtin error_rate. Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string.
+// ErrorRate calls the BioLang builtin error_rate. Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string; with a list of them, one for each.
 //
 //	error_rate(quality) → Float
 //
@@ -3730,7 +3730,7 @@ func (s *Session) GcBias(seqOrPath any, window ...any) (Table, error) {
 	return asTable("gc_bias")(s.Call("gc_bias", append([]any{seqOrPath}, window...)...))
 }
 
-// GcContent calls the BioLang builtin gc_content. Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead.
+// GcContent calls the BioLang builtin gc_content. Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead. With a list of sequences, returns one fraction for each.
 //
 //	gc_content(seq, {ambiguous}?) → Float
 //
@@ -5339,7 +5339,7 @@ func (s *Session) IupacMatch(seq any, pattern any) (bool, error) {
 	return asBool("iupac_match")(s.Call("iupac_match", seq, pattern))
 }
 
-// IupacScan calls the BioLang builtin iupac_scan. Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA string, overlapping matches included, case-insensitive.
+// IupacScan calls the BioLang builtin iupac_scan. Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA or RNA sequence, overlapping matches included, case-insensitive; U counts as T.
 //
 //	iupac_scan(seq, pattern) → List[Int]
 //
@@ -6263,7 +6263,7 @@ func (s *Session) Max(values any, more ...any) (any, error) {
 	return s.Call("max", append([]any{values}, more...)...)
 }
 
-// MaxPhred calls the BioLang builtin max_phred. Returns the highest Phred score in a Quality value or a Phred+33 quality string.
+// MaxPhred calls the BioLang builtin max_phred. Returns the highest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.
 //
 //	max_phred(quality) → Int
 //
@@ -6316,7 +6316,7 @@ func (s *Session) Mean(list any) (float64, error) {
 	return asFloat("mean")(s.Call("mean", list))
 }
 
-// MeanPhred calls the BioLang builtin mean_phred. Mean Phred quality score of a quality string.
+// MeanPhred calls the BioLang builtin mean_phred. Mean Phred quality score of a quality string; with a list of them, one score for each.
 //
 //	mean_phred(quality) → Float
 //
@@ -6410,7 +6410,7 @@ func (s *Session) Min(values any, more ...any) (any, error) {
 	return s.Call("min", append([]any{values}, more...)...)
 }
 
-// MinPhred calls the BioLang builtin min_phred. Returns the lowest Phred score in a Quality value or a Phred+33 quality string.
+// MinPhred calls the BioLang builtin min_phred. Returns the lowest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.
 //
 //	min_phred(quality) → Int
 //
@@ -8319,7 +8319,7 @@ func (s *Session) Pwm(sequences any) ([]any, error) {
 	return asList("pwm")(s.Call("pwm", sequences))
 }
 
-// PwmFromSeqs calls the BioLang builtin pwm_from_seqs. Builds a position weight matrix from equal-length DNA strings and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).
+// PwmFromSeqs calls the BioLang builtin pwm_from_seqs. Builds a position weight matrix from equal-length DNA or RNA sequences and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).
 //
 //	pwm_from_seqs(seqs) → Table
 //
@@ -8954,7 +8954,7 @@ func (s *Session) ReadHmmer(path any) (Table, error) {
 	return asTable("read_hmmer")(s.Call("read_hmmer", path))
 }
 
-// ReadJson calls the BioLang builtin read_json. Reads a JSON file and returns its contents as BioLang values (objects as records, arrays as lists).
+// ReadJson calls the BioLang builtin read_json. Reads a JSON file, also one compressed as .gz, and returns its contents as BioLang values (objects as records, arrays as lists).
 //
 //	read_json(path) → Value
 func (s *Session) ReadJson(path any) (any, error) {
@@ -9139,7 +9139,7 @@ func (s *Session) ReadXpt(path any, dataset ...any) (Table, error) {
 	return asTable("read_xpt")(s.Call("read_xpt", append([]any{path}, dataset...)...))
 }
 
-// Reduce calls the BioLang builtin reduce. Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
+// Reduce calls the BioLang builtin reduce. Fold a list, or the rows of a table, into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
 //
 //	reduce(list, fn, init?) → Value
 //
@@ -12148,7 +12148,7 @@ func (s *Session) TrimLeft(str any) (string, error) {
 	return asStr("trim_left")(s.Call("trim_left", str))
 }
 
-// TrimQuality calls the BioLang builtin trim_quality. With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
+// TrimQuality calls the BioLang builtin trim_quality. With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with a read or a table of reads, trims quality, sequence and length together; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
 //
 //	trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record
 //
@@ -13011,7 +13011,7 @@ func (s *Session) WriteHtml(value any, path any) (string, error) {
 	return asStr("write_html")(s.Call("write_html", value, path))
 }
 
-// WriteJson calls the BioLang builtin write_json. Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects.
+// WriteJson calls the BioLang builtin write_json. Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects. A name ending in .gz is compressed.
 //
 //	write_json(value, path) → Nil
 func (s *Session) WriteJson(value any, path any) (any, error) {

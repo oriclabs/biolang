@@ -80,6 +80,27 @@ class _Sequence:
         ``DNA("ATGC")[1:3]`` is ``DNA("TG")``."""
         return type(self)(self.seq[index])
 
+    def __contains__(self, part: object) -> bool:
+        """Whether ``part``, a string or a sequence of the same class, is in
+        it: ``"TG" in DNA("ATGC")``."""
+        letters = self._letters(part)
+        return letters is not None and letters in self.seq
+
+    def __add__(self, other: Any):
+        """The two joined, as a sequence of the same class:
+        ``DNA("ATG") + DNA("C")`` or ``DNA("ATG") + "C"``."""
+        letters = self._letters(other)
+        return NotImplemented if letters is None else type(self)(self.seq + letters)
+
+    def __radd__(self, other: Any):
+        letters = self._letters(other)
+        return NotImplemented if letters is None else type(self)(letters + self.seq)
+
+    def _letters(self, other: object) -> Optional[str]:
+        if isinstance(other, str):
+            return other
+        return other.seq if type(other) is type(self) else None  # type: ignore[attr-defined]
+
     def __getattr__(self, name: str):
         if name.startswith("_"):
             raise AttributeError(name)
@@ -88,7 +109,7 @@ class _Sequence:
         function = _builtin(name)
         if function is None:
             raise AttributeError(f"{type(self).__name__} has no method {name!r}, and BioLang has no builtin of that name")
-        return lambda *args: function(self, *args)
+        return lambda *args, **options: function(self, *args, **options)
 
 
 class DNA(_Sequence):

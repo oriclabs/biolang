@@ -202,7 +202,7 @@ extension SessionBuiltins on Session {
   double aic(Object? logLikelihood, Object? k) =>
       _float(this, 'aic', 2, [logLikelihood, k]);
 
-  /// Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62".
+  /// Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62". A record in place of the settings changes only those it names: {gap_open: -5}.
   ///
   /// BioLang: `align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}`
   ///
@@ -3002,7 +3002,7 @@ extension SessionBuiltins on Session {
   /// BioLang: `error(message) → Nil`
   Object? error(Object? message) => _invoke(this, 'error', 1, [message]);
 
-  /// Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string.
+  /// Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string; with a list of them, one for each.
   ///
   /// BioLang: `error_rate(quality) → Float`
   ///
@@ -3641,7 +3641,7 @@ extension SessionBuiltins on Session {
   BlTable gcBias(Object? seqOrPath, [Object? window]) =>
       _table(this, 'gc_bias', 1, [seqOrPath, window]);
 
-  /// Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead.
+  /// Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead. With a list of sequences, returns one fraction for each.
   ///
   /// BioLang: `gc_content(seq, {ambiguous}?) → Float`
   ///
@@ -5135,7 +5135,7 @@ extension SessionBuiltins on Session {
   bool iupacMatch(Object? seq, Object? pattern) =>
       _bool(this, 'iupac_match', 2, [seq, pattern]);
 
-  /// Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA string, overlapping matches included, case-insensitive.
+  /// Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA or RNA sequence, overlapping matches included, case-insensitive; U counts as T.
   ///
   /// BioLang: `iupac_scan(seq, pattern) → List[Int]`
   ///
@@ -6005,7 +6005,7 @@ extension SessionBuiltins on Session {
   Object? max(Object? values, [List<Object?> more = const []]) =>
       _invokeRest(this, 'max', [values, ...more]);
 
-  /// Returns the highest Phred score in a Quality value or a Phred+33 quality string.
+  /// Returns the highest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.
   ///
   /// BioLang: `max_phred(quality) → Int`
   ///
@@ -6049,7 +6049,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   double mean(Object? list) => _float(this, 'mean', 1, [list]);
 
-  /// Mean Phred quality score of a quality string.
+  /// Mean Phred quality score of a quality string; with a list of them, one score for each.
   ///
   /// BioLang: `mean_phred(quality) → Float`
   ///
@@ -6131,7 +6131,7 @@ extension SessionBuiltins on Session {
   Object? min(Object? values, [List<Object?> more = const []]) =>
       _invokeRest(this, 'min', [values, ...more]);
 
-  /// Returns the lowest Phred score in a Quality value or a Phred+33 quality string.
+  /// Returns the lowest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.
   ///
   /// BioLang: `min_phred(quality) → Int`
   ///
@@ -7949,7 +7949,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang List (List\[Record{A, C, G, T}\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> pwm(Object? sequences) => _list(this, 'pwm', 1, [sequences]);
 
-  /// Builds a position weight matrix from equal-length DNA strings and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).
+  /// Builds a position weight matrix from equal-length DNA or RNA sequences and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).
   ///
   /// BioLang: `pwm_from_seqs(seqs) → Table`
   ///
@@ -8526,7 +8526,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   BlTable readHmmer(Object? path) => _table(this, 'read_hmmer', 1, [path]);
 
-  /// Reads a JSON file and returns its contents as BioLang values (objects as records, arrays as lists).
+  /// Reads a JSON file, also one compressed as .gz, and returns its contents as BioLang values (objects as records, arrays as lists).
   ///
   /// BioLang: `read_json(path) → Value`
   Object? readJson(Object? path) => _invoke(this, 'read_json', 1, [path]);
@@ -8686,7 +8686,7 @@ extension SessionBuiltins on Session {
   BlTable readXpt(Object? path, [Object? dataset]) =>
       _table(this, 'read_xpt', 1, [path, dataset]);
 
-  /// Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
+  /// Fold a list, or the rows of a table, into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
   ///
   /// BioLang: `reduce(list, fn, init?) → Value`
   ///
@@ -11549,7 +11549,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String trimLeft(Object? str) => _str(this, 'trim_left', 1, [str]);
 
-  /// With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
+  /// With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with a read or a table of reads, trims quality, sequence and length together; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
   ///
   /// BioLang: `trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record`
   ///
@@ -12364,7 +12364,7 @@ extension SessionBuiltins on Session {
   String writeHtml(Object? value, Object? path) =>
       _str(this, 'write_html', 2, [value, path]);
 
-  /// Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects.
+  /// Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects. A name ending in .gz is compressed.
   ///
   /// BioLang: `write_json(value, path) → Nil`
   Object? writeJson(Object? value, Object? path) =>

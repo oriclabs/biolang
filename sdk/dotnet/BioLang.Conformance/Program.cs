@@ -162,6 +162,15 @@ await Check("Typed methods return .NET types", () =>
     if (table.RowCount != 2 || string.Join(",", table.Columns) != "gene,count"
         || string.Join(",", table.Column("gene").Select(g => g!.GetValue<string>())) != "TP53,MYC")
         wrong.Add($"ToTable gave {table}");
+    if (!table.Column<string>("gene").SequenceEqual(["TP53", "MYC"]) || table.Column<double>("count").Sum() != 8
+        || table.Column<int>("count")[1] != 5 || table.Column<long?>("count")[0] != 3)
+        wrong.Add("Column<T> of ToTable's table");
+    var reads = new Table(["seq", "score"], [[new Dna("ACGT"), 1.5], [new Dna("GG"), null]]);
+    if (reads.Column<Dna>("seq")[1] != new Dna("GG") || reads.Column<string>("seq")[0] != "ACGT"
+        || reads.Column<double?>("score")[1] is not null || reads.Column<double?>("score")[0] != 1.5)
+        wrong.Add("Column<T> of sequences and missing values");
+    var missing = Assert.Throws(() => reads.Column<double>("score"));
+    if (missing != "ReturnTypeError: column score, row 1 holds Nil, not Float") wrong.Add($"Column<double> over a missing value threw {missing}");
     if (sum != 6.0) wrong.Add($"Sum gave {sum}");
     // The typed values go back in as they came out.
     if (session.Nrow(table) != 2 || session.Len(protein) != 2) wrong.Add("a Table or Protein passed back");
