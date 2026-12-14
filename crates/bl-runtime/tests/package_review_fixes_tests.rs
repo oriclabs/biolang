@@ -491,12 +491,16 @@ fn parse_gtf_reads_gff3_ids_and_names() {
     assert_eq!(text(&format!("{code}g.gene_type")), "protein_coding");
 }
 
+/// As in DNAcopy: ten bins on each side of a step are enough for a cut, and six
+/// are not, as shuffling gives such a step in more than one of 100 tries.
 #[test]
 fn cbs_segment_finds_a_step_with_no_noise() {
-    let code =
-        "let s = cbs_segment([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])\n";
-    assert_eq!(number(&format!("{code}nrow(s)")), 2.0);
-    assert!(close(number(&format!("{code}s[1].mean_ratio")), 1.0, 1e-12));
+    let step =
+        |n: usize| format!("let s = cbs_segment(concat(repeat([0.0], {n}), repeat([1.0], {n})))\n");
+    assert_eq!(number(&format!("{}nrow(s)", step(6))), 1.0);
+    assert_eq!(number(&format!("{}nrow(s)", step(10))), 2.0);
+    let mean = number(&format!("{}s[1].mean_ratio", step(10)));
+    assert!(close(mean, 1.0, 1e-12));
 }
 
 #[test]
@@ -719,4 +723,321 @@ fn a_statistic_that_is_undefined_is_not_reported_as_zero() {
 fn lr_score_refuses_a_gene_index_outside_the_matrix() {
     let code = "lr_score([[1.0, 2.0], [3.0, 4.0]], [\"a\", \"b\"], [[0, 7]])";
     assert!(run(code).unwrap_err().contains("7"));
+}
+
+/// R writes a plain number as 3.0, also inside a vector.
+#[test]
+fn lists_of_whole_numbers_may_hold_decimals_without_a_fraction() {
+    let distance = "reversal_distance([1.0, 2.0, 3.0, 4.0], [4.0, 3.0, 2.0, 1.0])\n";
+    assert_eq!(number(distance), 1.0);
+    let fields = "join(cut(\"a,b,c\", \",\", [0.0, 2.0])[0], \" \")\n";
+    assert_eq!(text(fields), "a c");
+}
+
+/// A share of 1 or 0 arrives whole from JavaScript, and from anyone who
+/// writes 1 for 1.0. It scored nothing.
+#[test]
+fn pwm_scan_counts_whole_shares_and_refuses_what_is_not_one() {
+    let scan = |seq: &str, one: &str, none: &str| {
+        let position = |base: &str| {
+            let share = |b: &str| format!("{b}: {}", if b == base { one } else { none });
+            format!(
+                "{{{}, {}, {}, {}}}",
+                share("A"),
+                share("C"),
+                share("G"),
+                share("T")
+            )
+        };
+        let profile = format!("[{}, {}]", position("T"), position("A"));
+        number(&format!("pwm_scan({seq}, {profile}, 0.0)[0].score\n"))
+    };
+    assert_eq!(scan("\"TA\"", "1.0", "0.0"), 4.0);
+    assert_eq!(scan("\"TA\"", "1", "0"), 4.0);
+    assert_eq!(scan("rna\"UA\"", "1", "0"), 4.0);
+    assert_eq!(
+        number("len(pwm_scan(\"GTA\", [[0, 0, 0, 1], [1, 0, 0, 0]], 3))\n"),
+        1.0
+    );
+    assert_eq!(
+        text("try { str(pwm_scan(\"TA\", [{A: 1, C: 0, G: 0}], 0)) } catch e { \"refused\" }\n"),
+        "refused"
+    );
+    for wrong in ["float(\"nan\")", "-0.5", "nil"] {
+        let code = format!(
+            "try {{ str(pwm_scan(\"TA\", [{{A: {wrong}, C: 0, G: 0, T: 1}}], 0)) }} catch e {{ \"refused\" }}\n"
+        );
+        assert_eq!(text(&code), "refused", "{wrong}");
+    }
+}
+
+/// R writes 1 as 1.0. A 2 counted as an event in data where it is the only event.
+#[test]
+fn survival_functions_agree_on_what_an_event_is() {
+    for call in [
+        "kaplan_meier([1, 2, 3], EVENTS).survival[1]",
+        "log_rank_test([1, 2, 3], EVENTS, [2, 3, 4], [1, 1, 1]).p_value",
+        "cox_ph([1, 2, 3, 4, 5], concat(EVENTS, [1, 1]), [1, 0, 0, 1, 1]).hazard_ratios[0]",
+    ] {
+        let with = |events: &str| number(&format!("{}\n", call.replace("EVENTS", events)));
+        assert_eq!(with("[1.0, 0.0, 1.0]"), with("[1, 0, 1]"), "{call}");
+        assert_eq!(with("[true, false, true]"), with("[1, 0, 1]"), "{call}");
+        for wrong in ["[1, 2, 1]", "[1, 0.5, 1]"] {
+            let code = format!(
+                "try {{ str({}) }} catch e {{ \"refused\" }}\n",
+                call.replace("EVENTS", wrong)
+            );
+            assert_eq!(text(&code), "refused", "{call} {wrong}");
+        }
+    }
+}
+
+/// The curve of a table is a drawing, and it reads the same events.
+#[test]
+fn the_survival_plot_takes_the_same_events() {
+    let plot = |events: &str| {
+        text(&format!(
+            "try {{ kaplan_meier(table({{time: [1, 2, 3], event: {events}}})) }} catch e {{ \"refused\" }}\n"
+        ))
+    };
+    let drawn = plot("[1, 0, 1]");
+    assert!(drawn.contains("<svg"), "{drawn}");
+    for same in [
+        "[true, false, true]",
+        "[1.0, 0.0, 1.0]",
+        "[\"1\", \"0\", \"1\"]",
+    ] {
+        assert_eq!(plot(same), drawn, "{same}");
+    }
+    for wrong in [
+        "[1, 2, 1]",
+        "[1, 0.5, 1]",
+        "[1, nil, 1]",
+        "[\"1\", \"dead\", \"1\"]",
+    ] {
+        assert_eq!(plot(wrong), "refused", "{wrong}");
+    }
+}
+
+#[test]
+fn a_region_that_starts_after_its_end_is_an_error() {
+    let file = std::env::temp_dir().join(format!("bl_backwards_{}.sam", std::process::id()));
+    std::fs::write(
+        &file,
+        "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr1\tLN:5000\n\
+         r1\t0\tchr1\t1490\t60\t50M\t*\t0\t0\t*\t*\n",
+    )
+    .unwrap();
+    let path = file.to_string_lossy().replace('\\', "/");
+    let read = |region: &str| {
+        text(&format!(
+            "try {{ str(len(read_sam(\"{path}\", \"{region}\"))) }} catch e {{ \"refused\" }}\n"
+        ))
+    };
+    assert_eq!(read("chr1:1500-1520"), "1");
+    assert_eq!(read("chr1:1520-1500"), "refused");
+    std::fs::remove_file(&file).unwrap();
+}
+
+/// The variables of a function made in parallel or lazy work are in a copy.
+/// Its `x` was the one outside, and without one outside the search for it
+/// never ended.
+#[test]
+fn a_function_made_in_parallel_or_lazy_work_is_not_its_result() {
+    for work in [
+        "par_map([1, 2], |x| |y| x + y)",
+        "par_map([1, 2], |x| {add: [|y| x + y]})",
+        "[1, 2] |> map(make)",
+        "to_stream([1, 2]) |> map(|x| |y| x + y) |> collect()",
+        "gen() |> collect()",
+        "await_all([later(1), later(2)])",
+    ] {
+        let code = format!(
+            "let x = 5\n\
+             @parallel(workers: 2)\nfn make(x) {{ |y| x + y }}\n\
+             fn* gen() {{ let x = 1\n yield |y| x + y }}\n\
+             async fn later(x) {{ |y| x + y }}\n\
+             {work}\n"
+        );
+        let error = run(&code).expect_err(work);
+        assert!(error.contains("stay behind"), "{work}: {error}");
+    }
+    // Inside the work, and from outside it, functions are as everywhere.
+    assert_eq!(
+        text("let add = |y| y + 1\nstr(par_map([1, 2], |x| ([x, 10] |> map(|y| x + y))))\n"),
+        "[[2, 11], [4, 12]]"
+    );
+    assert_eq!(
+        number("let add = |y| y + 1\npar_map([1, 2], |x| add)[1](3)\n"),
+        4.0
+    );
+}
+
+/// Four workers gave 1, 1, 1, 1, 2, 2, 2, 2, and other numbers the next time.
+#[test]
+fn each_item_of_parallel_work_starts_with_the_same_variables() {
+    for workers in [1, 4] {
+        let code = format!(
+            "let n = 0\nlet seen = [0]\n\
+             @parallel(workers: {workers})\n\
+             fn next(x) {{ n = n + x\n seen[0] = seen[0] + 1\n [n, seen[0]] }}\n\
+             str([1, 2, 3, 4, 5] |> map(next)) + str([n, seen])\n"
+        );
+        assert_eq!(
+            text(&code),
+            "[[1, 1], [2, 1], [3, 1], [4, 1], [5, 1]][0, [0]]",
+            "{workers} workers"
+        );
+    }
+    assert_eq!(
+        text("let n = 0\nstr(par_map([1, 2, 3], |x| { n = n + x\n n }))\n"),
+        "[1, 2, 3]"
+    );
+}
+
+/// What `@memoize` and `@once` keep is shared by all threads. A function kept
+/// by one of them ended the process: "index out of bounds". The same held for
+/// a future awaited there, and for a stream made there.
+#[test]
+fn a_function_kept_by_a_thread_is_worked_out_again_elsewhere() {
+    for kept in ["@memoize", "@once"] {
+        for list in ["[10]", "range(1, 40)"] {
+            let code = format!(
+                "let x = 1000\n{kept}\nfn make(x) {{ |y| x + y }}\n\
+                 @parallel(workers: 3)\nfn prepare(x) {{ let f = make(10)\n f(x) }}\n\
+                 let there = {list} |> map(prepare)\n\
+                 str(there[0] - {list}[0]) + \" \" + str(make(10)(1)) + \" \" + str(make(10)(2))\n"
+            );
+            assert_eq!(text(&code), "10 11 12", "{kept} {list}");
+        }
+    }
+    // Kept here, used there, and the other way round.
+    assert_eq!(
+        text(
+            "@memoize\nfn make(x) { |y| x + y }\nlet one = make(1)\n\
+             str(par_map([1, 2, 3], |i| make(i)(10))) + str([make(1)(0), make(2)(0), make(3)(0)])\n"
+        ),
+        "[11, 12, 13][1, 2, 3]"
+    );
+    // A future is worked out by whoever awaits it first.
+    assert_eq!(
+        text(
+            "async fn later(x) { |y| x + y }\nlet f = later(10)\n\
+             str(par_map([1, 2], |i| (await f)(i))) + str((await f)(3))\n"
+        ),
+        "[11, 12]13"
+    );
+    // A stream made there hands on a function from there. It can be seen only
+    // when it is called.
+    let stream = run(
+        "let s = par_map([1, 2], |x| { let g = |y| x + y\n to_stream([g]) })\n\
+         let f = s[0] |> collect()\nf[0](1)\n",
+    );
+    assert!(stream.unwrap_err().contains("stay behind"));
+}
+
+/// What a plain result costs to keep has not changed.
+#[test]
+fn memoize_keeps_plain_results_across_threads() {
+    assert_eq!(
+        text(
+            "let calls = [0]\n@memoize\nfn slow(x) { calls[0] = calls[0] + 1\n x * x }\n\
+             slow(3)\nslow(3)\nstr(par_map([3, 3, 4], slow)) + str(calls)\n"
+        ),
+        "[9, 9, 16][1]"
+    );
+}
+
+#[test]
+fn the_mode_is_a_number_of_the_list() {
+    // It rounded first: the mode of 1.5, 2.5 and 2.5 was 3.
+    assert_eq!(number("mode([1.5, 2.5, 2.5])"), 2.5);
+    assert_eq!(number("mode([0.1, 0.2, 0.3, 0.3])"), 0.3);
+    assert_eq!(number("mode([3, 1, 1, 3, 2])"), 1.0);
+}
+
+#[test]
+fn tied_values_are_quantile_normalized_as_in_limma() {
+    // limma 3.68, normalizeQuantiles(m, ties = TRUE)
+    let table = "quantile_norm([[5, 4, 3], [2, 1, 4], [3, 4, 6], [4, 2, 8], [0, 0, 0], [0, 0, 1], [0, 0, 1.5]])";
+    for (row, column, expected) in [
+        (0, 0, 17.0 / 3.0),
+        (0, 1, 31.0 / 6.0),
+        (2, 1, 31.0 / 6.0),
+        (4, 0, 1.0 / 3.0),
+        (6, 2, 0.5),
+    ] {
+        assert!(
+            close(
+                number(&format!("{table}[{row}][{column}]")),
+                expected,
+                1e-12
+            ),
+            "{row}, {column}"
+        );
+    }
+}
+
+#[test]
+fn normalize_counts_takes_each_row_as_a_sample() {
+    let value = |method: &str, at: &str| {
+        number(&format!(
+            "normalize_counts([[10, 30, 60], [5, 5, 0]], \"{method}\", {{lengths: [1000, 2000, 500]}}){at}"
+        ))
+    };
+    // The second sample: 5 per kilobase and 2.5, of 7.5 together.
+    assert!(close(value("tpm", "[1][0]"), 2e6 / 3.0, 1e-6));
+    assert!(close(value("rpkm", "[1][1]"), 250_000.0, 1e-6));
+    assert!(close(value("cpm", "[0][2]"), 600_000.0, 1e-6));
+    assert!(close(value("total", "[0][0]"), 1000.0, 1e-9));
+    assert!(close(value("log1p", "[1][0]"), 6f64.ln(), 1e-12));
+    // Targets: the means of 10 and 0, 30 and 5, 60 and 5.
+    assert!(close(value("quantile", "[0][2]"), 32.5, 1e-12));
+    assert!(close(value("quantile", "[1][0]"), 25.0, 1e-12));
+    assert!(close(
+        value("zscore", "[0][0]"),
+        -0.927_172_649_945_534_7,
+        1e-12
+    ));
+    // One sample.
+    assert_eq!(number("normalize_counts([1, 3], \"cpm\")[1]"), 750_000.0);
+    // Genes in the rows, as many tables have them, do not fit the lengths.
+    for method in ["tpm", "rpkm"] {
+        let wrong = format!(
+            "normalize_counts([[1, 2], [3, 4], [5, 6]], \"{method}\", {{lengths: [1, 2, 3]}})"
+        );
+        assert!(run(&wrong).unwrap_err().contains("each row is a sample"));
+        assert!(run(&format!("normalize_counts([[1, 2]], \"{method}\")")).is_err());
+    }
+}
+
+#[test]
+fn ld_decay_measures_linkage_from_genotypes() {
+    let decay = |variants: &str, at: &str| number(&format!("ld_decay([{variants}], 100){at}"));
+    let near =
+        "{pos: 10, genotypes: [0, 1, 2, 1, 0, 2]}, {pos: 15, genotypes: [0, 1, 2, 0, nil, 2]}";
+    // numpy: corrcoef([0, 1, 2, 1, 2], [0, 1, 2, 0, 2])[0, 1] ** 2
+    assert!(close(
+        decay(near, "[0].r2_mean"),
+        0.803_571_428_571_428_6,
+        1e-12
+    ));
+    let fixed = format!("{near}, {{pos: 60, genotypes: [1, 1, 1, 1, 1, 1]}}");
+    assert_eq!(decay(&fixed, "[5].n_pairs"), 0.0);
+    // Haplotypes give what ld_r2() gives.
+    let haplotypes = "{pos: 1, genotypes: [0, 1, 1, 0, 0, 1, 1, 0, 1, 0]}, {pos: 2, genotypes: [0, 1, 1, 0, 0, 0, 1, 0, 1, 1]}";
+    assert!(close(decay(haplotypes, "[0].r2_mean"), 0.36, 1e-12));
+    assert!(close(
+        decay("{pos: 1, freq: 0.5}, {pos: 2, freq: 0.5}", "[0].r2_mean"),
+        1.0,
+        1e-12
+    ));
+    for wrong in [
+        "{pos: 1}",
+        "{pos: 1, genotypes: [0, 3]}",
+        "{pos: 1, genotypes: [0, 1]}, {pos: 2, genotypes: [0]}",
+        "{pos: 1, genotypes: [0, 1]}, {pos: 2, freq: 0.5}",
+    ] {
+        assert!(run(&format!("ld_decay([{wrong}])")).is_err(), "{wrong}");
+    }
 }

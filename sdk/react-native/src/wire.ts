@@ -211,6 +211,7 @@ export function decode(json: Json): BioJsValue {
         data: (m.data as Json[]).map(number),
         rowNames: (m.row_names as string[] | undefined) ?? null,
         columnNames: (m.col_names as string[] | undefined) ?? null,
+        levels: (m.levels as { [factor: string]: string[] } | undefined) ?? null,
       });
     }
     case '$opaque': {
@@ -310,6 +311,7 @@ export function encode(value: unknown, seen: Set<object> = new Set()): string {
       ];
       if (object.rowNames) parts.push(`"row_names":${JSON.stringify(object.rowNames)}`);
       if (object.columnNames) parts.push(`"col_names":${JSON.stringify(object.columnNames)}`);
+      if (object.levels) parts.push(`"levels":${JSON.stringify(object.levels)}`);
       return `{"$matrix":{${parts.join(',')}}}`;
     }
     if (Array.isArray(object)) return `[${object.map((v) => encode(v, seen)).join(',')}]`;

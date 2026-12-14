@@ -2306,7 +2306,9 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             )),
         },
         "trim_quality" => match args.first() {
-            Some(Value::Quality(_)) => crate::stats::call_stats_builtin("trim_quality", args),
+            Some(Value::Quality(_) | Value::Record(_) | Value::Table(_)) if args.len() == 2 => {
+                crate::stats::call_stats_builtin("trim_quality", args)
+            }
             // Two arguments: a FASTQ record's quality string and a threshold.
             // The file form takes three (input, output, threshold).
             Some(Value::Str(_)) if args.len() == 2 => {
@@ -2315,7 +2317,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             #[cfg(feature = "files")]
             Some(Value::Str(_)) => bl_bio::call_bio_builtin("trim_quality", args),
             _ => Err(BioLangError::type_error(
-                "trim_quality() requires a Quality value or FASTQ input path",
+                "trim_quality() requires a quality string, a read or a table of reads and a threshold, \
+                 or a FASTQ path, an output path and a threshold",
                 None,
             )),
         },
@@ -4829,19 +4832,51 @@ fn builtin_pwm_scan(args: &[Value]) -> Result<Value> {
         return Ok(Value::List((vec![]).into()));
     }
 
+    // The log-odds of A, C, G and T at each position: log2(share / 0.25).
+    let weights = pwm
+        .iter()
+        .enumerate()
+        .map(|(position, shares)| {
+            let mut weights = [0.0; 4];
+            for (i, base) in ["A", "C", "G", "T"].into_iter().enumerate() {
+                let share = match shares {
+                    Value::Record(shares) => shares
+                        .get(base)
+                        .or_else(|| shares.get("U").filter(|_| base == "T")),
+                    Value::List(shares) if shares.len() == 4 => shares.get(i),
+                    _ => None,
+                };
+                // A share of 1 may come as a whole number.
+                let share = share
+                    .and_then(Value::as_float)
+                    .filter(|share| share.is_finite() && *share >= 0.0);
+                let share = share.ok_or_else(|| {
+                    BioLangError::type_error(
+                        format!(
+                            "pwm_scan(): position {} of the PWM has no share of 0 or more for {base}; each position is a record {{A, C, G, T}}, as pwm() makes",
+                            position + 1
+                        ),
+                        None,
+                    )
+                })?;
+                weights[i] = (share.max(0.001) / 0.25).log2(); // 0.001 stands for 0
+            }
+            Ok(weights)
+        })
+        .collect::<Result<Vec<[f64; 4]>>>()?;
+
     let mut hits = Vec::new();
     let seq_bytes = seq.as_bytes();
     for i in 0..=(seq.len() - pwm_len) {
         let mut score = 0.0f64;
-        for (j, pos_rec) in pwm.iter().enumerate() {
-            if let Value::Record(rec) = pos_rec {
-                let base = (seq_bytes[i + j] as char).to_ascii_uppercase().to_string();
-                if let Some(Value::Float(f)) = rec.get(&base) {
-                    // Log-odds score: log2(freq / 0.25)
-                    let freq = f.max(0.001); // pseudocount
-                    score += (freq / 0.25).log2();
-                }
-            }
+        for (weights, base) in weights.iter().zip(&seq_bytes[i..]) {
+            score += match base.to_ascii_uppercase() {
+                b'A' => weights[0],
+                b'C' => weights[1],
+                b'G' => weights[2],
+                b'T' | b'U' => weights[3],
+                _ => 0.0,
+            };
         }
         if score >= threshold {
             let mut rec = RecordMap::new();
@@ -6324,7 +6359,13 @@ fn checkpoint_name(value: &Value, func: &str) -> Result<String> {
     Ok(name)
 }
 
-/// Where a checkpoint lives: `~/.biolang/checkpoints/<name>.json`.
+/// Where a checkpoint lives: `~/.biolang/checkpoints/<name>.json`. The program
+/// around a build without a file system knows what `~` is (npm/index.js).
+#[cfg(not(feature = "native"))]
+fn checkpoint_path(name: &str, _func: &str) -> Result<std::path::PathBuf> {
+    Ok(format!("~/.biolang/checkpoints/{name}.json").into())
+}
+
 #[cfg(feature = "native")]
 fn checkpoint_path(name: &str, func: &str) -> Result<std::path::PathBuf> {
     let home = dirs::home_dir().ok_or_else(|| {
@@ -6346,65 +6387,53 @@ fn checkpoint_path(name: &str, func: &str) -> Result<std::path::PathBuf> {
 /// sequence is kept as its letters and a table as a list of records.
 fn builtin_checkpoint(args: Vec<Value>) -> Result<Value> {
     let name = checkpoint_name(&args[0], "checkpoint")?;
-    #[cfg(feature = "native")]
-    {
-        let path = checkpoint_path(&name, "checkpoint")?;
-        let io_error = |e: std::io::Error| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("checkpoint(): cannot write '{}': {e}", path.display()),
-                None,
-            )
-        };
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(io_error)?;
-        }
-        let json = serde_json::to_string(&crate::json::value_to_json(&args[1])).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("checkpoint(): cannot save the value as JSON: {e}"),
-                None,
-            )
-        })?;
-        std::fs::write(&path, json).map_err(io_error)?;
+    let path = checkpoint_path(&name, "checkpoint")?;
+    let io_error = |e: std::io::Error| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("checkpoint(): cannot write '{}': {e}", path.display()),
+            None,
+        )
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(io_error)?;
     }
-    #[cfg(not(feature = "native"))]
-    let _ = name;
+    let json = serde_json::to_string(&crate::json::value_to_json(&args[1])).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("checkpoint(): cannot save the value as JSON: {e}"),
+            None,
+        )
+    })?;
+    bl_core::disk::write(&path, json).map_err(io_error)?;
     Ok(args[1].clone())
 }
 
 fn builtin_resume_checkpoint(args: Vec<Value>) -> Result<Value> {
     let name = checkpoint_name(&args[0], "resume_checkpoint")?;
-    #[cfg(feature = "native")]
-    {
-        let path = checkpoint_path(&name, "resume_checkpoint")?;
-        if !path.exists() {
-            return Ok(Value::Nil);
-        }
-        let contents = std::fs::read_to_string(&path).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("resume_checkpoint(): cannot read '{}': {e}", path.display()),
-                None,
-            )
-        })?;
-        let json: serde_json::Value = serde_json::from_str(&contents).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!(
-                    "resume_checkpoint(): '{}' is not a saved checkpoint: {e}",
-                    path.display()
-                ),
-                None,
-            )
-        })?;
-        return Ok(crate::json::json_to_value(json));
+    let path = checkpoint_path(&name, "resume_checkpoint")?;
+    if !bl_core::disk::exists(&path) {
+        return Ok(Value::Nil);
     }
-    #[cfg(not(feature = "native"))]
-    {
-        let _ = name;
-        Ok(Value::Nil)
-    }
+    let contents = bl_core::disk::read_to_string(&path).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("resume_checkpoint(): cannot read '{}': {e}", path.display()),
+            None,
+        )
+    })?;
+    let json: serde_json::Value = serde_json::from_str(&contents).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!(
+                "resume_checkpoint(): '{}' is not a saved checkpoint: {e}",
+                path.display()
+            ),
+            None,
+        )
+    })?;
+    Ok(crate::json::json_to_value(json))
 }
 
 // ── Builtin modules ─────────────────────────────────────────────────────

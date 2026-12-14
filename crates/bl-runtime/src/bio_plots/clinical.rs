@@ -28,7 +28,23 @@ pub(super) struct SurvivalGroup {
 
 pub(super) fn kaplan_meier_groups(table: &Table, opts: &RecordMap) -> Result<Vec<SurvivalGroup>> {
     let times = extract_table_col(table, get_opt_str(opts, "time", "time"))?;
-    let events = extract_table_col(table, get_opt_str(opts, "event", "event"))?;
+    let event_col = get_opt_str(opts, "event", "event");
+    let event_col = table.col_index(event_col).ok_or_else(|| {
+        BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!("column '{event_col}' not found"),
+            None,
+        )
+    })?;
+    let events = table
+        .rows
+        .iter()
+        .map(|row| match &row[event_col] {
+            // A column of text, as every column of some files is.
+            Value::Str(text) if matches!(&**text, "0" | "1") => Ok(&**text == "1"),
+            event => crate::stats::survival_event(event, "kaplan_meier"),
+        })
+        .collect::<Result<Vec<bool>>>()?;
     if times.is_empty() {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -52,20 +68,13 @@ pub(super) fn kaplan_meier_groups(table: &Table, opts: &RecordMap) -> Result<Vec
                 None,
             ));
         }
-        if !event.is_finite() {
-            return Err(BioLangError::runtime(
-                ErrorKind::TypeError,
-                "kaplan_meier() event values must be finite",
-                None,
-            ));
-        }
         let next = group_names.len();
         let index = *lookup.entry(label.clone()).or_insert_with(|| {
             group_names.push(label);
             grouped.push(Vec::new());
             next
         });
-        grouped[index].push((time, event >= 1.0));
+        grouped[index].push((time, event));
     }
     let mut result = Vec::with_capacity(grouped.len());
     for (name, mut observations) in group_names.into_iter().zip(grouped) {

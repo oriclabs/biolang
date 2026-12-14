@@ -12,6 +12,7 @@
  * synchronously.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -38,17 +39,52 @@ function loadWasm() {
 // Counted over all sessions, as two may write files of the same name.
 let parts = 0;
 
-/** A new file beside `target`, to be put in its place: [its path, its number]. */
+/**
+ * A new file beside `target`, to be put in its place: [its path, its number].
+ * Its name is short however long the other is, as both have the same limit.
+ */
 function beside(target, mode) {
   for (;;) {
-    const place = path.join(
-      path.dirname(target), `.${path.basename(target)}.${process.pid}-${parts++}.part`);
+    const place = path.join(path.dirname(target), `.bl-${process.pid}-${parts++}.part`);
     try {
       return [place, fs.openSync(place, "wx", mode)];
     } catch (error) {
       // One that a program which was stopped has left behind.
       if (error?.code !== "EEXIST") throw error;
     }
+  }
+}
+
+/**
+ * Puts the text of `place` in `target`, which could not be replaced because of
+ * `error`. A copy of the old text is kept until that has worked, and put back
+ * when it has not.
+ */
+function copyOver(place, target, error) {
+  try {
+    // A file that is locked stays as it is.
+    fs.closeSync(fs.openSync(target, "r+"));
+  } catch {
+    throw error;
+  }
+  const [kept, file] = beside(target);
+  fs.closeSync(file);
+  let keep = false;
+  try {
+    fs.copyFileSync(target, kept);
+    try {
+      fs.copyFileSync(place, target);
+    } catch (halfway) {
+      try {
+        fs.copyFileSync(kept, target);
+      } catch {
+        keep = true;
+        throw new Error(`the writing stopped halfway (${halfway.message}); what was there before is in ${kept}`);
+      }
+      throw halfway;
+    }
+  } finally {
+    if (!keep) fs.rmSync(kept, { force: true });
   }
 }
 
@@ -83,7 +119,8 @@ function createWriter(cwd, allowed) {
           + "BioLang.create({ write: true }) to allow it";
       }
       return attempt(() => {
-        let target = path.resolve(cwd, name);
+        let target = located(cwd, name);
+        if (name.startsWith(CHECKPOINTS)) fs.mkdirSync(path.dirname(target), { recursive: true });
         const old = fs.statSync(target, { throwIfNoEntry: false });
         if (old?.isFile()) {
           // Through any links to it. One that may not be written to may not
@@ -120,9 +157,7 @@ function createWriter(cwd, allowed) {
         } catch (error) {
           // Windows does not replace a file that another program has open.
           try {
-            fs.copyFileSync(place, target);
-          } catch {
-            throw error;
+            copyOver(place, target, error);
           } finally {
             fs.rmSync(place, { force: true });
           }
@@ -131,6 +166,16 @@ function createWriter(cwd, allowed) {
       });
     },
   };
+}
+
+// Where checkpoint() keeps its files, in the home folder as everywhere else.
+const CHECKPOINTS = "~/.biolang/checkpoints/";
+
+/** The place on the disk of a file that BioLang names. */
+function located(cwd, name) {
+  return name.startsWith(CHECKPOINTS)
+    ? path.join(os.homedir(), name.slice(2))
+    : path.resolve(cwd, name);
 }
 
 // What the database functions may read from the environment.
@@ -226,7 +271,7 @@ function createBridge(options) {
       if (/^https?:\/\//.test(url)) return null;
       let file;
       try {
-        file = fs.openSync(path.resolve(cwd, url), "r");
+        file = fs.openSync(located(cwd, url), "r");
       } catch {
         return null;
       }

@@ -747,16 +747,17 @@ fn read_permutation(value: &Value, func: &str) -> Result<Vec<u8>> {
     };
     let values: Vec<u8> = items
         .iter()
-        .map(|item| match item {
-            Value::Int(n) if *n >= 1 && *n <= 255 => Ok(*n as u8),
-            Value::Int(n) => Err(BioLangError::type_error(
+        // A whole number may come as 3.0, as every plain number from R does.
+        .map(|item| match item.as_whole() {
+            Some(n) if (1..=255).contains(&n) => Ok(n as u8),
+            Some(n) => Err(BioLangError::type_error(
                 format!("{func}(): {n} is outside the range this supports (1..255)"),
                 None,
             )),
-            other => Err(BioLangError::type_error(
+            None => Err(BioLangError::type_error(
                 format!(
                     "{func}() permutations hold integers, got {}",
-                    other.type_of()
+                    item.type_of()
                 ),
                 None,
             )),

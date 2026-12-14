@@ -12,7 +12,7 @@ bl
 \description{
 \code{bl$name} is the builtin \code{name} as a function, called with R values in
 the shared session: \code{bl$gc_content(x)} is \code{bl_call("gc_content", x)}.
-Typing \verb{bl$} completes the names.
+Typing \verb{bl$} completes the names, and \code{bl_help("gc_content")} says what one does.
 }
 \examples{
 bl$gc_content(bl_dna("ATGC"))      # 0.5

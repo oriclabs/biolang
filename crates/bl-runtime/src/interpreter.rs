@@ -2,7 +2,7 @@ use bl_core::ast::*;
 use bl_core::error::{BioLangError, ErrorKind, ModuleSource, Result, SpanFile, StackFrame};
 use bl_core::span::Spanned;
 use bl_core::value::RecordMap;
-use bl_core::value::{Arity, BioSequence, Value};
+use bl_core::value::{Arity, BioSequence, ClosureScope, Kept, Value};
 
 use crate::builtins::{call_builtin, register_builtins};
 use crate::env::Environment;
@@ -29,6 +29,19 @@ use std::sync::Arc;
 ///
 /// Raising this without also raising the stack size reintroduces the crash.
 const MAX_CALL_DEPTH: usize = 600;
+
+/// What may stand after an `@` above a function, besides a function of the
+/// script's own.
+const DECORATORS: [&str; 8] = [
+    "compile",
+    "memoize",
+    "once",
+    "parallel",
+    "resources",
+    "time_it",
+    "validate",
+    "vectorize",
+];
 
 /// How much of its own stack the interpreter may use in WebAssembly before
 /// a call is refused as too deep.
@@ -139,6 +152,58 @@ enum LazyStep {
     Fail(BioLangError),
 }
 
+impl LazyStep {
+    /// The step, or its failure when it gives a function that cannot leave.
+    fn checked(self, interp: &Interpreter) -> Self {
+        if let LazyStep::Values(values) = &self {
+            for value in values {
+                if let Err(error) = interp.may_leave(value, None) {
+                    return LazyStep::Fail(error);
+                }
+            }
+        }
+        self
+    }
+}
+
+/// Whether a value is, or holds, a function made in a scope for which `wanted`.
+fn keeps_scope(value: &Value, wanted: &dyn Fn(ClosureScope) -> bool) -> bool {
+    let inside = |value: &Value| keeps_scope(value, wanted);
+    match value {
+        Value::Function(function) => function.closure_env.is_some_and(wanted),
+        Value::List(items) => items.iter().any(inside),
+        Value::Set(items) | Value::Tuple(items) => items.iter().any(inside),
+        Value::Map(map) | Value::Record(map) => map.values().any(inside),
+        Value::Table(table) => table.rows.iter().any(|row| row.iter().any(inside)),
+        Value::EnumValue(instance) => instance.fields.iter().any(inside),
+        Value::Future(state) => match &*state.lock().unwrap() {
+            bl_core::value::FutureState::Resolved(value) => inside(value),
+            bl_core::value::FutureState::Pending {
+                closure_env,
+                args,
+                named,
+                ..
+            } => {
+                closure_env.is_some_and(wanted)
+                    || args.iter().any(inside)
+                    || named.iter().any(|(_, value)| inside(value))
+            }
+        },
+        _ => false,
+    }
+}
+
+/// The error for a function whose variables are in another interpreter.
+#[cold]
+fn stayed_behind(span: Option<bl_core::span::Span>) -> BioLangError {
+    BioLangError::runtime(
+        ErrorKind::TypeError,
+        "a function made in parallel or lazy work cannot be used outside it, as the variables it uses stay behind",
+        span,
+    )
+    .with_suggestion("return the values, and make the function from them afterwards")
+}
+
 /// Whether a lazy stream step may run on a worker thread. A browser build
 /// cannot start threads; there the step runs when a value is asked for.
 fn lazy_steps_use_threads() -> bool {
@@ -179,7 +244,7 @@ impl<F: FnMut(&mut Interpreter) -> LazyStep> Iterator for PulledSteps<F> {
             if self.done {
                 return None;
             }
-            let step = || (self.step)(&mut self.interp);
+            let step = || (self.step)(&mut self.interp).checked(&self.interp);
             match self.random.during(step) {
                 LazyStep::Values(values) => self.pending.extend(values),
                 LazyStep::End => self.done = true,
@@ -194,17 +259,14 @@ impl<F: FnMut(&mut Interpreter) -> LazyStep> Iterator for PulledSteps<F> {
 
 pub struct Interpreter {
     env: Environment,
+    /// For an interpreter that works on a copy of another's variables: how
+    /// many scopes the copy had, and `closures_made`. See `may_leave`.
+    outer: (usize, u64),
     /// Whether the program has declared a `const`. Assignment has to refuse to
     /// overwrite one, and the marker it looks for costs a String and a walk to
     /// the global scope; skipping that when there is nothing to find takes the
     /// cost out of every assignment in every loop.
     declared_const: bool,
-    /// Whether the program has declared anything a call has to look for a
-    /// marker of: a decorator (`@memoize`, `@validate`, `@vectorize`), an
-    /// `async` function or named returns. The same reasoning as
-    /// `declared_const`: most programs have none, and the probes would
-    /// otherwise cost several lookups on every call.
-    declared_call_markers: bool,
     /// Cache of loaded modules: canonical path → exported (name, value) pairs
     loaded_modules: HashMap<PathBuf, RecordMap>,
     /// Source modules supplied by an embedding front end without a filesystem.
@@ -309,9 +371,9 @@ impl Interpreter {
         let mut env = Environment::new();
         register_builtins(&mut env);
         Self {
+            outer: (usize::MAX, 0),
             env,
             declared_const: false,
-            declared_call_markers: false,
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
             fallback_modules: HashMap::new(),
@@ -332,13 +394,12 @@ impl Interpreter {
         }
     }
 
-    pub fn with_env(env: Environment) -> Self {
+    pub fn with_env(mut env: Environment) -> Self {
+        env.forget_outer();
         Self {
+            outer: (env.scope_count(), env.closures_made()),
             env,
             declared_const: false,
-            // The environment may carry markers declared elsewhere, which
-            // this interpreter never saw being declared: always look.
-            declared_call_markers: true,
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
             fallback_modules: HashMap::new(),
@@ -480,7 +541,6 @@ impl Interpreter {
         register_builtins(&mut self.env);
         // The const markers went with the environment.
         self.declared_const = false;
-        self.declared_call_markers = false;
         self.defers.clear();
         self.loaded_modules.clear();
         self.loading_modules.clear();
@@ -626,6 +686,121 @@ impl Interpreter {
         result.map_err(misplaced_control_flow)
     }
 
+    /// `fn name(...) { ... }`, with what stands above it. Apart from
+    /// `exec_stmt`, whose frame every nested call pays for.
+    #[inline(never)]
+    fn declare_function(&mut self, stmt: &Spanned<Stmt>) -> Result<Value> {
+        use bl_core::value::{Decorated, FunctionValue};
+
+        let Stmt::Fn {
+            name,
+            params,
+            body,
+            doc,
+            is_generator,
+            decorators,
+            is_async,
+            named_returns,
+            where_clause,
+            ..
+        } = &stmt.node
+        else {
+            unreachable!("only called for a function")
+        };
+        // A where clause is checked first, as a statement of the body.
+        let mut body = body.clone();
+        if let Some(condition) = where_clause {
+            let failed = "where clause failed: precondition not met".to_string();
+            let check = Stmt::Assert {
+                condition: condition.clone(),
+                message: Some(Spanned::new(Expr::Str(failed), condition.span)),
+            };
+            body.insert(0, Spanned::new(check, condition.span));
+        }
+        let decorated = (*is_async || !named_returns.is_empty()).then(|| {
+            Box::new(Decorated {
+                is_async: *is_async,
+                named_returns: named_returns.iter().map(|(n, _)| n.clone()).collect(),
+                ..Decorated::default()
+            })
+        });
+        let mut func = Value::Function(Arc::new(FunctionValue {
+            name: Some(name.clone()),
+            params: params.clone(),
+            body: body.clone(),
+            closure_env: Some(self.env.current_scope_id()),
+            doc: doc.clone(),
+            is_generator: *is_generator,
+            file: self.definition_file(),
+            decorated,
+        }));
+        self.env.define(name.clone(), func.clone());
+        if decorators.is_empty() {
+            return Ok(Value::Nil);
+        }
+        // The one nearest the function comes first.
+        for decorator in decorators.iter().rev() {
+            let dec_name = decorator.name.as_str();
+            match dec_name {
+                "parallel" => {
+                    let workers = match decorator.options.last() {
+                        Some((_, value)) => {
+                            let given = self.eval_expr(value)?;
+                            Some(worker_count(&given, value.span)?)
+                        }
+                        None => None,
+                    };
+                    decorate(&mut func, dec_name, |d| d.parallel = Some(workers));
+                }
+                "compile" => {
+                    #[cfg(feature = "bytecode")]
+                    match crate::compiled::compile_function_to_closure(
+                        name,
+                        params,
+                        &body,
+                        *is_generator,
+                        *is_async,
+                    ) {
+                        Ok(compiled) => func = compiled,
+                        Err(e) => {
+                            eprintln!("warning: @compile failed: {e}, falling back to interpreter");
+                        }
+                    }
+                    #[cfg(not(feature = "bytecode"))]
+                    eprintln!(
+                        "warning: @compile requires 'bytecode' feature — falling back to interpreter"
+                    );
+                }
+                "resources" => {
+                    eprintln!("warning: @resources decorator is informational only — constraints not enforced");
+                }
+                "validate" => decorate(&mut func, dec_name, |d| d.validate = true),
+                "vectorize" | "vec" => decorate(&mut func, dec_name, |d| d.vectorize = true),
+                "memoize" | "memo" | "cache" => wrap(&mut func, "memoize"),
+                "once" | "time_it" => wrap(&mut func, dec_name),
+                _ => match self.env.lookup(dec_name).cloned() {
+                    Some(decorator) => {
+                        func = self.call_value(&decorator, vec![func], stmt.span)?;
+                    }
+                    None => {
+                        let near = |known: &&&str| {
+                            bl_core::bio_core::alignment::edit_distance(known, dec_name) <= 2
+                        };
+                        let meant = match DECORATORS.iter().find(near) {
+                            Some(known) => format!("; did you mean @{known}?"),
+                            None => String::new(),
+                        };
+                        bl_core::warnings::warn_once(&format!(
+                            "there is no decorator @{dec_name}, so {name}() runs without it{meant}"
+                        ));
+                    }
+                },
+            }
+        }
+        self.env.define(name.clone(), func);
+        Ok(Value::Nil)
+    }
+
     #[inline(never)]
     pub fn exec_stmt(&mut self, stmt: &Spanned<Stmt>) -> Result<Value> {
         // Lets `print`/`println` report which statement produced a value, so a
@@ -649,158 +824,7 @@ impl Interpreter {
                 self.declared_const = true;
                 Ok(Value::Nil)
             }
-            Stmt::Fn {
-                name,
-                params,
-                body,
-                doc,
-                is_generator,
-                decorators,
-                is_async,
-                named_returns,
-                where_clause,
-                ..
-            } => {
-                let closure_env = self.env.current_scope_id();
-                let mut func =
-                    Value::Function(std::sync::Arc::new(bl_core::value::FunctionValue {
-                        name: Some(name.clone()),
-                        params: params.clone(),
-                        body: body.clone(),
-                        closure_env: Some(closure_env),
-                        doc: doc.clone(),
-                        is_generator: *is_generator,
-                        file: self.definition_file(),
-                    }));
-                self.env.define(name.clone(), func.clone());
-                // Apply decorators in reverse order
-                for decorator in decorators.iter().rev() {
-                    let dec_name = &decorator.name;
-                    if dec_name == "parallel" {
-                        let workers = match decorator.options.last() {
-                            Some((_, value)) => {
-                                let given = self.eval_expr(value)?;
-                                worker_count(&given, value.span)?;
-                                given
-                            }
-                            None => Value::Nil,
-                        };
-                        self.env.define(format!("__parallel_{name}"), workers);
-                        self.declared_call_markers = true;
-                        continue;
-                    }
-                    if dec_name == "compile" {
-                        #[cfg(feature = "bytecode")]
-                        {
-                            match crate::compiled::compile_function_to_closure(
-                                name,
-                                params,
-                                body,
-                                *is_generator,
-                                *is_async,
-                            ) {
-                                Ok(compiled) => {
-                                    func = compiled;
-                                    self.env.set(name, func.clone(), Some(stmt.span))?;
-                                }
-                                Err(e) => {
-                                    eprintln!("warning: @compile failed: {e}, falling back to interpreter");
-                                }
-                            }
-                        }
-                        #[cfg(not(feature = "bytecode"))]
-                        {
-                            eprintln!("warning: @compile requires 'bytecode' feature — falling back to interpreter");
-                        }
-                        continue;
-                    }
-                    if dec_name == "resources" {
-                        eprintln!("warning: @resources decorator is informational only — constraints not enforced");
-                        continue;
-                    }
-                    if dec_name == "validate" {
-                        // Mark this function for parameter type validation at call time
-                        self.env
-                            .define(format!("__validate_{name}"), Value::Bool(true));
-                        self.declared_call_markers = true;
-                        continue;
-                    }
-                    if dec_name == "memoize" || dec_name == "memo" || dec_name == "cache" {
-                        self.env.define(
-                            format!("__memoize_{name}"),
-                            Value::Record((RecordMap::new()).into()),
-                        );
-                        self.declared_call_markers = true;
-                        continue;
-                    }
-                    // `@once` runs the body on the first call and hands back
-                    // that result after; `@time_it` reports how long each call
-                    // took. Both were looked up as builtins that returned the
-                    // function unchanged, so neither did anything.
-                    if dec_name == "once" || dec_name == "time_it" {
-                        self.env
-                            .define(wrapper_marker(dec_name, name), wrapper_state(dec_name));
-                        self.declared_call_markers = true;
-                        continue;
-                    }
-                    if dec_name == "vectorize" || dec_name == "vec" {
-                        self.env
-                            .define(format!("__vectorize_{name}"), Value::Bool(true));
-                        self.declared_call_markers = true;
-                        continue;
-                    }
-                    if let Some(decorator) = self.env.lookup(dec_name).cloned() {
-                        func = self.call_value(&decorator, vec![func], stmt.span)?;
-                        self.env.set(name, func.clone(), Some(stmt.span))?;
-                    }
-                }
-                // Mark async functions
-                if *is_async {
-                    self.env
-                        .define(format!("__async_{name}"), Value::Bool(true));
-                    self.declared_call_markers = true;
-                }
-                // Store named return field names for auto-wrapping
-                if !named_returns.is_empty() {
-                    let names: Vec<Value> = named_returns
-                        .iter()
-                        .map(|(n, _)| Value::Str(n.clone()))
-                        .collect();
-                    self.env.define(
-                        format!("__named_returns_{name}"),
-                        Value::List((names).into()),
-                    );
-                    self.declared_call_markers = true;
-                }
-                // If there's a where clause, prepend it as a guard to the function body
-                if let Some(where_expr) = where_clause {
-                    use bl_core::ast::Stmt as S;
-                    let assert_stmt = Spanned::new(
-                        S::Assert {
-                            condition: where_expr.clone(),
-                            message: Some(Spanned::new(
-                                Expr::Str("where clause failed: precondition not met".to_string()),
-                                where_expr.span,
-                            )),
-                        },
-                        where_expr.span,
-                    );
-                    let mut new_body = vec![assert_stmt];
-                    new_body.extend(body.iter().cloned());
-                    let new_func =
-                        Value::Function(std::sync::Arc::new(bl_core::value::FunctionValue {
-                            name: Some(name.clone()),
-                            params: params.clone(),
-                            body: new_body,
-                            closure_env: Some(closure_env),
-                            doc: doc.clone(),
-                            is_generator: *is_generator,
-                            file: self.definition_file(),
-                        }));
-                    self.env.set(name, new_func, Some(stmt.span))?;
-                }
-                Ok(Value::Nil)
-            }
+            Stmt::Fn { .. } => self.declare_function(stmt),
             Stmt::Assign { name, value } => {
                 // Only look for a const marker if the program declared one.
                 // The probe allocates a String and then walks every scope to
@@ -955,6 +979,7 @@ impl Interpreter {
                             doc: Some(format!("pipeline {name}")),
                             is_generator: false,
                             file: self.definition_file(),
+                            decorated: None,
                         }));
                     self.env.define(name.clone(), func);
                     Ok(Value::Nil)
@@ -974,6 +999,7 @@ impl Interpreter {
             }
             Stmt::Yield(expr) => {
                 let val = self.eval_expr(expr)?;
+                self.may_leave(&val, Some(stmt.span))?;
                 // Lazy generator: send via channel (blocks until consumer pulls)
                 if let Some(ref sender) = self.yield_sender {
                     let _ = sender.send(val); // ignore error if consumer dropped
@@ -1032,6 +1058,7 @@ impl Interpreter {
                                 doc: None,
                                 is_generator: false,
                                 file: self.definition_file(),
+                                decorated: None,
                             })),
                         );
                         // Store metadata for the call handler
@@ -1094,6 +1121,7 @@ impl Interpreter {
                         doc: None,
                         is_generator: false,
                         file: self.definition_file(),
+                        decorated: None,
                     })),
                 );
                 // Mark as struct constructor
@@ -1120,6 +1148,7 @@ impl Interpreter {
                                 doc: None,
                                 is_generator: false,
                                 file: self.definition_file(),
+                                decorated: None,
                             })),
                         );
                     }
@@ -1175,6 +1204,7 @@ impl Interpreter {
                                 doc: doc.clone(),
                                 is_generator: *is_generator,
                                 file: self.definition_file(),
+                                decorated: None,
                             }));
                         self.env
                             .define(format!("__impl_{type_name}_{method_name}"), func);
@@ -1343,7 +1373,7 @@ impl Interpreter {
                 for name in names {
                     self.bind_imported(name.clone(), exports[name].clone());
                     // What the declaration of `name` recorded beside it: that
-                    // it is a struct or a trait, a const, decorated, async.
+                    // it is a struct or a trait, or a const.
                     for prefix in NAME_MARKER_PREFIXES {
                         let marker = format!("{prefix}{name}");
                         if let Some(value) = exports.get(&marker) {
@@ -1364,18 +1394,11 @@ impl Interpreter {
         }
     }
 
-    /// Bind a name an import brings in. A const or a call marker (a
-    /// decorator, `async`, named returns) arriving this way has to switch on
-    /// the checks for it, as declaring it here would have.
+    /// Bind a name an import brings in. A const arriving this way has to
+    /// switch on the check for it, as declaring it here would have.
     fn bind_imported(&mut self, name: String, value: Value) {
         if name.starts_with("__const_") {
             self.declared_const = true;
-        }
-        if CALL_MARKER_PREFIXES
-            .iter()
-            .any(|prefix| name.starts_with(prefix))
-        {
-            self.declared_call_markers = true;
         }
         // A plugin operation named like a builtin replaces it for the rest of
         // the script, which went unnoticed: `consensus` stopped being the
@@ -2053,6 +2076,7 @@ impl Interpreter {
                         doc: None,
                         is_generator: false,
                         file: self.definition_file(),
+                        decorated: None,
                     },
                 )))
             }
@@ -2136,53 +2160,71 @@ impl Interpreter {
             }
             Expr::Formula(inner) => Ok(Value::Formula(Box::new(inner.as_ref().clone()))),
             Expr::Match {
-                expr: match_expr,
+                expr: subject,
                 arms,
-            } => {
-                let val = self.eval_expr(match_expr)?;
-                for arm in arms {
-                    if self.pattern_matches(&arm.pattern.node, &val)? {
-                        let prev = self.env.push_scope();
-                        // Bind pattern variables before evaluating guard
-                        match &arm.pattern.node {
-                            Pattern::Ident(name) => {
-                                // A variant's name is a test, not a binding.
-                                if self.unit_variant(name).is_none() {
-                                    self.env.define(name.clone(), val.clone());
-                                }
-                            }
-                            Pattern::EnumVariant { bindings, .. } => {
-                                if let Value::EnumValue(enumvalue_) = &val {
-                                    let bl_core::value::EnumInstance { fields, .. } = &**enumvalue_;
-                                    for (name, field_val) in bindings.iter().zip(fields.iter()) {
-                                        self.env.define(name.clone(), field_val.clone());
-                                    }
-                                }
-                            }
-                            Pattern::TypePattern { binding, .. } => {
-                                if let Some(name) = binding {
-                                    if name != "_" {
-                                        self.env.define(name.clone(), val.clone());
-                                    }
-                                }
-                            }
-                            _ => {}
+            } => self.eval_match(subject, arms),
+            _ => self.eval_rarer_expr(expr),
+        }
+    }
+
+    /// Apart from `eval_expr`, as is `eval_rarer_expr`: a function that calls
+    /// itself goes through `eval_expr` several times at each level, so what its
+    /// frame holds decides how deep it may go. In WebAssembly, where the stack
+    /// is small, all arms in one function halved that.
+    #[inline(never)]
+    fn eval_match(
+        &mut self,
+        subject: &Spanned<Expr>,
+        arms: &[bl_core::ast::MatchArm],
+    ) -> Result<Value> {
+        let val = self.eval_expr(subject)?;
+        for arm in arms {
+            if self.pattern_matches(&arm.pattern.node, &val)? {
+                let prev = self.env.push_scope();
+                // Bind pattern variables before evaluating guard
+                match &arm.pattern.node {
+                    Pattern::Ident(name) => {
+                        // A variant's name is a test, not a binding.
+                        if self.unit_variant(name).is_none() {
+                            self.env.define(name.clone(), val.clone());
                         }
-                        // Evaluate guard if present
-                        if let Some(ref guard) = arm.guard {
-                            let guard_val = self.eval_expr(guard)?;
-                            if !guard_val.is_truthy() {
-                                self.env.pop_scope(prev);
-                                continue; // guard failed, try next arm
+                    }
+                    Pattern::EnumVariant { bindings, .. } => {
+                        if let Value::EnumValue(enumvalue_) = &val {
+                            let bl_core::value::EnumInstance { fields, .. } = &**enumvalue_;
+                            for (name, field_val) in bindings.iter().zip(fields.iter()) {
+                                self.env.define(name.clone(), field_val.clone());
                             }
                         }
-                        let result = self.eval_expr(&arm.body);
+                    }
+                    Pattern::TypePattern { binding, .. } => {
+                        if let Some(name) = binding {
+                            if name != "_" {
+                                self.env.define(name.clone(), val.clone());
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                // Evaluate guard if present
+                if let Some(ref guard) = arm.guard {
+                    let guard_val = self.eval_expr(guard)?;
+                    if !guard_val.is_truthy() {
                         self.env.pop_scope(prev);
-                        return result;
+                        continue; // guard failed, try next arm
                     }
                 }
-                Ok(Value::Nil) // no arm matched
+                let result = self.eval_expr(&arm.body);
+                self.env.pop_scope(prev);
+                return result;
             }
+        }
+        Ok(Value::Nil) // no arm matched
+    }
+
+    #[inline(never)]
+    fn eval_rarer_expr(&mut self, expr: &Spanned<Expr>) -> Result<Value> {
+        match &expr.node {
             Expr::TryCatch {
                 body,
                 error_var,
@@ -2421,8 +2463,7 @@ impl Interpreter {
                                     named,
                                     expr.span,
                                 )?;
-                                let mut guard = state.lock().unwrap();
-                                *guard = bl_core::value::FutureState::Resolved(result.clone());
+                                self.resolve_future(&state, &result);
                                 Ok(result)
                             }
                         }
@@ -2490,6 +2531,7 @@ impl Interpreter {
                         doc: None,
                         is_generator: false,
                         file: self.definition_file(),
+                        decorated: None,
                     },
                 )))
             }
@@ -2629,6 +2671,7 @@ impl Interpreter {
                     )
                 }))
             } // RecordSpread is now handled by the unified Expr::Record with RecordEntry::Spread
+            _ => unreachable!("eval_expr() handles the other expressions"),
         }
     }
 
@@ -3584,6 +3627,7 @@ impl Interpreter {
         }
         Ok(Value::Nil)
     }
+    #[inline(never)]
     fn eval_pipe(&mut self, left: &Spanned<Expr>, right: &Spanned<Expr>) -> Result<Value> {
         let lhs = self.eval_expr(left)?;
         if self.pipe_trace.is_none() {
@@ -3873,6 +3917,34 @@ impl Interpreter {
         self.call_evaluated(&func, positional, named, span)
     }
 
+    /// Whether a value made here can go back to the interpreter this one
+    /// works for. A function cannot that was made here: the variables it uses
+    /// are in this copy. There its scope would be another one, which gives it
+    /// a wrong value, or is its own parent and never ends the search.
+    fn may_leave(&self, value: &Value, span: Option<bl_core::span::Span>) -> Result<()> {
+        let (scopes, made) = self.outer;
+        if self.env.closures_made() == made || !keeps_scope(value, &|scope| scope.at >= scopes) {
+            return Ok(());
+        }
+        Err(stayed_behind(span))
+    }
+
+    /// Keeps the value of a future for whoever awaits it next. One with a
+    /// function in it is worked out again there when it was made in a copy of
+    /// the interpreter, as its variables are in that copy.
+    fn resolve_future(&self, state: &std::sync::Mutex<bl_core::value::FutureState>, value: &Value) {
+        let copy = self.outer.0 != usize::MAX;
+        if !copy || !keeps_scope(value, &|_| true) {
+            *state.lock().unwrap() = bl_core::value::FutureState::Resolved(value.clone());
+        }
+    }
+
+    /// Whether every function in a value can be called here. One that another
+    /// interpreter kept for `@once` or `@memoize` may not.
+    fn can_use(&self, kept: &Kept) -> bool {
+        !kept.has_function || !keeps_scope(&kept.value, &|scope| !self.env.has_scope(scope))
+    }
+
     /// A lazy `map`, `filter`, `flat_map` or `scan` on a stream. `step` pulls
     /// the next item from the source and runs the function on it. Its error
     /// ends the stream and is kept in `failure`, so draining the stream
@@ -3907,7 +3979,7 @@ impl Interpreter {
         crate::inherit::spawn(move || {
             let mut interp = Interpreter::with_env(env_snapshot);
             while out.wanted() {
-                match step(&mut interp) {
+                match step(&mut interp).checked(&interp) {
                     LazyStep::Values(values) => {
                         for (i, value) in values.into_iter().enumerate() {
                             if (i > 0 && !out.wanted()) || !out.send(value) {
@@ -3933,10 +4005,11 @@ impl Interpreter {
     /// `function` of `item(0)` to `item(n - 1)`, in that order, worked out on
     /// several threads: `workers`, or as many as there are processors.
     ///
-    /// Each thread has a copy of the variables, so what the function assigns
-    /// outside itself is lost. It is also lost where there is one thread only,
-    /// and each item has random numbers of its own: a result must not depend
-    /// on the computer.
+    /// A result must not depend on the computer or on the number of threads.
+    /// So each item starts with the variables as they are here, whatever the
+    /// function assigned to them for the item before, and has random numbers
+    /// of its own. What it assigns outside itself is lost.
+    #[inline(never)]
     fn side_by_side(
         &mut self,
         function: &Value,
@@ -3951,6 +4024,14 @@ impl Interpreter {
             /// How many threads this one may divide its work over. Set in a
             /// worker: work inside parallel work shares the processors.
             static SHARE: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+        }
+        /// Gives the thread its share back, also when the work panics: with
+        /// one worker that is the caller's own thread.
+        struct Restore(Option<usize>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                SHARE.with(|share| share.set(self.0));
+            }
         }
         let share = SHARE.with(std::cell::Cell::get);
         let most = share.unwrap_or_else(|| {
@@ -3975,10 +4056,12 @@ impl Interpreter {
         // in order, so when one fails, every item before it is finished too
         // and the first error in the list is always the one reported.
         let work = || -> std::result::Result<Vec<(usize, Value)>, (usize, BioLangError)> {
-            let before = SHARE.with(|share| share.replace(Some((most / threads).max(1))));
+            let _restore =
+                Restore(SHARE.with(|share| share.replace(Some((most / threads).max(1)))));
             let mut interp = Interpreter::with_env(env.clone());
+            interp.env.keep_outer();
             let mut results = Vec::new();
-            let outcome = loop {
+            loop {
                 if failed.load(Ordering::Relaxed) {
                     break Ok(results);
                 }
@@ -3988,7 +4071,10 @@ impl Interpreter {
                 }
                 let call = || {
                     bl_core::memory::room(&mut results, "the result")?;
-                    interp.call_value(function, vec![item(i)], span)
+                    let value = interp.call_value(function, vec![item(i)], span)?;
+                    interp.may_leave(&value, Some(span))?;
+                    interp.env.restore_outer();
+                    Ok(value)
                 };
                 match random.for_item(i).during(call) {
                     Ok(value) => results.push((i, value)),
@@ -3997,9 +4083,7 @@ impl Interpreter {
                         break Err((i, error));
                     }
                 }
-            };
-            SHARE.with(|share| share.set(before));
-            outcome
+            }
         };
 
         let parts = if threads == 1 {
@@ -4041,6 +4125,7 @@ impl Interpreter {
     /// `map`, `filter`, `flat_map` and `each` over a list or a table with a
     /// function declared `@parallel`; None for anything else, which goes on
     /// one after another.
+    #[inline(never)]
     fn parallel_call(
         &mut self,
         name: &str,
@@ -4048,20 +4133,10 @@ impl Interpreter {
         function: &Value,
         span: bl_core::span::Span,
     ) -> Option<Result<Value>> {
-        if !self.declared_call_markers {
-            return None;
-        }
         let Value::Function(declared) = function else {
             return None;
         };
-        let marker = format!("__parallel_{}", declared.name.as_ref()?);
-        let workers = match self.env.lookup(&marker)? {
-            Value::Nil => None,
-            given => match worker_count(given, span) {
-                Ok(count) => Some(count),
-                Err(error) => return Some(Err(error)),
-            },
-        };
+        let workers = declared.decorated.as_ref()?.parallel?;
         let results = match collection {
             Value::List(items) => {
                 let item = |i: usize| items[i].clone();
@@ -4624,7 +4699,7 @@ impl Interpreter {
                 } else {
                     args[1].clone()
                 };
-                match &args[0] {
+                match &rows_as_lists(args[0].clone()) {
                     Value::List(l) => {
                         let items = l.clone();
                         let (mut acc, start) = if args.len() == 3 {
@@ -5294,8 +5369,8 @@ impl Interpreter {
                                         named,
                                         span,
                                     )?;
-                                    let mut guard = state.lock().unwrap();
-                                    *guard = bl_core::value::FutureState::Resolved(result.clone());
+                                    interp.may_leave(&result, Some(span))?;
+                                    interp.resolve_future(&state, &result);
                                     Ok(result)
                                 }
                             }
@@ -5946,6 +6021,7 @@ impl Interpreter {
             body,
             closure_env,
             is_generator,
+            decorated,
             ..
         } = &**function_;
         if let Some(ref name) = fn_name {
@@ -5958,25 +6034,17 @@ impl Interpreter {
                 return built;
             }
         }
-        // Everything below the generator branch looks up a marker left by a
-        // declaration. Most programs declare none of them, and the probes cost
-        // a String and a walk to the global scope each, on every call.
-        let markers = self.declared_call_markers;
-        if markers {
-            if let Some(ref name) = fn_name {
-                if self.env.has(&format!("__async_{name}")) {
-                    let future_state = bl_core::value::FutureState::Pending {
-                        params: params.clone(),
-                        body: body.clone(),
-                        closure_env: *closure_env,
-                        args,
-                        named,
-                    };
-                    return Ok(Value::Future(std::sync::Arc::new(std::sync::Mutex::new(
-                        future_state,
-                    ))));
-                }
-            }
+        if decorated.as_ref().is_some_and(|d| d.is_async) {
+            let future_state = bl_core::value::FutureState::Pending {
+                params: params.clone(),
+                body: body.clone(),
+                closure_env: *closure_env,
+                args,
+                named,
+            };
+            return Ok(Value::Future(std::sync::Arc::new(std::sync::Mutex::new(
+                future_state,
+            ))));
         }
         if *is_generator {
             let params = params.clone();
@@ -6017,112 +6085,119 @@ impl Interpreter {
                 failure,
             )));
         }
-        let Some(name) = fn_name.as_ref().filter(|_| markers) else {
-            return self.call_function(params, body, closure_env, args, named, span);
+        match decorated {
+            None => self.call_function(params, body, closure_env, args, named, span),
+            Some(decorated) => self.call_decorated(function_, decorated, args, named, span),
+        }
+    }
+
+    /// A call of a function with decorators. They are applied from the outside
+    /// in: the check of the arguments, the clock, `@once`, `@memoize`, each
+    /// item of a list, and the names of what it returns.
+    #[inline(never)]
+    fn call_decorated(
+        &mut self,
+        function: &bl_core::value::FunctionValue,
+        decorated: &bl_core::value::Decorated,
+        args: Vec<Value>,
+        named: Vec<(String, Value)>,
+        span: bl_core::span::Span,
+    ) -> Result<Value> {
+        let name = function.name.as_deref().unwrap_or("the function");
+        if decorated.validate {
+            self.validate_args(name, &function.params, &args, span)?;
+        }
+        let started = decorated.time_it.then(wall_clock).flatten();
+        let result = self.call_kept(function, decorated, args, named, span);
+        if let Some(started) = started {
+            eprintln!(
+                "time_it: {name} took {:.3} ms",
+                started.elapsed().as_secs_f64() * 1000.0
+            );
+        }
+        result
+    }
+
+    /// The result `@once` or `@memoize` has kept of an earlier call, or else
+    /// that of this one, kept for the next. Nothing is locked during the call:
+    /// a recursive function asks for its smaller cases meanwhile.
+    fn call_kept(
+        &mut self,
+        function: &bl_core::value::FunctionValue,
+        decorated: &bl_core::value::Decorated,
+        args: Vec<Value>,
+        named: Vec<(String, Value)>,
+        span: bl_core::span::Span,
+    ) -> Result<Value> {
+        fn lock<T>(kept: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+            // What is kept is whole also after a panic elsewhere.
+            kept.lock().unwrap_or_else(|e| e.into_inner())
+        }
+        let keep = |value: &Value| Kept {
+            value: value.clone(),
+            has_function: keeps_scope(value, &|_| true),
         };
-        // @validate decorator: check argument types against annotations
-        if self.env.has(&format!("__validate_{name}")) {
-            self.validate_args(name, params, &args, span)?;
+        let known = decorated.once.as_ref().and_then(|o| lock(o).clone());
+        if let Some(known) = known.filter(|known| self.can_use(known)) {
+            return Ok(known.value);
         }
-        // @once: the first call's result, kept for every later call.
-        let once_key = wrapper_marker("once", name);
-        if let Some(Value::Record(state)) = self.env.lookup(&once_key) {
-            if let Some(result) = state.get("result") {
-                return Ok(result.clone());
-            }
-            let result = self.call_function(params, body, closure_env, args, named, span)?;
-            if let Some(Value::Record(state)) = self.env.get_mut(&once_key) {
-                Arc::make_mut(state).insert("result".to_string(), result.clone());
-            }
-            return Ok(result);
-        }
-        // @time_it: how long the call took, on stderr.
-        if self.env.has(&wrapper_marker("time_it", name)) {
-            let started = wall_clock();
-            let result = self.call_function(params, body, closure_env, args, named, span);
-            if let Some(started) = started {
-                let shown = name.split(" [").next().unwrap_or(name);
-                eprintln!(
-                    "time_it: {shown} took {:.3} ms",
-                    started.elapsed().as_secs_f64() * 1000.0
-                );
-            }
-            return result;
-        }
-        // @memoize decorator: check cache before calling
-        let memo_key = format!("__memoize_{name}");
-        if let Some(Value::Record(cache)) = self.env.lookup(&memo_key) {
-            let args_key = if named.is_empty() {
-                format!("{:?}", args)
-            } else {
-                format!("{:?} {:?}", args, named)
-            };
-            if let Some(cached) = cache.get(&args_key) {
-                return Ok(cached.clone());
-            }
-            let result = self.call_function(params, body, closure_env, args, named, span)?;
-            // Stored into the cache as it is now, in place: a recursive
-            // function has filled it with its smaller cases meanwhile, and a
-            // copy taken before the call would throw those away.
-            if let Some(Value::Record(cache)) = self.env.get_mut(&memo_key) {
-                Arc::make_mut(cache).insert(args_key, result.clone());
-            }
-            return Ok(result);
-        }
-        // @vectorize: auto-map over List first argument
-        if self.env.has(&format!("__vectorize_{name}")) {
-            if let Some(Value::List(items)) = args.first().cloned() {
-                let mut results = bl_core::memory::list(items.len())?;
-                for item in items.iter().cloned() {
-                    let mut item_args = vec![item];
-                    item_args.extend(args[1..].iter().cloned());
-                    bl_core::memory::room(&mut results, "the result")?;
-                    results.push(self.call_function(
-                        params,
-                        body,
-                        closure_env,
-                        item_args,
-                        named.clone(),
-                        span,
-                    )?);
-                }
-                return Ok(Value::List((results).into()));
-            }
-        }
-        let result = self.call_function(params, body, closure_env, args, named, span)?;
-        // Named tuple returns: wrap Tuple/List into Record
-        if let Some(Value::List(names)) =
-            self.env.lookup(&format!("__named_returns_{name}")).cloned()
-        {
-            let items: Option<Vec<Value>> = match &result {
-                Value::Tuple(t) => Some(t.clone()),
-                Value::List(l) => Some(l.as_ref().clone()),
-                _ => None,
-            };
-            if let Some(items) = items {
-                let mut record = RecordMap::new();
-                for (i, name_val) in names.iter().enumerate() {
-                    if let Value::Str(field_name) = name_val {
-                        record.insert(
-                            field_name.clone(),
-                            items.get(i).cloned().unwrap_or(Value::Nil),
-                        );
+        let result = match &decorated.memoize {
+            None => self.call_each(function, decorated, args, named, span)?,
+            Some(results) => {
+                let key = if named.is_empty() {
+                    format!("{args:?}")
+                } else {
+                    format!("{args:?} {named:?}")
+                };
+                let known = lock(results).get(&key).cloned();
+                match known.filter(|known| self.can_use(known)) {
+                    Some(known) => known.value,
+                    None => {
+                        let result = self.call_each(function, decorated, args, named, span)?;
+                        lock(results).insert(key, keep(&result));
+                        result
                     }
                 }
-                return Ok(Value::Record(record.into()));
             }
+        };
+        if let Some(once) = &decorated.once {
+            *lock(once) = Some(keep(&result));
         }
         Ok(result)
     }
 
+    /// The call itself, or with `@vectorize` one for each item of a list.
+    fn call_each(
+        &mut self,
+        function: &bl_core::value::FunctionValue,
+        decorated: &bl_core::value::Decorated,
+        args: Vec<Value>,
+        named: Vec<(String, Value)>,
+        span: bl_core::span::Span,
+    ) -> Result<Value> {
+        let mut call = |args: Vec<Value>, named: Vec<(String, Value)>| {
+            let (params, body) = (&function.params, &function.body);
+            self.call_function(params, body, &function.closure_env, args, named, span)
+                .map(|result| with_names(result, &decorated.named_returns))
+        };
+        if !decorated.vectorize {
+            return call(args, named);
+        }
+        let Some(Value::List(items)) = args.first().cloned() else {
+            return call(args, named);
+        };
+        let mut results = bl_core::memory::list(items.len())?;
+        for item in items.iter().cloned() {
+            let mut item_args = vec![item];
+            item_args.extend(args[1..].iter().cloned());
+            results.push(call(item_args, named.clone())?);
+        }
+        Ok(Value::List(results.into()))
+    }
+
     /// `memoize(f)`, `once(f)` and `time_it(f)` called as functions: a copy
-    /// of `f` under a name of its own, carrying the same marker the decorator
-    /// form records, so it caches, runs once or reports its time as
-    /// `@memoize`, `@once` and `@time_it` do. These used to hand `f` back
-    /// unchanged.
-    ///
-    /// The marker is kept in the global scope, so the copy keeps its state
-    /// wherever it is called from.
+    /// of `f` that caches, runs once or reports its time as one declared with
+    /// the decorator does. These used to hand `f` back unchanged.
     fn wrap_function(
         &mut self,
         kind: &str,
@@ -6141,23 +6216,9 @@ impl Interpreter {
                 Some(span),
             ));
         }
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let base = function
-            .name
-            .clone()
-            .unwrap_or_else(|| "lambda".to_string());
-        let name = format!("{base} [{kind} {id}]");
-        let marker = if kind == "memoize" {
-            format!("__memoize_{name}")
-        } else {
-            wrapper_marker(kind, &name)
-        };
-        self.env.define_global(marker, wrapper_state(kind));
-        self.declared_call_markers = true;
-        let mut wrapped = (*function).clone();
-        wrapped.name = Some(name);
-        Ok(Value::Function(Arc::new(wrapped)))
+        let mut wrapped = Value::Function(function);
+        wrap(&mut wrapped, kind);
+        Ok(wrapped)
     }
 
     /// The enum value `function` builds, when it is the constructor of a
@@ -6221,11 +6282,14 @@ impl Interpreter {
         &mut self,
         params: &[Param],
         body: &[Spanned<Stmt>],
-        closure_env: &Option<usize>,
+        closure_env: &Option<ClosureScope>,
         positional: Vec<Value>,
         named: Vec<(String, Value)>,
         span: bl_core::span::Span,
     ) -> Result<Value> {
+        if closure_env.is_some_and(|scope| !self.env.has_scope(scope)) {
+            return Err(stayed_behind(Some(span)));
+        }
         // Refuse to recurse past what the stack can carry.
         //
         // Without this, a runaway recursion aborts the process: "thread
@@ -6291,7 +6355,7 @@ impl Interpreter {
 
         // Create a new scope under the closure environment
         let prev = match closure_env {
-            Some(env_id) => self.env.push_scope_under(*env_id),
+            Some(scope) => self.env.push_scope_under(scope.at),
             None => self.env.push_scope(),
         };
 
@@ -6364,6 +6428,7 @@ impl Interpreter {
     }
 
     /// Handle higher-order function builtins (map, filter, reduce, sort).
+    #[inline(never)]
     fn call_hof(&mut self, name: &str, args: &[Arg], span: bl_core::span::Span) -> Result<Value> {
         match name {
             // `case_when(pred, value, pred, value, ...)` — the first value whose
@@ -6543,7 +6608,7 @@ impl Interpreter {
                         Some(span),
                     ));
                 }
-                let list = ranges_as_lists(self.eval_expr(&args[0].value)?);
+                let list = rows_as_lists(ranges_as_lists(self.eval_expr(&args[0].value)?));
                 let second = self.eval_expr(&args[1].value)?;
                 let third = match args.get(2) {
                     Some(arg) => Some(self.eval_expr(&arg.value)?),
@@ -6596,7 +6661,7 @@ impl Interpreter {
                     }
                     other => Err(BioLangError::type_error(
                         format!(
-                            "reduce() first argument must be List or Stream, got {}",
+                            "reduce() first argument must be List, Table or Stream, got {}",
                             other.type_of()
                         ),
                         Some(span),
@@ -7041,16 +7106,49 @@ fn is_callable(value: &Value) -> bool {
     )
 }
 
-/// The marker `@once` or `@time_it` (`kind`) records beside the function
-/// `name`.
-fn wrapper_marker(kind: &str, name: &str) -> String {
-    format!("__{kind}_{name}")
+/// Changes what a call of `func` does. A function that is not run by the
+/// interpreter, such as one of `@compile`, cannot be changed, and says so.
+fn decorate(
+    func: &mut Value,
+    decorator: &str,
+    change: impl FnOnce(&mut bl_core::value::Decorated),
+) {
+    match func {
+        Value::Function(function) => change(
+            Arc::make_mut(function)
+                .decorated
+                .get_or_insert_with(Default::default),
+        ),
+        other => bl_core::warnings::warn_once(&format!(
+            "@{decorator} has no effect above a decorator that gives a {}",
+            other.type_of()
+        )),
+    }
 }
 
-/// What a wrapper marker starts as: an empty record, which `@memoize` fills
-/// with results and `@once` with its one result.
-fn wrapper_state(_kind: &str) -> Value {
-    Value::Record(RecordMap::new().into())
+/// `@memoize`, `@once` and `@time_it`, or the functions of those names. What
+/// is kept starts empty, apart from that of the function wrapped.
+fn wrap(func: &mut Value, kind: &str) {
+    decorate(func, kind, |d| match kind {
+        "memoize" => d.memoize = Some(Arc::default()),
+        "once" => d.once = Some(Arc::default()),
+        _ => d.time_it = true,
+    });
+}
+
+/// A tuple or list as a record of the names the function gives its returns.
+fn with_names(result: Value, names: &[String]) -> Value {
+    let items = match &result {
+        _ if names.is_empty() => return result,
+        Value::Tuple(items) => items.as_slice(),
+        Value::List(items) => items.as_slice(),
+        _ => return result,
+    };
+    let mut record = RecordMap::new();
+    for (i, name) in names.iter().enumerate() {
+        record.insert(name.clone(), items.get(i).cloned().unwrap_or(Value::Nil));
+    }
+    Value::Record(record.into())
 }
 
 /// The time now, where there is a clock to read: the browser build has none
@@ -7089,35 +7187,14 @@ fn worker_count(value: &Value, span: bl_core::span::Span) -> Result<usize> {
     })
 }
 
-/// The markers a call looks for beside a function's name (see
-/// `declared_call_markers`).
-const CALL_MARKER_PREFIXES: [&str; 8] = [
-    "__validate_",
-    "__memoize_",
-    "__once_",
-    "__time_it_",
-    "__vectorize_",
-    "__async_",
-    "__named_returns_",
-    "__parallel_",
-];
-
 /// Every marker a declaration records beside the name it declares, as
 /// `{prefix}{name}`. `from ... import name` brings these along with the name.
-const NAME_MARKER_PREFIXES: [&str; 13] = [
+const NAME_MARKER_PREFIXES: [&str; 5] = [
     "__const_",
     "__struct_",
     "__struct_ctor_",
     "__trait_",
     "__type_alias_",
-    "__validate_",
-    "__memoize_",
-    "__once_",
-    "__time_it_",
-    "__vectorize_",
-    "__async_",
-    "__named_returns_",
-    "__parallel_",
 ];
 
 /// The builtins that take closures and read their arguments as written (see
@@ -7471,6 +7548,19 @@ fn self_appending_push<'a>(name: &str, value: &'a Spanned<Expr>) -> Option<&'a S
 /// A range given to `map`, `filter`, `each`, `flat_map` and the other
 /// higher-order functions is the list of its numbers, as it is in a `for`
 /// loop. `0..3 |> map(f)` used to fail with "requires List".
+/// A table as the list of its rows, each a record.
+fn rows_as_lists(value: Value) -> Value {
+    match value {
+        Value::Table(table) => Value::List(
+            (0..table.rows.len())
+                .map(|i| Value::Record(table.row_to_record(i).into()))
+                .collect::<Vec<_>>()
+                .into(),
+        ),
+        other => other,
+    }
+}
+
 fn ranges_as_lists(value: Value) -> Value {
     match value {
         Value::Range {

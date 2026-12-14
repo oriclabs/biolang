@@ -468,7 +468,7 @@ pub fn workbook_bytes(sheets: &[(String, &Table)]) -> Result<Vec<u8>> {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn save_bytes(path: &str, bytes: &[u8]) -> Result<()> {
-    std::fs::write(path, bytes).map_err(|e| {
+    bl_core::disk::write(path, bytes).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("write_excel(): cannot write '{path}': {e}"),

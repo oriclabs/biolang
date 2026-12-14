@@ -111,6 +111,30 @@ fn cox_concordance_counts_a_subject_censored_at_an_event_time() {
     assert_r("concordance", code, 0.583333333333);
 }
 
+/// coxph(Surv(t, e) ~ x, ties = ...) of the leukaemia trial of Freireich et al.
+/// (1963), in which many patients relapsed in the same week.
+#[test]
+fn cox_ph_treats_ties_as_r_does() {
+    let trial =
+        "let a = [6, 6, 6, 6, 7, 9, 10, 10, 11, 13, 16, 17, 19, 20, 22, 23, 25, 32, 32, 34, 35]\n\
+                 let b = [1, 1, 2, 2, 3, 4, 4, 5, 5, 8, 8, 8, 8, 11, 11, 12, 12, 15, 17, 22, 23]\n\
+                 let e = [1, 1, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0]\n\
+                 let x = range(0, 42) |> map(|i| if i < 21 { 1 } else { 0 }) |> collect()\n";
+    for (options, coefficient, error) in [
+        (", {ties: \"efron\"}", -1.57212514883, 0.412396717709),
+        (", {ties: \"breslow\"}", -1.50919141259, 0.409564406367),
+        ("", -1.50919141259, 0.409564406367),
+    ] {
+        let fit = format!("{trial}cox_ph(concat(a, b), concat(e, map(b, |t| 1)), x{options})");
+        assert_r(
+            "coefficient",
+            &format!("{fit}.coefficients[0]"),
+            coefficient,
+        );
+        assert_r("error", &format!("{fit}.standard_errors[0]"), error);
+    }
+}
+
 /// summary(survfit(Surv(t, e) ~ 1, conf.type = "plain")). The interval used
 /// 1.96 where the 97.5% normal quantile is 1.959964.
 #[test]

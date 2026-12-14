@@ -41,16 +41,12 @@ pub fn read_to_string(path: impl AsRef<Path>) -> std::io::Result<String> {
     }
 }
 
-/// Makes `path` a file of `bytes`, in the place of one that is there.
+/// Makes `path` a file of `bytes`, in the place of one that is there,
+/// which stays when this fails.
 pub fn write(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
-    #[cfg(not(target_arch = "wasm32"))]
-    return std::fs::write(path, bytes);
-    #[cfg(target_arch = "wasm32")]
-    {
-        let mut file = crate::new_file::NewFile::create(path)?;
-        std::io::Write::write_all(&mut file, bytes.as_ref())?;
-        file.finish()
-    }
+    let mut file = crate::new_file::NewFile::create(path)?;
+    std::io::Write::write_all(&mut file, bytes.as_ref())?;
+    file.finish()
 }
 
 /// How many bytes an open file has.

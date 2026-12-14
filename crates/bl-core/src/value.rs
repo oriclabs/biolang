@@ -141,6 +141,15 @@ pub struct EnumInstance {
     pub fields: Vec<Value>,
 }
 
+/// The scope a function was made in: its place among the interpreter's scopes,
+/// and the mark of that scope. Parallel and lazy work runs in a copy of the
+/// interpreter, where another scope can have the same place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClosureScope {
+    pub at: usize,
+    pub mark: u64,
+}
+
 /// The fields of a [`Value::Function`]. Held behind a pointer so the
 /// variant does not set the size of every `Value`.
 #[derive(Debug, Clone)]
@@ -149,7 +158,7 @@ pub struct FunctionValue {
     pub params: Vec<Param>,
     pub body: Vec<Spanned<Stmt>>,
     /// Captured environment (lexical scope at definition time)
-    pub closure_env: Option<usize>,
+    pub closure_env: Option<ClosureScope>,
     /// Documentation string from `## ...` comments
     pub doc: Option<String>,
     /// Whether this is a generator function (fn*)
@@ -158,6 +167,59 @@ pub struct FunctionValue {
     /// being traced, so that a pipe inside a function imported from another
     /// file is reported against that file and not the caller's.
     pub file: Option<Arc<std::path::PathBuf>>,
+    /// What the decorators above it ask of a call; `None` for most functions.
+    pub decorated: Option<Box<Decorated>>,
+}
+
+/// What the decorators above a function, `async` and named returns ask of a
+/// call.
+///
+/// It belongs to the function and not to its name: another function of the
+/// same name has nothing of it, and the function keeps it wherever it goes.
+#[derive(Clone, Default)]
+pub struct Decorated {
+    /// `@validate`: the arguments are checked against the types declared.
+    pub validate: bool,
+    /// `@vectorize`: called for each item of a list given first.
+    pub vectorize: bool,
+    /// `@time_it`: says how long each call took.
+    pub time_it: bool,
+    /// `async fn`: a call gives a future.
+    pub is_async: bool,
+    /// `@parallel`, and the number of threads if it says one.
+    pub parallel: Option<Option<usize>>,
+    /// The names of named returns; empty without.
+    pub named_returns: Vec<String>,
+    /// `@once`: the first call's result. Copies of the function share it.
+    pub once: Option<Arc<Mutex<Option<Kept>>>>,
+    /// `@memoize`: the results so far, by arguments. Copies share it.
+    pub memoize: Option<Arc<Mutex<std::collections::HashMap<String, Kept>>>>,
+}
+
+/// A result that `@once` or `@memoize` keeps.
+#[derive(Clone)]
+pub struct Kept {
+    pub value: Value,
+    /// Whether it is, or holds, a function. Interpreters that run beside each
+    /// other share what is kept, and cannot all use such a function.
+    pub has_function: bool,
+}
+
+/// Without what `@once` and `@memoize` have kept, which changes from one call
+/// to the next.
+impl fmt::Debug for Decorated {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Decorated")
+            .field("validate", &self.validate)
+            .field("vectorize", &self.vectorize)
+            .field("time_it", &self.time_it)
+            .field("is_async", &self.is_async)
+            .field("parallel", &self.parallel)
+            .field("named_returns", &self.named_returns)
+            .field("once", &self.once.is_some())
+            .field("memoize", &self.memoize.is_some())
+            .finish()
+    }
 }
 
 /// The fields of a [`Value::PluginFunction`]. Held behind a pointer so the
@@ -344,7 +406,7 @@ pub enum FutureState {
     Pending {
         params: Vec<Param>,
         body: Vec<Spanned<Stmt>>,
-        closure_env: Option<usize>,
+        closure_env: Option<ClosureScope>,
         args: Vec<Value>,
         /// Arguments passed by name, bound when the future is awaited.
         named: Vec<(String, Value)>,
@@ -1761,6 +1823,7 @@ mod layout_tests {
             doc: None,
             is_generator: false,
             file: None,
+            decorated: None,
         }));
         let copy = function.clone();
         let (Value::Function(a), Value::Function(b)) = (&function, &copy) else {

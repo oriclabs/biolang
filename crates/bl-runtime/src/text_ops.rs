@@ -104,7 +104,27 @@ fn compile_regex(pattern: &str, func: &str) -> Result<regex::Regex> {
     })
 }
 
-/// Resolve input to lines: auto-detects file path (native), List, or Str.
+/// The text of the file that `text` names, or None when it is text itself.
+fn text_of_file(text: &str, func: &str) -> Result<Option<String>> {
+    // No file has a name of several lines, and a large text is not looked up.
+    if text.is_empty() || text.len() > 4096 || text.contains('\n') {
+        return Ok(None);
+    }
+    let path = std::path::Path::new(text);
+    if !bl_core::disk::is_file(path) {
+        return Ok(None);
+    }
+    bl_core::memory::ensure_file(path, &format!("{func}()"))?;
+    bl_core::disk::read_to_string(path).map(Some).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("{func}() cannot read file '{text}': {e}"),
+            None,
+        )
+    })
+}
+
+/// Resolve input to lines: the path of a file, a List, or text.
 fn resolve_input_lines(input: &Value, func: &str) -> Result<Vec<String>> {
     match input {
         Value::List(items) => {
@@ -115,20 +135,8 @@ fn resolve_input_lines(input: &Value, func: &str) -> Result<Vec<String>> {
             Ok(lines)
         }
         Value::Str(s) => {
-            #[cfg(feature = "native")]
-            {
-                let path = std::path::Path::new(s.as_str());
-                if path.is_file() {
-                    bl_core::memory::ensure_file(path, &format!("{func}()"))?;
-                    let content = bl_core::disk::read_to_string(path).map_err(|e| {
-                        BioLangError::runtime(
-                            ErrorKind::IOError,
-                            format!("{func}() cannot read file '{s}': {e}"),
-                            None,
-                        )
-                    })?;
-                    return Ok(split_lines(&content));
-                }
+            if let Some(content) = text_of_file(s, func)? {
+                return Ok(split_lines(&content));
             }
             Ok(split_lines(s))
         }
@@ -274,16 +282,17 @@ fn builtin_cut(args: Vec<Value>) -> Result<Value> {
     let delimiter = require_str(&args[1], "cut")?;
 
     // Parse fields: single Int or List of Ints
+    let field = |value: &Value| value.as_whole().and_then(|n| usize::try_from(n).ok());
     let fields: Vec<usize> = match &args[2] {
-        Value::Int(n) => vec![*n as usize],
+        one if field(one).is_some() => field(one).into_iter().collect(),
         Value::List(items) => {
             let mut fs = Vec::with_capacity(items.len());
             for item in items.iter() {
-                match item {
-                    Value::Int(n) => fs.push(*n as usize),
-                    other => {
+                match field(item) {
+                    Some(n) => fs.push(n),
+                    None => {
                         return Err(BioLangError::type_error(
-                            format!("cut() fields must be Int, got {}", other.type_of()),
+                            format!("cut() fields must be whole numbers from 0, got {item}"),
                             None,
                         ));
                     }
@@ -448,19 +457,8 @@ fn builtin_wc(args: Vec<Value>) -> Result<Value> {
 fn resolve_input_text(input: &Value, func: &str) -> Result<String> {
     match input {
         Value::Str(s) => {
-            #[cfg(feature = "native")]
-            {
-                let path = std::path::Path::new(s.as_str());
-                if path.is_file() {
-                    bl_core::memory::ensure_file(path, &format!("{func}()"))?;
-                    return bl_core::disk::read_to_string(path).map_err(|e| {
-                        BioLangError::runtime(
-                            ErrorKind::IOError,
-                            format!("{func}() cannot read file '{s}': {e}"),
-                            None,
-                        )
-                    });
-                }
+            if let Some(content) = text_of_file(s, func)? {
+                return Ok(content);
             }
             Ok(s.clone())
         }

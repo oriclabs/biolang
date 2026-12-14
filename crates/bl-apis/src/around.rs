@@ -65,6 +65,11 @@ fn host() -> Option<Rc<dyn Host>> {
     HOST.with(|h| h.borrow().clone())
 }
 
+/// The host's clock, in milliseconds.
+pub(crate) fn now() -> Option<f64> {
+    Some(host()?.now())
+}
+
 pub(crate) fn variable(name: &str) -> Option<String> {
     host()?.variable(name)
 }

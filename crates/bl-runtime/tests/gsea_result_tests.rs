@@ -24,13 +24,13 @@ fn number(expression: &str) -> f64 {
     }
 }
 
-/// With 1000 permutations the smallest p-value that can be claimed is
-/// 1/1001 (Phipson and Smyth 2010). Zero says "impossible", which a
-/// permutation test cannot show.
+/// With 1000 permutations, of which those of the score's sign count, the
+/// smallest p-value that can be claimed is 1/1001 (Phipson and Smyth 2010).
+/// Zero says "impossible", which a permutation test cannot show.
 #[test]
 fn a_permutation_p_value_is_never_zero() {
     let p = number("gsea(ranked, [{name: \"top\", genes: slice(genes, 0, 12)}])[0].p_value");
-    assert!((p - 1.0 / 1001.0).abs() < 1e-12, "got {p}");
+    assert!((1.0 / 1001.0..1.0 / 300.0).contains(&p), "got {p}");
 }
 
 /// The leading edge is the set's genes up to the peak of the running sum,

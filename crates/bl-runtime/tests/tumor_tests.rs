@@ -125,6 +125,8 @@ fn no_site_with_enough_reads_is_no_score() {
                 read_tsv(\"FILES/sites.tsv\"), {min_reads: 500})";
     assert_eq!(ok(&format!("str({call}.score)")), "nil");
     assert_eq!(ok(&format!("{call}.tested")), "0");
+    let sites = ok("str(nrow(read_tsv(\"FILES/sites.tsv\")))");
+    assert_eq!(ok(&format!("str({call}.too_few_reads)")), sites);
 }
 
 const MAF: &str = "let t = table({\
@@ -160,6 +162,39 @@ fn a_burden_is_mutations_per_megabase_for_each_sample() {
     );
 }
 
+/// Every variant of a sample is counted once, as a mutation or under the
+/// reason that it is not one.
+#[test]
+fn a_burden_says_what_was_left_out() {
+    let columns =
+        "variants mutations outside_target below_limits other_effect effect_unknown repeated";
+    let list = columns.split(' ').map(|name| format!("r.{name}"));
+    let code = |options: &str| {
+        format!(
+            "{MAF}let t = mutate(t, \"Variant_Classification\", |r| \
+             if r.Start_Position == 200 {{ \"\" }} else {{ r.Variant_Classification }})\n\
+             mutation_burden(t, table({{chrom: [1], start: [0], end: [250]}}){options}) \
+             |> map(|r| [{}] |> map(|n| str(n)) |> join(\" \")) |> join(\", \")",
+            list.clone().collect::<Vec<_>>().join(", ")
+        )
+    };
+    assert_eq!(ok(&code("")), "5 1 1 0 1 1 1, 1 1 0 0 0 0 0, 1 0 0 0 1 0 0");
+    assert_eq!(
+        ok(&code(", {min_alt: 6, count: \"all\"}")),
+        "5 3 1 0 0 0 1, 1 0 0 1 0 0 0, 1 1 0 0 0 0 0"
+    );
+}
+
+/// Another change at the same place is another mutation.
+#[test]
+fn two_changes_at_one_place_count_as_two() {
+    let table = "table({Tumor_Sample_Barcode: [\"a\", \"a\", \"a\"], Chromosome: [1, 1, 1], \
+                 Start_Position: [5, 5, 5], Reference_Allele: [\"C\", \"C\", \"C\"], \
+                 Tumor_Seq_Allele2: [\"T\", \"G\", \"T\"]})";
+    let code = format!("mutation_burden({table}, 1, {{count: \"all\"}})[0].mutations");
+    assert_eq!(ok(&code), "2");
+}
+
 /// The limits of the harmonisation project: 25 reads, 3 of them with the
 /// mutation, and 5 in 100.
 #[test]
@@ -167,6 +202,37 @@ fn limits_leave_out_unsure_mutations() {
     assert_eq!(burdens("1", ", {min_depth: 25}"), "a:2:2.0 b:1:1.0 c:0:0.0");
     assert_eq!(burdens("1", ", {min_alt: 5}"), "a:2:2.0 b:1:1.0 c:0:0.0");
     assert_eq!(burdens("1", ", {min_vaf: 0.05}"), "a:2:2.0 b:1:1.0 c:0:0.0");
+    // 5 is meant as 5 percent, and left out every mutation.
+    let percent = run(&format!("{MAF}mutation_burden(t, 1, {{min_vaf: 5}})"));
+    assert!(percent.unwrap_err().contains("between 0 and 1"));
+}
+
+/// One read with the mutation of none at all is not a share of 5 in 100, and a
+/// column of percentages would let everything through.
+#[test]
+fn a_share_that_is_not_one_does_not_pass() {
+    let table = |columns: &str| {
+        format!(
+            "let t = table({{chrom: [\"1\", \"1\"], pos: [10, 20], ref: [\"A\", \"C\"], alt: [\"G\", \"T\"], \
+             Variant_Classification: [\"Missense_Mutation\", \"Missense_Mutation\"], {columns}}})\n\
+             let b = mutation_burden(t, 1, {{min_vaf: 0.05}})[0]\nstr([b.mutations, b.below_limits])\n"
+        )
+    };
+    assert_eq!(
+        ok(&table("t_depth: [0, 100], t_alt_count: [1, 20]")),
+        "[1, 1]"
+    );
+    assert_eq!(ok(&table("vaf: [0.01, 1.0]")), "[1, 1]");
+    let percent = run(&table("vaf: [12.5, 40]")).unwrap_err();
+    assert!(percent.contains("percentages"), "{percent}");
+    for wrong in [
+        "vaf: [-0.5, 1.0]",
+        "t_depth: [10, 100], t_alt_count: [20, 20]",
+        "t_depth: [-10, 100], t_alt_count: [-2, 20]",
+    ] {
+        let error = run(&table(wrong)).expect_err(wrong);
+        assert!(error.contains("row 1 has"), "{wrong}: {error}");
+    }
 }
 
 /// Regions that overlap count once, and what lies outside them does not.

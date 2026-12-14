@@ -2,7 +2,7 @@
 /** Build both npm WASM targets and regenerate the JavaScript builtin surface. */
 import { execFileSync } from "node:child_process";
 import {
-  copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync,
+  copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -20,6 +20,17 @@ if (workspaceVersion !== packageJson.version) {
 const moduleVersion = versionModule.match(/export const version\s*=\s*"([^"]+)"/)?.[1];
 if (moduleVersion !== packageJson.version) {
   throw new Error(`SDK version ${moduleVersion ?? "missing"} does not match npm ${packageJson.version}`);
+}
+
+// Cargo looks at the sources' times. With a build folder shared by several
+// checkouts (CARGO_TARGET_DIR) it can take another one's build for this one's,
+// so every crate counts as changed.
+if (process.env.CARGO_TARGET_DIR) {
+  const now = new Date();
+  for (const crate of readdirSync(path.join(root, "crates"))) {
+    const source = path.join(root, "crates", crate, "src", "lib.rs");
+    if (existsSync(source)) utimesSync(source, now, now);
+  }
 }
 
 for (const [target, directory] of [["nodejs", "pkg-node"], ["web", "pkg-web"]]) {

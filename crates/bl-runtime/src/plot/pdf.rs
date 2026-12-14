@@ -108,7 +108,8 @@ fn write_pdf(svg: &str, path: &str) -> Result<()> {
         svg2pdf::PageOptions { dpi: 96.0 },
     )
     .map_err(|error| failed(format!("save_pdf() could not write the figure: {error}")))?;
-    std::fs::write(path, pdf).map_err(|error| failed(format!("save_pdf() write failed: {error}")))
+    bl_core::disk::write(path, pdf)
+        .map_err(|error| failed(format!("save_pdf() write failed: {error}")))
 }
 
 #[cfg(not(feature = "native"))]

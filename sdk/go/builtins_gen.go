@@ -103,9 +103,9 @@ func (s *Session) Aic(logLikelihood any, k any) (float64, error) {
 	return asFloat("aic")(s.Call("aic", logLikelihood, k))
 }
 
-// Align calls the BioLang builtin align. Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62".
+// Align calls the BioLang builtin align. Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR, the gapped sequences, and the part of each that is aligned (start1, end1, start2, end2, from 0 and half-open); matrix names a substitution matrix such as "blosum62". A record in place of the settings changes only those it names: {gap_open: -5}.
 //
-//	align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}
+//	align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b, start1, end1, start2, end2}
 //
 // Example, in BioLang:
 //
@@ -1108,13 +1108,15 @@ func (s *Session) CbioStudies(keyword ...any) ([]any, error) {
 	return asList("cbio_studies")(s.Call("cbio_studies", keyword...))
 }
 
-// CbsSegment calls the BioLang builtin cbs_segment. Segments a list of log2 ratios by recursive binary splitting (Welch t-test p < 0.05), merging neighbours whose means differ by under 0.1; returns start and end (0-based half-open bin indices), mean_ratio and n_bins.
+// CbsSegment calls the BioLang builtin cbs_segment. Finds where the mean of a list of log2 ratios changes, by circular binary segmentation (Olshen 2004, the method of DNAcopy), and returns one row per segment: start and end (0-based half-open bin indices), mean_ratio and n_bins. Options: alpha (0.01, the p-value for a cut), min_width (2 bins) and seed for its shuffles. Bins that are nil or NaN are left out.
 //
-//	cbs_segment(log2_ratios) → Table
+//	cbs_segment(log2_ratios, {alpha, min_width, seed}?) → Table
+//
+// options is optional (a record of options, {alpha, min_width, seed}): pass one value or none.
 //
 // Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) CbsSegment(log2Ratios any) (Table, error) {
-	return asTable("cbs_segment")(s.Call("cbs_segment", log2Ratios))
+func (s *Session) CbsSegment(log2Ratios any, options ...any) (Table, error) {
+	return asTable("cbs_segment")(s.Call("cbs_segment", append([]any{log2Ratios}, options...)...))
 }
 
 // Cca calls the BioLang builtin cca. Runs Seurat-style canonical correlation analysis on two cells x genes matrices with the same genes (SVD of their cross-product) and returns per-cell canonical vectors u and v, raw vectors and singular values d; `k` sets the components (default 20).
@@ -1993,13 +1995,15 @@ func (s *Session) CoverageTrack(data any, options ...any) (any, error) {
 	return s.Call("coverage_track", append([]any{data}, options...)...)
 }
 
-// CoxPh calls the BioLang builtin cox_ph. Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance.
+// CoxPh calls the BioLang builtin cox_ph. Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance. Events at the same time are treated as Breslow does; {ties: "efron"} is the default of R and lifelines.
 //
-//	cox_ph(times, events, covariates) → Record
+//	cox_ph(times, events, covariates, {ties}?) → Record
+//
+// options is optional (a record of options, {ties}): pass one value or none.
 //
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) CoxPh(times any, events any, covariates any) (map[string]any, error) {
-	return asRecord("cox_ph")(s.Call("cox_ph", times, events, covariates))
+func (s *Session) CoxPh(times any, events any, covariates any, options ...any) (map[string]any, error) {
+	return asRecord("cox_ph")(s.Call("cox_ph", append([]any{times, events, covariates}, options...)...))
 }
 
 // CpgDensity calls the BioLang builtin cpg_density. Counts CG dinucleotides in a sequence string and returns a one-row table with cpg_count, length and density (CpGs per 100 dinucleotide positions).
@@ -3049,7 +3053,7 @@ func (s *Session) ErrorBuiltin(message any) (any, error) {
 	return s.Call("error", message)
 }
 
-// ErrorRate calls the BioLang builtin error_rate. Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string.
+// ErrorRate calls the BioLang builtin error_rate. Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string; with a list of them, one for each.
 //
 //	error_rate(quality) → Float
 //
@@ -3069,7 +3073,7 @@ func (s *Session) EssentialGenes(scores any, topN ...any) (Table, error) {
 	return asTable("essential_genes")(s.Call("essential_genes", append([]any{scores}, topN...)...))
 }
 
-// EstimatePurity calls the BioLang builtin estimate_purity. Returns the tumour fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.
+// EstimatePurity calls the BioLang builtin estimate_purity. Returns the tumor fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.
 //
 //	estimate_purity(fractions, tumor_type) → List[Float]
 //
@@ -3193,7 +3197,7 @@ func (s *Session) Factorial(n any) (any, error) {
 	return s.Call("factorial", n)
 }
 
-// Fasta calls the BioLang builtin fasta. Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
+// Fasta calls the BioLang builtin fasta. Streams a FASTA file (plain or gzip), or FASTA text, as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
 //
 //	fasta(path, region_or_options?) → Stream|Table
 //
@@ -3730,7 +3734,7 @@ func (s *Session) GcBias(seqOrPath any, window ...any) (Table, error) {
 	return asTable("gc_bias")(s.Call("gc_bias", append([]any{seqOrPath}, window...)...))
 }
 
-// GcContent calls the BioLang builtin gc_content. Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead.
+// GcContent calls the BioLang builtin gc_content. Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead. With a list of sequences, returns one fraction for each.
 //
 //	gc_content(seq, {ambiguous}?) → Float
 //
@@ -4272,7 +4276,7 @@ func (s *Session) GroupedDensityPlot(values any, groups any, options ...any) (st
 	return asStr("grouped_density_plot")(s.Call("grouped_density_plot", append([]any{values, groups}, options...)...))
 }
 
-// Gsea calls the BioLang builtin gsea. Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.
+// Gsea calls the BioLang builtin gsea. Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). A score is compared with the shuffled ones of its own sign, so no p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.
 //
 //	gsea(ranked, sets, seed?) → Table
 //
@@ -5339,7 +5343,7 @@ func (s *Session) IupacMatch(seq any, pattern any) (bool, error) {
 	return asBool("iupac_match")(s.Call("iupac_match", seq, pattern))
 }
 
-// IupacScan calls the BioLang builtin iupac_scan. Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA string, overlapping matches included, case-insensitive.
+// IupacScan calls the BioLang builtin iupac_scan. Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA or RNA sequence, overlapping matches included, case-insensitive; U counts as T.
 //
 //	iupac_scan(seq, pattern) → List[Int]
 //
@@ -5683,7 +5687,7 @@ func (s *Session) Lcs(a any, b any) (string, error) {
 	return asStr("lcs")(s.Call("lcs", a, b))
 }
 
-// LdDecay calls the BioLang builtin ld_decay. Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default).
+// LdDecay calls the BioLang builtin ld_decay. Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default), of variants of one chromosome as records {pos, genotypes}, with 0, 1, 2 or nil for each person. Records {pos, freq} give only the largest r-squared that the frequencies allow.
 //
 //	ld_decay(variants, window_bp?) → List
 //
@@ -6263,7 +6267,7 @@ func (s *Session) Max(values any, more ...any) (any, error) {
 	return s.Call("max", append([]any{values}, more...)...)
 }
 
-// MaxPhred calls the BioLang builtin max_phred. Returns the highest Phred score in a Quality value or a Phred+33 quality string.
+// MaxPhred calls the BioLang builtin max_phred. Returns the highest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.
 //
 //	max_phred(quality) → Int
 //
@@ -6316,7 +6320,7 @@ func (s *Session) Mean(list any) (float64, error) {
 	return asFloat("mean")(s.Call("mean", list))
 }
 
-// MeanPhred calls the BioLang builtin mean_phred. Mean Phred quality score of a quality string.
+// MeanPhred calls the BioLang builtin mean_phred. Mean Phred quality score of a quality string; with a list of them, one score for each.
 //
 //	mean_phred(quality) → Float
 //
@@ -6410,7 +6414,7 @@ func (s *Session) Min(values any, more ...any) (any, error) {
 	return s.Call("min", append([]any{values}, more...)...)
 }
 
-// MinPhred calls the BioLang builtin min_phred. Returns the lowest Phred score in a Quality value or a Phred+33 quality string.
+// MinPhred calls the BioLang builtin min_phred. Returns the lowest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.
 //
 //	min_phred(quality) → Int
 //
@@ -6457,7 +6461,7 @@ func (s *Session) MmcifParse(cifText any, options ...any) (Table, error) {
 	return asTable("mmcif_parse")(s.Call("mmcif_parse", append([]any{cifText}, options...)...))
 }
 
-// Mode calls the BioLang builtin mode. The most frequent value.
+// Mode calls the BioLang builtin mode. The most frequent number of a list; of several as frequent, the smallest.
 //
 //	mode(x) → Float
 //
@@ -6582,13 +6586,13 @@ func (s *Session) Msa(sequences any) (map[string]any, error) {
 	return asRecord("msa")(s.Call("msa", sequences))
 }
 
-// MsiScore calls the BioLang builtin msi_score. Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested; sites come from microsatellites() or a BED table.
+// MsiScore calls the BioLang builtin msi_score. Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested, too_few_reads counts the others, and the score is nil when none is; sites come from microsatellites() or a BED table.
 //
-//	msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, sites}
+//	msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, too_few_reads, sites}
 //
 // options is optional (a record of options, {min_reads, min_mapq, flank, fdr}): pass one value or none.
 //
-// Returns the BioLang Record (Record{score, unstable, tested, sites}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+// Returns the BioLang Record (Record{score, unstable, tested, too_few_reads, sites}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) MsiScore(tumorBam any, normalBam any, sites any, options ...any) (map[string]any, error) {
 	return asRecord("msi_score")(s.Call("msi_score", append([]any{tumorBam, normalBam, sites}, options...)...))
 }
@@ -6611,7 +6615,7 @@ func (s *Session) Mutate(table any, col any, fn any) (Table, error) {
 	return asTable("mutate")(s.Call("mutate", table, col, fn))
 }
 
-// MutationBurden calls the BioLang builtin mutation_burden. Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: "coding"} adds the silent ones and "all" takes every one. Variants outside the regions are left out.
+// MutationBurden calls the BioLang builtin mutation_burden. Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: "coding"} adds the silent ones and "all" takes every one. Variants outside the regions are left out. The other columns say where the variants of a sample went: outside_target, below_limits, other_effect, effect_unknown (no annotation) and repeated.
 //
 //	mutation_burden(variants, target, {count, min_vaf, min_depth, min_alt}?) → Table
 //
@@ -6631,7 +6635,7 @@ func (s *Session) MutationalSignature(counts any) (map[string]any, error) {
 	return asRecord("mutational_signature")(s.Call("mutational_signature", counts))
 }
 
-// MutualInformation calls the BioLang builtin mutual_information. How much knowing x tells about y, whatever the shape of the relationship.
+// MutualInformation calls the BioLang builtin mutual_information. How much knowing x tells about y, whatever the shape of the relationship: the mutual information in bits, with each split into ten equal bins.
 //
 //	mutual_information(x, y) → Float
 //
@@ -7055,7 +7059,7 @@ func (s *Session) NormalizeChrom(name any) (any, error) {
 	return s.Call("normalize_chrom", name)
 }
 
-// NormalizeCounts calls the BioLang builtin normalize_counts. Normalise a count matrix. method is tpm, rpkm, cpm, quantile, total, zscore or log1p; tpm and rpkm need {lengths: [...]}.
+// NormalizeCounts calls the BioLang builtin normalize_counts. Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.
 //
 //	normalize_counts(counts, method, options?) → List
 //
@@ -8319,7 +8323,7 @@ func (s *Session) Pwm(sequences any) ([]any, error) {
 	return asList("pwm")(s.Call("pwm", sequences))
 }
 
-// PwmFromSeqs calls the BioLang builtin pwm_from_seqs. Builds a position weight matrix from equal-length DNA strings and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).
+// PwmFromSeqs calls the BioLang builtin pwm_from_seqs. Builds a position weight matrix from equal-length DNA or RNA sequences and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).
 //
 //	pwm_from_seqs(seqs) → Table
 //
@@ -8511,7 +8515,7 @@ func (s *Session) Quantile(values any, q any, options ...any) (any, error) {
 	return s.Call("quantile", append([]any{values, q}, options...)...)
 }
 
-// QuantileNorm calls the BioLang builtin quantile_norm. Quantile normalisation: give every sample the same distribution of values. Rows are samples.
+// QuantileNorm calls the BioLang builtin quantile_norm. Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.
 //
 //	quantile_norm(matrix) → List
 //
@@ -8866,7 +8870,7 @@ func (s *Session) ReadF64Matrix(path any) (any, error) {
 	return s.Call("read_f64_matrix", path)
 }
 
-// ReadFasta calls the BioLang builtin read_fasta. Read a FASTA file into a table, one row per record, with columns id, description, seq and length.
+// ReadFasta calls the BioLang builtin read_fasta. Read a FASTA file, or FASTA text such as ncbi_sequence() gives, into a table, one row per record, with columns id, description, seq and length.
 //
 //	read_fasta(path, region?) → Table
 //
@@ -8954,7 +8958,7 @@ func (s *Session) ReadHmmer(path any) (Table, error) {
 	return asTable("read_hmmer")(s.Call("read_hmmer", path))
 }
 
-// ReadJson calls the BioLang builtin read_json. Reads a JSON file and returns its contents as BioLang values (objects as records, arrays as lists).
+// ReadJson calls the BioLang builtin read_json. Reads a JSON file, also one compressed as .gz, and returns its contents as BioLang values (objects as records, arrays as lists).
 //
 //	read_json(path) → Value
 func (s *Session) ReadJson(path any) (any, error) {
@@ -9139,7 +9143,7 @@ func (s *Session) ReadXpt(path any, dataset ...any) (Table, error) {
 	return asTable("read_xpt")(s.Call("read_xpt", append([]any{path}, dataset...)...))
 }
 
-// Reduce calls the BioLang builtin reduce. Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
+// Reduce calls the BioLang builtin reduce. Fold a list, or the rows of a table, into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
 //
 //	reduce(list, fn, init?) → Value
 //
@@ -9379,9 +9383,9 @@ func (s *Session) RestrictionSites(seq any, enzyme any) ([]any, error) {
 	return asList("restriction_sites")(s.Call("restriction_sites", seq, enzyme))
 }
 
-// ResumeCheckpoint calls the BioLang builtin resume_checkpoint. Returns the text saved by checkpoint(name) in ~/.biolang/checkpoints/name.json as a string, or nil if there is no such checkpoint.
+// ResumeCheckpoint calls the BioLang builtin resume_checkpoint. Returns the value saved by checkpoint(name) in ~/.biolang/checkpoints/name.json, or nil if there is no such checkpoint.
 //
-//	resume_checkpoint(name) → Str|Nil
+//	resume_checkpoint(name) → Value|Nil
 func (s *Session) ResumeCheckpoint(name any) (any, error) {
 	return s.Call("resume_checkpoint", name)
 }
@@ -12148,7 +12152,7 @@ func (s *Session) TrimLeft(str any) (string, error) {
 	return asStr("trim_left")(s.Call("trim_left", str))
 }
 
-// TrimQuality calls the BioLang builtin trim_quality. With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
+// TrimQuality calls the BioLang builtin trim_quality. With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with a read or a table of reads, trims quality, sequence and length together; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
 //
 //	trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record
 //
@@ -12306,7 +12310,7 @@ func (s *Session) TukeyHsd(groups any, options ...any) (map[string]any, error) {
 	return asRecord("tukey_hsd")(s.Call("tukey_hsd", append([]any{groups}, options...)...))
 }
 
-// TumorPurity calls the BioLang builtin tumor_purity. Estimates tumour purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.
+// TumorPurity calls the BioLang builtin tumor_purity. Estimates tumor purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.
 //
 //	tumor_purity(vafs) → Record{estimated_purity, dominant_peak_vaf, n_variants}
 //
@@ -13011,7 +13015,7 @@ func (s *Session) WriteHtml(value any, path any) (string, error) {
 	return asStr("write_html")(s.Call("write_html", value, path))
 }
 
-// WriteJson calls the BioLang builtin write_json. Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects.
+// WriteJson calls the BioLang builtin write_json. Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects. A name ending in .gz is compressed.
 //
 //	write_json(value, path) → Nil
 func (s *Session) WriteJson(value any, path any) (any, error) {

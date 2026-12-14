@@ -1,6 +1,6 @@
 use bl_core::error::{BioLangError, Result};
 use bl_core::span::Span;
-use bl_core::value::Value;
+use bl_core::value::{ClosureScope, Value};
 // Variable lookup is the interpreter's hottest path — every read and every
 // write of a name hashes it. The standard hasher is SipHash, which is built to
 // resist collision attacks on untrusted keys; these keys are identifiers out of
@@ -18,6 +18,9 @@ struct Scope {
     /// on the way out to decide whether the scope can be reclaimed — see
     /// `pop_scope`.
     handed_out_at_birth: u64,
+    /// A number no other scope has, given when the first function is made in
+    /// it; 0 until then. A copy of the environment keeps it.
+    mark: u64,
 }
 
 /// Environment with a scope chain for lexical scoping.
@@ -29,6 +32,16 @@ pub struct Environment {
     /// A closure keeps the id of the scope it was defined in, so once an id has
     /// escaped, the scope it names has to stay alive.
     handed_out: u64,
+    /// While a piece of parallel work runs: what it changed outside itself.
+    changed: Option<Changed>,
+}
+
+/// The variables of the first `scopes` scopes that were assigned since
+/// `keep_outer`, each with the value it had, or None if it did not exist.
+#[derive(Debug, Clone)]
+struct Changed {
+    scopes: usize,
+    before: Vec<(usize, String, Option<Value>)>,
 }
 
 impl Environment {
@@ -37,12 +50,59 @@ impl Environment {
             vars: HashMap::default(),
             parent: None,
             handed_out_at_birth: 0,
+            mark: 0,
         };
         Self {
             scopes: vec![global],
             current: 0,
             handed_out: 0,
+            changed: None,
         }
+    }
+
+    /// Notes from here on what is assigned to the variables that exist now,
+    /// for `restore_outer`.
+    pub(crate) fn keep_outer(&mut self) {
+        self.changed = Some(Changed {
+            scopes: self.scopes.len(),
+            before: Vec::new(),
+        });
+    }
+
+    pub(crate) fn forget_outer(&mut self) {
+        self.changed = None;
+    }
+
+    /// Gives every variable noted since `keep_outer` the value it had.
+    pub(crate) fn restore_outer(&mut self) {
+        let Some(changed) = &mut self.changed else {
+            return;
+        };
+        for (scope, name, value) in changed.before.drain(..) {
+            let vars = &mut self.scopes[scope].vars;
+            match value {
+                Some(value) => vars.insert(name, value),
+                None => vars.remove(&name),
+            };
+        }
+    }
+
+    /// Called before a variable is assigned in `scope`.
+    #[inline]
+    fn note_change(&mut self, scope: usize, name: &str) {
+        if let Some(changed) = &mut self.changed {
+            let known =
+                |(at, noted, _): &(usize, String, Option<Value>)| *at == scope && noted == name;
+            if scope < changed.scopes && !changed.before.iter().any(known) {
+                let value = self.scopes[scope].vars.get(name).cloned();
+                changed.before.push((scope, name.to_string(), value));
+            }
+        }
+    }
+
+    /// How many times a closure has kept the scope it was made in.
+    pub(crate) fn closures_made(&self) -> u64 {
+        self.handed_out
     }
 
     /// The current scope id, for a closure to capture.
@@ -51,9 +111,25 @@ impl Environment {
     /// counts as the scope escaping and pins everything created since — see
     /// `pop_scope`. Callers that only want to read the id and drop it would
     /// pin scopes unnecessarily, which costs memory but is never wrong.
-    pub fn current_scope_id(&mut self) -> usize {
+    pub fn current_scope_id(&mut self) -> ClosureScope {
+        static MARKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         self.handed_out += 1;
-        self.current
+        let scope = &mut self.scopes[self.current];
+        if scope.mark == 0 {
+            scope.mark = MARKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        ClosureScope {
+            at: self.current,
+            mark: scope.mark,
+        }
+    }
+
+    /// Whether the scope a function was made in is one of these, and not one
+    /// of an interpreter that worked on a copy.
+    pub(crate) fn has_scope(&self, scope: ClosureScope) -> bool {
+        self.scopes
+            .get(scope.at)
+            .is_some_and(|here| here.mark == scope.mark)
     }
 
     /// Push a new child scope, returning the previous scope id.
@@ -63,6 +139,7 @@ impl Environment {
             vars: HashMap::default(),
             parent: Some(self.current),
             handed_out_at_birth: self.handed_out,
+            mark: 0,
         };
         self.current = self.scopes.len();
         self.scopes.push(new_scope);
@@ -76,6 +153,7 @@ impl Environment {
             vars: HashMap::default(),
             parent: Some(parent),
             handed_out_at_birth: self.handed_out,
+            mark: 0,
         };
         self.current = self.scopes.len();
         self.scopes.push(new_scope);
@@ -124,11 +202,13 @@ impl Environment {
 
     /// Define a variable in the current scope.
     pub fn define(&mut self, name: String, value: Value) {
+        self.note_change(self.current, &name);
         self.scopes[self.current].vars.insert(name, value);
     }
 
     /// Define a variable in the global scope, wherever the current scope is.
     pub fn define_global(&mut self, name: String, value: Value) {
+        self.note_change(0, &name);
         self.scopes[0].vars.insert(name, value);
     }
 
@@ -169,6 +249,7 @@ impl Environment {
         let mut scope_id = self.current;
         loop {
             if self.scopes[scope_id].vars.contains_key(name) {
+                self.note_change(scope_id, name);
                 return self.scopes[scope_id].vars.get_mut(name);
             }
             match self.scopes[scope_id].parent {
@@ -223,7 +304,12 @@ impl Environment {
             // and then insert, which hashed the name twice and allocated a fresh
             // String for a key already sitting in the map.
             if let Some(slot) = self.scopes[scope_id].vars.get_mut(name) {
-                *slot = value;
+                if self.changed.is_none() {
+                    *slot = value;
+                } else {
+                    self.note_change(scope_id, name);
+                    self.scopes[scope_id].vars.insert(name.to_string(), value);
+                }
                 return Ok(());
             }
             match self.scopes[scope_id].parent {

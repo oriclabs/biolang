@@ -208,6 +208,31 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 None,
             )),
         },
+        // Of every sequence in a list, such as a column of a table.
+        "gc_content" if matches!(args[0], Value::List(_)) => {
+            let Value::List(column) = &args[0] else {
+                unreachable!("matched above")
+            };
+            let mut values = bl_core::memory::list(column.len())?;
+            for (i, seq) in column.iter().enumerate() {
+                values.push(match seq {
+                    Value::Nil => Value::Nil,
+                    Value::DNA(seq) | Value::RNA(seq) => {
+                        Value::Float(bl_core::gc::gc_content_with(&seq.data, args.get(1))?)
+                    }
+                    other => {
+                        return Err(BioLangError::type_error(
+                            format!(
+                                "gc_content(): item {i} is {}, not DNA or RNA",
+                                other.type_of()
+                            ),
+                            None,
+                        ))
+                    }
+                });
+            }
+            Ok(Value::List(values.into()))
+        }
         "gc_content" => {
             let seq = require_nucleic(&args[0], "gc_content")?;
             Ok(Value::Float(bl_core::gc::gc_content_with(
@@ -4216,11 +4241,53 @@ fn builtin_score_matrix(args: Vec<Value>) -> Result<Value> {
 /// cost of starting a gap. `gap_open` defaults to 0, which makes a gap of
 /// length L cost `L * gap` exactly as the previous linear scoring did, so
 /// existing callers are unaffected.
+/// align()'s arguments in order, from a call whose last one is a record of
+/// the scores to change: align(a, b, {gap_open: -5}).
+fn align_options(mut args: Vec<Value>) -> Result<Vec<Value>> {
+    const NAMES: [&str; 6] = ["mode", "match", "mismatch", "gap", "gap_open", "matrix"];
+    let options = match args.last() {
+        Some(Value::Record(map)) | Some(Value::Map(map)) if args.len() > 2 => map.clone(),
+        _ => return Ok(args),
+    };
+    args.pop();
+    let given = args.len();
+    for (name, value) in options.iter() {
+        let Some(place) = NAMES.iter().position(|known| known == name) else {
+            return Err(BioLangError::type_error(
+                format!(
+                    "align(): unknown option '{name}'; the options are {}",
+                    NAMES.join(", ")
+                ),
+                None,
+            ));
+        };
+        if place + 2 < given {
+            return Err(BioLangError::type_error(
+                format!("align(): {name} is given twice, by place and as an option"),
+                None,
+            ));
+        }
+        while args.len() <= place + 2 {
+            // What each is when it is left out.
+            args.push(match args.len() {
+                3 => Value::Int(2),
+                4 => Value::Int(-1),
+                5 => Value::Int(-2),
+                6 => Value::Int(0),
+                _ => Value::Nil,
+            });
+        }
+        args[place + 2] = value.clone();
+    }
+    Ok(args)
+}
+
 fn builtin_align(args: Vec<Value>) -> Result<Value> {
     use bl_core::bio_core::alignment::{
         align as core_align, AlignMode, AlignParams, SubstitutionMatrix,
     };
 
+    let args = align_options(args)?;
     let seq_a = get_seq_data_or_str(&args[0], "align")?;
     let seq_b = get_seq_data_or_str(&args[1], "align")?;
 
@@ -4301,6 +4368,16 @@ fn builtin_align(args: Vec<Value>) -> Result<Value> {
         matrix,
     };
 
+    // It fills three tables of scores, one cell for each pair of letters.
+    let cells = (seq_a.len() + 1).saturating_mul(seq_b.len() + 1);
+    bl_core::memory::ensure(
+        cells.saturating_mul(3 * std::mem::size_of::<i32>()),
+        &format!(
+            "align() of sequences of {} and {} letters",
+            seq_a.len(),
+            seq_b.len()
+        ),
+    )?;
     let result = core_align(&seq_a, &seq_b, &params);
 
     let mut fields = RecordMap::new();
@@ -4314,6 +4391,14 @@ fn builtin_align(args: Vec<Value>) -> Result<Value> {
     fields.insert("aligned_b".to_string(), Value::Str(result.aligned2.clone()));
     fields.insert("aligned1".to_string(), Value::Str(result.aligned1));
     fields.insert("aligned2".to_string(), Value::Str(result.aligned2));
+    for (name, at) in [
+        ("start1", result.range1.start),
+        ("end1", result.range1.end),
+        ("start2", result.range2.start),
+        ("end2", result.range2.end),
+    ] {
+        fields.insert(name.to_string(), Value::Int(at as i64));
+    }
     Ok(Value::Record((fields).into()))
 }
 

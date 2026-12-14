@@ -173,11 +173,8 @@ def time_biolang(script: str, repeats: int) -> tuple[list[float], str]:
         if not match:
             raise RuntimeError(f"no timing in BioLang output:\n{out[:400]}")
         ms = float(match.group(1)) * (1000.0 if match.group(2) == "s" else 1.0)
-        lines = [
-            l.strip()
-            for l in out.splitlines()
-            if l.strip() and "running" not in l and "done in" not in l
-        ]
+        # The answer is what the script prints; `bl` itself writes to stderr.
+        lines = [l.strip() for l in proc.stdout.splitlines() if l.strip()]
         answer = lines[-1] if lines else ""
         if i >= WARMUP:
             samples.append(ms)
@@ -385,12 +382,17 @@ def workloads(paths: dict[str, Path], genome: str) -> list[tuple[str, dict]]:
             "translation (1 Mb -> protein)",
             {
                 "BioLang": (
-                    f'let p = translate(read_fasta("{genome_file}")[0].seq)\n'
-                    f'println(substr(str(p), 0, 12))\n',
+                    # Without to_stop it ends at the first stop codon. The
+                    # lengths are compared too: the first 12 letters were the
+                    # same when this row timed 32 amino acids against 333,333.
+                    f'let p = str(translate(read_fasta("{genome_file}")[0].seq, {{to_stop: false}}))\n'
+                    f'println(str(len(p)) + " " + substr(p, 0, 12))\n',
                     "bl",
                 ),
                 "Biopython": (
-                    lambda: (lambda g: str(Seq(g[: (len(g) // 3) * 3]).translate())[:12])(load()),
+                    lambda: (
+                        lambda p: f"{len(p)} {p[:12]}"
+                    )((lambda g: str(Seq(g[: (len(g) // 3) * 3]).translate()))(load())),
                     "py",
                 ),
             },

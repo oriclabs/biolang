@@ -621,8 +621,9 @@ fn feature_from_value(value: &Value, length: Option<i64>, circular: bool) -> Bui
 
 /// A record's sequence and the feature asked for, which may be given as a
 /// location alone.
-struct Wanted {
-    sequence: String,
+struct Wanted<'a> {
+    /// Borrowed: a genome is not copied for each of its genes.
+    sequence: &'a str,
     rna: bool,
     protein: bool,
     feature: Feature,
@@ -641,8 +642,8 @@ fn sequence_letters(value: &Value) -> Option<String> {
     }
 }
 
-impl Wanted {
-    fn from_args(args: &[Value], func: &str) -> Result<Self> {
+impl<'a> Wanted<'a> {
+    fn from_args(args: &'a [Value], func: &str) -> Result<Self> {
         let Value::Record(source) = &args[0] else {
             return Err(type_error(
                 func,
@@ -663,7 +664,7 @@ impl Wanted {
                 ),
             ));
         };
-        let sequence = sequence.data.clone();
+        let sequence = sequence.data.as_str();
         let circular = matches!(source.get("topology"), Some(Value::Str(t)) if t == "circular");
         let length = Some(sequence.len() as i64);
         let feature = match &args[1] {
@@ -696,12 +697,12 @@ impl Wanted {
         let references =
             map_field(opts, "references").map_err(|reason| type_error(func, reason))?;
         let find = |name: &str| sequence_letters(references?.get(name)?);
-        extract(&self.sequence, self.location(), self.rna, &find)
+        extract(self.sequence, self.location(), self.rna, &find)
             .map_err(|reason| type_error(func, format!("{}: {reason}", self.name())))
     }
 
     /// Every value of a qualifier.
-    fn qualifier<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> + 'a {
+    fn qualifier<'q>(&'q self, name: &'q str) -> impl Iterator<Item = &'q str> + 'q {
         self.feature
             .qualifiers
             .iter()

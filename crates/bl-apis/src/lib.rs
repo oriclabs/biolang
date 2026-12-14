@@ -6,6 +6,8 @@
 
 #[cfg(target_arch = "wasm32")]
 pub mod around;
+// WebAssembly keeps answers in memory and leaves the files' part unused.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub mod cache;
 pub mod client;
 pub mod config;

@@ -378,6 +378,21 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
     }
 }
 
+/// A number of results, a taxonomy id or the like: whole, not negative, and
+/// not so large that a service could not take it.
+fn require_count(val: &Value, func: &str) -> Result<u32> {
+    let n = require_int(val, func)?;
+    u32::try_from(n).map_err(|_| {
+        BioLangError::type_error(
+            format!(
+                "{func}(): expected a whole number from 0 to {}, got {n}",
+                u32::MAX
+            ),
+            None,
+        )
+    })
+}
+
 fn require_int(val: &Value, func: &str) -> Result<i64> {
     match val {
         Value::Int(n) => Ok(*n),
@@ -537,7 +552,7 @@ fn builtin_ncbi_search(args: Vec<Value>) -> Result<Value> {
     let db = require_str(&args[0], "ncbi_search")?;
     let term = require_str(&args[1], "ncbi_search")?;
     let max = if args.len() > 2 {
-        require_int(&args[2], "ncbi_search")? as usize
+        require_count(&args[2], "ncbi_search")? as usize
     } else {
         20
     };
@@ -631,7 +646,7 @@ fn builtin_ncbi_summary(args: Vec<Value>) -> Result<Value> {
 fn builtin_ncbi_gene(args: Vec<Value>) -> Result<Value> {
     let term = require_str(&args[0], "ncbi_gene")?;
     let max = if args.len() > 1 {
-        require_int(&args[1], "ncbi_gene")? as usize
+        require_count(&args[1], "ncbi_gene")? as usize
     } else {
         10
     };
@@ -670,7 +685,7 @@ fn builtin_ncbi_gene(args: Vec<Value>) -> Result<Value> {
 fn builtin_ncbi_pubmed(args: Vec<Value>) -> Result<Value> {
     let term = require_str(&args[0], "ncbi_pubmed")?;
     let max = if args.len() > 1 {
-        require_int(&args[1], "ncbi_pubmed")? as usize
+        require_count(&args[1], "ncbi_pubmed")? as usize
     } else {
         10
     };
@@ -810,7 +825,7 @@ fn builtin_ensembl_vep(args: Vec<Value>) -> Result<Value> {
 fn builtin_uniprot_search(args: Vec<Value>) -> Result<Value> {
     let query = require_str(&args[0], "uniprot_search")?;
     let limit = if args.len() > 1 {
-        require_int(&args[1], "uniprot_search")? as usize
+        require_count(&args[1], "uniprot_search")? as usize
     } else {
         10
     };
@@ -1037,7 +1052,7 @@ fn builtin_kegg_link(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_string_network(args: Vec<Value>) -> Result<Value> {
     let ids_val = require_list(&args[0], "string_network")?;
-    let species = require_int(&args[1], "string_network")? as u32;
+    let species = require_count(&args[1], "string_network")?;
     let ids = list_of_str_refs(ids_val, "string_network")?;
     let id_refs: Vec<&str> = ids.iter().map(|s| s.as_str()).collect();
     let interactions = api_call("string_network(...)", || {
@@ -1058,7 +1073,7 @@ fn builtin_string_network(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_string_enrichment(args: Vec<Value>) -> Result<Value> {
     let ids_val = require_list(&args[0], "string_enrichment")?;
-    let species = require_int(&args[1], "string_enrichment")? as u32;
+    let species = require_count(&args[1], "string_enrichment")?;
     let ids = list_of_str_refs(ids_val, "string_enrichment")?;
     let id_refs: Vec<&str> = ids.iter().map(|s| s.as_str()).collect();
     let enrichments = api_call("string_enrichment(...)", || {
@@ -1114,7 +1129,7 @@ fn builtin_pdb_search(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_pdb_entity(args: Vec<Value>) -> Result<Value> {
     let pdb_id = require_str(&args[0], "pdb_entity")?;
-    let entity_id = require_int(&args[1], "pdb_entity")? as u32;
+    let entity_id = require_count(&args[1], "pdb_entity")?;
     let ent = api_call(&format!("pdb_entity(\"{pdb_id}\", {entity_id})"), || {
         PDB.with(|c| c.entity(pdb_id, entity_id))
     })?;
@@ -1144,7 +1159,7 @@ fn pdb_entity_record(ent: bl_apis::pdb::PdbEntity) -> Value {
 
 fn builtin_pdb_sequence(args: Vec<Value>) -> Result<Value> {
     let pdb_id = require_str(&args[0], "pdb_sequence")?;
-    let entity_id = require_int(&args[1], "pdb_sequence")? as u32;
+    let entity_id = require_count(&args[1], "pdb_sequence")?;
     let entity = api_call(&format!("pdb_sequence(\"{pdb_id}\", {entity_id})"), || {
         PDB.with(|c| c.entity(pdb_id, entity_id))
     })?;
@@ -1196,7 +1211,7 @@ fn builtin_pdb_chains(args: Vec<Value>) -> Result<Value> {
 fn builtin_pubmed_search(args: Vec<Value>) -> Result<Value> {
     let query = require_str(&args[0], "pubmed_search")?;
     let max = if args.len() > 1 {
-        require_int(&args[1], "pubmed_search")? as usize
+        require_count(&args[1], "pubmed_search")? as usize
     } else {
         10
     };
@@ -1285,7 +1300,7 @@ fn builtin_go_term(args: Vec<Value>) -> Result<Value> {
 fn builtin_go_annotations(args: Vec<Value>) -> Result<Value> {
     let gene = require_str(&args[0], "go_annotations")?;
     let limit = if args.len() > 1 {
-        require_int(&args[1], "go_annotations")? as usize
+        require_count(&args[1], "go_annotations")? as usize
     } else {
         25
     };
@@ -1437,7 +1452,7 @@ fn bc_tool_to_summary(t: &bl_apis::biocontainers::Tool) -> Value {
 fn builtin_biocontainers_search(args: Vec<Value>) -> Result<Value> {
     let query = require_str(&args[0], "biocontainers_search")?;
     let limit = if args.len() > 1 {
-        require_int(&args[1], "biocontainers_search")? as usize
+        require_count(&args[1], "biocontainers_search")? as usize
     } else {
         25
     };
@@ -1450,7 +1465,7 @@ fn builtin_biocontainers_search(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_biocontainers_popular(args: Vec<Value>) -> Result<Value> {
     let limit = if !args.is_empty() {
-        require_int(&args[0], "biocontainers_popular")? as usize
+        require_count(&args[0], "biocontainers_popular")? as usize
     } else {
         20
     };
@@ -1592,7 +1607,7 @@ fn builtin_nfcore_list(args: Vec<Value>) -> Result<Value> {
         "stars"
     };
     let limit = if args.len() > 1 {
-        require_int(&args[1], "nfcore_list")? as usize
+        require_count(&args[1], "nfcore_list")? as usize
     } else {
         0 // 0 means no limit
     };
@@ -1628,7 +1643,7 @@ fn builtin_nfcore_list(args: Vec<Value>) -> Result<Value> {
 fn builtin_nfcore_search(args: Vec<Value>) -> Result<Value> {
     let query = require_str(&args[0], "nfcore_search")?;
     let limit = if args.len() > 1 {
-        require_int(&args[1], "nfcore_search")? as usize
+        require_count(&args[1], "nfcore_search")? as usize
     } else {
         0
     };
@@ -1784,7 +1799,7 @@ fn galaxy_repo_to_value(r: &bl_apis::galaxy::Repository) -> Value {
 fn builtin_galaxy_search(args: Vec<Value>) -> Result<Value> {
     let query = require_str(&args[0], "galaxy_search")?;
     let limit = if args.len() > 1 {
-        require_int(&args[1], "galaxy_search")? as usize
+        require_count(&args[1], "galaxy_search")? as usize
     } else {
         25
     };
@@ -1797,7 +1812,7 @@ fn builtin_galaxy_search(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_galaxy_popular(args: Vec<Value>) -> Result<Value> {
     let limit = if !args.is_empty() {
-        require_int(&args[0], "galaxy_popular")? as usize
+        require_count(&args[0], "galaxy_popular")? as usize
     } else {
         20
     };
@@ -2054,7 +2069,7 @@ fn geo_series_to_value(s: &bl_apis::geo::GeoSeries) -> Value {
 fn builtin_geo_search(args: Vec<Value>) -> Result<Value> {
     let query = require_str(&args[0], "geo_search")?;
     let max = if args.len() > 1 {
-        require_int(&args[1], "geo_search")? as usize
+        require_count(&args[1], "geo_search")? as usize
     } else {
         20
     };
@@ -2081,7 +2096,7 @@ fn builtin_geo_series(args: Vec<Value>) -> Result<Value> {
 fn builtin_geo_samples(args: Vec<Value>) -> Result<Value> {
     let acc = require_str(&args[0], "geo_samples")?;
     let max = if args.len() > 1 {
-        require_int(&args[1], "geo_samples")? as usize
+        require_count(&args[1], "geo_samples")? as usize
     } else {
         50
     };
@@ -2115,7 +2130,7 @@ fn builtin_geo_samples(args: Vec<Value>) -> Result<Value> {
 fn builtin_geo_platforms(args: Vec<Value>) -> Result<Value> {
     let organism = require_str(&args[0], "geo_platforms")?;
     let max = if args.len() > 1 {
-        require_int(&args[1], "geo_platforms")? as usize
+        require_count(&args[1], "geo_platforms")? as usize
     } else {
         20
     };
@@ -2216,7 +2231,7 @@ fn builtin_cbio_expression(args: Vec<Value>) -> Result<Value> {
     let study_id = require_str(&args[0], "cbio_expression")?;
     let gene = require_str(&args[1], "cbio_expression")?;
     let max = if args.len() > 2 {
-        require_int(&args[2], "cbio_expression")? as usize
+        require_count(&args[2], "cbio_expression")? as usize
     } else {
         500
     };
@@ -2372,7 +2387,7 @@ fn builtin_gtex_expression(args: Vec<Value>) -> Result<Value> {
 fn builtin_gtex_top_tissues(args: Vec<Value>) -> Result<Value> {
     let gene_id = require_str(&args[0], "gtex_top_tissues")?;
     let top_n = if args.len() > 1 {
-        require_int(&args[1], "gtex_top_tissues")? as usize
+        require_count(&args[1], "gtex_top_tissues")? as usize
     } else {
         10
     };
@@ -2436,7 +2451,7 @@ fn builtin_ot_target(args: Vec<Value>) -> Result<Value> {
 fn builtin_ot_associations(args: Vec<Value>) -> Result<Value> {
     let gene_id = require_str(&args[0], "ot_associations")?;
     let max = if args.len() > 1 {
-        require_int(&args[1], "ot_associations")? as usize
+        require_count(&args[1], "ot_associations")? as usize
     } else {
         20
     };
@@ -2560,7 +2575,7 @@ fn clinvar_variant_to_value(v: &bl_apis::clinvar::ClinVarVariant) -> Value {
 fn builtin_clinvar_search(args: Vec<Value>) -> Result<Value> {
     let query = require_str(&args[0], "clinvar_search")?;
     let max = if args.len() > 1 {
-        require_int(&args[1], "clinvar_search")? as usize
+        require_count(&args[1], "clinvar_search")? as usize
     } else {
         20
     };
@@ -2587,7 +2602,7 @@ fn builtin_clinvar_variant(args: Vec<Value>) -> Result<Value> {
 fn builtin_clinvar_gene(args: Vec<Value>) -> Result<Value> {
     let gene = require_str(&args[0], "clinvar_gene")?;
     let max = if args.len() > 1 {
-        require_int(&args[1], "clinvar_gene")? as usize
+        require_count(&args[1], "clinvar_gene")? as usize
     } else {
         20
     };
@@ -2606,7 +2621,7 @@ fn builtin_clinvar_gene(args: Vec<Value>) -> Result<Value> {
 fn builtin_clinvar_pathogenic(args: Vec<Value>) -> Result<Value> {
     let gene = require_str(&args[0], "clinvar_pathogenic")?;
     let max = if args.len() > 1 {
-        require_int(&args[1], "clinvar_pathogenic")? as usize
+        require_count(&args[1], "clinvar_pathogenic")? as usize
     } else {
         20
     };

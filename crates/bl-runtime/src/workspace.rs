@@ -284,7 +284,7 @@ pub fn save<'a>(
             let _ = std::fs::create_dir_all(parent);
         }
     }
-    std::fs::write(path, &bytes).map_err(|e| err(format!("cannot write '{path}': {e}")))?;
+    bl_core::disk::write(path, &bytes).map_err(|e| err(format!("cannot write '{path}': {e}")))?;
 
     Ok(SaveReport {
         saved,

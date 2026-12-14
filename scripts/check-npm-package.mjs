@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Guard the one-payload npm layout after scripts/build-npm.mjs runs. */
 import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -52,6 +53,22 @@ if (!nodeGlue.includes("../wasm/bl_wasm_bg.wasm")) {
 }
 if (!webGlue.includes("../wasm/bl_wasm_bg.wasm")) {
   throw new Error("browser loader does not reference the shared WASM payload");
+}
+
+// The runtime is this version's, with the functions the package lists: not one
+// left from an earlier build.
+const runtime = createRequire(import.meta.url)(path.join(npmRoot, "pkg-node", "bl_wasm.js"));
+if (runtime.runtime_version() !== packageJson.version) {
+  throw new Error(`the WASM is version ${runtime.runtime_version()}, the package ${packageJson.version}; run npm run build`);
+}
+const listed = JSON.parse(readFileSync(path.join(npmRoot, "wasm-builtins.json"), "utf8")).builtins.map(({ name }) => name);
+const present = new Set(JSON.parse(runtime.list_builtins()).map(({ name }) => name));
+const absent = listed.filter((name) => !present.delete(name));
+if (absent.length || present.size) {
+  throw new Error(
+    `the WASM's functions are not those of wasm-builtins.json (missing: ${absent.join(", ") || "none"}; `
+    + `more: ${[...present].join(", ") || "none"}); run npm run build, then npm run generate`,
+  );
 }
 
 console.log("npm package layout contains one shared WASM payload and explicit Node/browser module scopes.");

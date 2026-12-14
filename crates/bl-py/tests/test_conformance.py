@@ -37,6 +37,9 @@ def from_wire(value):
             return tuple(from_wire(body))
         if tag == "$table":
             return bl.Table(body["columns"], from_wire(body["rows"]))
+        if tag == "$matrix":
+            return bl.Matrix(body["nrow"], body["ncol"], from_wire(body["data"]),
+                             body.get("row_names"), body.get("col_names"), body.get("levels"))
         if tag == "$float":
             return float({"NaN": "nan", "Infinity": "inf", "-Infinity": "-inf"}[body])
         if tag == "$record":
@@ -56,6 +59,10 @@ def to_wire(value):
         return {"$protein": value.seq}
     if isinstance(value, bl.Table):
         return {"$table": {"columns": value.columns, "rows": [to_wire(r) for r in value.rows]}}
+    if isinstance(value, bl.Matrix):
+        kept = {k: getattr(value, k) for k in ("row_names", "col_names", "levels")}
+        return {"$matrix": {"nrow": value.nrow, "ncol": value.ncol, "data": to_wire(value.data),
+                            **{k: v for k, v in kept.items() if v is not None}}}
     if isinstance(value, (set, frozenset)):
         return {"$set": sorted((to_wire(v) for v in value), key=json.dumps)}
     if isinstance(value, tuple):

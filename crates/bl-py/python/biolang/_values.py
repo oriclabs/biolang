@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import html
 from collections.abc import Mapping, Sequence
-from typing import Any, Iterable, Iterator, List, Optional
+from typing import Any, Dict, Iterable, Iterator, List, Optional
 
 
 class BioLangError(Exception):
@@ -80,6 +80,27 @@ class _Sequence:
         ``DNA("ATGC")[1:3]`` is ``DNA("TG")``."""
         return type(self)(self.seq[index])
 
+    def __contains__(self, part: object) -> bool:
+        """Whether ``part``, a string or a sequence of the same class, is in
+        it: ``"TG" in DNA("ATGC")``."""
+        letters = self._letters(part)
+        return letters is not None and letters in self.seq
+
+    def __add__(self, other: Any):
+        """The two joined, as a sequence of the same class:
+        ``DNA("ATG") + DNA("C")`` or ``DNA("ATG") + "C"``."""
+        letters = self._letters(other)
+        return NotImplemented if letters is None else type(self)(self.seq + letters)
+
+    def __radd__(self, other: Any):
+        letters = self._letters(other)
+        return NotImplemented if letters is None else type(self)(letters + self.seq)
+
+    def _letters(self, other: object) -> Optional[str]:
+        if isinstance(other, str):
+            return other
+        return other.seq if type(other) is type(self) else None  # type: ignore[attr-defined]
+
     def __getattr__(self, name: str):
         if name.startswith("_"):
             raise AttributeError(name)
@@ -88,7 +109,7 @@ class _Sequence:
         function = _builtin(name)
         if function is None:
             raise AttributeError(f"{type(self).__name__} has no method {name!r}, and BioLang has no builtin of that name")
-        return lambda *args: function(self, *args)
+        return lambda *args, **options: function(self, *args, **options)
 
 
 class DNA(_Sequence):
@@ -181,6 +202,15 @@ class Table:
         index = self.columns.index(name)
         return [row[index] for row in self.rows]
 
+    def __getitem__(self, name: str) -> list:
+        """One column's values, as ``column()`` gives them: ``reads["quality"]``.
+        Raises ``KeyError`` if the table has no such column."""
+        if not isinstance(name, str):
+            raise TypeError("a table is indexed by a column's name; its rows are in .rows")
+        if name not in self.columns:
+            raise KeyError(f"no column {name!r}; the table has {', '.join(self.columns)}")
+        return self.column(name)
+
     def to_pandas(self):
         """A pandas DataFrame with the same columns; nil is ``None``, or NaN in
         a numeric column. Needs pandas installed."""
@@ -241,7 +271,7 @@ class Matrix:
     column names. ``to_numpy()`` and ``to_pandas()`` convert it; a 2-D NumPy
     array passed to BioLang becomes one."""
 
-    __slots__ = ("nrow", "ncol", "data", "row_names", "col_names")
+    __slots__ = ("nrow", "ncol", "data", "row_names", "col_names", "levels")
 
     nrow: int
     """The number of rows."""
@@ -258,8 +288,14 @@ class Matrix:
     col_names: Optional[List[str]]
     """The column names, or ``None`` when the columns have none."""
 
+    levels: Optional[Dict[str, List[str]]]
+    """Of a design from ``model_matrix()``, the categories of each factor, the
+    reference first; ``None`` for any other matrix. ``de_test()`` and the like
+    need them for a contrast with ``versus``."""
+
     def __init__(self, nrow: int, ncol: int, data: Iterable[float],
-                 row_names: Optional[List[str]] = None, col_names: Optional[List[str]] = None):
+                 row_names: Optional[List[str]] = None, col_names: Optional[List[str]] = None,
+                 levels: Optional[Dict[str, List[str]]] = None):
         """A matrix of ``nrow`` rows and ``ncol`` columns from ``data``, row by
         row, with optional names::
 
@@ -272,6 +308,8 @@ class Matrix:
             raise ValueError(f"{len(self.data)} values do not fill {self.nrow} x {self.ncol}")
         self.row_names = None if row_names is None else [str(n) for n in row_names]
         self.col_names = None if col_names is None else [str(n) for n in col_names]
+        self.levels = None if levels is None else {
+            str(factor): [str(c) for c in categories] for factor, categories in levels.items()}
 
     @classmethod
     def from_rows(cls, rows: Sequence[Sequence[float]], row_names=None, col_names=None) -> "Matrix":
@@ -326,7 +364,7 @@ class Matrix:
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Matrix) and all(
-            getattr(self, s) == getattr(other, s) for s in self.__slots__)
+            getattr(self, s) == getattr(other, s) for s in self.__slots__ if s != "levels")
 
     def __repr__(self) -> str:
         return f"Matrix {self.nrow} x {self.ncol}"

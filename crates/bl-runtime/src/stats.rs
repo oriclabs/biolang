@@ -167,7 +167,7 @@ pub fn stats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("spearman", Arity::Range(2, 3)),
         ("kendall", Arity::Range(2, 3)),
         ("kaplan_meier", Arity::Range(1, 3)),
-        ("cox_ph", Arity::Exact(3)),
+        ("cox_ph", Arity::Range(3, 4)),
         ("mean_phred", Arity::Exact(1)),
         ("min_phred", Arity::Exact(1)),
         ("max_phred", Arity::Exact(1)),
@@ -759,26 +759,17 @@ fn builtin_median(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_mode(args: Vec<Value>) -> Result<Value> {
     let nums = require_num_list(&args[0], "mode")?;
-    if nums.is_empty() {
-        return Err(BioLangError::runtime(
-            ErrorKind::TypeError,
-            "mode() requires a non-empty list",
-            None,
-        ));
+    // Equal numbers lie together once sorted, and of two that are as frequent
+    // the smaller comes first. Adding 0 makes -0 the same as 0.
+    let mut nums: Vec<f64> = nums.into_iter().map(|v| v + 0.0).collect();
+    nums.sort_by(f64::total_cmp);
+    let mut best = (0, f64::NAN);
+    for same in nums.chunk_by(|a, b| a.total_cmp(b).is_eq()) {
+        if same.len() > best.0 {
+            best = (same.len(), same[0]);
+        }
     }
-    // Round to nearest integer for frequency counting (standard for continuous data)
-    let mut freq: HashMap<i64, usize> = HashMap::new();
-    for &v in &nums {
-        *freq.entry(v.round() as i64).or_insert(0) += 1;
-    }
-    let max_count = freq.values().copied().max().unwrap_or(0);
-    let mode_val = freq
-        .into_iter()
-        .filter(|&(_, c)| c == max_count)
-        .map(|(v, _)| v)
-        .min()
-        .unwrap_or(0);
-    Ok(Value::Int(mode_val))
+    Ok(Value::Float(best.1))
 }
 
 fn builtin_variance(args: Vec<Value>) -> Result<Value> {
@@ -1216,7 +1207,7 @@ pub(crate) fn sample_indices(len: usize, n: usize) -> Vec<usize> {
     let n = n.min(len);
     let mut indices: Vec<usize> = (0..len).collect();
     for i in 0..n {
-        let j = i + (xorshift_next_u64() as usize) % (len - i);
+        let j = i + (xorshift_next_u64() % (len - i) as u64) as usize;
         indices.swap(i, j);
     }
     indices.truncate(n);
@@ -3295,6 +3286,24 @@ fn builtin_kendall(args: Vec<Value>) -> Result<Value> {
     ]))
 }
 
+/// Whether the event happened: true or 1, or false or 0 for censored. Any
+/// other number is refused: data that says 1 for censored and 2 for an event,
+/// as R's examples do, would otherwise count as events throughout.
+pub(crate) fn survival_event(value: &Value, func: &str) -> Result<bool> {
+    match value {
+        Value::Bool(happened) => Ok(*happened),
+        other => match other.as_whole() {
+            Some(0) => Ok(false),
+            Some(1) => Ok(true),
+            _ => Err(BioLangError::type_error(
+                format!("{func}() events must be true or 1 for an event and false or 0 for censored, got {other}"),
+                None,
+            )
+            .with_suggestion("recode a status of 1 and 2 first: map(status, |s| s == 2)")),
+        },
+    }
+}
+
 fn builtin_kaplan_meier(args: Vec<Value>) -> Result<Value> {
     let times = require_known_list(&args[0], "kaplan_meier")?;
     let Some(events_arg) = args.get(1) else {
@@ -3307,14 +3316,7 @@ fn builtin_kaplan_meier(args: Vec<Value>) -> Result<Value> {
     let events_val = match events_arg {
         Value::List(items) => items
             .iter()
-            .map(|v| match v {
-                Value::Bool(b) => Ok(*b),
-                Value::Int(n) => Ok(*n != 0),
-                _ => Err(BioLangError::type_error(
-                    "kaplan_meier() events must be Bool or Int",
-                    None,
-                )),
-            })
+            .map(|v| survival_event(v, "kaplan_meier"))
             .collect::<Result<Vec<bool>>>()?,
         _ => {
             return Err(BioLangError::type_error(
@@ -3407,7 +3409,36 @@ fn builtin_kaplan_meier(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_cox_ph(args: Vec<Value>) -> Result<Value> {
+    use bl_core::bio_core::stats_ops::CoxTies;
     let bad = |message: String| BioLangError::type_error(message, None);
+    let mut ties = CoxTies::Breslow;
+    match args.get(3) {
+        None | Some(Value::Nil) => {}
+        Some(Value::Record(options) | Value::Map(options)) => {
+            for (name, value) in options.iter() {
+                ties = match (name.as_str(), value) {
+                    ("ties", Value::Str(how)) if how.as_str() == "breslow" => CoxTies::Breslow,
+                    ("ties", Value::Str(how)) if how.as_str() == "efron" => CoxTies::Efron,
+                    ("ties", other) => {
+                        return Err(bad(format!(
+                            "cox_ph() ties must be \"breslow\" or \"efron\", got {other}"
+                        )))
+                    }
+                    (other, _) => {
+                        return Err(bad(format!(
+                            "cox_ph(): unknown option '{other}'; the option is ties"
+                        )))
+                    }
+                };
+            }
+        }
+        Some(other) => {
+            return Err(bad(format!(
+                "cox_ph(): options must be a Record, got {}",
+                other.type_of()
+            )))
+        }
+    }
     let times = match &args[0] {
         Value::List(items) => items,
         _ => return Err(bad("cox_ph() time must be a List".into())),
@@ -3446,10 +3477,8 @@ fn builtin_cox_ph(args: Vec<Value>) -> Result<Value> {
         let t = model_cell(&times[i])
             .map_err(|()| bad(format!("cox_ph() time at row {} is not a number", i + 1)))?;
         let e = match &events[i] {
-            Value::Bool(b) => Some(*b),
-            Value::Int(n) => Some(*n != 0),
             Value::Nil => None,
-            _ => return Err(bad("cox_ph() event must be Bool or Int".into())),
+            event => Some(survival_event(event, "cox_ph")?),
         };
         let mut values = Vec::with_capacity(row.len());
         let mut complete = t.is_some() && e.is_some();
@@ -3481,7 +3510,7 @@ fn builtin_cox_ph(args: Vec<Value>) -> Result<Value> {
         ));
     }
     let [rows_used, rows_dropped] = row_counts(time.len(), dropped);
-    let res = bl_core::bio_core::stats_ops::cox_ph(&time, &event_val, &covariates)
+    let res = bl_core::bio_core::stats_ops::cox_ph(&time, &event_val, &covariates, ties)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
     // Wald interval on the log hazard ratio, the interval R's summary prints.
     let z95 = bl_core::bio_core::stats_ops::normal_quantile(0.975);
@@ -3553,6 +3582,41 @@ fn str_to_phred(s: &str) -> Vec<u8> {
     s.bytes().map(|b| b.saturating_sub(33)).collect()
 }
 
+/// The same of every quality in a list, such as a column of a table of reads.
+/// A missing one stays missing.
+fn for_each_quality(
+    column: &[Value],
+    func: &str,
+    of_one: fn(Vec<Value>) -> Result<Value>,
+) -> Result<Value> {
+    column
+        .iter()
+        .enumerate()
+        .map(|(i, quality)| match quality {
+            Value::Nil => Ok(Value::Nil),
+            Value::Quality(_) | Value::Str(_) => of_one(vec![quality.clone()]),
+            other => Err(BioLangError::type_error(
+                format!(
+                    "{func}(): item {i} is {}, not a quality string",
+                    other.type_of()
+                ),
+                None,
+            )),
+        })
+        .collect::<Result<Vec<_>>>()
+        .map(|values| Value::List(values.into()))
+}
+
+fn needs_quality(func: &str, got: &Value) -> BioLangError {
+    BioLangError::type_error(
+        format!(
+            "{func}() requires a quality string, a Quality or a list of them, got {}",
+            got.type_of()
+        ),
+        None,
+    )
+}
+
 fn builtin_mean_phred(args: Vec<Value>) -> Result<Value> {
     match &args[0] {
         Value::Quality(scores) => Ok(Value::Float(bl_core::bio_core::QualityOps::mean_phred(
@@ -3564,10 +3628,8 @@ fn builtin_mean_phred(args: Vec<Value>) -> Result<Value> {
                 &scores,
             )))
         }
-        _ => Err(BioLangError::type_error(
-            "mean_phred() requires Quality or Str value",
-            None,
-        )),
+        Value::List(column) => for_each_quality(column, "mean_phred", builtin_mean_phred),
+        other => Err(needs_quality("mean_phred", other)),
     }
 }
 
@@ -3582,10 +3644,8 @@ fn builtin_min_phred(args: Vec<Value>) -> Result<Value> {
                 bl_core::bio_core::QualityOps::min_phred(&scores) as i64,
             ))
         }
-        _ => Err(BioLangError::type_error(
-            "min_phred() requires Quality or Str value",
-            None,
-        )),
+        Value::List(column) => for_each_quality(column, "min_phred", builtin_min_phred),
+        other => Err(needs_quality("min_phred", other)),
     }
 }
 
@@ -3595,10 +3655,8 @@ fn builtin_max_phred(args: Vec<Value>) -> Result<Value> {
     match &args[0] {
         Value::Quality(scores) => Ok(Value::Int(best(scores))),
         Value::Str(s) => Ok(Value::Int(best(&str_to_phred(s)))),
-        _ => Err(BioLangError::type_error(
-            "max_phred() requires Quality or Str value",
-            None,
-        )),
+        Value::List(column) => for_each_quality(column, "max_phred", builtin_max_phred),
+        other => Err(needs_quality("max_phred", other)),
     }
 }
 
@@ -3613,34 +3671,90 @@ fn builtin_error_rate(args: Vec<Value>) -> Result<Value> {
                 &scores,
             )))
         }
-        _ => Err(BioLangError::type_error(
-            "error_rate() requires Quality or Str value",
-            None,
-        )),
+        Value::List(column) => for_each_quality(column, "error_rate", builtin_error_rate),
+        other => Err(needs_quality("error_rate", other)),
     }
 }
 
+/// How much of a read to keep: cut where the mean of five bases falls below
+/// the threshold, from the 3' end.
+fn kept_bases(quality: &Value, threshold: f64) -> Option<usize> {
+    let window =
+        |scores: &[u8]| bl_core::bio_core::QualityOps::trim_quality_window(scores, threshold, 5);
+    match quality {
+        Value::Quality(scores) => Some(window(scores)),
+        Value::Str(s) => Some(window(&str_to_phred(s))),
+        _ => None,
+    }
+}
+
+/// The first `keep` letters of a sequence or a quality.
+fn first_letters(value: &Value, keep: usize) -> Option<Value> {
+    let cut = |text: &str| text.get(..keep).map(str::to_string);
+    let sequence = |data: &str| cut(data).map(|data| bl_core::value::BioSequence { data });
+    match value {
+        Value::Quality(scores) => scores.get(..keep).map(|s| Value::Quality(s.to_vec())),
+        Value::Str(s) => cut(s).map(Value::Str),
+        Value::DNA(s) => sequence(&s.data).map(Value::DNA),
+        Value::RNA(s) => sequence(&s.data).map(Value::RNA),
+        _ => None,
+    }
+}
+
+/// trim_quality(quality, threshold) gives the quality that is left. Of a read
+/// it trims the sequence and the quality together, and of a table of reads
+/// every row.
 fn builtin_trim_quality(args: Vec<Value>) -> Result<Value> {
+    let func = "trim_quality";
+    let threshold = require_num(&args[1], func)?;
+    let trimmed_read = |read: &RecordMap, which: &dyn Fn() -> String| -> Result<RecordMap> {
+        let fail =
+            |what: String| BioLangError::type_error(format!("{func}(): {} {what}", which()), None);
+        let field = |name: &str| read.get(name).ok_or_else(|| fail(format!("has no {name}")));
+        let (seq, quality) = (field("seq")?, field("quality")?);
+        let keep = kept_bases(quality, threshold)
+            .ok_or_else(|| fail(format!("has a quality that is {}", quality.type_of())))?;
+        let mut read = read.clone();
+        let seq = first_letters(seq, keep)
+            .ok_or_else(|| fail("has a sequence shorter than its quality".to_string()))?;
+        read.insert("seq".to_string(), seq);
+        read.insert(
+            "quality".to_string(),
+            first_letters(quality, keep).unwrap_or(Value::Nil),
+        );
+        if read.contains_key("length") {
+            read.insert("length".to_string(), Value::Int(keep as i64));
+        }
+        Ok(read)
+    };
     match &args[0] {
-        Value::Quality(scores) => {
-            let threshold = require_num(&args[1], "trim_quality")?;
-            let trim_pos = bl_core::bio_core::QualityOps::trim_quality_window(scores, threshold, 5);
-            Ok(Value::Quality(scores[..trim_pos].to_vec()))
-        }
-        // A FASTQ record's quality string (Phred+33), as mean_phred takes
-        // it; the trimmed string comes back, so `len()` of it is how much of
-        // the sequence to keep.
-        Value::Str(s) => {
-            let threshold = require_num(&args[1], "trim_quality")?;
-            let scores = str_to_phred(s);
-            let trim_pos =
-                bl_core::bio_core::QualityOps::trim_quality_window(&scores, threshold, 5);
-            Ok(Value::Str(s[..trim_pos].to_string()))
-        }
-        _ => Err(BioLangError::type_error(
-            "trim_quality() requires Quality value or a quality string",
-            None,
+        Value::Record(read) => Ok(Value::Record(
+            trimmed_read(read, &|| "the read".to_string())?.into(),
         )),
+        Value::Table(table) => {
+            let mut rows = bl_core::memory::list(table.rows.len())?;
+            for i in 0..table.rows.len() {
+                let read = trimmed_read(&table.row_to_record(i), &|| format!("row {}", i + 1))?;
+                rows.push(
+                    table
+                        .columns
+                        .iter()
+                        .map(|column| read.get(column).cloned().unwrap_or(Value::Nil))
+                        .collect(),
+                );
+            }
+            Ok(Value::Table(Table::new(table.columns.clone(), rows)))
+        }
+        quality => match kept_bases(quality, threshold) {
+            Some(keep) => Ok(first_letters(quality, keep).unwrap_or(Value::Nil)),
+            None => Err(BioLangError::type_error(
+                format!(
+                    "{func}() requires a quality string, a read or a table of reads, got {}",
+                    quality.type_of()
+                ),
+                None,
+            )),
+        },
     }
 }
 
@@ -5926,15 +6040,7 @@ fn log_rank_events(value: &Value) -> Result<Vec<bool>> {
     };
     items
         .iter()
-        .map(|item| match item {
-            Value::Bool(value) => Ok(*value),
-            Value::Int(value) if *value == 0 || *value == 1 => Ok(*value == 1),
-            Value::Float(value) if *value == 0.0 || *value == 1.0 => Ok(*value == 1.0),
-            _ => Err(BioLangError::type_error(
-                "log_rank_test() events must contain Bool, 0, or 1",
-                None,
-            )),
-        })
+        .map(|item| survival_event(item, "log_rank_test"))
         .collect()
 }
 
@@ -6208,9 +6314,10 @@ fn builtin_quantile_norm(args: Vec<Value>) -> Result<Value> {
     let mut result: Vec<Vec<f64>> = vec![vec![0.0; n_cols]; n_rows];
     for i in 0..n_rows {
         for j in 0..n_cols {
-            let r = ranks[i][j].round() as usize;
-            let r = r.min(n_rows - 1);
-            result[i][j] = target[r];
+            // An even number of ties has a rank between two targets, and takes
+            // the mean of them, as in limma's normalizeQuantiles().
+            let rank = ranks[i][j];
+            result[i][j] = (target[rank.floor() as usize] + target[rank.ceil() as usize]) / 2.0;
         }
     }
 
@@ -6705,8 +6812,50 @@ fn builtin_meta_analysis(args: Vec<Value>) -> Result<Value> {
     ]))
 }
 
+/// The copies of the alternative allele that each person has; NaN where that
+/// is not known.
+fn ld_genotypes(given: &Value, at: usize) -> Result<Vec<f64>> {
+    let wrong = || {
+        BioLangError::type_error(
+            format!("ld_decay() variant[{at}]: 'genotypes' must be a List of 0, 1, 2 and nil"),
+            None,
+        )
+    };
+    let Value::List(items) = given else {
+        return Err(wrong());
+    };
+    let copies = |item: &Value| match item {
+        Value::Nil => Ok(f64::NAN),
+        other => match to_f64(other) {
+            Some(copies) if [0.0, 1.0, 2.0].contains(&copies) => Ok(copies),
+            _ => Err(wrong()),
+        },
+    };
+    items.iter().map(copies).collect()
+}
+
+/// r² over those who have both numbers, or None when one does not vary.
+fn squared_correlation(a: &[f64], b: &[f64]) -> Option<f64> {
+    let both = || {
+        let pairs = a.iter().zip(b);
+        pairs.filter(|(x, y)| !x.is_nan() && !y.is_nan())
+    };
+    let n = both().count() as f64;
+    let (sum_a, sum_b) = both().fold((0.0, 0.0), |(s, t), (x, y)| (s + x, t + y));
+    let (mean_a, mean_b) = (sum_a / n, sum_b / n);
+    let (mut aa, mut bb, mut ab) = (0.0, 0.0, 0.0);
+    for (x, y) in both() {
+        aa += (x - mean_a) * (x - mean_a);
+        bb += (y - mean_b) * (y - mean_b);
+        ab += (x - mean_a) * (y - mean_b);
+    }
+    (aa > 1e-12 && bb > 1e-12).then(|| ab * ab / (aa * bb))
+}
+
 /// ld_decay(variants, window_bp?) — Linkage disequilibrium decay.
-/// variants: List<Record{pos:Int, freq:Float}>
+/// variants: List<Record{pos:Int, genotypes:List<0|1|2|nil>}>, of which r² is
+/// measured, or List<Record{pos:Int, freq:Float}>, which only says how large
+/// it can be.
 /// window_bp defaults to 1_000_000.
 /// Returns List<Record{distance:Float, r2_mean:Float, n_pairs:Int}> (10 bins).
 fn builtin_ld_decay(args: Vec<Value>) -> Result<Value> {
@@ -6716,7 +6865,6 @@ fn builtin_ld_decay(args: Vec<Value>) -> Result<Value> {
         1_000_000.0
     };
 
-    // Parse variants: List<Record{pos, freq}>
     let items = match &args[0] {
         Value::List(v) => v,
         other => {
@@ -6733,6 +6881,7 @@ fn builtin_ld_decay(args: Vec<Value>) -> Result<Value> {
     struct Snp {
         pos: f64,
         freq: f64,
+        genotypes: Option<Vec<f64>>,
     }
 
     let mut snps: Vec<Snp> = Vec::with_capacity(items.len());
@@ -6745,13 +6894,32 @@ fn builtin_ld_decay(args: Vec<Value>) -> Result<Value> {
                         None,
                     )
                 })?;
-                let freq = map.get("freq").and_then(to_f64).ok_or_else(|| {
-                    BioLangError::type_error(
-                        format!("ld_decay() variant[{i}] missing numeric 'freq' field"),
+                let genotypes = map.get("genotypes").map(|given| ld_genotypes(given, i));
+                let genotypes = genotypes.transpose()?;
+                if let (Some(now), Some(first)) = (&genotypes, snps.first()) {
+                    let people = first.genotypes.as_ref().map_or(now.len(), Vec::len);
+                    if now.len() != people {
+                        return Err(BioLangError::type_error(
+                            format!(
+                                "ld_decay() variant[{i}] has {} genotypes, and the first has {people}",
+                                now.len()
+                            ),
+                            None,
+                        ));
+                    }
+                }
+                let freq = map.get("freq").and_then(to_f64);
+                if genotypes.is_none() && freq.is_none() {
+                    return Err(BioLangError::type_error(
+                        format!("ld_decay() variant[{i}] has neither 'genotypes' nor a numeric 'freq' field"),
                         None,
-                    )
-                })?;
-                snps.push(Snp { pos, freq });
+                    ));
+                }
+                snps.push(Snp {
+                    pos,
+                    freq: freq.unwrap_or(f64::NAN),
+                    genotypes,
+                });
             }
             other => {
                 return Err(BioLangError::type_error(
@@ -6765,6 +6933,16 @@ fn builtin_ld_decay(args: Vec<Value>) -> Result<Value> {
         }
     }
 
+    if let Some(i) = snps
+        .iter()
+        .position(|snp| snp.genotypes.is_some() != snps[0].genotypes.is_some())
+    {
+        return Err(BioLangError::type_error(
+            format!("ld_decay() variant[{i}] and the first do not both have 'genotypes'"),
+            None,
+        ));
+    }
+
     // Bin distances into 10 equal bins across [0, window_bp]
     let n_bins = 10usize;
     let bin_width = window_bp / n_bins as f64;
@@ -6776,6 +6954,15 @@ fn builtin_ld_decay(args: Vec<Value>) -> Result<Value> {
         for j in (i + 1)..n {
             let dist = (snps[j].pos - snps[i].pos).abs();
             if dist > window_bp {
+                continue;
+            }
+            let bin_idx = ((dist / bin_width) as usize).min(n_bins - 1);
+            if let (Some(a), Some(b)) = (&snps[i].genotypes, &snps[j].genotypes) {
+                // A variant that does not vary is linked to nothing: no pair.
+                if let Some(r2) = squared_correlation(a, b) {
+                    bin_r2_sums[bin_idx] += r2;
+                    bin_counts[bin_idx] += 1;
+                }
                 continue;
             }
             let p1 = snps[i].freq;
@@ -6793,7 +6980,6 @@ fn builtin_ld_decay(args: Vec<Value>) -> Result<Value> {
                 let d_max = (p_min * (1.0 - p_max)).min((1.0 - p_min) * p_max);
                 (d_max * d_max / denom).min(1.0)
             };
-            let bin_idx = ((dist / bin_width) as usize).min(n_bins - 1);
             bin_r2_sums[bin_idx] += r2;
             bin_counts[bin_idx] += 1;
         }
@@ -6827,59 +7013,117 @@ fn builtin_ld_decay(args: Vec<Value>) -> Result<Value> {
 // For "tpm"/"rpkm": requires options record or list with gene lengths
 // Returns List<List<Float>>
 fn builtin_normalize_counts(args: Vec<Value>) -> Result<Value> {
-    let method = require_str(&args[1], "normalize_counts")?;
-    match method {
-        "tpm" => {
-            let lengths = match args.get(2) {
-                Some(Value::List(l)) => l.iter().map(|v| to_f64(v).unwrap_or(1.0)).collect::<Vec<f64>>(),
-                Some(Value::Record(r)) => {
-                    if let Some(v) = r.get("lengths") {
-                        if let Value::List(l) = v {
-                            l.iter().map(|v| to_f64(v).unwrap_or(1.0)).collect()
-                        } else {
-                            vec![]
-                        }
-                    } else {
-                        vec![]
-                    }
-                }
-                _ => return Err(BioLangError::runtime(ErrorKind::TypeError,
-                    "normalize_counts(\"tpm\") requires lengths as 3rd argument", None)),
-            };
-            // Dispatch to builtin_tpm for each row
-            let matrix = require_matrix_from_value(&args[0], "normalize_counts")?;
-            let result: Vec<Value> = matrix.iter().map(|row| {
-                let counts = Value::List(row.iter().map(|&v| Value::Float(v)).collect::<Vec<_>>().into());
-                let lens = Value::List(lengths.iter().map(|&l| Value::Float(l)).collect::<Vec<_>>().into());
-                builtin_tpm(vec![counts, lens]).unwrap_or(Value::Nil)
-            }).collect();
-            Ok(Value::List((result).into()))
+    const FUNC: &str = "normalize_counts";
+    let method = require_str(&args[1], FUNC)?;
+    let invalid = |message: String| BioLangError::runtime(ErrorKind::TypeError, message, None);
+    // One sample may be a plain list of its counts, and gives a list back.
+    let single = matches!(&args[0], Value::List(items)
+        if items.first().is_some_and(|item| to_f64(item).is_some()));
+    let samples = if single {
+        vec![require_num_list(&args[0], FUNC)?]
+    } else {
+        require_matrix_from_value(&args[0], FUNC)?
+    };
+    bl_core::bio_rows::same_width(&samples, FUNC)?;
+
+    let rows = |values: Vec<Vec<f64>>| {
+        let mut rows = values
+            .into_iter()
+            .map(|row| Value::List(row.into_iter().map(Value::Float).collect::<Vec<_>>().into()));
+        match rows.next() {
+            Some(row) if single => row,
+            first => Value::List(first.into_iter().chain(rows).collect::<Vec<_>>().into()),
         }
-        "cpm" | "total" => {
-            let target = if method == "cpm" { 1_000_000.0f64 } else { 10_000.0f64 };
-            let matrix = require_matrix_from_value(&args[0], "normalize_counts")?;
-            Ok(Value::List(matrix.iter().map(|row| {
-                let total: f64 = row.iter().sum();
-                let scale = if total > 0.0 { target / total } else { 1.0 };
-                Value::List(row.iter().map(|&v| Value::Float(v * scale)).collect::<Vec<_>>().into())
-            }).collect::<Vec<_>>().into()))
+    };
+    let scaled_to = |row: &[f64], target: f64| -> Vec<f64> {
+        let total: f64 = row.iter().sum();
+        let scale = if total > 0.0 { target / total } else { 1.0 };
+        row.iter().map(|value| value * scale).collect()
+    };
+    let per_kilobase = || -> Result<Vec<Vec<f64>>> {
+        let lengths = match args.get(2) {
+            Some(Value::Record(options) | Value::Map(options)) => options.get("lengths"),
+            given => given,
+        };
+        let Some(lengths) = lengths else {
+            return Err(invalid(format!(
+                "{FUNC}() needs the gene lengths for {method}: {{lengths: [...]}}"
+            )));
+        };
+        let lengths = require_num_list(lengths, FUNC)?;
+        if let Some(at) = lengths.iter().position(|&l| !(l > 0.0 && l.is_finite())) {
+            return Err(invalid(format!("{FUNC}(): length {at} is not above 0")));
         }
-        "quantile" => builtin_quantile_norm(vec![args[0].clone()]),
+        if let Some(row) = samples.iter().find(|row| row.len() != lengths.len()) {
+            return Err(invalid(format!(
+                "{FUNC}() got {} lengths for {} genes; each row is a sample, and each column a gene",
+                lengths.len(),
+                row.len()
+            )));
+        }
+        let divide = |row: &Vec<f64>| {
+            let pairs = row.iter().zip(&lengths);
+            pairs
+                .map(|(count, length)| count / (length / 1e3))
+                .collect()
+        };
+        Ok(samples.iter().map(divide).collect())
+    };
+
+    Ok(rows(match method {
+        "tpm" => per_kilobase()?
+            .iter()
+            .map(|row| scaled_to(row, 1e6))
+            .collect(),
+        "rpkm" => {
+            let totals = samples.iter().map(|row| row.iter().sum::<f64>());
+            let scaled = per_kilobase()?.into_iter().zip(totals);
+            scaled
+                .map(|(row, total)| {
+                    let scale = if total > 0.0 { 1e6 / total } else { 1.0 };
+                    row.into_iter().map(|value| value * scale).collect()
+                })
+                .collect()
+        }
+        "cpm" => samples.iter().map(|row| scaled_to(row, 1e6)).collect(),
+        "total" => samples.iter().map(|row| scaled_to(row, 1e4)).collect(),
         "log1p" => {
-            // Apply log(x+1) element-wise
-            let matrix = require_matrix_from_value(&args[0], "normalize_counts")?;
-            Ok(Value::List(matrix.iter().map(|row|
-                Value::List(row.iter().map(|&v| Value::Float((v + 1.0).ln())).collect::<Vec<_>>().into())
-            ).collect::<Vec<_>>().into()))
+            let logs = |row: &Vec<f64>| row.iter().map(|value| value.ln_1p()).collect();
+            samples.iter().map(logs).collect()
         }
-        "zscore" | "z" => builtin_normalize(vec![
-            args[0].clone(),
-            Value::Str("zscore".to_string()),
-        ]),
-        _ => Err(BioLangError::runtime(ErrorKind::TypeError,
-            format!("normalize_counts() unknown method '{method}'. Valid: tpm, rpkm, cpm, total, quantile, log1p, zscore"),
-            None))
-    }
+        "quantile" => {
+            // quantile_norm() has its samples in the columns.
+            let turned = |rows: &[Vec<f64>]| -> Vec<Vec<f64>> {
+                let width = rows.first().map_or(0, Vec::len);
+                (0..width)
+                    .map(|column| rows.iter().map(|row| row[column]).collect())
+                    .collect()
+            };
+            let columns = Value::List(
+                turned(&samples)
+                    .into_iter()
+                    .map(|row| Value::List(row.into_iter().map(Value::Float).collect::<Vec<_>>().into()))
+                    .collect::<Vec<_>>()
+                    .into(),
+            );
+            let same = builtin_quantile_norm(vec![columns])?;
+            turned(&require_matrix_from_value(&same, FUNC)?)
+        }
+        "zscore" | "z" => {
+            let mut scored = Vec::with_capacity(samples.len());
+            for row in &samples {
+                let row = Value::List(row.iter().copied().map(Value::Float).collect::<Vec<_>>().into());
+                let scores = builtin_normalize(vec![row, Value::Str("zscore".to_string())])?;
+                scored.push(require_num_list(&scores, FUNC)?);
+            }
+            scored
+        }
+        _ => {
+            return Err(invalid(format!(
+                "{FUNC}() unknown method '{method}'. Valid: tpm, rpkm, cpm, total, quantile, log1p, zscore"
+            )))
+        }
+    }))
 }
 
 fn require_matrix_from_value(val: &Value, func: &str) -> Result<Vec<Vec<f64>>> {

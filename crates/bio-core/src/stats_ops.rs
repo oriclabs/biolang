@@ -428,6 +428,24 @@ pub fn normal_sf(x: f64) -> f64 {
     normal_cdf(-x)
 }
 
+/// The genomic inflation factor of two-sided p-values: the median of their
+/// chi-squares on one degree of freedom, as a share of qchisq(0.5, 1).
+pub fn genomic_inflation(p_values: &[f64]) -> f64 {
+    if p_values.is_empty() {
+        return 1.0;
+    }
+    let chi_square = |p: &f64| normal_quantile((p / 2.0).clamp(1e-300, 0.5)).powi(2);
+    let mut values: Vec<f64> = p_values.iter().map(chi_square).collect();
+    values.sort_by(f64::total_cmp);
+    let middle = values.len() / 2;
+    let median = if values.len().is_multiple_of(2) {
+        (values[middle - 1] + values[middle]) / 2.0
+    } else {
+        values[middle]
+    };
+    median / 0.454_936_423_119_572_7
+}
+
 pub fn normal_quantile(p: f64) -> f64 {
     if p <= 0.0 || p >= 1.0 {
         return 0.0;
@@ -3352,10 +3370,109 @@ fn invert_square_matrix(matrix: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
     Some(augmented.into_iter().map(|row| row[n..].to_vec()).collect())
 }
 
+/// How `cox_ph` treats events at the same time. With few of them the two agree;
+/// with many, Efron's is nearer to the exact likelihood.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoxTies {
+    Breslow,
+    Efron,
+}
+
+/// The gradient and the information matrix of the Cox partial likelihood.
+///
+/// `order` lists the subjects from the latest time to the earliest, so that the
+/// sums over those still at risk only grow. They are kept relative to the
+/// largest `eta` among them, which keeps `exp` from overflowing.
+fn cox_score(
+    time: &[f64],
+    event: &[bool],
+    rows: &[Vec<f64>],
+    order: &[usize],
+    beta: &[f64],
+    ties: CoxTies,
+) -> (Vec<f64>, Vec<Vec<f64>>) {
+    let p = beta.len();
+    let eta: Vec<f64> = rows
+        .iter()
+        .map(|row| row.iter().zip(beta).map(|(x, b)| x * b).sum())
+        .collect();
+    let mut gradient = vec![0.0; p];
+    let mut information = vec![vec![0.0; p]; p];
+    let mut highest = f64::NEG_INFINITY;
+    let (mut sum, mut sum_x, mut sum_xx) = (0.0, vec![0.0; p], vec![vec![0.0; p]; p]);
+    let mut from = 0;
+    while from < order.len() {
+        let now = time[order[from]];
+        let until = from
+            + order[from..]
+                .iter()
+                .take_while(|&&i| time[i] == now)
+                .count();
+        let tied = &order[from..until];
+        let top = tied.iter().map(|&i| eta[i]).fold(highest, f64::max);
+        if top > highest {
+            let shrink = (highest - top).exp();
+            sum *= shrink;
+            for k in 0..p {
+                sum_x[k] *= shrink;
+                sum_xx[k].iter_mut().for_each(|value| *value *= shrink);
+            }
+            highest = top;
+        }
+        // The same sums over the subjects whose event this is.
+        let mut events = 0usize;
+        let (mut died, mut died_x, mut died_xx) = (0.0, vec![0.0; p], vec![vec![0.0; p]; p]);
+        for &i in tied {
+            let weight = (eta[i] - highest).exp();
+            let x = &rows[i];
+            sum += weight;
+            for k in 0..p {
+                sum_x[k] += weight * x[k];
+                for l in 0..p {
+                    sum_xx[k][l] += weight * x[k] * x[l];
+                }
+            }
+            if event[i] {
+                events += 1;
+                died += weight;
+                for k in 0..p {
+                    gradient[k] += x[k];
+                    died_x[k] += weight * x[k];
+                    for l in 0..p {
+                        died_xx[k][l] += weight * x[k] * x[l];
+                    }
+                }
+            }
+        }
+        for nth in 0..events {
+            // Efron (1977): of the subjects with an event now, the nth has a
+            // share of those before it already gone.
+            let gone = match ties {
+                CoxTies::Breslow => 0.0,
+                CoxTies::Efron => nth as f64 / events as f64,
+            };
+            let total = sum - gone * died;
+            let mean: Vec<f64> = (0..p)
+                .map(|k| (sum_x[k] - gone * died_x[k]) / total)
+                .collect();
+            for k in 0..p {
+                gradient[k] -= mean[k];
+                for l in 0..p {
+                    information[k][l] +=
+                        (sum_xx[k][l] - gone * died_xx[k][l]) / total - mean[k] * mean[l];
+                }
+            }
+        }
+        from = until;
+    }
+    (gradient, information)
+}
+
 pub fn cox_ph(
     time: &[f64],
     event: &[bool],
     covariates: &[Vec<f64>],
+    ties: CoxTies,
 ) -> Result<CoxPhResult, String> {
     if time.len() != event.len() || time.is_empty() {
         return Err("time and event must have same non-zero length".into());
@@ -3393,67 +3510,17 @@ pub fn cox_ph(
         })
         .collect::<Vec<_>>();
 
-    // Full multivariable Newton-Raphson for the Breslow partial likelihood.
+    // Full multivariable Newton-Raphson.
     let mut beta = vec![0.0; p];
     let max_iter = 50;
     let tol = 1e-8;
 
-    // Sort by time
     let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|&a, &b| time[a].order(&time[b]));
+    order.sort_by(|&a, &b| time[b].order(&time[a]));
 
     for _ in 0..max_iter {
-        let mut gradient = vec![0.0; p];
-        let mut hessian = vec![vec![0.0; p]; p];
-
-        for &i in &order {
-            if !event[i] {
-                continue;
-            }
-            let mut risk_sum = 0.0;
-            let mut weighted_x = vec![0.0; p];
-            let mut weighted_xx = vec![vec![0.0; p]; p];
-            let maximum_eta = order
-                .iter()
-                .filter(|index| time[**index] >= time[i])
-                .map(|index| {
-                    (0..p)
-                        .map(|k| beta[k] * model_covariates[*index][k])
-                        .sum::<f64>()
-                })
-                .max_by(f64::total_cmp)
-                .unwrap_or(0.0);
-
-            for &j in &order {
-                if time[j] >= time[i] {
-                    let eta: f64 = (0..p).map(|k| beta[k] * model_covariates[j][k]).sum();
-                    let w = (eta - maximum_eta).exp();
-                    risk_sum += w;
-                    for k in 0..p {
-                        weighted_x[k] += w * model_covariates[j][k];
-                        for l in 0..p {
-                            weighted_xx[k][l] +=
-                                w * model_covariates[j][k] * model_covariates[j][l];
-                        }
-                    }
-                }
-            }
-
-            if risk_sum > 0.0 {
-                for k in 0..p {
-                    gradient[k] += model_covariates[i][k] - weighted_x[k] / risk_sum;
-                    for l in 0..p {
-                        hessian[k][l] -= weighted_xx[k][l] / risk_sum
-                            - (weighted_x[k] * weighted_x[l]) / (risk_sum * risk_sum);
-                    }
-                }
-            }
-        }
-
-        let information = hessian
-            .iter()
-            .map(|row| row.iter().map(|value| -*value).collect::<Vec<_>>())
-            .collect::<Vec<_>>();
+        let (gradient, information) =
+            cox_score(time, event, &model_covariates, &order, &beta, ties);
         let covariance = invert_square_matrix(&information)
             .ok_or_else(|| "Cox information matrix is singular".to_string())?;
         let delta = covariance
@@ -3473,47 +3540,8 @@ pub fn cox_ph(
 
     // Standard errors from diagonal of information matrix
     let mut se = vec![0.0; p];
-    let mut info = vec![vec![0.0; p]; p];
-    for &i in &order {
-        if !event[i] {
-            continue;
-        }
-        let mut risk_sum = 0.0;
-        let mut weighted_x = vec![0.0; p];
-        let mut weighted_xx = vec![vec![0.0; p]; p];
-        let maximum_eta = order
-            .iter()
-            .filter(|index| time[**index] >= time[i])
-            .map(|index| {
-                (0..p)
-                    .map(|k| beta[k] * model_covariates[*index][k])
-                    .sum::<f64>()
-            })
-            .max_by(f64::total_cmp)
-            .unwrap_or(0.0);
-        for &j in &order {
-            if time[j] >= time[i] {
-                let eta: f64 = (0..p).map(|k| beta[k] * model_covariates[j][k]).sum();
-                let w = (eta - maximum_eta).exp();
-                risk_sum += w;
-                for k in 0..p {
-                    weighted_x[k] += w * model_covariates[j][k];
-                    for l in 0..p {
-                        weighted_xx[k][l] += w * model_covariates[j][k] * model_covariates[j][l];
-                    }
-                }
-            }
-        }
-        if risk_sum > 0.0 {
-            for k in 0..p {
-                for l in 0..p {
-                    info[k][l] += weighted_xx[k][l] / risk_sum
-                        - (weighted_x[k] * weighted_x[l]) / (risk_sum * risk_sum);
-                }
-            }
-        }
-    }
-    let covariance = invert_square_matrix(&info)
+    let (_, information) = cox_score(time, event, &model_covariates, &order, &beta, ties);
+    let covariance = invert_square_matrix(&information)
         .ok_or_else(|| "fitted Cox information matrix is singular".to_string())?;
     for k in 0..p {
         se[k] = covariance[k][k].max(0.0).sqrt();

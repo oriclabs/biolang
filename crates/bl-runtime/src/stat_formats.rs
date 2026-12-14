@@ -198,14 +198,17 @@ fn builtin_read_mzml(args: Vec<Value>) -> Result<Value> {
         Some(Value::Record(r)) => {
             for (key, value) in r.iter() {
                 match (key.as_str(), value) {
-                    ("ms_level", Value::Int(n)) => options.ms_levels = vec![*n],
+                    // 2.0 too: R writes every plain number so.
+                    ("ms_level", level) if level.as_whole().is_some() => {
+                        options.ms_levels = level.as_whole().into_iter().collect();
+                    }
                     ("ms_level", Value::List(items)) => {
                         for item in items.iter() {
-                            match item {
-                                Value::Int(n) => options.ms_levels.push(*n),
-                                other => {
+                            match item.as_whole() {
+                                Some(n) => options.ms_levels.push(n),
+                                None => {
                                     return Err(BioLangError::type_error(
-                                        format!("{func}(): ms_level must be Int or a list of Int, got {other}"),
+                                        format!("{func}(): ms_level must be Int or a list of Int, got {item}"),
                                         None,
                                     ))
                                 }

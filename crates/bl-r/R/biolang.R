@@ -196,11 +196,64 @@ bl_version <- function() engine_version()
 #' @export
 bl_builtins <- function() builtin_names()
 
+#' What a BioLang builtin does
+#'
+#' Prints the builtin's signature, what it does and an example in BioLang.
+#' @param name The builtin's name, such as `"align"`. For a name there is no
+#'   builtin of, lists the builtins whose name or description has it.
+#' @return The builtin's name, signature, summary and example as a list, or
+#'   the names listed, invisibly.
+#' @examples
+#' bl_help("gc_content")
+#' bl_help("phred")                   # the builtins about Phred scores
+#' @export
+bl_help <- function(name) {
+  if (!is.character(name) || length(name) != 1 || is.na(name)) {
+    stop("bl_help() takes one name, such as bl_help(\"align\")", call. = FALSE)
+  }
+  help <- .bl_help_table()
+  row <- match(name, help$name)
+  if (is.na(row)) {
+    found <- grepl(name, help$name, fixed = TRUE) |
+      grepl(tolower(name), tolower(help$summary), fixed = TRUE)
+    if (!any(found)) {
+      stop(sprintf("BioLang has no builtin named '%s', nor one about it", name), call. = FALSE)
+    }
+    cat(sprintf("No builtin is named '%s'. About it:\n", name))
+    cat(paste0("  ", help$name[found], collapse = "\n"), "\n", sep = "")
+    return(invisible(help$name[found]))
+  }
+  entry <- as.list(help[row, ])
+  cat(entry$signature, "\n", sep = "")
+  if (nzchar(entry$summary)) {
+    cat("\n", paste(strwrap(entry$summary), collapse = "\n"), "\n", sep = "")
+  }
+  if (nzchar(entry$example)) {
+    cat("\nExample (BioLang):\n", paste0("  ", strsplit(entry$example, "\n")[[1]], collapse = "\n"), "\n", sep = "")
+  }
+  invisible(entry)
+}
+
+.bl_help_table <- function() {
+  if (is.null(.bl_state$help)) {
+    lines <- readLines(system.file("builtins.tsv", package = "biolang", mustWork = TRUE), encoding = "UTF-8")
+    cells <- strsplit(lines, "\t", fixed = TRUE)
+    cells <- vapply(cells, function(row) c(row, rep("", 4 - length(row))), character(4))
+    # \\, \n and \t in a cell are a backslash, a line break and a tab.
+    cells[] <- gsub("\001", "\\", gsub("\\t", "\t", gsub("\\n", "\n",
+      gsub("\\\\", "\001", cells, fixed = TRUE), fixed = TRUE), fixed = TRUE), fixed = TRUE)
+    table <- as.data.frame(t(cells[, -1]), stringsAsFactors = FALSE)
+    names(table) <- cells[, 1]
+    .bl_state$help <- table
+  }
+  .bl_state$help
+}
+
 #' Every BioLang builtin as an R function
 #'
 #' `bl$name` is the builtin `name` as a function, called with R values in
 #' the shared session: `bl$gc_content(x)` is `bl_call("gc_content", x)`.
-#' Typing `bl$` completes the names.
+#' Typing `bl$` completes the names, and `bl_help("gc_content")` says what one does.
 #' @format An empty list of class `bl_builtins`.
 #' @examples
 #' bl$gc_content(bl_dna("ATGC"))      # 0.5

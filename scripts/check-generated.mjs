@@ -112,6 +112,25 @@ if (!versionOnly) {
   }
 }
 
+// 1b2. What bl_help() shows in R (crates/bl-r/inst/builtins.tsv), likewise.
+if (!versionOnly) {
+  const help = ["crates/bl-r/inst/builtins.tsv"];
+  const dirtyBefore = await dirtyPaths(help);
+  await run("node", ["scripts/generate-r-help.mjs"], repositoryRoot);
+  const dirty = await dirtyPaths(help);
+  if (dirty.length) {
+    failures.push({
+      what: "R help",
+      fix: dirtyBefore.length
+        ? "the help is regenerated from your working tree, which has uncommitted changes; commit it with its sources"
+        : "node scripts/generate-r-help.mjs",
+      files: dirty,
+      corrected: true,
+      fromWorkingTree: dirtyBefore.length > 0,
+    });
+  }
+}
+
 // 1c. The .NET, Go and Dart SDKs' builtin methods, built from the same
 // metadata, and their conformance tables from sdk/conformance/cases.json.
 // Regenerated from the committed metadata without the CLI, so this runs under
@@ -124,6 +143,7 @@ if (!versionOnly) {
     "sdk/go/methods_gen_test.go",
     "sdk/dart/lib/src/builtins.g.dart",
     "sdk/dart/test/methods.g.dart",
+    "sdk/react-native/src/builtins.g.ts",
   ];
   const dirtyBefore = await dirtyPaths(methods);
   await run("node", ["scripts/generate-sdk-methods.mjs"], repositoryRoot);
@@ -134,6 +154,26 @@ if (!versionOnly) {
       fix: dirtyBefore.length
         ? "the methods are regenerated from your working tree, which has uncommitted changes; commit them with their sources"
         : "node scripts/generate-sdk-methods.mjs",
+      files: dirty,
+      corrected: true,
+      fromWorkingTree: dirtyBefore.length > 0,
+    });
+  }
+}
+
+// 1c2. The help texts in the npm package's types. Which functions it has comes
+// from the WebAssembly build, which check-js-builtins.mjs compares in CI.
+{
+  const types = ["npm/generated-builtins.js", "npm/generated-builtins.d.ts", "npm/generated-session-builtins.d.ts", "npm/wasm-builtins.json"];
+  const dirtyBefore = await dirtyPaths(types);
+  await run("node", ["scripts/generate-js-builtins.mjs", "--known-names"], repositoryRoot);
+  const dirty = await dirtyPaths(types);
+  if (dirty.length) {
+    failures.push({
+      what: "npm package types",
+      fix: dirtyBefore.length
+        ? "the types are regenerated from your working tree, which has uncommitted changes; commit them with their sources"
+        : "node scripts/generate-js-builtins.mjs --known-names",
       files: dirty,
       corrected: true,
       fromWorkingTree: dirtyBefore.length > 0,

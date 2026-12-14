@@ -51,8 +51,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "aic"(log_likelihood: unknown, k: unknown): number;
   /**
-   * Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62".
-   * BioLang: `align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}`
+   * Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR, the gapped sequences, and the part of each that is aligned (start1, end1, start2, end2, from 0 and half-open); matrix names a substitution matrix such as "blosum62". A record in place of the settings changes only those it names: {gap_open: -5}.
+   * BioLang: `align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b, start1, end1, start2, end2}`
    * @category bio
    * @example align(dna"ATCG", dna"ATGG")  # → alignment record
    */
@@ -627,11 +627,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "cbioStudies"(keyword?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Segments a list of log2 ratios by recursive binary splitting (Welch t-test p < 0.05), merging neighbours whose means differ by under 0.1; returns start and end (0-based half-open bin indices), mean_ratio and n_bins.
-   * BioLang: `cbs_segment(log2_ratios) → Table`
+   * Finds where the mean of a list of log2 ratios changes, by circular binary segmentation (Olshen 2004, the method of DNAcopy), and returns one row per segment: start and end (0-based half-open bin indices), mean_ratio and n_bins. Options: alpha (0.01, the p-value for a cut), min_width (2 bins) and seed for its shuffles. Bins that are nil or NaN are left out.
+   * BioLang: `cbs_segment(log2_ratios, {alpha, min_width, seed}?) → Table`
    * @category bio
    */
-  "cbsSegment"(log2_ratios: unknown): BioTableValue | BioValueHandle;
+  "cbsSegment"(log2_ratios: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
    * Runs Seurat-style canonical correlation analysis on two cells x genes matrices with the same genes (SVD of their cross-product) and returns per-cell canonical vectors u and v, raw vectors and singular values d; `k` sets the components (default 20).
    * BioLang: `cca(cells_a, cells_b, {k, solver, sweeps, oversample, seed, tolerance, max_iterations, work_extra, initial}?) → Record{u, v, u_raw, v_raw, d, method}`
@@ -1154,11 +1154,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "coverageTrack"(data: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance.
-   * BioLang: `cox_ph(times, events, covariates) → Record`
+   * Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance. Events at the same time are treated as Breslow does; {ties: "efron"} is the default of R and lifelines.
+   * BioLang: `cox_ph(times, events, covariates, {ties}?) → Record`
    * @category stats
    */
-  "coxPh"(times: unknown, events: unknown, covariates: unknown): Record<string, BioJsValue> | BioValueHandle;
+  "coxPh"(times: unknown, events: unknown, covariates: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Counts CG dinucleotides in a sequence string and returns a one-row table with cpg_count, length and density (CpGs per 100 dinucleotide positions).
    * BioLang: `cpg_density(seq) → Table`
@@ -1790,7 +1790,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "error"(message: unknown): null;
   /**
-   * Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string.
+   * Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string; with a list of them, one for each.
    * BioLang: `error_rate(quality) → Float`
    * @category bio
    */
@@ -1802,7 +1802,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "essentialGenes"(scores: unknown, top_n?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Returns the tumour fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.
+   * Returns the tumor fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.
    * BioLang: `estimate_purity(fractions, tumor_type) → List[Float]`
    * @category bio
    */
@@ -1880,7 +1880,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "factorial"(n: unknown): number | bigint;
   /**
-   * Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
+   * Streams a FASTA file (plain or gzip), or FASTA text, as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.
    * BioLang: `fasta(path, region_or_options?) → Stream|Table`
    * @category bio
    * @example fasta("ref.fa") |> map(|r| r.id) |> collect()  # → ["chr1", "chr2"]
@@ -2186,7 +2186,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "gcBias"(seq_or_path: unknown, window?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead.
+   * Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead. With a list of sequences, returns one fraction for each.
    * BioLang: `gc_content(seq, {ambiguous}?) → Float`
    * @category bio
    * @example dna"ATCGCG" |> gc_content()  # → 0.667
@@ -2488,7 +2488,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "groupedDensityPlot"(values: unknown, groups: unknown, options?: unknown): string;
   /**
-   * Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.
+   * Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). A score is compared with the shuffled ones of its own sign, so no p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.
    * BioLang: `gsea(ranked, sets, seed?) → Table`
    * @category enrich
    */
@@ -3134,7 +3134,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "iupacMatch"(seq: unknown, pattern: unknown): boolean;
   /**
-   * Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA string, overlapping matches included, case-insensitive.
+   * Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA or RNA sequence, overlapping matches included, case-insensitive; U counts as T.
    * BioLang: `iupac_scan(seq, pattern) → List[Int]`
    * @category bio
    */
@@ -3351,7 +3351,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "lcs"(a: unknown, b: unknown): string;
   /**
-   * Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default).
+   * Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default), of variants of one chromosome as records {pos, genotypes}, with 0, 1, 2 or nil for each person. Records {pos, freq} give only the largest r-squared that the frequencies allow.
    * BioLang: `ld_decay(variants, window_bp?) → List`
    * @category bio
    */
@@ -3705,7 +3705,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "max"(values: unknown, ...rest: unknown[]): BioJsValue;
   /**
-   * Returns the highest Phred score in a Quality value or a Phred+33 quality string.
+   * Returns the highest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.
    * BioLang: `max_phred(quality) → Int`
    * @category bio
    */
@@ -3737,7 +3737,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "mean"(list: unknown): number;
   /**
-   * Mean Phred quality score of a quality string.
+   * Mean Phred quality score of a quality string; with a list of them, one score for each.
    * BioLang: `mean_phred(quality) → Float`
    * @category bio
    */
@@ -3798,7 +3798,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "min"(values: unknown, ...rest: unknown[]): BioJsValue;
   /**
-   * Returns the lowest Phred score in a Quality value or a Phred+33 quality string.
+   * Returns the lowest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.
    * BioLang: `min_phred(quality) → Int`
    * @category bio
    */
@@ -3822,7 +3822,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "mmcifParse"(cif_text: unknown, options?: unknown): BioTableValue | BioValueHandle;
   /**
-   * The most frequent value.
+   * The most frequent number of a list; of several as frequent, the smallest.
    * BioLang: `mode(x) → Float`
    * @category stats
    */
@@ -3901,8 +3901,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "msa"(sequences: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested; sites come from microsatellites() or a BED table.
-   * BioLang: `msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, sites}`
+   * Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested, too_few_reads counts the others, and the score is nil when none is; sites come from microsatellites() or a BED table.
+   * BioLang: `msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, too_few_reads, sites}`
    * @category bio
    */
   "msiScore"(tumor_bam: unknown, normal_bam: unknown, sites: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
@@ -3919,7 +3919,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "mutate"(table: unknown, col: unknown, fn: unknown): BioTableValue | BioValueHandle;
   /**
-   * Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: "coding"} adds the silent ones and "all" takes every one. Variants outside the regions are left out.
+   * Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: "coding"} adds the silent ones and "all" takes every one. Variants outside the regions are left out. The other columns say where the variants of a sample went: outside_target, below_limits, other_effect, effect_unknown (no annotation) and repeated.
    * BioLang: `mutation_burden(variants, target, {count, min_vaf, min_depth, min_alt}?) → Table`
    * @category bio
    */
@@ -3931,7 +3931,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "mutationalSignature"(counts: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * How much knowing x tells about y, whatever the shape of the relationship.
+   * How much knowing x tells about y, whatever the shape of the relationship: the mutual information in bits, with each split into ten equal bins.
    * BioLang: `mutual_information(x, y) → Float`
    * @category stats
    */
@@ -4178,7 +4178,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "normalizeChrom"(name: unknown): BioJsValue;
   /**
-   * Normalise a count matrix. method is tpm, rpkm, cpm, quantile, total, zscore or log1p; tpm and rpkm need {lengths: [...]}.
+   * Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.
    * BioLang: `normalize_counts(counts, method, options?) → List`
    * @category stats
    */
@@ -4931,7 +4931,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "pwm"(sequences: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Builds a position weight matrix from equal-length DNA strings and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).
+   * Builds a position weight matrix from equal-length DNA or RNA sequences and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).
    * BioLang: `pwm_from_seqs(seqs) → Table`
    * @category bio
    */
@@ -5046,7 +5046,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "quantile"(values: unknown, q: unknown, options?: unknown): number;
   /**
-   * Quantile normalisation: give every sample the same distribution of values. Rows are samples.
+   * Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.
    * BioLang: `quantile_norm(matrix) → List`
    * @category stats
    */
@@ -5243,7 +5243,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readF64Matrix"(path: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Read a FASTA file into a table, one row per record, with columns id, description, seq and length.
+   * Read a FASTA file, or FASTA text such as ncbi_sequence() gives, into a table, one row per record, with columns id, description, seq and length.
    * BioLang: `read_fasta(path, region?) → Table`
    * @category bio
    * @example read_fasta("seqs.fa")  # → Table[id, description, seq, length]
@@ -5291,7 +5291,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readHmmer"(path: unknown): BioTableValue | BioValueHandle;
   /**
-   * Reads a JSON file and returns its contents as BioLang values (objects as records, arrays as lists).
+   * Reads a JSON file, also one compressed as .gz, and returns its contents as BioLang values (objects as records, arrays as lists).
    * BioLang: `read_json(path) → Value`
    * @category data
    */
@@ -5395,7 +5395,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "readXpt"(path: unknown, dataset?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
+   * Fold a list, or the rows of a table, into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.
    * BioLang: `reduce(list, fn, init?) → Value`
    * @category hof
    * @example [1,2,3] |> reduce(|a,b| a + b)  # → 6
@@ -5517,11 +5517,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "restrictionSites"(seq: unknown, enzyme: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Returns the text saved by checkpoint(name) in ~/.biolang/checkpoints/name.json as a string, or nil if there is no such checkpoint.
-   * BioLang: `resume_checkpoint(name) → Str|Nil`
+   * Returns the value saved by checkpoint(name) in ~/.biolang/checkpoints/name.json, or nil if there is no such checkpoint.
+   * BioLang: `resume_checkpoint(name) → Value|Nil`
    * @category provenance
    */
-  "resumeCheckpoint"(name: unknown): string | null;
+  "resumeCheckpoint"(name: unknown): BioJsValue;
   /**
    * Returns the fewest reversals that turn one permutation of the integers 1-255 into another of the same values.
    * BioLang: `reversal_distance(source, target) → Int`
@@ -6971,7 +6971,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "trimLeft"(str: unknown): string;
   /**
-   * With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
+   * With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with a read or a table of reads, trims quality, sequence and length together; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.
    * BioLang: `trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record`
    * @category bio
    */
@@ -7060,7 +7060,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "tukeyHsd"(groups: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Estimates tumour purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.
+   * Estimates tumor purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.
    * BioLang: `tumor_purity(vafs) → Record{estimated_purity, dominant_peak_vaf, n_variants}`
    * @category bio
    */
@@ -7473,7 +7473,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "writeHtml"(value: unknown, path: unknown): string;
   /**
-   * Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects.
+   * Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects. A name ending in .gz is compressed.
    * BioLang: `write_json(value, path) → Nil`
    * @category data
    */

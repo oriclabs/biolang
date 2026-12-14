@@ -291,6 +291,17 @@
       "steps": [
         { "eval": "round(pbinom(500, 2000, 0.25) * 1000000)", "expect": { "ok": true, "value": 512014 } }
       ]
+    },
+    {
+      "name": "a design keeps its categories on the way out and back, so versus can name the reference",
+      "steps": [
+        { "eval": "let samples = table({sample: [\"s1\", \"s2\", \"s3\", \"s4\"], group: [\"a\", \"a\", \"b\", \"b\"]})", "expect": { "ok": true } },
+        { "eval": "let counts = table({gene: [\"g1\", \"g2\", \"g3\"], s1: [10, 20, 30], s2: [12, 19, 33], s3: [25, 21, 28], s4: [30, 18, 35]})", "expect": { "ok": true } },
+        { "eval": "model_matrix(samples, \"~ group\", {rows: \"sample\"})", "expect": { "ok": true, "value": {"$matrix": {"nrow": 4, "ncol": 2, "data": [1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0], "row_names": ["s1", "s2", "s3", "s4"], "col_names": ["(Intercept)", "groupb"], "levels": {"group": ["a", "b"]}}} } },
+        { "set": "design", "value": {"$matrix": {"nrow": 4, "ncol": 2, "data": [1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0], "row_names": ["s1", "s2", "s3", "s4"], "col_names": ["(Intercept)", "groupb"], "levels": {"group": ["a", "b"]}}}, "expect": { "ok": true } },
+        { "get": "design", "expect": { "ok": true, "value": {"$matrix": {"nrow": 4, "ncol": 2, "data": [1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0], "row_names": ["s1", "s2", "s3", "s4"], "col_names": ["(Intercept)", "groupb"], "levels": {"group": ["a", "b"]}}} } },
+        { "eval": "gene_lm_test(gene_lm_fit(counts, design), {factor: \"group\", level: \"b\", versus: \"a\"}).contrast", "expect": { "ok": true, "value": "group: b versus a" } }
+      ]
     }
   ]
 }

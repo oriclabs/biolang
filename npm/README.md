@@ -353,6 +353,9 @@ Node reads relative paths from `cwd`. Network access can be disabled:
 const bl = await BioLang.create({ cwd: "./data", network: false });
 ```
 
+In a browser a file's address is a request too, so `network: false` leaves only
+files handed over with `registerFile` and what your own `fetchSync` gives.
+
 BioLang writes files only in a session opened with `write: true`, so that code
 you did not write changes nothing on your disk unless you allow it:
 
@@ -375,8 +378,9 @@ console.log(entry.name, entry.sequence_length);
 ```
 
 A session waits for each answer, and so does the rest of your program: put it in
-a Worker when that matters. Answers are not kept between calls, as they are in
-the other packages. `NCBI_API_KEY` and the `BIOLANG_..._URL` variables work as
+a Worker when that matters. Answers are kept in memory for a day, up to 32 MB,
+while the program runs, where the other packages keep them on disk;
+`BIOLANG_API_CACHE=0` asks each time. `NCBI_API_KEY` and the `BIOLANG_..._URL` variables work as
 they do there.
 
 In a browser the page asks by itself, and some databases do not let a page of

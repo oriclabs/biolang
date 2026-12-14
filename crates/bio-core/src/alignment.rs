@@ -91,6 +91,10 @@ pub struct AlignResult {
     pub identity: f64,
     pub gaps: usize,
     pub cigar: String,
+    /// The part of each sequence that is aligned: from its first base, counted
+    /// from 0, to one past its last.
+    pub range1: std::ops::Range<usize>,
+    pub range2: std::ops::Range<usize>,
 }
 
 /// Perform pairwise alignment with affine gap penalties.
@@ -238,6 +242,7 @@ pub fn align(seq1: &str, seq2: &str, params: &AlignParams) -> AlignResult {
         }
     };
 
+    let (end1, end2) = (i, j);
     let mut aln1 = Vec::new();
     let mut aln2 = Vec::new();
 
@@ -338,6 +343,8 @@ pub fn align(seq1: &str, seq2: &str, params: &AlignParams) -> AlignResult {
         identity,
         gaps,
         cigar,
+        range1: i..end1,
+        range2: j..end2,
     }
 }
 

@@ -59,6 +59,20 @@ test("direct values cross the JavaScript and BioLang boundary", async (context) 
   }));
   assert.ok(Number.isNaN(bl.getValue("nan_matrix").data[1]));
 
+  // FASTA text is read as a file is, also after a blank line.
+  assert.equal(bl.readFasta("\n>a first\nAC\nGT\n>b\nG\n").length, 2);
+
+  // A design keeps its categories on the way out and back.
+  const samples = bl.table(["a", "a", "b", "b"].map((group, i) => ({ sample: `s${i + 1}`, group })));
+  const design = bl.modelMatrix(samples, "~ group", { rows: "sample" });
+  assert.deepEqual(design.levels, { group: ["a", "b"] });
+  const counts = bl.table([
+    { gene: "g1", s1: 1, s2: 1.5, s3: 3, s4: 3.5 },
+    { gene: "g2", s1: 2, s2: 2.5, s3: 2, s4: 3.5 },
+  ]);
+  const fitted = bl.geneLmTest(bl.geneLmFit(counts, design), { factor: "group", level: "b", versus: "a" });
+  assert.equal(fitted.contrast, "group: b versus a");
+
   const people = bl.table([
     { age: 17, height: 160, group: "A" },
     { age: 31, height: 180, group: "B" },
@@ -397,4 +411,34 @@ test("await_all runs its futures in WebAssembly", async (context) => {
     bl.evalValue("async fn double(x) { x * 2 }\nawait_all([double(1), double(2), double(3)])"),
     [2, 4, 6],
   );
+});
+
+test("every builtin has its JavaScript name", async (context) => {
+  // read10x was no name at all: no capital shows where read_10x has its _.
+  const bl = await BioLang.create({ network: false });
+  context.after(() => bl.dispose());
+  for (const { name } of bl.builtins()) {
+    const javascript = name.replace(/_([a-z0-9])/g, (_, letter) => letter.toUpperCase());
+    if (javascript === name || javascript in BioLang.prototype) continue;
+    try {
+      bl[javascript]();
+    } catch (error) {
+      assert.doesNotMatch(String(error.message), /Unknown BioLang builtin/, name);
+    }
+  }
+});
+
+test("a large map or table is asked for any name", async (context) => {
+  // HLA-A "is not a valid BioLang identifier", so its genes could not be had.
+  const bl = await BioLang.create({ network: false });
+  context.after(() => bl.dispose());
+  const words = Array.from({ length: 60_000 }, (_, i) => `a long enough name ${i}`);
+  bl.setValue("words", words);
+  const map = bl.evalValue('parse_gmt("HLA-A\\tabout\\tB2M\\tTAP1\\nall\\tabout\\t" + join(words, "\\t"))');
+  assert.equal(map.valueType, "Map");
+  assert.deepEqual(map.field("HLA-A"), ["B2M", "TAP1"]);
+  assert.throws(() => map.field("HLA-B"));
+  const table = bl.evalValue('to_table(words |> map(|w| {"the word": w, n: 1}))');
+  assert.equal(table.column("n").length, 60_000);
+  assert.equal([...table.column("the word")][59_999], words[59_999]);
 });

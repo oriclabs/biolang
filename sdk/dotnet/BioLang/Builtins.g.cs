@@ -126,9 +126,9 @@ public sealed partial class Session
     public double Aic(JsonNode? logLikelihood, JsonNode? k) =>
         ReturnType.Float("aic", InvokeBuiltin("aic", 2, [logLikelihood, k]));
 
-    /// <summary>Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR and the gapped sequences; matrix names a substitution matrix such as "blosum62".</summary>
+    /// <summary>Aligns two sequences with affine gaps in global, local, semiglobal, overlap or fitting mode and returns score, identity, gaps, CIGAR, the gapped sequences, and the part of each that is aligned (start1, end1, start2, end2, from 0 and half-open); matrix names a substitution matrix such as "blosum62". A record in place of the settings changes only those it names: {gap_open: -5}.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b}</c></para>
+    /// <para>BioLang: <c>align(seq1, seq2, mode="global", match=2, mismatch=-1, gap=-2, gap_open=0, matrix?) → Record{score, identity, gaps, cigar, aligned1, aligned2, aligned_a, aligned_b, start1, end1, start2, end2}</c></para>
     /// <code>
     /// align(dna"ATCG", dna"ATGG")  # → alignment record
     /// </code>
@@ -1258,15 +1258,16 @@ public sealed partial class Session
     public JsonArray CbioStudies(JsonNode? keyword = null) =>
         ReturnType.List("cbio_studies", InvokeBuiltin("cbio_studies", 0, [keyword]));
 
-    /// <summary>Segments a list of log2 ratios by recursive binary splitting (Welch t-test p &lt; 0.05), merging neighbours whose means differ by under 0.1; returns start and end (0-based half-open bin indices), mean_ratio and n_bins.</summary>
+    /// <summary>Finds where the mean of a list of log2 ratios changes, by circular binary segmentation (Olshen 2004, the method of DNAcopy), and returns one row per segment: start and end (0-based half-open bin indices), mean_ratio and n_bins. Options: alpha (0.01, the p-value for a cut), min_width (2 bins) and seed for its shuffles. Bins that are nil or NaN are left out.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>cbs_segment(log2_ratios) → Table</c></para>
+    /// <para>BioLang: <c>cbs_segment(log2_ratios, {alpha, min_width, seed}?) → Table</c></para>
     /// </remarks>
     /// <param name="log2Ratios">Required.</param>
+    /// <param name="options">Optional: a record of options, {alpha, min_width, seed}.</param>
     /// <returns>Returns the BioLang Table as <c>Table</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public Table CbsSegment(JsonNode? log2Ratios) =>
-        ReturnType.Table("cbs_segment", InvokeBuiltin("cbs_segment", 1, [log2Ratios]));
+    public Table CbsSegment(JsonNode? log2Ratios, JsonNode? options = null) =>
+        ReturnType.Table("cbs_segment", InvokeBuiltin("cbs_segment", 1, [log2Ratios, options]));
 
     /// <summary>Runs Seurat-style canonical correlation analysis on two cells x genes matrices with the same genes (SVD of their cross-product) and returns per-cell canonical vectors u and v, raw vectors and singular values d; `k` sets the components (default 20).</summary>
     /// <remarks>
@@ -2267,17 +2268,18 @@ public sealed partial class Session
     public JsonNode? CoverageTrack(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("coverage_track", 1, [data, options]);
 
-    /// <summary>Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance.</summary>
+    /// <summary>Cox proportional hazards regression: hazard ratios with intervals and p-values, and the concordance. Events at the same time are treated as Breslow does; {ties: "efron"} is the default of R and lifelines.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>cox_ph(times, events, covariates) → Record</c></para>
+    /// <para>BioLang: <c>cox_ph(times, events, covariates, {ties}?) → Record</c></para>
     /// </remarks>
     /// <param name="times">Required.</param>
     /// <param name="events">Required.</param>
     /// <param name="covariates">Required.</param>
+    /// <param name="options">Optional: a record of options, {ties}.</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonObject CoxPh(JsonNode? times, JsonNode? events, JsonNode? covariates) =>
-        ReturnType.Record("cox_ph", InvokeBuiltin("cox_ph", 3, [times, events, covariates]));
+    public JsonObject CoxPh(JsonNode? times, JsonNode? events, JsonNode? covariates, JsonNode? options = null) =>
+        ReturnType.Record("cox_ph", InvokeBuiltin("cox_ph", 3, [times, events, covariates, options]));
 
     /// <summary>Counts CG dinucleotides in a sequence string and returns a one-row table with cpg_count, length and density (CpGs per 100 dinucleotide positions).</summary>
     /// <remarks>
@@ -3487,7 +3489,7 @@ public sealed partial class Session
     public JsonNode? Error(JsonNode? message) =>
         InvokeBuiltin("error", 1, [message]);
 
-    /// <summary>Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string.</summary>
+    /// <summary>Returns the mean per-base error probability, 10^(-Q/10) averaged over bases, of a Quality value or a Phred+33 quality string; with a list of them, one for each.</summary>
     /// <remarks>
     /// <para>BioLang: <c>error_rate(quality) → Float</c></para>
     /// </remarks>
@@ -3508,7 +3510,7 @@ public sealed partial class Session
     public Table EssentialGenes(JsonNode? scores, JsonNode? topN = null) =>
         ReturnType.Table("essential_genes", InvokeBuiltin("essential_genes", 1, [scores, topN]));
 
-    /// <summary>Returns the tumour fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.</summary>
+    /// <summary>Returns the tumor fraction per sample from a deconvolve result: the values of the row whose cell_type is tumor_type, or else of the column with that name.</summary>
     /// <remarks>
     /// <para>BioLang: <c>estimate_purity(fractions, tumor_type) → List[Float]</c></para>
     /// </remarks>
@@ -3649,7 +3651,7 @@ public sealed partial class Session
     public JsonNode? Factorial(JsonNode? n) =>
         InvokeBuiltin("factorial", 1, [n]);
 
-    /// <summary>Streams a FASTA file (plain or gzip) as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.</summary>
+    /// <summary>Streams a FASTA file (plain or gzip), or FASTA text, as records {id, description, seq, length, gc}; a region like "chr1:100-200" (1-based, needs a .fai) reads just that slice and "table" or {table: true} returns a Table.</summary>
     /// <remarks>
     /// <para>BioLang: <c>fasta(path, region_or_options?) → Stream|Table</c></para>
     /// <code>
@@ -4256,7 +4258,7 @@ public sealed partial class Session
     public Table GcBias(JsonNode? seqOrPath, JsonNode? window = null) =>
         ReturnType.Table("gc_bias", InvokeBuiltin("gc_bias", 1, [seqOrPath, window]));
 
-    /// <summary>Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead.</summary>
+    /// <summary>Fraction of known bases that are G or C, from 0.0 to 1.0. S counts as GC and W as not; N, other ambiguity codes and gaps are left out. {ambiguous: "count"} divides by the full length instead. With a list of sequences, returns one fraction for each.</summary>
     /// <remarks>
     /// <para>BioLang: <c>gc_content(seq, {ambiguous}?) → Float</c></para>
     /// <code>
@@ -4841,7 +4843,7 @@ public sealed partial class Session
     public string GroupedDensityPlot(JsonNode? values, JsonNode? groups, JsonNode? options = null) =>
         ReturnType.Str("grouped_density_plot", InvokeBuiltin("grouped_density_plot", 2, [values, groups, options]));
 
-    /// <summary>Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). No p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.</summary>
+    /// <summary>Runs preranked GSEA on a table with gene and score columns against gene sets (Map or list of {name, genes}) with 1000 permutations (fixed seed unless given), returning term, es, nes, p_value, fdr, leading_edge sorted by abs(nes). A score is compared with the shuffled ones of its own sign, so no p-value is below 1/1001; gsea_multilevel() gives small ones and set size limits.</summary>
     /// <remarks>
     /// <para>BioLang: <c>gsea(ranked, sets, seed?) → Table</c></para>
     /// </remarks>
@@ -6064,7 +6066,7 @@ public sealed partial class Session
     public bool IupacMatch(JsonNode? seq, JsonNode? pattern) =>
         ReturnType.Bool("iupac_match", InvokeBuiltin("iupac_match", 2, [seq, pattern]));
 
-    /// <summary>Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA string, overlapping matches included, case-insensitive.</summary>
+    /// <summary>Returns the 0-based start positions where an IUPAC pattern (N, R, Y, ...) matches a DNA or RNA sequence, overlapping matches included, case-insensitive; U counts as T.</summary>
     /// <remarks>
     /// <para>BioLang: <c>iupac_scan(seq, pattern) → List[Int]</c></para>
     /// </remarks>
@@ -6453,7 +6455,7 @@ public sealed partial class Session
     public string Lcs(JsonNode? a, JsonNode? b) =>
         ReturnType.Str("lcs", InvokeBuiltin("lcs", 2, [a, b]));
 
-    /// <summary>Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default).</summary>
+    /// <summary>Mean linkage disequilibrium (r-squared) by distance, in ten bins up to window_bp (1 Mb by default), of variants of one chromosome as records {pos, genotypes}, with 0, 1, 2 or nil for each person. Records {pos, freq} give only the largest r-squared that the frequencies allow.</summary>
     /// <remarks>
     /// <para>BioLang: <c>ld_decay(variants, window_bp?) → List</c></para>
     /// </remarks>
@@ -7123,7 +7125,7 @@ public sealed partial class Session
     public JsonNode? Max(JsonNode? values, params JsonNode?[]? more) =>
         InvokeVariadic("max", [values], more);
 
-    /// <summary>Returns the highest Phred score in a Quality value or a Phred+33 quality string.</summary>
+    /// <summary>Returns the highest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.</summary>
     /// <remarks>
     /// <para>BioLang: <c>max_phred(quality) → Int</c></para>
     /// </remarks>
@@ -7179,7 +7181,7 @@ public sealed partial class Session
     public double Mean(JsonNode? list) =>
         ReturnType.Float("mean", InvokeBuiltin("mean", 1, [list]));
 
-    /// <summary>Mean Phred quality score of a quality string.</summary>
+    /// <summary>Mean Phred quality score of a quality string; with a list of them, one score for each.</summary>
     /// <remarks>
     /// <para>BioLang: <c>mean_phred(quality) → Float</c></para>
     /// </remarks>
@@ -7283,7 +7285,7 @@ public sealed partial class Session
     public JsonNode? Min(JsonNode? values, params JsonNode?[]? more) =>
         InvokeVariadic("min", [values], more);
 
-    /// <summary>Returns the lowest Phred score in a Quality value or a Phred+33 quality string.</summary>
+    /// <summary>Returns the lowest Phred score in a Quality value or a Phred+33 quality string; with a list of them, one for each.</summary>
     /// <remarks>
     /// <para>BioLang: <c>min_phred(quality) → Int</c></para>
     /// </remarks>
@@ -7336,7 +7338,7 @@ public sealed partial class Session
     public Table MmcifParse(JsonNode? cifText, JsonNode? options = null) =>
         ReturnType.Table("mmcif_parse", InvokeBuiltin("mmcif_parse", 1, [cifText, options]));
 
-    /// <summary>The most frequent value.</summary>
+    /// <summary>The most frequent number of a list; of several as frequent, the smallest.</summary>
     /// <remarks>
     /// <para>BioLang: <c>mode(x) → Float</c></para>
     /// </remarks>
@@ -7477,15 +7479,15 @@ public sealed partial class Session
     public JsonObject Msa(JsonNode? sequences) =>
         ReturnType.Record("msa", InvokeBuiltin("msa", 1, [sequences]));
 
-    /// <summary>Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested; sites come from microsatellites() or a BED table.</summary>
+    /// <summary>Compares the lengths of short repeats between the reads of a tumor BAM and its normal, and returns the percent of sites that differ (chi-square test, adjusted p-value below 0.05), as MSIsensor does, with a table of the sites. Only sites with 20 reads over them in both samples are tested, too_few_reads counts the others, and the score is nil when none is; sites come from microsatellites() or a BED table.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, sites}</c></para>
+    /// <para>BioLang: <c>msi_score(tumor_bam, normal_bam, sites, {min_reads, min_mapq, flank, fdr}?) → Record{score, unstable, tested, too_few_reads, sites}</c></para>
     /// </remarks>
     /// <param name="tumorBam">Required.</param>
     /// <param name="normalBam">Required.</param>
     /// <param name="sites">Required.</param>
     /// <param name="options">Optional: a record of options, {min_reads, min_mapq, flank, fdr}.</param>
-    /// <returns>Returns the BioLang Record (Record{score, unstable, tested, sites}) as <c>JsonObject</c>.</returns>
+    /// <returns>Returns the BioLang Record (Record{score, unstable, tested, too_few_reads, sites}) as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject MsiScore(JsonNode? tumorBam, JsonNode? normalBam, JsonNode? sites, JsonNode? options = null) =>
         ReturnType.Record("msi_score", InvokeBuiltin("msi_score", 3, [tumorBam, normalBam, sites, options]));
@@ -7515,7 +7517,7 @@ public sealed partial class Session
     public Table Mutate(JsonNode? table, JsonNode? col, JsonNode? fn) =>
         ReturnType.Table("mutate", InvokeBuiltin("mutate", 3, [table, col, fn]));
 
-    /// <summary>Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: "coding"} adds the silent ones and "all" takes every one. Variants outside the regions are left out.</summary>
+    /// <summary>Counts the mutations of each tumor sample in a MAF or VCF table and divides them by the size of the sequenced target, given in megabases or as a table of regions. Counts those that change the protein; {count: "coding"} adds the silent ones and "all" takes every one. Variants outside the regions are left out. The other columns say where the variants of a sample went: outside_target, below_limits, other_effect, effect_unknown (no annotation) and repeated.</summary>
     /// <remarks>
     /// <para>BioLang: <c>mutation_burden(variants, target, {count, min_vaf, min_depth, min_alt}?) → Table</c></para>
     /// </remarks>
@@ -7537,7 +7539,7 @@ public sealed partial class Session
     public JsonObject MutationalSignature(JsonNode? counts) =>
         ReturnType.Record("mutational_signature", InvokeBuiltin("mutational_signature", 1, [counts]));
 
-    /// <summary>How much knowing x tells about y, whatever the shape of the relationship.</summary>
+    /// <summary>How much knowing x tells about y, whatever the shape of the relationship: the mutual information in bits, with each split into ten equal bins.</summary>
     /// <remarks>
     /// <para>BioLang: <c>mutual_information(x, y) → Float</c></para>
     /// </remarks>
@@ -8005,7 +8007,7 @@ public sealed partial class Session
     public JsonNode? NormalizeChrom(JsonNode? name) =>
         InvokeBuiltin("normalize_chrom", 1, [name]);
 
-    /// <summary>Normalise a count matrix. method is tpm, rpkm, cpm, quantile, total, zscore or log1p; tpm and rpkm need {lengths: [...]}.</summary>
+    /// <summary>Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.</summary>
     /// <remarks>
     /// <para>BioLang: <c>normalize_counts(counts, method, options?) → List</c></para>
     /// </remarks>
@@ -9439,7 +9441,7 @@ public sealed partial class Session
     public JsonArray Pwm(JsonNode? sequences) =>
         ReturnType.List("pwm", InvokeBuiltin("pwm", 1, [sequences]));
 
-    /// <summary>Builds a position weight matrix from equal-length DNA strings and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).</summary>
+    /// <summary>Builds a position weight matrix from equal-length DNA or RNA sequences and returns a table with pos (0-based) and log2-odds weights A, C, G, T against a uniform background (pseudocount 0.25).</summary>
     /// <remarks>
     /// <para>BioLang: <c>pwm_from_seqs(seqs) → Table</c></para>
     /// </remarks>
@@ -9662,7 +9664,7 @@ public sealed partial class Session
     public JsonNode? Quantile(JsonNode? values, JsonNode? q, JsonNode? options = null) =>
         InvokeBuiltin("quantile", 2, [values, q, options]);
 
-    /// <summary>Quantile normalisation: give every sample the same distribution of values. Rows are samples.</summary>
+    /// <summary>Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.</summary>
     /// <remarks>
     /// <para>BioLang: <c>quantile_norm(matrix) → List</c></para>
     /// </remarks>
@@ -10048,7 +10050,7 @@ public sealed partial class Session
     public JsonNode? ReadF64Matrix(JsonNode? path) =>
         InvokeBuiltin("read_f64_matrix", 1, [path]);
 
-    /// <summary>Read a FASTA file into a table, one row per record, with columns id, description, seq and length.</summary>
+    /// <summary>Read a FASTA file, or FASTA text such as ncbi_sequence() gives, into a table, one row per record, with columns id, description, seq and length.</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_fasta(path, region?) → Table</c></para>
     /// <code>
@@ -10136,7 +10138,7 @@ public sealed partial class Session
     public Table ReadHmmer(JsonNode? path) =>
         ReturnType.Table("read_hmmer", InvokeBuiltin("read_hmmer", 1, [path]));
 
-    /// <summary>Reads a JSON file and returns its contents as BioLang values (objects as records, arrays as lists).</summary>
+    /// <summary>Reads a JSON file, also one compressed as .gz, and returns its contents as BioLang values (objects as records, arrays as lists).</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_json(path) → Value</c></para>
     /// </remarks>
@@ -10331,7 +10333,7 @@ public sealed partial class Session
     public Table ReadXpt(JsonNode? path, JsonNode? dataset = null) =>
         ReturnType.Table("read_xpt", InvokeBuiltin("read_xpt", 1, [path, dataset]));
 
-    /// <summary>Fold a list into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.</summary>
+    /// <summary>Fold a list, or the rows of a table, into one value. The function takes the running value and the next element; it starts from init, or from the first element when init is left out.</summary>
     /// <remarks>
     /// <para>BioLang: <c>reduce(list, fn, init?) → Value</c></para>
     /// <code>
@@ -10619,12 +10621,12 @@ public sealed partial class Session
     public JsonArray RestrictionSites(JsonNode? seq, JsonNode? enzyme) =>
         ReturnType.List("restriction_sites", InvokeBuiltin("restriction_sites", 2, [seq, enzyme]));
 
-    /// <summary>Returns the text saved by checkpoint(name) in ~/.biolang/checkpoints/name.json as a string, or nil if there is no such checkpoint.</summary>
+    /// <summary>Returns the value saved by checkpoint(name) in ~/.biolang/checkpoints/name.json, or nil if there is no such checkpoint.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>resume_checkpoint(name) → Str|Nil</c></para>
+    /// <para>BioLang: <c>resume_checkpoint(name) → Value|Nil</c></para>
     /// </remarks>
     /// <param name="name">Required.</param>
-    /// <returns>The value (Str|Nil), in the wire format.</returns>
+    /// <returns>The value (Value|Nil), in the wire format.</returns>
     public JsonNode? ResumeCheckpoint(JsonNode? name) =>
         InvokeBuiltin("resume_checkpoint", 1, [name]);
 
@@ -13647,7 +13649,7 @@ public sealed partial class Session
     public string TrimLeft(JsonNode? str) =>
         ReturnType.Str("trim_left", InvokeBuiltin("trim_left", 1, [str]));
 
-    /// <summary>With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.</summary>
+    /// <summary>With a quality string or Quality and a Phred threshold, returns it cut where a 5-base window mean falls below it from the 3' end; with a read or a table of reads, trims quality, sequence and length together; with fastq_path, output_path, threshold, trims trailing low bases and returns {total_reads, passed_reads, bases_trimmed, output}.</summary>
     /// <remarks>
     /// <para>BioLang: <c>trim_quality(input, output_or_threshold, threshold?) → Str|Quality|Record</c></para>
     /// </remarks>
@@ -13818,7 +13820,7 @@ public sealed partial class Session
     public JsonObject TukeyHsd(JsonNode? groups, JsonNode? options = null) =>
         ReturnType.Record("tukey_hsd", InvokeBuiltin("tukey_hsd", 1, [groups, options]));
 
-    /// <summary>Estimates tumour purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.</summary>
+    /// <summary>Estimates tumor purity as twice the modal somatic variant allele frequency (20 bins of width 0.05, capped at 1); returns estimated_purity, dominant_peak_vaf and n_variants.</summary>
     /// <remarks>
     /// <para>BioLang: <c>tumor_purity(vafs) → Record{estimated_purity, dominant_peak_vaf, n_variants}</c></para>
     /// </remarks>
@@ -14605,7 +14607,7 @@ public sealed partial class Session
     public string WriteHtml(JsonNode? value, JsonNode? path) =>
         ReturnType.Str("write_html", InvokeBuiltin("write_html", 2, [value, path]));
 
-    /// <summary>Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects.</summary>
+    /// <summary>Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects. A name ending in .gz is compressed.</summary>
     /// <remarks>
     /// <para>BioLang: <c>write_json(value, path) → Nil</c></para>
     /// </remarks>

@@ -391,6 +391,17 @@ fn matrix(object: &Robj, dim: &Integers) -> std::result::Result<Value, Failure> 
         built.row_names = take();
         built.col_names = take();
     }
+    // A design's categories, as model_matrix() gave them.
+    if let Some(levels) = object.get_attrib("levels").and_then(|l| l.as_list()) {
+        built.levels = Some(
+            levels
+                .iter()
+                .filter_map(|(factor, categories)| {
+                    Some((factor.to_string(), categories.as_string_vector()?))
+                })
+                .collect(),
+        );
+    }
     Ok(Value::Matrix(built.into()))
 }
 
@@ -492,6 +503,16 @@ fn to_r(value: &Value) -> Result<Robj> {
                 object.set_attrib(
                     "dimnames",
                     List::from_values([names(&matrix.row_names), names(&matrix.col_names)]),
+                )?;
+            }
+            if let Some(levels) = matrix.levels.as_ref().filter(|levels| !levels.is_empty()) {
+                object.set_attrib(
+                    "levels",
+                    List::from_pairs(
+                        levels
+                            .iter()
+                            .map(|(factor, categories)| (factor, Robj::from(categories.clone()))),
+                    ),
                 )?;
             }
             object

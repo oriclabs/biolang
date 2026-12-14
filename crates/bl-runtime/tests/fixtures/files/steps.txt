@@ -151,3 +151,15 @@ write_alignment({names: ["a", "b"], sequences: ["AC-T", "ACGT"]}, "new.aln")
 = 1
 read_alignment("new.aln") |> type()
 = Record
+wc("new.txt")
+= {bytes: 11, chars: 11, lines: 2, words: 2}
+grep("new.txt", "ou")
+= [four]
+grep_count("new.txt", "r")
+= 2
+wc("no such file.txt").words
+= 3
+save_svg("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>", "new.svg")
+= new.svg
+read_text("new.svg")
+= <svg xmlns="http://www.w3.org/2000/svg"></svg>

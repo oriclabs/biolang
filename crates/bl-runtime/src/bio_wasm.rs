@@ -217,8 +217,15 @@ pub struct Lines {
 
 impl Lines {
     fn open(path: &str, fn_name: &'static str, failure: StreamFailure) -> Result<Lines> {
+        let text = path.trim_start();
+        let is_fasta_text =
+            fn_name.ends_with("fasta") && text.starts_with('>') && text.contains('\n');
         Ok(Lines {
-            reader: open_source(path, fn_name)?,
+            reader: if is_fasta_text {
+                Box::new(Cursor::new(text.as_bytes().to_vec()))
+            } else {
+                open_source(path, fn_name)?
+            },
             buf: String::new(),
             failure,
             fn_name,

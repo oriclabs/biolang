@@ -395,6 +395,23 @@ public sealed partial class Session : IDisposable
 /// </remarks>
 public static class Wire
 {
+    /// <summary>
+    /// The letters of a DNA, RNA or protein value inside a result, such as a
+    /// record of <c>FindOrfs</c>: <c>Wire.Letters(orf["protein"])</c>. A string
+    /// is given as it is.
+    /// </summary>
+    /// <param name="sequence">The value.</param>
+    /// <exception cref="ArgumentException">It is neither a sequence nor a string.</exception>
+    public static string Letters(JsonNode? sequence)
+    {
+        var value = sequence is JsonObject { Count: 1 } tagged
+            ? tagged["$dna"] ?? tagged["$rna"] ?? tagged["$protein"]
+            : sequence;
+        return value is JsonValue text && text.TryGetValue<string>(out var letters)
+            ? letters
+            : throw new ArgumentException($"not a sequence: {sequence?.ToJsonString() ?? "null"}", nameof(sequence));
+    }
+
     /// <summary>A DNA sequence; BioLang checks its letters.</summary>
     public static JsonNode Dna(string bases) => new JsonObject { ["$dna"] = bases };
     /// <summary>An RNA sequence; BioLang checks its letters.</summary>
