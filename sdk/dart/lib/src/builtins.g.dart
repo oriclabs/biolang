@@ -1515,11 +1515,11 @@ extension SessionBuiltins on Session {
   BlTable clump(Object? sumstats, [Object? pThreshold, Object? windowKb]) =>
       _table(this, 'clump', 1, [sumstats, pThreshold, windowKb]);
 
-  /// Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or \`order: "hierarchical"\` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same \`names\` option. \`colors: "rdylbu"\` takes pheatmap's red-yellow-blue colours; \`row_labels_side: "right"\` and \`column_label_angle: 90\` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.
+  /// Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or \`order: "hierarchical"\` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same \`names\` option. \`colors: "rdylbu"\` takes pheatmap's red-yellow-blue colours; \`colors\` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; \`border: false\` leaves the cell borders off, or \`border\` gives their colour; with \`palette: "ggplot"\` the column annotations' groups take ggplot's colours in sorted order; \`row_labels_side: "right"\` and \`column_label_angle: 90\` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.
   ///
-  /// BioLang: `clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil`
+  /// BioLang: `clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil`
   ///
-  /// - `options`: Optional: a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, column_label_angle, row_labels_side, center, title, theme, palette, names, format}.
+  /// - `options`: Optional: a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}.
   Object? clusteredHeatmap(Object? data, [Object? options]) =>
       _invoke(this, 'clustered_heatmap', 1, [data, options]);
 
@@ -2548,6 +2548,16 @@ extension SessionBuiltins on Session {
   /// - `message`: Optional.
   Object? discord(Object? webhookUrl, [Object? message]) =>
       _invoke(this, 'discord', 1, [webhookUrl, message]);
+
+  /// Draws how much each gene varies against its mean level from what nb_fit returns (or its genes table), as DESeq2's plotDispEsts does: each gene's own estimate in black, the fitted curve in red, the final value in blue, and circled the genes that kept their own; both axes are logarithmic. Genes without reads are left out. Returns SVG text.
+  ///
+  /// BioLang: `dispersion_plot(fit, {title, xlabel, ylabel, width, height}?) → Str (SVG)`
+  ///
+  /// - `options`: Optional: a record of options, {title, xlabel, ylabel, width, height}.
+  ///
+  /// Returns the BioLang Str (Str (SVG)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String dispersionPlot(Object? fit, [Object? options]) =>
+      _str(this, 'dispersion_plot', 1, [fit, options]);
 
   /// Returns the nrow x nrow pairwise distance matrix between the rows of a Matrix, with method 'euclidean' or 'manhattan'.
   ///
@@ -5419,7 +5429,7 @@ extension SessionBuiltins on Session {
   /// BioLang: `last(collection) → Value`
   Object? last(Object? collection) => _invoke(this, 'last', 1, [collection]);
 
-  /// Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis; oob "squish" draws values beyond x_limits and y_limits at the edge), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by \`name_col\` or a column such as sample or gene, when there are up to 1000 (\`names\` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
+  /// Table-based ordered point, jitter, boxplot, violin and abline layers (\`{geom: "abline", intercept, slope, color, linewidth}\` draws y = intercept + slope \* x on the axes as drawn, so on log axes, as ggplot's geom_abline) with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis; oob "squish" draws values beyond x_limits and y_limits at the edge; limits are kept exact unless \`expand\` is given, which widens them as ggplot does), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by \`name_col\` or a column such as sample or gene, when there are up to 1000 (\`names\` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
   ///
   /// BioLang: `layered_plot(table, opts?) -> Str (SVG) | Record`
   ///

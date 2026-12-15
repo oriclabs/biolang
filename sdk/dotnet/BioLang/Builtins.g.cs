@@ -1619,12 +1619,12 @@ public sealed partial class Session
     public Table Clump(JsonNode? sumstats, JsonNode? pThreshold = null, JsonNode? windowKb = null) =>
         ReturnType.Table("clump", InvokeBuiltin("clump", 1, [sumstats, pThreshold, windowKb]));
 
-    /// <summary>Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil</c></para>
+    /// <para>BioLang: <c>clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, column_label_angle, row_labels_side, center, title, theme, palette, names, format}.</param>
+    /// <param name="options">Optional: a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}.</param>
     /// <returns>The value (Str (SVG) | Record | Nil), in the wire format.</returns>
     public JsonNode? ClusteredHeatmap(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("clustered_heatmap", 1, [data, options]);
@@ -2932,6 +2932,17 @@ public sealed partial class Session
     /// <returns>The value (Nil), in the wire format.</returns>
     public JsonNode? Discord(JsonNode? webhookUrl, JsonNode? message = null) =>
         InvokeBuiltin("discord", 1, [webhookUrl, message]);
+
+    /// <summary>Draws how much each gene varies against its mean level from what nb_fit returns (or its genes table), as DESeq2's plotDispEsts does: each gene's own estimate in black, the fitted curve in red, the final value in blue, and circled the genes that kept their own; both axes are logarithmic. Genes without reads are left out. Returns SVG text.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>dispersion_plot(fit, {title, xlabel, ylabel, width, height}?) → Str (SVG)</c></para>
+    /// </remarks>
+    /// <param name="fit">Required.</param>
+    /// <param name="options">Optional: a record of options, {title, xlabel, ylabel, width, height}.</param>
+    /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string DispersionPlot(JsonNode? fit, JsonNode? options = null) =>
+        ReturnType.Str("dispersion_plot", InvokeBuiltin("dispersion_plot", 1, [fit, options]));
 
     /// <summary>Returns the nrow x nrow pairwise distance matrix between the rows of a Matrix, with method 'euclidean' or 'manhattan'.</summary>
     /// <remarks>
@@ -6420,7 +6431,7 @@ public sealed partial class Session
     public JsonNode? Last(JsonNode? collection) =>
         InvokeBuiltin("last", 1, [collection]);
 
-    /// <summary>Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis; oob "squish" draws values beyond x_limits and y_limits at the edge), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.</summary>
+    /// <summary>Table-based ordered point, jitter, boxplot, violin and abline layers (`{geom: "abline", intercept, slope, color, linewidth}` draws y = intercept + slope * x on the axes as drawn, so on log axes, as ggplot's geom_abline) with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis; oob "squish" draws values beyond x_limits and y_limits at the edge; limits are kept exact unless `expand` is given, which widens them as ggplot does), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.</summary>
     /// <remarks>
     /// <para>BioLang: <c>layered_plot(table, opts?) -&gt; Str (SVG) | Record</c></para>
     /// <code>

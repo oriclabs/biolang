@@ -368,6 +368,85 @@ fn ma_plot_draws_as_plotma_when_given_alpha() {
     assert!(old.contains("#e15759") && !old.contains("#0000ff"));
 }
 
+#[test]
+fn dispersion_plot_draws_as_plotdispests() {
+    let genes = r#"table({gene: ["a", "b", "c", "d"], base_mean: [2.0, 30.0, 400.0, 0.0],
+        gene_dispersion: [0.5, 0.00000001, 0.2, nil], trend_dispersion: [0.4, 0.05, 0.01, nil],
+        dispersion: [0.45, 0.05, 0.2, nil], dispersion_outlier: [false, false, true, false]})"#;
+    let svg = eval_str(&format!("dispersion_plot({genes})"));
+    // Three genes with reads, each as three points; c kept its own value and is circled.
+    for colour in ["#000000", "#ff0000", "#1e90ff"] {
+        assert!(
+            svg.matches(&format!("fill=\"{colour}\"")).count() >= 3,
+            "{colour}"
+        );
+    }
+    assert_eq!(svg.matches("fill=\"none\" stroke=\"#1e90ff\"").count(), 1);
+    for text in [
+        ">gene-est<",
+        ">fitted<",
+        ">final<",
+        ">mean of normalized counts<",
+        ">dispersion<",
+        "1 kept their own value",
+    ] {
+        assert!(svg.contains(text), "{text} missing");
+    }
+    // What nb_fit returns works as well as its genes table.
+    let fitted = eval_str(&format!("dispersion_plot({{genes: {genes}}})"));
+    assert_eq!(fitted, svg);
+    assert!(eval_err("dispersion_plot(1)").contains("what nb_fit returns"));
+}
+
+#[test]
+fn heatmap_colours_can_be_listed_and_borders_left_off() {
+    let data = r#"table({gene: ["a", "b"], x: [0.0, 0.5], y: [0.99, 1.0]})"#;
+    let svg = eval_str(&format!(
+        r##"clustered_heatmap({data}, {{theme: "ggplot", colors: ["#eff3ff", "#6baed6", "#08519c"], border: false}})"##
+    ));
+    // Three equal bins of the range 0 to 1: 0 in the first, 0.5 in the second, 0.99 and 1 in the last.
+    for (colour, at_least) in [("#eff3ff", 1), ("#6baed6", 1), ("#08519c", 2)] {
+        assert!(
+            svg.matches(&format!("fill=\"{colour}\"")).count() >= at_least,
+            "{colour}"
+        );
+    }
+    assert!(!svg.contains("fill=\"none\" stroke="), "no cell borders");
+    // The key shows the three colours as three equal blocks, not a ramp.
+    let key_blocks = svg.matches("width=\"12.0\"").count();
+    assert_eq!(key_blocks, 3, "{svg}");
+    let grey = eval_str(&format!(
+        r##"clustered_heatmap({data}, {{theme: "ggplot", border: "#999999"}})"##
+    ));
+    assert!(grey.contains("fill=\"none\" stroke=\"#999999\""));
+    assert!(
+        eval_err(&format!("clustered_heatmap({data}, {{colors: [1, 2]}})"))
+            .contains("list of colours")
+    );
+}
+
+#[test]
+fn ggplot_colours_go_to_heatmap_groups_in_sorted_order() {
+    let data = r#"table({gene: ["a", "b"], s1: [1.0, 0.5], s2: [0.5, 1.0], s3: [0.2, 0.3]})"#;
+    let svg = eval_str(&format!(
+        r#"clustered_heatmap({data}, {{theme: "ggplot", palette: "ggplot", column_annotations: {{group: ["knockdown", "control", "overexpression"]}}}})"#
+    ));
+    // control, knockdown and overexpression take #f8766d, #00ba38 and #619cff.
+    let legend = |level: &str, colour: &str| {
+        let at = svg
+            .find(&format!(">group: {level}<"))
+            .or_else(|| svg.find(&format!(">{level}<")))
+            .unwrap_or_else(|| panic!("{level} missing"));
+        svg[..at].rfind(&format!("fill=\"{colour}\"")).is_some()
+    };
+    assert!(
+        legend("control", "#f8766d")
+            && legend("knockdown", "#00ba38")
+            && legend("overexpression", "#619cff"),
+        "{svg}"
+    );
+}
+
 fn eval_str(code: &str) -> String {
     match run(code) {
         Value::Str(text) => text.to_string(),

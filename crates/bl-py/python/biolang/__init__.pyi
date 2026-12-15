@@ -788,9 +788,9 @@ def clump(sumstats: Any, p_threshold: Any = ..., window_kb: Any = ..., /, **name
     Clumps by distance: takes the most significant SNP at or below p_threshold, drops other SNPs on its chromosome within window_kb kb, and repeats; returns the index SNP rows (needs chrom, pos, pval)."""
 
 def clustered_heatmap(data: Any, options: Any = ..., /, **named: Any) -> Any:
-    """clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil
+    """clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil
 
-    Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record."""
+    Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record."""
 
 def cmdscale(distances: Any, k: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """cmdscale(distances, k = 2) → Record{points, eigenvalues, fit}
@@ -1412,6 +1412,11 @@ def discord(webhook_url: Any, message: Any = ..., /, **named: Any) -> Any:
     """discord(webhook_url?, message) → Nil
 
     Posts a message (Str, or a record with title, status, message and fields) to a Discord webhook given first or in DISCORD_WEBHOOK, retrying once on a non-2xx answer, and returns nil."""
+
+def dispersion_plot(fit: Any, options: Any = ..., /, **named: Any) -> str:
+    """dispersion_plot(fit, {title, xlabel, ylabel, width, height}?) → Str (SVG)
+
+    Draws how much each gene varies against its mean level from what nb_fit returns (or its genes table), as DESeq2's plotDispEsts does: each gene's own estimate in black, the fitted curve in red, the final value in blue, and circled the genes that kept their own; both axes are logarithmic. Genes without reads are left out. Returns SVG text."""
 
 def dist_matrix(matrix: Any, method: Any, /, **named: Any) -> Any:
     """dist_matrix(matrix, method) → Matrix
@@ -3134,7 +3139,7 @@ def last(collection: Any, /, **named: Any) -> Any:
 def layered_plot(table: Any, opts: Any = ..., /, **named: Any) -> Any:
     """layered_plot(table, opts?) -> Str (SVG) | Record
 
-    Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis; oob "squish" draws values beyond x_limits and y_limits at the edge), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
+    Table-based ordered point, jitter, boxplot, violin and abline layers (`{geom: "abline", intercept, slope, color, linewidth}` draws y = intercept + slope * x on the axes as drawn, so on log axes, as ggplot's geom_abline) with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis; oob "squish" draws values beyond x_limits and y_limits at the edge; limits are kept exact unless `expand` is given, which widens them as ggplot does), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
 
     Example (BioLang):
 

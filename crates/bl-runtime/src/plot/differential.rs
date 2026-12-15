@@ -355,19 +355,7 @@ pub(super) fn render_ma_svg(
     );
     if log10 {
         let ticks = (x_min.ceil() as i32..=x_max.floor() as i32)
-            .map(|power| {
-                let text = if (-3..=5).contains(&power) {
-                    let value = 10f64.powi(power);
-                    if power < 0 {
-                        format!("{value}")
-                    } else {
-                        format!("{value:.0}")
-                    }
-                } else {
-                    format!("1e{power}")
-                };
-                (power as f64, text)
-            })
+            .map(|power| (power as f64, power_label(power)))
             .collect::<Vec<_>>();
         canvas.draw_x_axis_with_ticks(
             &Scale {
@@ -902,5 +890,180 @@ fn mark_status(spec: &mut Value, marked: &[bool]) {
             .copied()
             .unwrap_or(false);
         row[status] = Value::Str(if changed { "changed" } else { "not_changed" }.into());
+    }
+}
+
+/// dispersion_plot(fit, {title, xlabel, ylabel, width, height}?): how much each
+/// gene varies against its mean level, as DESeq2's plotDispEsts draws it. Each
+/// gene's own estimate in black, the curve in red and the final value in blue,
+/// those that kept their own value circled; both axes are logarithmic. `fit` is
+/// what nb_fit returns, or its genes table.
+pub(super) fn builtin_dispersion_plot(args: Vec<Value>) -> Result<Value> {
+    let fail =
+        |message: String| BioLangError::type_error(format!("dispersion_plot(): {message}"), None);
+    let genes = match &args[0] {
+        Value::Record(fit) => match fit.get("genes") {
+            Some(Value::Table(table)) => table.clone(),
+            _ => return Err(fail("give what nb_fit returns, or its genes table".into())),
+        },
+        Value::Table(table) => table.clone(),
+        other => {
+            return Err(fail(format!(
+                "give what nb_fit returns, or its genes table, not a {}",
+                other.type_of()
+            )))
+        }
+    };
+    let opts = parse_options(&args);
+    let column = |name: &str| -> Result<Vec<f64>> {
+        let at = genes
+            .col_index(name)
+            .ok_or_else(|| fail(format!("the genes table has no '{name}' column")))?;
+        Ok(genes
+            .rows
+            .iter()
+            .map(|row| row[at].as_float().unwrap_or(f64::NAN))
+            .collect())
+    };
+    let mean = column("base_mean")?;
+    let own = column("gene_dispersion")?;
+    let curve = column("trend_dispersion")?;
+    let last = column("dispersion")?;
+    let kept = match genes.col_index("dispersion_outlier") {
+        Some(at) => genes
+            .rows
+            .iter()
+            .map(|row| matches!(row[at], Value::Bool(true)))
+            .collect(),
+        None => vec![false; genes.rows.len()],
+    };
+    // Genes without reads have no estimates and are left out, as DESeq2 leaves them.
+    let shown = (0..mean.len())
+        .filter(|&g| {
+            mean[g] > 0.0
+                && [own[g], curve[g], last[g]]
+                    .iter()
+                    .all(|v| v.is_finite() && *v > 0.0)
+        })
+        .collect::<Vec<_>>();
+    if shown.is_empty() {
+        return Err(fail("no gene has reads and dispersions to draw".into()));
+    }
+    let log = |v: f64| v.log10();
+    let range = |values: &mut dyn Iterator<Item = f64>| {
+        values.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
+            (lo.min(v), hi.max(v))
+        })
+    };
+    let (x_lo, x_hi) = range(&mut shown.iter().map(|&g| log(mean[g])));
+    let (y_lo, y_hi) = range(
+        &mut shown
+            .iter()
+            .flat_map(|&g| [log(own[g]), log(curve[g]), log(last[g])]),
+    );
+    // Room around the points, 4% each side, as R's axes leave.
+    let pad = |(lo, hi): (f64, f64)| {
+        let room = ((hi - lo) * 0.04).max(0.05);
+        (lo - room, hi + room)
+    };
+    let (x_lo, x_hi) = pad((x_lo, x_hi));
+    let (y_lo, y_hi) = pad((y_lo, y_hi));
+    let width = get_opt_f64(&opts, "width", 800.0);
+    let height = get_opt_f64(&opts, "height", 600.0);
+    let mut canvas = SvgCanvas::for_options(width, height, &opts);
+    let title = get_opt_str(&opts, "title", "").to_string();
+    let x_scale = Scale {
+        domain: (x_lo, x_hi),
+        range: (canvas.margin.left, canvas.margin.left + canvas.plot_width()),
+    };
+    let y_scale = Scale {
+        domain: (y_lo, y_hi),
+        range: (canvas.margin.top + canvas.plot_height(), canvas.margin.top),
+    };
+    let area = canvas.point_area();
+    let raster = raster_choice(&opts, "dispersion_plot", shown.len() * 3)?;
+    let layer = |values: &[f64], colour: &'static str| {
+        shown
+            .iter()
+            .map(|&g| {
+                (
+                    x_scale.map(log(mean[g])),
+                    y_scale.map(log(values[g])),
+                    colour,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    const BLACK: &str = "#000000";
+    const RED: &str = "#ff0000";
+    const BLUE: &str = "#1e90ff";
+    canvas.add_scatter(&layer(&own, BLACK), 1.2, area, raster);
+    canvas.add_scatter(&layer(&last, BLUE), 1.2, area, raster);
+    canvas.add_scatter(&layer(&curve, RED), 1.2, area, raster);
+    let circled = shown.iter().filter(|&&g| kept[g]).count();
+    for &g in shown.iter().filter(|&&g| kept[g]) {
+        canvas.elements.push(format!(
+            r#"<circle cx="{:.1}" cy="{:.1}" r="3.6" fill="none" stroke="{BLUE}" stroke-width="1.5" />"#,
+            x_scale.map(log(mean[g])),
+            y_scale.map(log(last[g]))
+        ));
+    }
+    let x_ticks = power_ticks(x_lo, x_hi);
+    let y_ticks = power_ticks(y_lo, y_hi);
+    canvas.draw_x_axis_with_ticks(
+        &Scale {
+            domain: (x_lo, x_hi),
+            range: (x_lo, x_hi),
+        },
+        &x_ticks,
+        &axis_label(&opts, "xlabel", "mean of normalized counts"),
+    );
+    canvas.draw_y_axis_with_ticks(
+        &Scale {
+            domain: (y_lo, y_hi),
+            range: (y_lo, y_hi),
+        },
+        &y_ticks,
+        &axis_label(&opts, "ylabel", "dispersion"),
+    );
+    // plotDispEsts's legend, in its order, in the lower right corner.
+    let right = canvas.margin.left + canvas.plot_width();
+    let bottom = canvas.margin.top + canvas.plot_height();
+    for (row, (name, colour)) in [("gene-est", BLACK), ("fitted", RED), ("final", BLUE)]
+        .into_iter()
+        .enumerate()
+    {
+        let y = bottom - 54.0 + 17.0 * row as f64;
+        canvas.add_circle(right - 78.0, y - 4.0, 3.5, colour);
+        canvas.add_text(right - 70.0, y, name, "start", canvas.theme.legend_size);
+    }
+    if !title.is_empty() {
+        canvas.draw_title(&title);
+    }
+    canvas.set_accessible_description(format!(
+        "Dispersion plot of {} genes with reads: each gene's own estimate, the fitted curve and the final value against the mean of normalized counts, on logarithmic axes; {circled} kept their own value.",
+        shown.len()
+    ));
+    Ok(Value::Str(canvas.render()))
+}
+
+/// Marks at the whole powers of ten from `lo` to `hi` (logarithms), every one
+/// up to eight of them, else every second or third; written 0.1, 1, 10, 100,
+/// 1000, 1e4 and 1e-4, as BioLang's other log axes.
+fn power_ticks(lo: f64, hi: f64) -> Vec<(f64, String)> {
+    let powers = (lo.ceil() as i32..=hi.floor() as i32).collect::<Vec<_>>();
+    let step = powers.len().div_ceil(8).max(1) as i32;
+    powers
+        .into_iter()
+        .filter(|p| p.rem_euclid(step) == 0)
+        .map(|p| (p as f64, power_label(p)))
+        .collect()
+}
+
+fn power_label(power: i32) -> String {
+    match power {
+        0..=3 => format!("{}", 10i64.pow(power as u32)),
+        -3..=-1 => format!("{}", 10f64.powi(power)),
+        _ => format!("1e{power}"),
     }
 }

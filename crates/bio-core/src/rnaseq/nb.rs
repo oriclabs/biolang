@@ -1904,6 +1904,18 @@ impl Posterior<'_> {
             if step.iter().all(|d| d.abs() < 1e-11) {
                 break;
             }
+            // Close to the peak a step gains less than the rounding of the
+            // value, so the value cannot tell whether it went up; there the
+            // full step is taken, and the climb ends where the slope is 0,
+            // the same on every machine, not wherever the rounding stops it.
+            if step.iter().all(|d| d.abs() < 1e-6) {
+                let next: Vec<f64> = beta.iter().zip(&step).map(|(b, d)| b + d).collect();
+                let value = self.value(&next);
+                if value.is_finite() && value >= current - 1e-9 * current.abs().max(1.0) {
+                    (beta, current) = (next, value.max(current));
+                    continue;
+                }
+            }
             let mut size = 1.0;
             let mut moved = false;
             while size > 1e-12 {
@@ -2114,6 +2126,50 @@ mod tests {
             (gain - want).abs() < 1e-9 * want.abs() + 1e-12,
             "{gain} {want}"
         );
+    }
+
+    /// Another machine's exp and log may differ in the last bit. The shrunken
+    /// changes must not move with it: a dispersion one bit off moves them by
+    /// next to nothing, not by the 1e-7 a climb stopped by rounding gave.
+    #[test]
+    fn shrinking_does_not_hang_on_the_last_bit() {
+        let counts = some_counts(200, 8);
+        let x = (0..8).flat_map(|j| [1.0, (j % 2) as f64]).collect();
+        let design = Design {
+            samples: 8,
+            coefficients: 2,
+            x,
+        };
+        let run = Run {
+            threads: 1,
+            stop: &|| false,
+        };
+        let fit = fit(&counts, &design, &Options::default(), &run).unwrap();
+        let tested = Tested {
+            counts: &fit.counts,
+            design: &design,
+            base_mean: &fit.base_mean,
+            beta: &fit.beta,
+            covariance: &fit.covariance,
+            max_cooks: &fit.max_cooks,
+        };
+        let s = &fit.size_factors;
+        let scale = Some(0.3);
+        let one = shrink(&tested, s, &fit.dispersion, 1, Prior::Cauchy, scale, &run).unwrap();
+        let nudged: Vec<f64> = fit
+            .dispersion
+            .iter()
+            .map(|d| f64::from_bits(d.to_bits() + 1))
+            .collect();
+        let two = shrink(&tested, s, &nudged, 1, Prior::Cauchy, scale, &run).unwrap();
+        let worst = one
+            .change
+            .iter()
+            .zip(&two.change)
+            .filter(|(a, b)| a.is_finite() && b.is_finite())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f64::max);
+        assert!(worst < 1e-10, "{worst}");
     }
 
     #[test]

@@ -528,6 +528,11 @@ fn heatmap_column_annotations(
                 levels.push(value.clone());
             }
         }
+        // With ggplot's palette the levels take its colours in sorted order,
+        // as a factor's levels do, and as pca_plot gives them.
+        if get_opt_str(opts, "palette", "").eq_ignore_ascii_case("ggplot") {
+            levels.sort();
+        }
         let configured = colour_options
             .and_then(|root| root.get(&name))
             .and_then(|value| match value {
@@ -1529,6 +1534,37 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
         "green-black-red" | "green_black_red" | "nmf"
     );
     let red_yellow_blue = matches!(colours_named.as_str(), "rdylbu" | "pheatmap");
+    // colors as a list: the range cut into as many equal bins, one colour
+    // each, lowest first, as pheatmap's color argument does.
+    let binned = match opts.get("colors") {
+        Some(Value::List(items)) => {
+            let colours = items
+                .iter()
+                .map(|item| item.as_str().map(str::to_string))
+                .collect::<Option<Vec<_>>>()
+                .filter(|colours| !colours.is_empty())
+                .ok_or_else(|| {
+                    BioLangError::type_error(
+                        "clustered_heatmap() colors must be a name or a list of colours such as [\"#eff3ff\", \"#08519c\"]",
+                        None,
+                    )
+                })?;
+            Some(colours)
+        }
+        _ => None,
+    };
+    // Cell borders: false for none, or a colour; by default the theme's.
+    let border: Option<Option<String>> = match opts.get("border") {
+        None => None,
+        Some(Value::Bool(false)) => Some(None),
+        Some(Value::Str(colour)) => Some(Some(colour.to_string())),
+        Some(_) => {
+            return Err(BioLangError::type_error(
+                "clustered_heatmap() border must be false or a colour",
+                None,
+            ))
+        }
+    };
     let column_label_angle = get_opt_f64(&opts, "column_label_angle", 45.0);
     if column_label_angle != 45.0 && column_label_angle != 90.0 {
         return Err(BioLangError::type_error(
@@ -1548,7 +1584,10 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
     };
     let key_label = |value: f64| format!("{value:.key_decimals$}");
     let colour = |t: f64| {
-        if green_black_red {
+        if let Some(colours) = &binned {
+            let n = colours.len();
+            colours[((t.clamp(0.0, 1.0) * n as f64).floor() as usize).min(n - 1)].clone()
+        } else if green_black_red {
             green_black_red_color(t)
         } else if red_yellow_blue {
             red_yellow_blue_color(t)
@@ -1699,10 +1738,14 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
                 if let Some(name) = &names[ri * ncols + ci] {
                     c.name_last(name);
                 }
-                if theme.is_adaptive() && cw.min(ch) >= 4.0 {
+                let edge = match &border {
+                    Some(colour) => colour.as_deref(),
+                    None if theme.is_adaptive() => Some(theme.grid_colour),
+                    None => None,
+                };
+                if let Some(edge) = edge.filter(|_| cw.min(ch) >= 4.0) {
                     c.elements.push(format!(
-                        r#"<rect x="{x:.1}" y="{y:.1}" width="{cw:.1}" height="{ch:.1}" fill="none" stroke="{}" stroke-width="0.5" />"#,
-                        theme.grid_colour
+                        r#"<rect x="{x:.1}" y="{y:.1}" width="{cw:.1}" height="{ch:.1}" fill="none" stroke="{edge}" stroke-width="0.5" />"#
                     ));
                 }
             }
@@ -1872,13 +1915,20 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
                 "start",
                 theme.legend_size,
             );
-            for step in 0..40 {
-                let t = 1.0 - step as f64 / 39.0;
+            // Listed colours show as that many equal blocks, as pheatmap's
+            // key shows its bins; a ramp as 40 steps.
+            let blocks = binned.as_ref().map_or(40, Vec::len);
+            for step in 0..blocks {
+                let t = if binned.is_some() {
+                    1.0 - (step as f64 + 0.5) / blocks as f64
+                } else {
+                    1.0 - step as f64 / 39.0
+                };
                 c.add_rect(
                     legend_x,
-                    legend_top + step as f64 * legend_height / 40.0,
+                    legend_top + step as f64 * legend_height / blocks as f64,
                     12.0,
-                    legend_height / 40.0 + 0.5,
+                    legend_height / blocks as f64 + 0.5,
                     &colour(t),
                 );
             }

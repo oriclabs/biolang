@@ -78,6 +78,7 @@ pub fn plot_builtin_list() -> Vec<(&'static str, Arity)> {
         ("density_plot", Arity::Range(1, 2)),
         ("volcano", Arity::Range(1, 2)),
         ("ma_plot", Arity::Range(1, 2)),
+        ("dispersion_plot", Arity::Range(1, 2)),
         ("save_svg", Arity::Range(2, 3)),
         ("save_plot", Arity::Range(2, 3)),
         ("save_png", Arity::Range(2, 3)),
@@ -110,6 +111,7 @@ pub fn is_plot_builtin(name: &str) -> bool {
             | "density_plot"
             | "volcano"
             | "ma_plot"
+            | "dispersion_plot"
             | "save_svg"
             | "save_plot"
             | "save_png"
@@ -171,6 +173,7 @@ pub fn call_plot_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "density_plot" => builtin_density_plot(args),
         "volcano" => builtin_volcano(args),
         "ma_plot" => builtin_ma_plot(args),
+        "dispersion_plot" => builtin_dispersion_plot(args),
         "save_svg" | "save_plot" => builtin_save_svg(args),
         "save_png" => builtin_save_png(args),
         "save_pdf" => builtin_save_pdf(args),

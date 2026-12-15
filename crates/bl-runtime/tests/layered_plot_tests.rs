@@ -352,3 +352,73 @@ fn squish_draws_values_beyond_the_limits_at_the_edge() {
     )
     .is_err());
 }
+
+#[test]
+fn an_abline_runs_corner_to_corner_on_equal_log_axes() {
+    let t = Value::Table(Table::new(
+        vec!["mean".into(), "variance".into()],
+        vec![
+            vec![value(json!(10)), value(json!(30))],
+            vec![value(json!(1000)), value(json!(90000))],
+        ],
+    ));
+    let draw = |layer: Json| {
+        call_plot_builtin(
+            "layered_plot",
+            vec![
+                t.clone(),
+                value(
+                    json!({"x":"mean","y":"variance","x_scale":"log10","y_scale":"log10",
+                    "x_limits":[1,1e9],"y_limits":[1,1e9],
+                    "layers":[{"geom":"point"}, layer]}),
+                ),
+            ],
+        )
+    };
+    let Value::Str(svg) =
+        draw(json!({"geom":"abline","intercept":0,"slope":1,"color":"red"})).unwrap()
+    else {
+        panic!("expected SVG")
+    };
+    let at = svg.find("stroke='red'").expect("the red line");
+    let start = svg[..at].rfind("<line").unwrap();
+    let number = |key: &str| -> f64 {
+        let i = svg[start..at].find(&format!("{key}='")).unwrap() + start + key.len() + 2;
+        svg[i..i + svg[i..].find('\'').unwrap()].parse().unwrap()
+    };
+    // y = x: the line rises left to right, from the panel's lower left
+    // corner to its upper right one, so it climbs exactly as far as the panel is high.
+    let (x1, y1, x2, y2) = (number("x1"), number("y1"), number("x2"), number("y2"));
+    assert!(x2 > x1 && y1 > y2, "{x1} {y1} {x2} {y2}");
+    let Value::Str(shifted) =
+        draw(json!({"geom":"abline","intercept":1,"slope":1,"color":"red"})).unwrap()
+    else {
+        panic!("expected SVG")
+    };
+    assert_ne!(shifted, svg);
+    assert!(draw(json!({"geom":"abline","color_by":"mean"})).is_err());
+    assert!(draw(json!({"geom":"abline","slope":"steep"})).is_err());
+}
+
+#[test]
+fn expand_widens_given_limits_as_ggplot_does() {
+    let x_domain = |extra: Json| -> Vec<f64> {
+        let mut o =
+            json!({"x":"dose","y":"response","x_scale":"log10","x_limits":[1,1e9],"format":"data"});
+        o.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let d = call_plot_builtin("layered_plot", vec![table(), value(o)]).unwrap();
+        items(field(&d, "x_domain"))
+            .iter()
+            .map(|v| v.as_float().unwrap())
+            .collect()
+    };
+    // Exact without expand, as before; 5% wider on each side with it.
+    assert_eq!(x_domain(json!({})), vec![0.0, 9.0]);
+    let wide = x_domain(json!({"expand": 0.05}));
+    assert!(
+        (wide[0] + 0.45).abs() < 1e-12 && (wide[1] - 9.45).abs() < 1e-12,
+        "{wide:?}"
+    );
+}

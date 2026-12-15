@@ -240,6 +240,7 @@ diffusion_pseudotime
 dihedral
 dim
 dirname
+dispersion_plot
 dist_matrix
 distance_decay
 distance_matrix
