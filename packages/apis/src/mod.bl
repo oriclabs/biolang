@@ -13,9 +13,21 @@
 import "apis/src/ncbi" as ncbi
 
 # ── NCBI ────────────────────────────────────────────────────────────────────
+## Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.
+## -> List[Str]
 fn ncbi_search(db, term, max = 20)      { ncbi.search(db, term, max) }
+## Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.
+## -> Str
 fn ncbi_fetch(ids, db, rettype = nil)   { ncbi.fetch(ids, db, rettype) }
+## Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends.
+## -> List[Record]
 fn ncbi_summary(ids, db)                { ncbi.summary(ids, db) }
+## Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs.
+## -> Record|List[Str]
 fn ncbi_gene(term, max = 10)            { ncbi.gene(term, max) }
+## Searches PubMed and returns up to `max` (default 10) matching PMIDs as strings.
+## -> List[Str]
 fn ncbi_pubmed(term, max = 10)          { ncbi.pubmed(term, max) }
+## Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text.
+## -> Str
 fn ncbi_sequence(id)                    { ncbi.sequence(id) }

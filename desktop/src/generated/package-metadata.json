@@ -63,51 +63,57 @@
       "exports": [
         {
           "name": "ncbi_fetch",
-          "signature": "ncbi_fetch(ids, db, rettype = nil)",
-          "summary": "BioLang package function ncbi_fetch.",
-          "fields": [],
-          "sourcePath": "packages/apis/src/mod.bl",
-          "line": 17
-        },
-        {
-          "name": "ncbi_gene",
-          "signature": "ncbi_gene(term, max = 10)",
-          "summary": "BioLang package function ncbi_gene.",
-          "fields": [],
-          "sourcePath": "packages/apis/src/mod.bl",
-          "line": 19
-        },
-        {
-          "name": "ncbi_pubmed",
-          "signature": "ncbi_pubmed(term, max = 10)",
-          "summary": "BioLang package function ncbi_pubmed.",
-          "fields": [],
-          "sourcePath": "packages/apis/src/mod.bl",
-          "line": 20
-        },
-        {
-          "name": "ncbi_search",
-          "signature": "ncbi_search(db, term, max = 20)",
-          "summary": "BioLang package function ncbi_search.",
-          "fields": [],
-          "sourcePath": "packages/apis/src/mod.bl",
-          "line": 16
-        },
-        {
-          "name": "ncbi_sequence",
-          "signature": "ncbi_sequence(id)",
-          "summary": "BioLang package function ncbi_sequence.",
+          "signature": "ncbi_fetch(ids, db, rettype = nil) -> Str",
+          "summary": "Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.",
+          "returnType": "Str",
           "fields": [],
           "sourcePath": "packages/apis/src/mod.bl",
           "line": 21
         },
         {
-          "name": "ncbi_summary",
-          "signature": "ncbi_summary(ids, db)",
-          "summary": "BioLang package function ncbi_summary.",
+          "name": "ncbi_gene",
+          "signature": "ncbi_gene(term, max = 10) -> Record|List[Str]",
+          "summary": "Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs.",
+          "returnType": "Record|List[Str]",
+          "fields": [],
+          "sourcePath": "packages/apis/src/mod.bl",
+          "line": 27
+        },
+        {
+          "name": "ncbi_pubmed",
+          "signature": "ncbi_pubmed(term, max = 10) -> List[Str]",
+          "summary": "Searches PubMed and returns up to `max` (default 10) matching PMIDs as strings.",
+          "returnType": "List[Str]",
+          "fields": [],
+          "sourcePath": "packages/apis/src/mod.bl",
+          "line": 30
+        },
+        {
+          "name": "ncbi_search",
+          "signature": "ncbi_search(db, term, max = 20) -> List[Str]",
+          "summary": "Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.",
+          "returnType": "List[Str]",
           "fields": [],
           "sourcePath": "packages/apis/src/mod.bl",
           "line": 18
+        },
+        {
+          "name": "ncbi_sequence",
+          "signature": "ncbi_sequence(id) -> Str",
+          "summary": "Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text.",
+          "returnType": "Str",
+          "fields": [],
+          "sourcePath": "packages/apis/src/mod.bl",
+          "line": 33
+        },
+        {
+          "name": "ncbi_summary",
+          "signature": "ncbi_summary(ids, db) -> List[Record]",
+          "summary": "Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends.",
+          "returnType": "List[Record]",
+          "fields": [],
+          "sourcePath": "packages/apis/src/mod.bl",
+          "line": 24
         }
       ]
     },
