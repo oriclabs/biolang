@@ -121,7 +121,16 @@ fn levels(t: &Table, col: usize, o: &Options, key: &str, missing: &str) -> Resul
         }
         Ok(given)
     } else {
-        Ok(observed.into_iter().collect())
+        // As R's factor() orders text in an English locale, so groups come in
+        // ggplot's order: letters regardless of case (cKO before WT), and a lower-case
+        // letter before its capital when that is all that differs.
+        let mut levels: Vec<String> = observed.into_iter().collect();
+        levels.sort_by(|a, b| {
+            a.to_lowercase()
+                .cmp(&b.to_lowercase())
+                .then_with(|| b.cmp(a))
+        });
+        Ok(levels)
     }
 }
 fn paint(v: &str) -> Result<String> {
@@ -210,6 +219,14 @@ struct Layer {
     intercepts: Vec<f64>,
     /// An SVG stroke-dasharray for the line layers, empty for solid.
     dashes: String,
+    /// The column a text layer writes, whether its labels move off the points
+    /// and each other (as ggrepel's), and their size in pixels.
+    label: Option<usize>,
+    repel: bool,
+    text_size: f64,
+    /// A histogram's bins: how many, or how wide when binwidth is given.
+    bins: usize,
+    binwidth: Option<f64>,
 }
 
 /// ggplot's line types as dash patterns: the digits of R's lty strings, each a
@@ -255,7 +272,17 @@ impl Layer {
         }
         let geom = string(local, "geom", "point")?.to_string();
         if ![
-            "point", "jitter", "boxplot", "violin", "col", "abline", "hline", "vline",
+            "point",
+            "jitter",
+            "line",
+            "text",
+            "histogram",
+            "boxplot",
+            "violin",
+            "col",
+            "abline",
+            "hline",
+            "vline",
         ]
         .contains(&geom.as_str())
         {
@@ -318,7 +345,16 @@ impl Layer {
         if !intercept.is_finite() || !slope.is_finite() {
             return Err(err("intercept and slope must be finite"));
         }
-        let line_width = number(local, "linewidth", 1.)?;
+        // ggplot's lines are 0.5 mm wide, 1.5 pixels here; abline keeps its 1.
+        let line_width = number(
+            local,
+            "linewidth",
+            if ["line", "hline", "vline"].contains(&geom.as_str()) {
+                1.5
+            } else {
+                1.
+            },
+        )?;
         if !(line_width > 0.) {
             return Err(err("linewidth must be positive"));
         }
@@ -343,21 +379,51 @@ impl Layer {
         };
         let abline = reference_line(&geom);
         // A bar has no outline unless one is asked for, as ggplot's geom_col.
-        let outline = if geom == "col" && !local.contains_key("color") {
+        let bars = ["col", "histogram"].contains(&geom.as_str());
+        let outline = if bars && !local.contains_key("color") {
             "none"
         } else if dark {
             "#e6e8eb"
         } else {
             "black"
         };
-        let filling = if geom == "col" {
+        let filling = if bars {
             "#595959"
         } else if dark {
             "#262a32"
         } else {
             "white"
         };
+        let label = if geom == "text" {
+            match string(&o, "label", "")? {
+                "" => return Err(err("a text layer needs label, the column it writes")),
+                name => Some(column(t, name)?),
+            }
+        } else {
+            None
+        };
+        let text_size = number(&o, "text_size", 15.3)?;
+        let bins = number(&o, "bins", 30.)?;
+        let binwidth = if o.contains_key("binwidth") {
+            Some(number(&o, "binwidth", 1.)?)
+        } else {
+            None
+        };
+        if !(text_size > 0.)
+            || !(1. ..=10000.).contains(&bins)
+            || bins.fract() != 0.
+            || binwidth.is_some_and(|v| !(v > 0.) || !v.is_finite())
+        {
+            return Err(err(
+                "text_size must be positive, bins a whole number from 1 to 10000, binwidth positive",
+            ));
+        }
         Ok(Self {
+            label,
+            repel: boolean(&o, "repel", false)?,
+            text_size,
+            bins: bins as usize,
+            binwidth,
             intercept,
             slope,
             line_width,
@@ -417,6 +483,8 @@ struct Bar {
     x: f64,
     low: f64,
     high: f64,
+    /// Half a histogram bin; a col bar takes its layer's width.
+    half: Option<f64>,
 }
 struct Geometry {
     bars: Vec<Bar>,
@@ -449,15 +517,36 @@ struct Chart<'a> {
     names: Option<Vec<MarkName>>,
 }
 
+/// How far a scale reaches past its range: a share of the range and a fixed
+/// amount, as ggplot's expansion(mult, add). x_expand or y_expand, a number or
+/// [mult, add], for one axis; expand, a share, for both.
+fn expansion(o: &Options, axis: &str) -> Result<Option<(f64, f64)>> {
+    // Literal keys, so the list of known options (build.rs) sees them.
+    let key = if axis == "x" { "x_expand" } else { "y_expand" };
+    let (mult, add) = match o.get(key) {
+        Some(Value::List(_)) => match numbers(o, key)?.as_deref() {
+            Some([mult, add]) => (*mult, *add),
+            _ => return Err(err(format!("{key} must be a number or [mult, add]"))),
+        },
+        Some(_) => (number(o, key, 0.)?, 0.),
+        None if o.contains_key("expand") => (number(o, "expand", 0.05)?, 0.),
+        None => return Ok(None),
+    };
+    if !(mult >= 0.) || !(add >= 0.) || !mult.is_finite() || !add.is_finite() {
+        return Err(err("expand must be nonnegative"));
+    }
+    Ok(Some((mult, add)))
+}
 fn domain(
     t: &Table,
-    col: usize,
+    col: Option<usize>,
     o: &Options,
     key: &str,
     log: bool,
     extra: &[f64],
 ) -> Result<(f64, f64)> {
     let transform = |v: f64| if log { v.log10() } else { v };
+    let expand = expansion(o, &key[..1])?;
     let mut d = if let Some(v) = numbers(o, key)? {
         if v.len() != 2 || v[0] >= v[1] || (log && v[0] <= 0.) {
             return Err(err(format!(
@@ -468,12 +557,8 @@ fn domain(
         let (lo, hi) = (transform(v[0]), transform(v[1]));
         // Given limits are kept exact, unless expand is given: then they
         // widen as ggplot widens a scale with limits.
-        if o.contains_key("expand") {
-            let expansion = number(o, "expand", 0.05)?;
-            if expansion < 0. {
-                return Err(err("expand must be nonnegative"));
-            }
-            let pad = (hi - lo) * expansion;
+        if let Some((mult, add)) = expand {
+            let pad = (hi - lo) * mult + add;
             (lo - pad, hi + pad)
         } else {
             (lo, hi)
@@ -482,7 +567,7 @@ fn domain(
         let vals: Vec<_> = t
             .rows
             .iter()
-            .filter_map(|r| finite(&r[col]))
+            .filter_map(|r| col.and_then(|c| finite(&r[c])))
             .filter(|v| !log || *v > 0.)
             .map(transform)
             .chain(extra.iter().copied().filter(|v| v.is_finite()))
@@ -493,11 +578,8 @@ fn domain(
             lo -= pad;
             hi += pad;
         }
-        let expansion = number(o, "expand", 0.05)?;
-        if expansion < 0. {
-            return Err(err("expand must be nonnegative"));
-        }
-        let pad = (hi - lo) * expansion;
+        let (mult, add) = expand.unwrap_or((0.05, 0.));
+        let pad = (hi - lo) * mult + add;
         (lo - pad, hi + pad)
     };
     if !d.0.is_finite() || !d.1.is_finite() || !(d.1 - d.0).is_finite() {
@@ -547,10 +629,183 @@ fn stack(
             x: x as f64,
             low: *base,
             high: *base + y,
+            half: None,
         });
         *base += y;
     }
     (bars, dropped)
+}
+/// Whether every layer asked for is a histogram or a reference line: then y is
+/// the count and needs no column.
+fn histogram_only(o: &Options) -> bool {
+    let Some(Value::List(layers)) = o.get("layers") else {
+        return false;
+    };
+    let geom = |v: &Value| match v {
+        Value::Record(m) => match m.get("geom") {
+            Some(Value::Str(g)) => g.to_string(),
+            _ => "point".into(),
+        },
+        _ => String::new(),
+    };
+    layers.iter().any(|v| geom(v) == "histogram")
+        && layers
+            .iter()
+            .all(|v| geom(v) == "histogram" || reference_line(&geom(v)))
+}
+/// A histogram's bin edges over the values, as ggplot's stat_bin: with a number
+/// of bins the first is centred on the smallest value and the bins are
+/// (max - min) / (bins - 1) wide; with a binwidth they start from a multiple of
+/// it, offset by half a bin.
+fn bin_breaks(values: &[f64], bins: usize, binwidth: Option<f64>) -> Vec<f64> {
+    if values.is_empty() {
+        return vec![];
+    }
+    let (lo, hi) = col_range(values);
+    let (width, boundary) = match binwidth {
+        Some(w) => (w, w / 2.),
+        None if bins == 1 || lo == hi => {
+            let w = if lo == hi { 0.1 } else { hi - lo };
+            (w, lo - if lo == hi { w / 2. } else { 0. })
+        }
+        None => {
+            let w = (hi - lo) / (bins as f64 - 1.);
+            (w, lo - w / 2.)
+        }
+    };
+    let origin = boundary + ((lo - boundary) / width).floor() * width;
+    let end = hi + (1. - 1e-8) * width;
+    let mut breaks = vec![];
+    let mut k = 0.;
+    while origin + k * width <= end + 1e-10 * width && breaks.len() <= 1_000_000 {
+        breaks.push(origin + k * width);
+        k += 1.;
+    }
+    if breaks.len() == 1 {
+        breaks.push(origin + width);
+    }
+    breaks
+}
+/// A histogram layer's bars: the count of each group in each bin, closed on
+/// the right as ggplot's bins, stacked with the last group at the bottom.
+fn histogram(
+    t: &Table,
+    rows: &[(usize, &Vec<Value>)],
+    layer: &Layer,
+    breaks: &[f64],
+    xc: usize,
+    missing: &str,
+) -> (Vec<Bar>, usize) {
+    let group = layer.fill_by.as_ref().or(layer.color_by.as_ref());
+    let bins = breaks.len().saturating_sub(1);
+    let half = if bins > 0 {
+        (breaks[1] - breaks[0]) / 2.
+    } else {
+        0.
+    };
+    let fuzz = 1e-8 * half * 2.;
+    // For each group: its first row (for the colour) and its count per bin.
+    let mut groups: std::collections::BTreeMap<usize, (usize, Vec<usize>)> = Default::default();
+    let mut dropped = 0;
+    for &(i, r) in rows {
+        let Some(x) = finite(&r[xc]).filter(|_| bins > 0) else {
+            dropped += 1;
+            continue;
+        };
+        let bin = breaks[1..].partition_point(|b| b + fuzz < x).min(bins - 1);
+        let level = group.map_or(0, |m| m.index(&t.rows[i][m.column], missing));
+        groups.entry(level).or_insert_with(|| (i, vec![0; bins])).1[bin] += 1;
+    }
+    let mut bars = vec![];
+    for bin in 0..bins {
+        let mut base = 0.;
+        for (row, counts) in groups.values().rev() {
+            let n = counts[bin] as f64;
+            if n > 0. {
+                bars.push(Bar {
+                    row: *row,
+                    x: breaks[bin] + half,
+                    low: base,
+                    high: base + n,
+                    half: Some(half),
+                });
+                base += n;
+            }
+        }
+    }
+    (bars, dropped)
+}
+/// Places labels near their points, clear of each other and of the points,
+/// inside the panel, in the manner of ggrepel: each starts on its point and is
+/// pushed out of every overlap the shortest way, until none is left. Repeatable:
+/// no randomness, a small golden-angle offset decides which way a label leaves.
+fn repel(
+    points: &[(f64, f64)],
+    sizes: &[(f64, f64)],
+    panel: (f64, f64, f64, f64),
+    radius: f64,
+) -> Vec<(f64, f64)> {
+    let n = points.len();
+    let (pl, pt, pr, pb) = panel;
+    let mut c: Vec<(f64, f64)> = points
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let a = i as f64 * 2.399_963 + 1.;
+            (p.0 + a.cos() * 0.5, p.1 + a.sin() * 0.5)
+        })
+        .collect();
+    let pad = 2.;
+    let away = |a: f64, b: f64, i: usize, j: usize| {
+        if a < b || (a == b && i < j) {
+            -1.
+        } else {
+            1.
+        }
+    };
+    for _ in 0..3000 {
+        let mut push = vec![(0., 0.); n];
+        for i in 0..n {
+            for j in i + 1..n {
+                let ox = (sizes[i].0 + sizes[j].0) / 2. + pad - (c[i].0 - c[j].0).abs();
+                let oy = (sizes[i].1 + sizes[j].1) / 2. + pad - (c[i].1 - c[j].1).abs();
+                if ox > 0. && oy > 0. {
+                    if ox < oy {
+                        let s = away(c[i].0, c[j].0, i, j) * ox / 2.;
+                        push[i].0 += s;
+                        push[j].0 -= s;
+                    } else {
+                        let s = away(c[i].1, c[j].1, i, j) * oy / 2.;
+                        push[i].1 += s;
+                        push[j].1 -= s;
+                    }
+                }
+            }
+            for (k, p) in points.iter().enumerate() {
+                let ox = sizes[i].0 / 2. + radius + pad - (c[i].0 - p.0).abs();
+                let oy = sizes[i].1 / 2. + radius + pad - (c[i].1 - p.1).abs();
+                if ox > 0. && oy > 0. {
+                    if ox < oy {
+                        push[i].0 += away(c[i].0, p.0, 0, usize::from(k != i)) * ox;
+                    } else {
+                        push[i].1 += away(c[i].1, p.1, 0, usize::from(k != i)) * oy;
+                    }
+                }
+            }
+        }
+        let mut most: f64 = 0.;
+        for i in 0..n {
+            let (w, h) = sizes[i];
+            let x = (c[i].0 + push[i].0 * 0.5).clamp(pl + w / 2., (pr - w / 2.).max(pl + w / 2.));
+            let y = (c[i].1 + push[i].1 * 0.5).clamp(pt + h / 2., (pb - h / 2.).max(pt + h / 2.));
+            most = most.max((x - c[i].0).abs()).max((y - c[i].1).abs());
+            c[i] = (x, y);
+        }
+        if most < 0.01 {
+            break;
+        }
+    }
+    c
 }
 fn jitter(id: f64, salt: f64, amount: f64) -> f64 {
     let v = (id * 12.9898 + salt * 78.233).sin() * 43758.5453;
@@ -562,11 +817,19 @@ impl<'a> Chart<'a> {
         let x_name = string(&o, "x", "")?.to_owned();
         let y_name = string(&o, "y", "")?.to_owned();
         let axes = !x_name.is_empty() || !y_name.is_empty();
-        if axes && (x_name.is_empty() || y_name.is_empty()) {
-            return Err(err("supply both x and y mappings"));
+        // A histogram counts its x values: y is the count, not a column.
+        let counted = !x_name.is_empty() && y_name.is_empty() && histogram_only(&o);
+        if axes && !counted && (x_name.is_empty() || y_name.is_empty()) {
+            return Err(err(
+                "supply both x and y mappings (histogram layers alone need no y)",
+            ));
         }
         let xc = if axes { column(t, &x_name)? } else { 0 };
-        let yc = if axes { column(t, &y_name)? } else { 0 };
+        let yc = if axes && !counted {
+            column(t, &y_name)?
+        } else {
+            xc
+        };
         let x_type = string(&o, "x_type", "auto")?;
         if !["auto", "categorical", "continuous"].contains(&x_type) {
             return Err(err("x_type must be auto, categorical, or continuous"));
@@ -645,6 +908,26 @@ impl<'a> Chart<'a> {
         if categorical && layers.iter().any(|l| l.geom == "vline") {
             return Err(err("a vline layer needs a numeric x"));
         }
+        if layers.iter().any(|l| l.geom == "histogram") {
+            if categorical || x_log || y_log {
+                return Err(err("a histogram layer needs a numeric x on linear scales"));
+            }
+            if !counted {
+                return Err(err("a histogram layer counts its x values: leave y unset"));
+            }
+        }
+        // Bins are set once over all the rows, as ggplot sets them over the scale.
+        let xs: Vec<f64> = t.rows.iter().filter_map(|r| finite(&r[xc])).collect();
+        let breaks: Vec<Vec<f64>> = layers
+            .iter()
+            .map(|l| {
+                if l.geom == "histogram" {
+                    bin_breaks(&xs, l.bins, l.binwidth)
+                } else {
+                    vec![]
+                }
+            })
+            .collect();
         let fc = optional_column(t, &o, "facet_by")?;
         let facet_levels = if let Some(c) = fc {
             levels(t, c, &o, "facet_levels", &missing)?
@@ -664,9 +947,12 @@ impl<'a> Chart<'a> {
             bars.push(
                 layers
                     .iter()
-                    .map(|l| {
+                    .enumerate()
+                    .map(|(li, l)| {
                         if l.geom == "col" {
                             stack(t, &rows, l, &categories, xc, yc, &missing)
+                        } else if l.geom == "histogram" {
+                            histogram(t, &rows, l, &breaks[li], xc, &missing)
                         } else {
                             (vec![], 0)
                         }
@@ -697,16 +983,19 @@ impl<'a> Chart<'a> {
         }
         for b in bars.iter().flatten().flat_map(|(b, _)| b) {
             y_extra.extend([b.low, b.high]);
+            if let Some(half) = b.half {
+                x_extra.extend([b.x - half, b.x + half]);
+            }
         }
         let xd = if categorical {
             (-0.6, categories.len() as f64 - 0.4)
         } else if axes {
-            domain(t, xc, &o, "x_limits", x_log, &x_extra)?
+            domain(t, Some(xc), &o, "x_limits", x_log, &x_extra)?
         } else {
             (0., 1.)
         };
         let yd = if axes {
-            domain(t, yc, &o, "y_limits", y_log, &y_extra)?
+            domain(t, (!counted).then_some(yc), &o, "y_limits", y_log, &y_extra)?
         } else {
             (0., 1.)
         };
@@ -732,10 +1021,10 @@ impl<'a> Chart<'a> {
                     dropped: bars[pi][li].1,
                 };
                 let mut groups: Vec<Vec<(usize, f64)>> = vec![vec![]; categories.len()];
-                for &(i, r) in rows
-                    .iter()
-                    .filter(|_| !reference_line(&layer.geom) && layer.geom != "col")
-                {
+                for &(i, r) in rows.iter().filter(|_| {
+                    !reference_line(&layer.geom)
+                        && !["col", "histogram"].contains(&layer.geom.as_str())
+                }) {
                     let x = if categorical {
                         categories
                             .iter()
@@ -971,6 +1260,111 @@ impl<'a> Chart<'a> {
             out.push_str(&named_element(&mark, &names[row]));
         }
     }
+    /// A line layer: one line per colour group through its rows in order of
+    /// x, as geom_line. Vertices within a quarter pixel of the last one drawn add
+    /// nothing visible and are left out, so long series stay small.
+    fn lines(
+        &self,
+        out: &mut String,
+        g: &Geometry,
+        layer: &Layer,
+        at: &dyn Fn(f64, f64) -> (f64, f64),
+    ) {
+        let mut groups: std::collections::BTreeMap<usize, Vec<&Point>> = Default::default();
+        for p in &g.points {
+            let level = layer.color_by.as_ref().map_or(0, |m| {
+                m.index(&self.table.rows[p.row][m.column], &self.missing)
+            });
+            groups.entry(level).or_default().push(p);
+        }
+        for points in groups.values_mut() {
+            points.sort_by(|a, b| a.x.total_cmp(&b.x));
+            let mut path = String::new();
+            let mut last: Option<(f64, f64)> = None;
+            for (k, p) in points.iter().enumerate() {
+                let (x, y) = at(p.x, p.y);
+                let close = last.is_some_and(|(a, b)| (x - a).abs() < 0.25 && (y - b).abs() < 0.25);
+                if close && k + 1 < points.len() {
+                    continue;
+                }
+                let _ = write!(
+                    path,
+                    "{} {} ",
+                    (x * 100.).round() / 100.,
+                    (y * 100.).round() / 100.
+                );
+                last = Some((x, y));
+            }
+            let dash = if layer.dashes.is_empty() {
+                String::new()
+            } else {
+                format!(" stroke-dasharray='{}'", layer.dashes)
+            };
+            let _ = write!(
+                out,
+                "<polyline points='{}' fill='none' stroke='{}' stroke-width='{}' opacity='{}'{dash}/>",
+                path.trim_end(),
+                xml(&self.color(&layer.color_by, &layer.color, points[0].row)),
+                layer.line_width,
+                layer.alpha
+            );
+        }
+    }
+    /// A text layer: each row's label at its point, or with repel moved just
+    /// clear of the points and of each other, with a thin line back to its point
+    /// when it had to go further than half a line.
+    fn labels(
+        &self,
+        out: &mut String,
+        g: &Geometry,
+        layer: &Layer,
+        at: &dyn Fn(f64, f64) -> (f64, f64),
+        panel: (f64, f64, f64, f64),
+    ) {
+        let Some(column) = layer.label else {
+            return;
+        };
+        let size = layer.text_size;
+        let words: Vec<String> = g
+            .points
+            .iter()
+            .map(|p| label(&self.table.rows[p.row][column], &self.missing))
+            .collect();
+        let homes: Vec<(f64, f64)> = g.points.iter().map(|p| at(p.x, p.y)).collect();
+        let sizes: Vec<(f64, f64)> = words
+            .iter()
+            .map(|w| (estimate_text_width(w, size), size))
+            .collect();
+        let places = if layer.repel && homes.len() <= 2000 {
+            repel(&homes, &sizes, panel, 4.)
+        } else {
+            homes.clone()
+        };
+        for (k, p) in g.points.iter().enumerate() {
+            let color = xml(&self.color(&layer.color_by, &layer.color, p.row));
+            let (x, y) = places[k];
+            let (hx, hy) = homes[k];
+            let (w, h) = sizes[k];
+            // The nearest point of the label's box to its home.
+            let (nx, ny) = (
+                hx.clamp(x - w / 2., x + w / 2.),
+                hy.clamp(y - h / 2., y + h / 2.),
+            );
+            if ((nx - hx).powi(2) + (ny - hy).powi(2)).sqrt() > size / 2. + 4. {
+                let _ = write!(
+                    out,
+                    "<line x1='{hx}' y1='{hy}' x2='{nx}' y2='{ny}' stroke='{color}' stroke-width='0.75'/>"
+                );
+            }
+            let _ = write!(
+                out,
+                "<text x='{x}' y='{}' text-anchor='middle' font-size='{size}' fill='{color}' opacity='{}'>{}</text>",
+                y + size * 0.35,
+                layer.alpha,
+                xml(&words[k])
+            );
+        }
+    }
     fn shape<'b>(&'b self, l: &'b Layer, row: usize) -> &'b str {
         if let Some(m) = &l.shape_by {
             &self.shapes
@@ -995,12 +1389,18 @@ impl<'a> Chart<'a> {
                                     (
                                         "bars",
                                         list(g.bars.iter().map(|b| {
-                                            rec([
+                                            let mut fields = vec![
                                                 ("source_row", Value::Int(b.row as i64)),
                                                 ("x", num(b.x)),
                                                 ("ymin", num(b.low)),
                                                 ("ymax", num(b.high)),
-                                            ])
+                                            ];
+                                            // A histogram bin's edges.
+                                            if let Some(half) = b.half {
+                                                fields.push(("xmin", num(b.x - half)));
+                                                fields.push(("xmax", num(b.x + half)));
+                                            }
+                                            rec(fields)
                                         })),
                                     ),
                                     (
@@ -1093,10 +1493,10 @@ fn blue(t: f64) -> String {
 fn text(out: &mut String, x: f64, y: f64, label: &str, size: f64, anchor: &str, bold: bool) {
     let _=write!(out,"<text x='{x}' y='{y}' text-anchor='{anchor}' font-size='{size}' font-weight='{}'>{}</text>",if bold {"bold"} else {"normal"},xml(label));
 }
-fn tick_text(out: &mut String, x: f64, y: f64, label: &str, anchor: &str, color: &str) {
+fn tick_text(out: &mut String, x: f64, y: f64, label: &str, anchor: &str, color: &str, size: f64) {
     let _ = write!(
         out,
-        "<text x='{x}' y='{y}' text-anchor='{anchor}' font-size='12' fill='{}'>{}</text>",
+        "<text x='{x}' y='{y}' text-anchor='{anchor}' font-size='{size}' fill='{}'>{}</text>",
         xml(color),
         xml(label)
     );
@@ -1413,6 +1813,7 @@ impl Chart<'_> {
         let w = number(o, "width", 700.)?;
         let h = number(o, "height", 700.)?;
         let axis_size = number(o, "axis_size", 15.)?;
+        let tick_size = number(o, "tick_size", 12.)?;
         let title_size = number(o, "title_size", 18.3333)?;
         let title = string(o, "title", "")?;
         let subtitle = string(o, "subtitle", "")?;
@@ -1424,6 +1825,7 @@ impl Chart<'_> {
             || w > 16384.
             || h > 16384.
             || axis_size <= 0.
+            || !(tick_size > 0.)
             || title_size <= 0.
             || wrap_width < 0.
             || gap < 0.
@@ -1472,8 +1874,14 @@ impl Chart<'_> {
                 legends
                     .iter()
                     .map(|(m, _)| {
-                        m.levels.iter().map(|v| v.len()).max().unwrap_or(5).min(30) as f64 * 6.5
-                            + 55.
+                        // Room for the widest key label, as drawn, or the title.
+                        let keys = m
+                            .levels
+                            .iter()
+                            .map(|v| estimate_text_width(v, 12.))
+                            .fold(0., f64::max)
+                            .min(400.);
+                        (keys + 55.).max(estimate_text_width(&m.name, 15.) + 33.)
                     })
                     .fold(90., f64::max)
             },
@@ -1485,7 +1893,15 @@ impl Chart<'_> {
         };
         let flip = boolean(o, "flip", false)?;
         let x_title = string(o, "xlabel", &self.x_name)?;
-        let y_title = string(o, "ylabel", &self.y_name)?;
+        let y_title = string(
+            o,
+            "ylabel",
+            if self.y_name.is_empty() {
+                "count"
+            } else {
+                &self.y_name
+            },
+        )?;
         let (bottom_title, left_title) = if flip {
             (y_title, x_title)
         } else {
@@ -1498,13 +1914,13 @@ impl Chart<'_> {
                 let powers = powers_form(&ticks(o, "x_breaks", self.xd, self.x_log)?, self.x_log);
                 ticks(o, "x_breaks", self.xd, self.x_log)?
                     .iter()
-                    .map(|v| estimate_text_width(&tick_label(*v, powers), 12.))
+                    .map(|v| estimate_text_width(&tick_label(*v, powers), tick_size))
                     .fold(0., f64::max)
             } else {
                 self.categories
                     .iter()
                     .flat_map(|c| wrap(c, wrap_width as usize))
-                    .map(|l| estimate_text_width(&l, 12.))
+                    .map(|l| estimate_text_width(&l, tick_size))
                     .fold(0., f64::max)
             };
             widest
@@ -1514,10 +1930,19 @@ impl Chart<'_> {
                 } else {
                     axis_size + 12.
                 }
-        } else if axis_size > 15. {
-            51.3333
         } else {
-            47.
+            let fixed: f64 = if axis_size > 15. { 51.3333 } else { 47. };
+            // Larger tick text needs room for the widest label and the title.
+            if o.contains_key("tick_size") {
+                let yt = ticks(o, "y_breaks", self.yd, self.y_log)?;
+                let widest = axis_labels(&yt, self.y_log, powers_form(&yt, self.y_log))
+                    .iter()
+                    .map(|l| estimate_text_width(l, tick_size))
+                    .fold(0., f64::max);
+                fixed.max(widest + 11. + axis_size + 12.)
+            } else {
+                fixed
+            }
         };
         let left = number(&margin, "left", left_default)?;
         let right = w - number(&margin, "right", 7. + legend_width)?;
@@ -1537,6 +1962,8 @@ impl Chart<'_> {
             "bottom",
             if wrap_width > 0. && !flip {
                 83.
+            } else if o.contains_key("tick_size") {
+                (if axis_size > 15. { 50_f64 } else { 45. }).max(tick_size + 14. + axis_size)
             } else if axis_size > 15. {
                 50.
             } else {
@@ -1657,8 +2084,16 @@ impl Chart<'_> {
                 }
                 let middle = (labels.len() as f64 - 1.) / 2.;
                 for (j, label) in labels.iter().enumerate() {
-                    let shift = (j as f64 - middle) * 14.;
-                    tick_text(&mut out, pl - 7., y + 4. + shift, label, "end", tick_ink);
+                    let shift = (j as f64 - middle) * (tick_size + 2.);
+                    tick_text(
+                        &mut out,
+                        pl - 7.,
+                        y + tick_size / 3. + shift,
+                        label,
+                        "end",
+                        tick_ink,
+                        tick_size,
+                    );
                 }
                 line(&mut out, pl - 4., y, pl, y, edge, 1.);
             }
@@ -1673,10 +2108,11 @@ impl Chart<'_> {
                         tick_text(
                             &mut out,
                             x,
-                            pb + 16. + j as f64 * 14.,
+                            pb + 4. + tick_size + j as f64 * (tick_size + 2.),
                             label,
                             "middle",
                             tick_ink,
+                            tick_size,
                         );
                     }
                     line(&mut out, x, pb, x, pb + 4., edge, 1.);
@@ -1735,6 +2171,7 @@ impl Chart<'_> {
                 }
                 let half = layer.width / 2.;
                 for b in &geometry.bars {
+                    let half = b.half.unwrap_or(half);
                     let start = out.len();
                     let (x0, y0) = at(b.x - half, b.low);
                     let (x1, y1) = at(b.x + half, b.high);
@@ -1749,7 +2186,20 @@ impl Chart<'_> {
                         xml(&self.color(&layer.color_by, &layer.color, b.row)),
                         layer.alpha
                     );
-                    self.name_mark(&mut out, start, b.row);
+                    // A histogram bar stands for many rows, so it is named for none.
+                    if layer.geom == "col" {
+                        self.name_mark(&mut out, start, b.row);
+                    }
+                }
+                if layer.geom == "line" {
+                    self.lines(&mut out, geometry, layer, &at);
+                    out.push_str("</g>");
+                    continue;
+                }
+                if layer.geom == "text" {
+                    self.labels(&mut out, geometry, layer, &at, (pl, pt, pr, pb));
+                    out.push_str("</g>");
+                    continue;
                 }
                 for p in &geometry.points {
                     let start = out.len();
@@ -1992,8 +2442,26 @@ impl Chart<'_> {
                             );
                         } else if l.geom == "violin" {
                             rect(&mut out, lx, ly, 22., 24., fill, color);
-                        } else if l.geom == "col" {
+                        } else if ["col", "histogram"].contains(&l.geom.as_str()) {
                             rect(&mut out, lx + 1., ly + 1., 20., 22., fill, color);
+                        } else if l.geom == "line" {
+                            line(
+                                &mut out,
+                                lx + 2.,
+                                ly + 12.,
+                                lx + 20.,
+                                ly + 12.,
+                                color,
+                                l.line_width,
+                            );
+                        } else if l.geom == "text" {
+                            let _ = write!(
+                                out,
+                                "<text x='{}' y='{}' text-anchor='middle' font-size='13' font-weight='bold' fill='{}'>a</text>",
+                                lx + 11.,
+                                ly + 17.,
+                                xml(color)
+                            );
                         } else {
                             line(&mut out, lx + 11., ly + 2., lx + 11., ly + 22., color, 1.);
                             rect(&mut out, lx + 3., ly + 7., 16., 10., fill, color);

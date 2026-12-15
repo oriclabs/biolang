@@ -1257,9 +1257,15 @@ fn vst(args: &[Value]) -> Result<Value> {
         args,
         1,
         func,
-        &["design", "size_factors", "trend", "gene_col"],
+        &["design", "size_factors", "trend", "gene_col", "nsub"],
     )?;
     if matches!(&args[0], Value::Record(_)) {
+        if opts.contains_key("nsub") {
+            return Err(type_error(
+                func,
+                "nsub chooses the rows a new curve is fitted to; a fit already has its curve",
+            ));
+        }
         // The trend of a fit, which knows the design.
         let fit = NbFit::read(&args[0], func)?;
         let Some(trend) = fit.trend else {
@@ -1328,8 +1334,34 @@ fn vst(args: &[Value]) -> Result<Value> {
             name
         }
     };
+    // With nsub, the curve is fitted to that many rows spanning the range of
+    // means, as DESeq2's vst() fits it (nsub = 1000 there); without, to every row,
+    // as varianceStabilizingTransformation().
+    let nsub = match opts.get("nsub") {
+        None | Some(Value::Nil) => None,
+        Some(Value::Int(n)) if *n >= 2 => Some(*n as usize),
+        Some(_) => {
+            return Err(type_error(
+                func,
+                "nsub must be a whole number of rows, 2 or more, such as {nsub: 1000}",
+            ))
+        }
+    };
+    let spanning;
+    let (fitted, size_factors) = match nsub {
+        Some(n) => {
+            let s = match size_factors {
+                Some(s) => s,
+                None => nb::size_factors(&data.values).map_err(|e| failed(func, e))?,
+            };
+            let rows = nb::spanning_rows(&data.values, &s, n).map_err(|e| failed(func, e))?;
+            spanning = data.values.rows(&rows);
+            (&spanning, Some(s))
+        }
+        None => (&data.values, size_factors),
+    };
     let (trend, size_factors) = nb::trend_only(
-        &data.values,
+        fitted,
         &design,
         size_factors,
         trend == "mean",
