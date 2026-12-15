@@ -914,6 +914,7 @@ read_fastq
 read_genbank
 read_gff
 read_gmt
+read_gtf
 read_h5ad
 read_hmmer
 read_json
