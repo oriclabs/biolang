@@ -85,6 +85,9 @@ pub(super) enum HeatmapDistance {
     Euclidean,
     Manhattan,
     Pearson,
+    /// The data are already the distances, a square matrix, as an hclust of
+    /// dist() given to ComplexHeatmap's cluster_rows.
+    Given,
 }
 
 impl HeatmapDistance {
@@ -93,10 +96,11 @@ impl HeatmapDistance {
             "euclidean" => Ok(Self::Euclidean),
             "manhattan" => Ok(Self::Manhattan),
             "pearson" | "correlation" => Ok(Self::Pearson),
+            "given" => Ok(Self::Given),
             _ => Err(BioLangError::runtime(
                 ErrorKind::TypeError,
                 format!(
-                    "clustered_heatmap() distance must be euclidean, manhattan, or pearson; got '{value}'"
+                    "clustered_heatmap() distance must be euclidean, manhattan, pearson, or given; got '{value}'"
                 ),
                 None,
             )),
@@ -108,6 +112,7 @@ impl HeatmapDistance {
             Self::Euclidean => "euclidean",
             Self::Manhattan => "manhattan",
             Self::Pearson => "pearson",
+            Self::Given => "given",
         }
     }
 }
@@ -130,6 +135,10 @@ pub(super) fn heatmap_observation_distance(
     right: &[f64],
     method: HeatmapDistance,
 ) -> Option<f64> {
+    if matches!(method, HeatmapDistance::Given) {
+        // Read from the matrix itself; a missing distance stays missing.
+        return None;
+    }
     let dimensions = left.len().min(right.len());
     if matches!(method, HeatmapDistance::Pearson) {
         let pairs = left
@@ -168,7 +177,7 @@ pub(super) fn heatmap_observation_distance(
             total += match method {
                 HeatmapDistance::Euclidean => delta * delta,
                 HeatmapDistance::Manhattan => delta,
-                HeatmapDistance::Pearson => unreachable!("handled above"),
+                HeatmapDistance::Pearson | HeatmapDistance::Given => unreachable!("handled above"),
             };
             compared += 1;
         }
@@ -181,7 +190,7 @@ pub(super) fn heatmap_observation_distance(
     Some(match method {
         HeatmapDistance::Euclidean => scaled.sqrt(),
         HeatmapDistance::Manhattan => scaled,
-        HeatmapDistance::Pearson => unreachable!("handled above"),
+        HeatmapDistance::Pearson | HeatmapDistance::Given => unreachable!("handled above"),
     })
 }
 
@@ -197,8 +206,18 @@ pub(super) fn hierarchical_heatmap_tree(
             order: (0..n).collect(),
         });
     }
+    if matches!(distance_method, HeatmapDistance::Given) && data.iter().any(|row| row.len() != n) {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            "clustered_heatmap() distance \"given\" needs a square matrix of distances",
+            None,
+        ));
+    }
     if matches!(linkage, HeatmapLinkage::WardD2)
-        && !matches!(distance_method, HeatmapDistance::Euclidean)
+        && !matches!(
+            distance_method,
+            HeatmapDistance::Euclidean | HeatmapDistance::Given
+        )
     {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -213,7 +232,11 @@ pub(super) fn hierarchical_heatmap_tree(
     let mut distances = vec![vec![f64::NAN; n]; n];
     for i in 0..n {
         for j in (i + 1)..n {
-            let d = heatmap_observation_distance(&data[i], &data[j], distance_method)
+            let given = matches!(distance_method, HeatmapDistance::Given)
+                .then(|| data[i][j])
+                .filter(|d| d.is_finite());
+            let d = given
+                .or_else(|| heatmap_observation_distance(&data[i], &data[j], distance_method))
                 .ok_or_else(|| {
                     BioLangError::runtime(
                         ErrorKind::TypeError,
@@ -444,11 +467,11 @@ pub(super) fn draw_column_dendrogram(
 }
 
 #[derive(Clone, Debug)]
-struct HeatmapColumnAnnotation {
-    name: String,
-    values: Vec<String>,
-    levels: Vec<String>,
-    colours: Vec<String>,
+pub(super) struct HeatmapColumnAnnotation {
+    pub(super) name: String,
+    pub(super) values: Vec<String>,
+    pub(super) levels: Vec<String>,
+    pub(super) colours: Vec<String>,
 }
 
 fn heatmap_column_annotations(
@@ -1604,6 +1627,77 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
         }
     };
 
+    // ComplexHeatmap's layout and colours, for figures beside its Heatmap().
+    let style = get_opt_str(&opts, "style", "pheatmap").to_ascii_lowercase();
+    if !matches!(style.as_str(), "pheatmap" | "complexheatmap") {
+        return Err(BioLangError::type_error(
+            format!("clustered_heatmap() style must be pheatmap or complexheatmap; got '{style}'"),
+            None,
+        ));
+    }
+    if style == "complexheatmap" && matches!(fmt.as_str(), "svg" | "html" | "canvas") {
+        let scale = match &binned {
+            Some(colours) => super::complex_heatmap::ColourScale::new(colours, vmin, vmax)?,
+            None => {
+                // default_col(): blue, #EEEEEE and red, symmetric about zero
+                // when the values are of both signs, else over their 1st to
+                // 99th percentile (min to max when fewer than 100 differ).
+                let mut sorted = all.clone();
+                sorted.sort_by(f64::total_cmp);
+                sorted.dedup();
+                let many = sorted.len() >= 100;
+                let nonzero = all.iter().filter(|v| **v != 0.0).count().max(1);
+                let share = all.iter().filter(|v| **v > 0.0).count() as f64 / nonzero as f64;
+                let (low, high) = if share > 0.25 && share < 0.75 {
+                    let q = if many {
+                        let mut abs: Vec<f64> = all.iter().map(|v| v.abs()).collect();
+                        abs.sort_by(f64::total_cmp);
+                        quantile_type7(&abs, 0.99)
+                    } else {
+                        all.iter().fold(0.0, |m: f64, v| m.max(v.abs()))
+                    };
+                    (-q, q)
+                } else if many {
+                    let mut values = all.clone();
+                    values.sort_by(f64::total_cmp);
+                    let (q1, q2) = (quantile_type7(&values, 0.01), quantile_type7(&values, 0.99));
+                    if q1 < q2 {
+                        (q1, q2)
+                    } else {
+                        (vmin, vmax)
+                    }
+                } else {
+                    (vmin, vmax)
+                };
+                super::complex_heatmap::ColourScale::new(
+                    &["blue".to_string(), "#EEEEEE".to_string(), "red".to_string()],
+                    low,
+                    high,
+                )?
+            }
+        };
+        let layout = super::complex_heatmap::ComplexLayout {
+            data: &data,
+            row_names: &row_names,
+            col_names: &col_names,
+            row_order: &row_order,
+            col_order: &col_order,
+            row_tree: row_tree.as_ref().filter(|_| draw_row_tree),
+            column_tree: column_tree.as_ref().filter(|_| draw_column_tree),
+            annotations: &column_annotations,
+            annotations_below: get_opt_str(&opts, "annotation_side", "top") == "bottom",
+            scale,
+            legend_title: &legend_title,
+            width: get_opt_f64(&opts, "width", 700.0),
+            height: get_opt_f64(&opts, "height", 700.0),
+        };
+        let svg = layout.svg(theme);
+        return if fmt == "svg" {
+            Ok(Value::Str(svg))
+        } else {
+            Ok(Value::Str(crate::plot::standalone_plot_html(&svg, &title)))
+        };
+    }
     if matches!(fmt.as_str(), "svg" | "html" | "canvas") {
         let w = get_opt_f64(&opts, "width", 800.0);
         let h = get_opt_f64(&opts, "height", 600.0);

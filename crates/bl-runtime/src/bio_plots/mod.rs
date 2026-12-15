@@ -32,6 +32,8 @@ pub(crate) use tracks::*;
 mod expression;
 pub(crate) use expression::*;
 
+mod complex_heatmap;
+
 mod distribution;
 pub(crate) use distribution::*;
 

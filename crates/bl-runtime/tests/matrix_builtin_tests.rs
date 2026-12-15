@@ -1,3 +1,4 @@
+use bl_core::matrix::Matrix;
 use bl_core::value::Value;
 use bl_runtime::builtins::call_builtin;
 use bl_runtime::matrix::call_matrix_builtin;
@@ -445,6 +446,29 @@ fn test_dist_matrix() {
         assert!((m.get(0, 1) - 5.0).abs() < 1e-10); // 3-4-5 triangle
         assert_eq!(m.get(0, 0), 0.0); // Self-distance = 0
     }
+}
+
+#[test]
+fn dist_matrix_keeps_row_names_on_both_sides() {
+    let m = Value::Matrix(
+        Matrix {
+            data: vec![0.0, 0.0, 3.0, 4.0],
+            nrow: 2,
+            ncol: 2,
+            row_names: Some(vec!["s1".into(), "s2".into()]),
+            col_names: Some(vec!["g1".into(), "g2".into()]),
+            levels: None,
+        }
+        .into(),
+    );
+    let Value::Matrix(d) =
+        call_matrix_builtin("dist_matrix", vec![m, Value::Str("euclidean".into())]).unwrap()
+    else {
+        panic!("expected Matrix")
+    };
+    let names = Some(vec!["s1".to_string(), "s2".to_string()]);
+    assert_eq!(d.row_names, names);
+    assert_eq!(d.col_names, names);
 }
 
 #[test]

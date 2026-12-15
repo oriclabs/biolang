@@ -1025,7 +1025,8 @@ fn minimal_theme_turned_ticks_fixed_ratio_and_named_colours() {
     let (_, _, w, h) = panel(&svg(json!({"x":"dose","y":"response","coord_fixed":2})));
     assert!((h / w - 12. / 20.).abs() < 1e-9, "{w} {h}");
     // Colours named for levels; a level not named is grey50.
-    let named = svg(json!({"x":"dose","y":"response","color_by":"arm","palette":{"arm-0":"#FF0000"}}));
+    let named =
+        svg(json!({"x":"dose","y":"response","color_by":"arm","palette":{"arm-0":"#FF0000"}}));
     assert!(named.contains("#FF0000") && named.contains("#7F7F7F"));
     // A numeric colour runs through viridis when it is the palette.
     let viridis = svg(json!({"x":"dose","y":"response","color_by":"dose","palette":"viridis"}));
@@ -1035,7 +1036,9 @@ fn minimal_theme_turned_ticks_fixed_ratio_and_named_colours() {
     assert!(big.contains("r='7.90"), "{}", &big[..200]);
     // Wide y labels push the panel right, as ggplot sizes the axis.
     let (left, _, _, _) = panel(&svg(json!({"x":"dose","y":"response"})));
-    let (wide, _, _, _) = panel(&svg(json!({"x":"dose","y":"response","y_breaks":[2, 4, 100000]})));
+    let (wide, _, _, _) = panel(&svg(
+        json!({"x":"dose","y":"response","y_breaks":[2, 4, 100000]}),
+    ));
     assert_eq!(left, 47.);
     assert!(wide > 60., "{wide}");
 }
@@ -1043,16 +1046,26 @@ fn minimal_theme_turned_ticks_fixed_ratio_and_named_colours() {
 #[test]
 fn hex_layers_and_layers_with_their_own_data() {
     // 21 points in hexagons a bins-th of the range wide: every row counted once.
-    let d = run(json!({"x":"dose","y":"response","layers":[{"geom":"hex","bins":5}],"format":"data"}));
+    let d =
+        run(json!({"x":"dose","y":"response","layers":[{"geom":"hex","bins":5}],"format":"data"}));
     let layer = &items(field(&items(field(&d, "panels"))[0], "layers"))[0];
     let hexes = match field(layer, "hexes") {
         Value::Table(t) => t.clone(),
         _ => panic!("expected a table of hexagons"),
     };
-    let total: f64 = hexes.rows.iter().map(|r| match &r[2] { Value::Float(v) => *v, _ => 0. }).sum();
+    let total: f64 = hexes
+        .rows
+        .iter()
+        .map(|r| match &r[2] {
+            Value::Float(v) => *v,
+            _ => 0.,
+        })
+        .sum();
     assert_eq!(total, 21.);
     // The count on a log scale takes a colourbar titled count.
-    let out = svg(json!({"x":"dose","y":"response","fill_scale":"log","layers":[{"geom":"hex","bins":5}]}));
+    let out = svg(
+        json!({"x":"dose","y":"response","fill_scale":"log","layers":[{"geom":"hex","bins":5}]}),
+    );
     assert!(out.contains("<polygon") && out.contains(">count<"));
     // A layer's own table: its rows are drawn by it alone.
     let own = Value::Table(Table::new(

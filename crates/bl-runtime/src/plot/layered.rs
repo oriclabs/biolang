@@ -877,7 +877,9 @@ fn hex_cells(points: &[(usize, f64, f64)], size: (f64, f64)) -> Vec<Hex> {
         return vec![];
     }
     let bounds = |v: &mut dyn Iterator<Item = f64>, w: f64| {
-        let (lo, hi) = v.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(x), b.max(x)));
+        let (lo, hi) = v.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| {
+            (a.min(x), b.max(x))
+        });
         ((lo / w).floor() * w - 1e-6, (hi / w).ceil() * w + 1e-6)
     };
     let xb = bounds(&mut points.iter().map(|p| p.1), size.0);
@@ -1255,7 +1257,10 @@ impl<'a> Chart<'a> {
                 1.
             }
         };
-        let hex_bins = layers.iter().find(|l| l.geom == "hex").map(|l| l.bins as f64);
+        let hex_bins = layers
+            .iter()
+            .find(|l| l.geom == "hex")
+            .map(|l| l.bins as f64);
         let hex_size = hex_bins.map(|bins| (span(xc) / bins, span(yc) / bins));
         for name in &facet_levels {
             let rows: Vec<_> = t
@@ -1269,7 +1274,8 @@ impl<'a> Chart<'a> {
                     .iter()
                     .enumerate()
                     .map(|(li, l)| {
-                        let rows: Vec<_> = rows.iter().filter(|(i, _)| l.owns(*i)).copied().collect();
+                        let rows: Vec<_> =
+                            rows.iter().filter(|(i, _)| l.owns(*i)).copied().collect();
                         if l.geom == "col" {
                             stack(t, &rows, l, &categories, xc, yc, &missing)
                         } else if l.geom == "bar" {
@@ -1394,7 +1400,15 @@ impl<'a> Chart<'a> {
                 (low - 0.01 * span, low + span)
             }
         } else if axes {
-            domain(t, (!counted).then_some(yc), &o, "y_limits", y_log, &y_extra, &trains)?
+            domain(
+                t,
+                (!counted).then_some(yc),
+                &o,
+                "y_limits",
+                y_log,
+                &y_extra,
+                &trains,
+            )?
         } else {
             (0., 1.)
         };
@@ -1924,7 +1938,12 @@ impl<'a> Chart<'a> {
                                     (
                                         "hexes",
                                         Value::Table(Table::new(
-                                            vec!["x".into(), "y".into(), "count".into(), "source_row".into()],
+                                            vec![
+                                                "x".into(),
+                                                "y".into(),
+                                                "count".into(),
+                                                "source_row".into(),
+                                            ],
                                             g.hexes
                                                 .iter()
                                                 .map(|h| {
@@ -1994,7 +2013,7 @@ impl<'a> Chart<'a> {
 }
 
 /// A colour's CIELAB coordinates (D65), from its sRGB hex, as farver gives them.
-fn hex_lab(hex: &str) -> [f64; 3] {
+pub(crate) fn hex_lab(hex: &str) -> [f64; 3] {
     let h = hex.trim_start_matches('#');
     let c: Vec<f64> = (0..3)
         .map(|i| {
@@ -2022,7 +2041,7 @@ fn hex_lab(hex: &str) -> [f64; 3] {
 
 /// The colour at `t` (0 to 1) along stops spaced evenly and joined straight
 /// in CIELAB, as ggplot's continuous colour scales.
-fn gradient(stops: &[[f64; 3]], t: f64) -> String {
+pub(crate) fn gradient(stops: &[[f64; 3]], t: f64) -> String {
     let at = t.clamp(0., 1.) * (stops.len() - 1) as f64;
     let i = (at.floor() as usize).min(stops.len() - 2);
     let (a, b, t) = (stops[i], stops[i + 1], at - i as f64);
@@ -2606,7 +2625,9 @@ impl Chart<'_> {
         let hjust = number(o, "x_tick_hjust", 0.5)?;
         let vjust = number(o, "x_tick_vjust", 1.)?;
         if !angle.is_finite() || !hjust.is_finite() || !vjust.is_finite() {
-            return Err(err("x_tick_angle, x_tick_hjust and x_tick_vjust must be numbers"));
+            return Err(err(
+                "x_tick_angle, x_tick_hjust and x_tick_vjust must be numbers",
+            ));
         }
         let turned = angle.rem_euclid(360.) != 0.;
         let turned_height = if turned {
@@ -2736,16 +2757,16 @@ impl Chart<'_> {
             "bottom",
             (turned_height - tick_size)
                 + if base {
-                5.1 * line_height
-            } else if wrap_width > 0. && !flip {
-                83.
-            } else if o.contains_key("tick_size") {
-                (if axis_size > 15. { 50_f64 } else { 45. }).max(tick_size + 14. + axis_size)
-            } else if axis_size > 15. {
-                50.
-            } else {
-                45.
-            },
+                    5.1 * line_height
+                } else if wrap_width > 0. && !flip {
+                    83.
+                } else if o.contains_key("tick_size") {
+                    (if axis_size > 15. { 50_f64 } else { 45. }).max(tick_size + 14. + axis_size)
+                } else if axis_size > 15. {
+                    50.
+                } else {
+                    45.
+                },
         )?;
         let rows = self.panels.len().div_ceil(self.columns).max(1);
         // Strips on the right take room from the panels, not from the legend.
@@ -3145,7 +3166,14 @@ impl Chart<'_> {
                         // geom_hex: a hexagon standing on a point, half a bin
                         // across each way and a bin over √3 from its centre up.
                         let (dx, dy) = (scale.size.0 / 2., scale.size.1 / 3f64.sqrt() / 2.);
-                        let corners = [(dx, dy), (0., 2. * dy), (-dx, dy), (-dx, -dy), (0., -2. * dy), (dx, -dy)];
+                        let corners = [
+                            (dx, dy),
+                            (0., 2. * dy),
+                            (-dx, dy),
+                            (-dx, -dy),
+                            (0., -2. * dy),
+                            (dx, -dy),
+                        ];
                         for h in &geometry.hexes {
                             let start = out.len();
                             let points: Vec<String> = corners

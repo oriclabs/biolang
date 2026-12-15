@@ -692,6 +692,120 @@ fn test_clustered_heatmap_svg() {
     assert_svg(&r);
 }
 
+/// Four points on a line at 0, 1, 5 and 6: the given distances are |a - b|.
+fn line_distances() -> Value {
+    let at: [f64; 4] = [0.0, 1.0, 5.0, 6.0];
+    let names: Vec<String> = ["a", "b", "c", "d"].iter().map(|s| s.to_string()).collect();
+    Value::Matrix(
+        Matrix {
+            data: at
+                .iter()
+                .flat_map(|x: &f64| at.iter().map(move |y: &f64| (x - y).abs()))
+                .collect(),
+            nrow: 4,
+            ncol: 4,
+            row_names: Some(names.clone()),
+            col_names: Some(names),
+            levels: None,
+        }
+        .into(),
+    )
+}
+
+#[test]
+fn clustered_heatmap_clusters_by_given_distances() {
+    let opts = make_opts(vec![
+        ("format", Value::Str("data".into())),
+        ("order", Value::Str("hierarchical".into())),
+        ("distance", Value::Str("given".into())),
+        ("linkage", Value::Str("complete".into())),
+    ]);
+    let r = call_bio_plots_builtin("clustered_heatmap", vec![line_distances(), opts]).unwrap();
+    let Value::Record(r) = r else {
+        panic!("expected a record")
+    };
+    let Some(Value::Table(merges)) = r.get("row_merges") else {
+        panic!("no row_merges")
+    };
+    // complete linkage on the given values: a-b and c-d at 1, then both at 6.
+    let heights: Vec<f64> = merges
+        .rows
+        .iter()
+        .filter_map(|row| row.iter().rev().find_map(Value::as_float))
+        .collect();
+    let mut sorted = heights.clone();
+    sorted.sort_by(f64::total_cmp);
+    assert_eq!(sorted, vec![1.0, 1.0, 6.0], "{merges:?}");
+
+    let not_square = Value::Matrix(
+        Matrix {
+            data: vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
+            nrow: 2,
+            ncol: 3,
+            row_names: None,
+            col_names: None,
+            levels: None,
+        }
+        .into(),
+    );
+    let opts = make_opts(vec![
+        ("order", Value::Str("hierarchical".into())),
+        ("distance", Value::Str("given".into())),
+    ]);
+    let err = call_bio_plots_builtin("clustered_heatmap", vec![not_square, opts]).unwrap_err();
+    assert!(err.to_string().contains("square"), "{err}");
+}
+
+#[test]
+fn clustered_heatmap_draws_complexheatmap_layout() {
+    let annotations = make_opts(vec![(
+        "group",
+        Value::List(
+            vec![
+                Value::Str("x".into()),
+                Value::Str("x".into()),
+                Value::Str("y".into()),
+                Value::Str("y".into()),
+            ]
+            .into(),
+        ),
+    )]);
+    let opts = make_opts(vec![
+        ("format", Value::Str("svg".into())),
+        ("order", Value::Str("hierarchical".into())),
+        ("distance", Value::Str("given".into())),
+        ("style", Value::Str("complexheatmap".into())),
+        ("annotation_side", Value::Str("bottom".into())),
+        ("column_annotations", annotations),
+        (
+            "colors",
+            Value::List(vec![Value::Str("white".into()), Value::Str("#08306B".into())].into()),
+        ),
+        ("legend_title", Value::Str("Euclidean\ndistance".into())),
+    ]);
+    let r = call_bio_plots_builtin("clustered_heatmap", vec![line_distances(), opts]).unwrap();
+    let Value::Str(svg) = r else {
+        panic!("expected svg")
+    };
+    // The legend's breaks are pretty(0..6, n = 3): 0, 2, 4, 6.
+    for label in [
+        ">0</text>",
+        ">2</text>",
+        ">4</text>",
+        ">6</text>",
+        ">Euclidean</text>",
+        ">distance</text>",
+        ">group</text>",
+    ] {
+        assert!(svg.contains(label), "missing {label}");
+    }
+    // Zero is the first colour and 6 the last, joined in CIELAB.
+    assert!(svg.contains(r#"fill="rgb(255,255,255)""#) && svg.contains(r#"fill="rgb(8,48,107)""#));
+
+    let opts = make_opts(vec![("style", Value::Str("seaborn".into()))]);
+    assert!(call_bio_plots_builtin("clustered_heatmap", vec![line_distances(), opts]).is_err());
+}
+
 #[test]
 fn test_clustered_heatmap_wrong_type() {
     let r = call_bio_plots_builtin("clustered_heatmap", vec![Value::Int(0)]);

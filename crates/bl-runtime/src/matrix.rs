@@ -666,8 +666,11 @@ fn builtin_dist_matrix(args: Vec<Value>) -> Result<Value> {
             data[j * nrow + i] = d;
         }
     }
-    let result = Matrix::new(data, nrow, nrow)
+    let mut result = Matrix::new(data, nrow, nrow)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
+    // A distance between two rows keeps their names on both sides, as R's dist().
+    result.row_names = m.row_names.clone();
+    result.col_names = m.row_names.clone();
     Ok(Value::Matrix(result.into()))
 }
 
