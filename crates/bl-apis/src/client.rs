@@ -34,6 +34,7 @@ pub(crate) fn permit(url: &str) -> Result<()> {
 /// - Ensembl REST: 15 req/s.
 /// - KEGG REST: ~3 req/s.
 /// - UniProt REST: ~10 req/s gentle pacing.
+/// - NCBI BLAST: one request every 10 seconds.
 pub(crate) fn min_gap(url: &str) -> Option<std::time::Duration> {
     let host = authority(url);
     if host.eq_ignore_ascii_case("eutils.ncbi.nlm.nih.gov") {
@@ -50,6 +51,10 @@ pub(crate) fn min_gap(url: &str) -> Option<std::time::Duration> {
     }
     if host.eq_ignore_ascii_case("rest.uniprot.org") {
         return Some(std::time::Duration::from_millis(105));
+    }
+    // NCBI BLAST URL API: no more than one request every 10 seconds.
+    if host.eq_ignore_ascii_case("blast.ncbi.nlm.nih.gov") {
+        return Some(std::time::Duration::from_secs(10));
     }
     None
 }

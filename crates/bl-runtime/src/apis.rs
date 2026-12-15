@@ -63,6 +63,8 @@ pub fn apis_builtin_list() -> Vec<(&'static str, Arity)> {
         ("api_url", Arity::Exact(2)),
         ("api_key", Arity::Exact(1)),
         ("api_check", Arity::Exact(4)),
+        ("url_encode", Arity::Exact(1)),
+        ("biolang_version", Arity::Exact(0)),
         // NCBI
         ("ncbi_search", Arity::Range(2, 3)),
         ("ncbi_fetch", Arity::Range(2, 3)),
@@ -178,6 +180,8 @@ pub fn is_apis_builtin(name: &str) -> bool {
             | "api_url"
             | "api_key"
             | "api_check"
+            | "url_encode"
+            | "biolang_version"
             | "ncbi_search"
             | "ncbi_fetch"
             | "ncbi_summary"
@@ -268,6 +272,11 @@ pub fn call_apis_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "api_url" => builtin_api_url(args),
         "api_key" => builtin_api_key(args),
         "api_check" => builtin_api_check(args),
+        "url_encode" => Ok(Value::Str(encode_query_value(require_str(
+            &args[0],
+            "url_encode",
+        )?))),
+        "biolang_version" => Ok(Value::Str(env!("CARGO_PKG_VERSION").to_string())),
         // NCBI
         "ncbi_search" => builtin_ncbi_search(args),
         "ncbi_fetch" => builtin_ncbi_fetch(args),
@@ -684,9 +693,27 @@ fn url_host(url: &str) -> &str {
     rest.split(['/', '?', '#']).next().unwrap_or(rest)
 }
 
+/// The client for one request: the shared one, or one with the `timeout`
+/// option's seconds.
+fn request_client(opts: Option<&RecordMap>, func: &str) -> Result<bl_apis::BaseClient> {
+    match opts.and_then(|o| o.get("timeout")) {
+        None | Some(Value::Nil) => Ok(bl_apis::BaseClient::new()),
+        Some(Value::Int(n)) if *n > 0 => Ok(bl_apis::BaseClient::with_timeout(
+            std::time::Duration::from_secs(*n as u64),
+        )),
+        Some(Value::Float(f)) if *f > 0.0 && f.is_finite() => Ok(
+            bl_apis::BaseClient::with_timeout(std::time::Duration::from_secs_f64(*f)),
+        ),
+        Some(other) => Err(BioLangError::type_error(
+            format!("{func}(): timeout must be a positive number of seconds, got {other}"),
+            None,
+        )),
+    }
+}
+
 fn builtin_api_get(args: Vec<Value>) -> Result<Value> {
     let url = require_str(&args[0], "api_get")?;
-    let opts = api_options(&args, 1, "api_get", &["query", "headers", "as"])?;
+    let opts = api_options(&args, 1, "api_get", &["query", "headers", "as", "timeout"])?;
     let url = url_with_query(url, opts.and_then(|o| o.get("query")), "api_get")?;
     let headers = header_pairs(opts.and_then(|o| o.get("headers")), "api_get")?;
     let pairs: Vec<(&str, &str)> = headers
@@ -695,7 +722,7 @@ fn builtin_api_get(args: Vec<Value>) -> Result<Value> {
         .collect();
     let kind = answer_kind(opts, "api_get", true)?;
     let label = format!("Fetching from {}", url_host(&url));
-    let client = bl_apis::BaseClient::new();
+    let client = request_client(opts, "api_get")?;
     match kind {
         Answer::Json => {
             let value = api_call(&label, || client.get_json_with_headers(&url, &pairs))?;
@@ -712,7 +739,12 @@ fn builtin_api_get(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_api_post(args: Vec<Value>) -> Result<Value> {
     let url = require_str(&args[0], "api_post")?;
-    let opts = api_options(&args, 2, "api_post", &["headers", "as", "form"])?;
+    let opts = api_options(
+        &args,
+        2,
+        "api_post",
+        &["headers", "as", "form", "allow_empty", "timeout"],
+    )?;
     if opts.and_then(|o| o.get("headers")).is_some() {
         // BaseClient's POST sends its own JSON or form headers.
         return Err(BioLangError::runtime(
@@ -724,7 +756,11 @@ fn builtin_api_post(args: Vec<Value>) -> Result<Value> {
     let form = matches!(opts.and_then(|o| o.get("form")), Some(Value::Bool(true)));
     let json = answer_kind(opts, "api_post", false)? == Answer::Json;
     let label = format!("Sending to {}", url_host(url));
-    let client = bl_apis::BaseClient::new();
+    let client = request_client(opts, "api_post")?;
+    let allow_empty = matches!(
+        opts.and_then(|o| o.get("allow_empty")),
+        Some(Value::Bool(true))
+    );
     if form {
         let Value::Record(fields) = &args[1] else {
             return Err(BioLangError::type_error(
@@ -742,6 +778,9 @@ fn builtin_api_post(args: Vec<Value>) -> Result<Value> {
             .map(|(k, v)| (k.as_str(), v.as_str()))
             .collect();
         let text = api_call(&label, || client.post_form(url, &pairs))?;
+        if allow_empty && text.trim().is_empty() {
+            return Ok(Value::Nil);
+        }
         if json {
             let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| {
                 BioLangError::runtime(
@@ -755,7 +794,12 @@ fn builtin_api_post(args: Vec<Value>) -> Result<Value> {
         return Ok(Value::Str(text));
     }
     let body = crate::json::value_to_json(&args[1]);
-    let value = api_call(&label, || client.post_json(url, &body))?;
+    let value = if allow_empty {
+        // An empty answer (RCSB search's 204 "no hits") is nil, not an error.
+        api_call(&label, || client.post_json_allow_empty(url, &body))?
+    } else {
+        api_call(&label, || client.post_json(url, &body))?
+    };
     if json {
         Ok(json_to_value(&value))
     } else {
@@ -3366,11 +3410,11 @@ mod api_request_tests {
     fn unknown_options_and_wrong_answer_kinds_are_errors() {
         let args = vec![
             Value::Str("https://x.org".into()),
-            record(&[("timeout", Value::Int(1))]),
+            record(&[("retries", Value::Int(1))]),
         ];
         let error = builtin_api_get(args).unwrap_err();
         assert!(
-            error.to_string().contains("unknown option timeout"),
+            error.to_string().contains("unknown option retries"),
             "{error}"
         );
         let args = vec![
@@ -3382,6 +3426,28 @@ mod api_request_tests {
             error
                 .to_string()
                 .contains("\"json\", \"text\" or \"fasta\""),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn url_encode_keeps_unreserved_characters_and_encodes_the_rest_as_utf8() {
+        let encoded =
+            call_apis_builtin("url_encode", vec![Value::Str("a b/é~_.-".into())]).unwrap();
+        assert_eq!(encoded, Value::Str("a%20b%2F%C3%A9~_.-".into()));
+    }
+
+    #[test]
+    fn a_timeout_must_be_a_positive_number_of_seconds() {
+        let args = vec![
+            Value::Str("https://x.org".into()),
+            record(&[("timeout", Value::Int(0))]),
+        ];
+        let error = builtin_api_get(args).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("timeout must be a positive number of seconds"),
             "{error}"
         );
     }
