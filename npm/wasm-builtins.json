@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 1227,
+  "count": 1228,
   "builtins": [
     {
       "name": "abs",
@@ -993,6 +993,10 @@
     {
       "name": "dim",
       "arity": "Exact(1)"
+    },
+    {
+      "name": "dispersion_plot",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "dist_matrix",

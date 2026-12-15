@@ -203,7 +203,7 @@ pub fn stats_builtin_list() -> Vec<(&'static str, Arity)> {
         ("ld_decay", Arity::Range(1, 2)),
         // Advanced statistical methods
         ("mutual_information", Arity::Exact(2)),
-        ("pca", Arity::Range(1, 2)),
+        ("pca", Arity::Range(1, 3)),
         ("log_rank_test", Arity::Range(3, 4)),
         ("quantile_norm", Arity::Exact(1)),
         ("batch_correct", Arity::Exact(2)),
@@ -5825,12 +5825,56 @@ fn builtin_pca(args: Vec<Value>) -> Result<Value> {
         }
     };
 
-    let n_components = crate::arguments::whole_or(args.get(1), 50, "pca", "n_components")?
+    let (count, sign) = pca_count_and_sign(&args)?;
+    let n_components = crate::arguments::whole_or(count, 50, "pca", "n_components")?
         .min(matrix.len())
         .min(matrix.first().map_or(0, Vec::len));
-    let pca = bl_core::bio_core::stats_ops::principal_component_analysis(&matrix, n_components)
+    let mut pca = bl_core::bio_core::stats_ops::principal_component_analysis(&matrix, n_components)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, format!("pca(): {e}"), None))?;
+    bl_core::bio_core::stats_ops::orient_components(&mut pca, sign);
     Ok(Value::Record(pca_fields(&pca).into()))
+}
+
+/// pca(data, n?, {sign}?): the number of components, if given, and the rule
+/// for each one's sign, from the options that may follow the data or the number.
+pub(crate) fn pca_count_and_sign(
+    args: &[Value],
+) -> Result<(Option<&Value>, bl_core::bio_core::stats_ops::PcaSign)> {
+    use bl_core::bio_core::stats_ops::PcaSign;
+    let (count, options) = match (args.get(1), args.get(2)) {
+        (Some(Value::Record(options)), None) => (None, Some(options)),
+        (count, Some(Value::Record(options))) => (count, Some(options)),
+        (_, Some(other)) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "pca(): options must be a Record such as {{sign: \"loading\"}}, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+        (count, None) => (count, None),
+    };
+    let Some(options) = options else {
+        return Ok((count, PcaSign::Sum));
+    };
+    crate::options::warn_unknown("pca", options, &["sign"]);
+    let sign = match options.get("sign") {
+        None => PcaSign::Sum,
+        Some(Value::Str(name)) => PcaSign::from_name(name).ok_or_else(|| {
+            BioLangError::type_error(
+                format!("pca(): sign must be \"sum\", \"loading\" or \"score\", got \"{name}\""),
+                None,
+            )
+        })?,
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!("pca(): sign must be a Str, got {}", other.type_of()),
+                None,
+            ))
+        }
+    };
+    Ok((count, sign))
 }
 
 /// What pca() gives for every kind of input: the scores have a row for each

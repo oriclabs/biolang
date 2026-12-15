@@ -265,6 +265,7 @@ dihedral
 dim
 dirname
 discord
+dispersion_plot
 dist_matrix
 distance_decay
 distance_matrix

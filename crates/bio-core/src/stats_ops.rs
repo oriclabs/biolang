@@ -2688,6 +2688,52 @@ pub fn symmetric_eigen(matrix: &[Vec<f64>]) -> (Vec<f64>, Vec<Vec<f64>>) {
     (values, vectors)
 }
 
+/// How to choose each component's sign, which the data leave open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PcaSign {
+    /// BioLang's own: its loadings sum to a positive number.
+    Sum,
+    /// Its largest loading positive, as scikit-learn 1.5 and later.
+    Loading,
+    /// Its largest score positive, as scikit-learn before 1.5.
+    Score,
+}
+
+impl PcaSign {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "sum" => Some(Self::Sum),
+            "loading" => Some(Self::Loading),
+            "score" => Some(Self::Score),
+            _ => None,
+        }
+    }
+}
+
+/// Turn each component of `result` by `rule`: its loadings and its scores
+/// together, so the analysis stays the same.
+pub fn orient_components(result: &mut PcaResult, rule: PcaSign) {
+    // The entry largest in size, the first of equals, as numpy's argmax.
+    let largest = |values: &mut dyn Iterator<Item = f64>| {
+        values.fold(0.0_f64, |m, x| if x.abs() > m.abs() { x } else { m })
+    };
+    for c in 0..result.components.len() {
+        let pick = match rule {
+            PcaSign::Sum => continue,
+            PcaSign::Loading => largest(&mut result.components[c].iter().copied()),
+            PcaSign::Score => largest(&mut result.transformed_data.iter().map(|row| row[c])),
+        };
+        if pick < 0.0 {
+            for x in &mut result.components[c] {
+                *x = -*x;
+            }
+            for row in &mut result.transformed_data {
+                row[c] = -row[c];
+            }
+        }
+    }
+}
+
 /// An eigenvector's sign is arbitrary. This makes its entries sum to a
 /// positive number or, when they sum to about zero, its largest one positive.
 fn set_sign(column: &mut [f64]) {

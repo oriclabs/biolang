@@ -1433,11 +1433,11 @@ func (s *Session) Clump(sumstats any, optional ...any) (Table, error) {
 	return asTable("clump")(s.Call("clump", append([]any{sumstats}, optional...)...))
 }
 
-// ClusteredHeatmap calls the BioLang builtin clustered_heatmap. Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. Returns SVG text; format "spec" returns a Record.
+// ClusteredHeatmap calls the BioLang builtin clustered_heatmap. Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.
 //
-//	clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil
+//	clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil
 //
-// options is optional (a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}): pass one value or none.
+// options is optional (a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}): pass one value or none.
 func (s *Session) ClusteredHeatmap(data any, options ...any) (any, error) {
 	return s.Call("clustered_heatmap", append([]any{data}, options...)...)
 }
@@ -2559,6 +2559,17 @@ func (s *Session) Dirname(path any) (string, error) {
 // message is optional: pass one value or none.
 func (s *Session) Discord(webhookUrl any, message ...any) (any, error) {
 	return s.Call("discord", append([]any{webhookUrl}, message...)...)
+}
+
+// DispersionPlot calls the BioLang builtin dispersion_plot. Draws how much each gene varies against its mean level from what nb_fit returns (or its genes table), as DESeq2's plotDispEsts does: each gene's own estimate in black, the fitted curve in red, the final value in blue, and circled the genes that kept their own; both axes are logarithmic. Genes without reads are left out. Returns SVG text.
+//
+//	dispersion_plot(fit, {title, xlabel, ylabel, width, height}?) → Str (SVG)
+//
+// options is optional (a record of options, {title, xlabel, ylabel, width, height}): pass one value or none.
+//
+// Returns the BioLang Str (Str (SVG)) as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) DispersionPlot(fit any, options ...any) (string, error) {
+	return asStr("dispersion_plot")(s.Call("dispersion_plot", append([]any{fit}, options...)...))
 }
 
 // DistMatrix calls the BioLang builtin dist_matrix. Returns the nrow x nrow pairwise distance matrix between the rows of a Matrix, with method 'euclidean' or 'manhattan'.
@@ -5655,7 +5666,7 @@ func (s *Session) Last(collection any) (any, error) {
 	return s.Call("last", collection)
 }
 
-// LayeredPlot calls the BioLang builtin layered_plot. Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
+// LayeredPlot calls the BioLang builtin layered_plot. Table-based ordered point, jitter, boxplot, violin and abline layers (`{geom: "abline", intercept, slope, color, linewidth}` draws y = intercept + slope * x on the axes as drawn, so on log axes, as ggplot's geom_abline) with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis; oob "squish" draws values beyond x_limits and y_limits at the edge; limits are kept exact unless `expand` is given, which widens them as ggplot does), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
 //
 //	layered_plot(table, opts?) -> Str (SVG) | Record
 //
@@ -6073,11 +6084,11 @@ func (s *Session) LrScore(matrix any, cellLabels any, lrPairs any) (Table, error
 	return asTable("lr_score")(s.Call("lr_score", matrix, cellLabels, lrPairs))
 }
 
-// MaPlot calls the BioLang builtin ma_plot. Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean, or the base_mean of `nb_test`) from a Table, marking |M| > 1. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
+// MaPlot calls the BioLang builtin ma_plot. Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean, or the base_mean of `nb_test`) from a Table, marking |M| > 1; with `alpha` it draws as DESeq2's plotMA does, marking the genes whose adjusted p-value (`p`, default padj) is below alpha in blue, `y_limits` draws changes beyond them as triangles at the edge, and `x_scale: "log10"` shows the mean in counts. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
 //
-//	ma_plot(table, {a, m, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record
+//	ma_plot(table, {a, m, alpha, p, y_limits, x_scale, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record
 //
-// options is optional (a record of options, {a, m, title, theme, width, height, names, name_col, format}): pass one value or none.
+// options is optional (a record of options, {a, m, alpha, p, y_limits, x_scale, title, theme, width, height, names, name_col, format}): pass one value or none.
 func (s *Session) MaPlot(table any, options ...any) (any, error) {
 	return s.Call("ma_plot", append([]any{table}, options...)...)
 }
@@ -7597,22 +7608,22 @@ func (s *Session) Pbinom(k any, n any, prob any) (float64, error) {
 	return asFloat("pbinom")(s.Call("pbinom", k, n, prob))
 }
 
-// Pca calls the BioLang builtin pca. Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default.
+// Pca calls the BioLang builtin pca. Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default. A component's sign is arbitrary; BioLang turns each so its loadings sum to a positive number, and `{sign: "loading"}` (its largest loading positive, as scikit-learn 1.5 and later) or `{sign: "score"}` (its largest score positive, as scikit-learn before 1.5) follow other tools. R's prcomp has no rule: to match a plot of it, turn each component so a chosen sample is positive.
 //
-//	pca(data, n_components?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}
+//	pca(data, n_components?, {sign}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}
 //
 // Example, in BioLang:
 //
 //	pca(matrix([[1,2],[3,4],[5,6]]), 2)  # → PCA result
 //
-// nComponents is optional: pass one value or none.
+// optional is up to 2 more arguments, in this order: nComponents, options (a record of options, {sign}).
 //
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) Pca(data any, nComponents ...any) (map[string]any, error) {
-	return asRecord("pca")(s.Call("pca", append([]any{data}, nComponents...)...))
+func (s *Session) Pca(data any, optional ...any) (map[string]any, error) {
+	return asRecord("pca")(s.Call("pca", append([]any{data}, optional...)...))
 }
 
-// PcaPlot calls the BioLang builtin pca_plot. Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
+// PcaPlot calls the BioLang builtin pca_plot. Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. With `palette: "ggplot"` the groups take ggplot's colours in sorted order, as ggplot and DESeq2's plotPCA give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
 //
 //	pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil
 //

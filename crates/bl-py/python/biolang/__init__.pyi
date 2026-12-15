@@ -788,9 +788,9 @@ def clump(sumstats: Any, p_threshold: Any = ..., window_kb: Any = ..., /, **name
     Clumps by distance: takes the most significant SNP at or below p_threshold, drops other SNPs on its chromosome within window_kb kb, and repeats; returns the index SNP rows (needs chrom, pos, pval)."""
 
 def clustered_heatmap(data: Any, options: Any = ..., /, **named: Any) -> Any:
-    """clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil
+    """clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil
 
-    Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. Returns SVG text; format "spec" returns a Record."""
+    Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record."""
 
 def cmdscale(distances: Any, k: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """cmdscale(distances, k = 2) → Record{points, eigenvalues, fit}
@@ -1412,6 +1412,11 @@ def discord(webhook_url: Any, message: Any = ..., /, **named: Any) -> Any:
     """discord(webhook_url?, message) → Nil
 
     Posts a message (Str, or a record with title, status, message and fields) to a Discord webhook given first or in DISCORD_WEBHOOK, retrying once on a non-2xx answer, and returns nil."""
+
+def dispersion_plot(fit: Any, options: Any = ..., /, **named: Any) -> str:
+    """dispersion_plot(fit, {title, xlabel, ylabel, width, height}?) → Str (SVG)
+
+    Draws how much each gene varies against its mean level from what nb_fit returns (or its genes table), as DESeq2's plotDispEsts does: each gene's own estimate in black, the fitted curve in red, the final value in blue, and circled the genes that kept their own; both axes are logarithmic. Genes without reads are left out. Returns SVG text."""
 
 def dist_matrix(matrix: Any, method: Any, /, **named: Any) -> Any:
     """dist_matrix(matrix, method) → Matrix
@@ -3134,7 +3139,7 @@ def last(collection: Any, /, **named: Any) -> Any:
 def layered_plot(table: Any, opts: Any = ..., /, **named: Any) -> Any:
     """layered_plot(table, opts?) -> Str (SVG) | Record
 
-    Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
+    Table-based ordered point, jitter, boxplot, violin and abline layers (`{geom: "abline", intercept, slope, color, linewidth}` draws y = intercept + slope * x on the axes as drawn, so on log axes, as ggplot's geom_abline) with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis; oob "squish" draws values beyond x_limits and y_limits at the edge; limits are kept exact unless `expand` is given, which widens them as ggplot does), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
 
     Example (BioLang):
 
@@ -3358,9 +3363,9 @@ def lr_score(matrix: Any, cell_labels: Any, lr_pairs: Any, /, **named: Any) -> T
     Scores ligand-receptor signalling between labelled cell groups of a cells x genes matrix as mean ligand expression in the sender times mean receptor expression in the receiver for each [ligand_idx, receptor_idx] pair; returns sender, receiver, ligand_idx, receptor_idx, score rows above 0, highest first."""
 
 def ma_plot(table: Any, options: Any = ..., /, **named: Any) -> Any:
-    """ma_plot(table, {a, m, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record
+    """ma_plot(table, {a, m, alpha, p, y_limits, x_scale, title, theme, width, height, names, name_col, format}?) → Str (SVG) | Record
 
-    Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean, or the base_mean of `nb_test`) from a Table, marking |M| > 1. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record."""
+    Draws an MA plot of log2 fold change (`m`, default log2fc) against mean expression (`a`, default baseMean, or the base_mean of `nb_test`) from a Table, marking |M| > 1; with `alpha` it draws as DESeq2's plotMA does, marking the genes whose adjusted p-value (`p`, default padj) is below alpha in blue, `y_limits` draws changes beyond them as triangles at the edge, and `x_scale: "log10"` shows the mean in counts. Points carry the gene, taken from `name_col` or a column such as gene, name or id, and its values, shown when the pointer rests on them: up to 1000, after which those that change most; `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record."""
 
 def mad(x: Any, constant: Any = ..., /, **named: Any) -> float:
     """mad(x, constant = 1.4826) → Float
@@ -4231,10 +4236,10 @@ def pbinom(k: Any, n: Any, prob: Any, /, **named: Any) -> float:
 
     Probability of at most k successes in n trials."""
 
-def pca(data: Any, n_components: Any = ..., /, **named: Any) -> Dict[str, Any]:
-    """pca(data, n_components?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}
+def pca(data: Any, n_components: Any = ..., options: Any = ..., /, **named: Any) -> Dict[str, Any]:
+    """pca(data, n_components?, {sign}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}
 
-    Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default.
+    Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default. A component's sign is arbitrary; BioLang turns each so its loadings sum to a positive number, and `{sign: "loading"}` (its largest loading positive, as scikit-learn 1.5 and later) or `{sign: "score"}` (its largest score positive, as scikit-learn before 1.5) follow other tools. R's prcomp has no rule: to match a plot of it, turn each component so a chosen sample is positive.
 
     Example (BioLang):
 
@@ -4243,7 +4248,7 @@ def pca(data: Any, n_components: Any = ..., /, **named: Any) -> Dict[str, Any]:
 def pca_plot(data: Any, options: Any = ..., /, **named: Any) -> Any:
     """pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil
 
-    Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record."""
+    Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. With `palette: "ggplot"` the groups take ggplot's colours in sorted order, as ggplot and DESeq2's plotPCA give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record."""
 
 def pchisq(x: Any, df: Any, /, **named: Any) -> float:
     """pchisq(x, df) → Float

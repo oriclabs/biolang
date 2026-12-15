@@ -498,6 +498,8 @@ declare const dihedral: BioBuiltin;
 export { dihedral };
 declare const dim: BioBuiltin;
 export { dim };
+declare const dispersion_plot: BioBuiltin;
+export { dispersion_plot };
 declare const dist_matrix: BioBuiltin;
 export { dist_matrix };
 declare const distance_decay: BioBuiltin;

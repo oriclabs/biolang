@@ -16,6 +16,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Given DESeq2's estimates, the curve is DESeq2's to six digits.
 - `select(t, ["a", "b"])` takes the names in one list as well as one by one,
   and `to_table()` of a table gives it back.
+- `ma_plot(res, {alpha: 0.05, y_limits: [-2, 2], x_scale: "log10"})` draws as DESeq2's `plotMA(res, ylim = c(-2, 2))` does: the genes with padj below alpha in blue, changes beyond the limits as triangles at the edge, the mean in counts.
+- `pca(data, n, {sign: "loading"})` turns each component as scikit-learn 1.5 and later do (and so PyDESeq2), `{sign: "score"}` as scikit-learn before 1.5. BioLang's own rule stays the default.
+- `clustered_heatmap` takes pheatmap's colours with `colors: "rdylbu"`, the same 100 as R's, and `column_label_angle: 90` for upright column names; with `row_labels_side: "right"` it is laid out as pheatmap's.
+- `pca_plot(t, {palette: "ggplot"})` gives the groups ggplot's colours in sorted order, as ggplot and DESeq2's `plotPCA` do.
+- `dispersion_plot(fit)` draws the dispersions of what `nb_fit` returns as DESeq2's `plotDispEsts` does: each gene's own estimate in black, the curve in red, the final values in blue, and circled the genes that kept their own.
+- `layered_plot` layers take `{geom: "abline", intercept, slope, color}`, a straight line on the axes as drawn, so on log axes, as ggplot's `geom_abline`. With `expand` given, `x_limits` and `y_limits` widen as ggplot's do; without it they stay exact.
+- `clustered_heatmap` takes `colors` as a list, each colour an equal share of the range as pheatmap's `color` gives it, with a key of as many blocks; `border: false` leaves the cell borders off and `border: "#999999"` colours them. With `palette: "ggplot"` the groups of `column_annotations` are listed in sorted order.
+- `layered_plot(t, {y_limits: [-2, 2], oob: "squish"})` draws values beyond the
+  limits at the edge instead of cutting them off, as DESeq2's `plotMA` does.
 - `layered_plot(t, {y_scale: "log10"})` draws a log y axis, as `x_scale` does
   for x: for a dispersion plot, say. Values of 0 or below are left out and
   counted, and very small or large powers of ten are written as `1e-8`.
@@ -148,6 +157,8 @@ them:
   was ignored without a word.
 
 ### Fixed
+- The shrunken changes of `nb_shrink` no longer depend on the last bit of the arithmetic: near the peak the search went on or stopped as rounding fell, so the packages for other languages could differ from BioLang in the seventh digit. It now goes on to where the slope is zero.
+- A heatmap's colour key over a narrow range wrote the same label twice ("1.00, 1.00, 0.99"); it now has as many decimals as keep them apart.
 
 - `pca_plot(t, {precomputed: true})` no longer labels its axes "PC1 (0.0%)":
   without `pc1_variance_percent` and `pc2_variance_percent`, which it now

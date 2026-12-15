@@ -203,6 +203,9 @@ struct Layer {
     bandwidth: Option<f64>,
     trim: bool,
     density_scale: String,
+    intercept: f64,
+    slope: f64,
+    line_width: f64,
 }
 impl Layer {
     fn new(t: &Table, global: &Options, local: &Options, missing: &str) -> Result<Self> {
@@ -218,8 +221,19 @@ impl Layer {
             }
         }
         let geom = string(local, "geom", "point")?.to_string();
-        if !["point", "jitter", "boxplot", "violin"].contains(&geom.as_str()) {
+        if !["point", "jitter", "boxplot", "violin", "abline"].contains(&geom.as_str()) {
             return Err(err(format!("unsupported geom '{geom}'")));
+        }
+        // A straight line y = intercept + slope * x on the scales as drawn,
+        // so on log axes, as ggplot's geom_abline: one fixed colour, no data.
+        if geom == "abline"
+            && ["color_by", "fill_by", "shape_by"]
+                .iter()
+                .any(|k| local.contains_key(*k))
+        {
+            return Err(err(
+                "an abline layer takes a fixed color, not color_by, fill_by or shape_by",
+            ));
         }
         let alpha = number(&o, "alpha", 1.)?;
         let size = number(&o, "size", 2.7)?;
@@ -262,13 +276,37 @@ impl Layer {
             return Err(err("density_scale must be area or width"));
         }
         let dark = string(&o, "theme", "grey")? == "dark";
+        let (intercept, slope) = (number(local, "intercept", 0.)?, number(local, "slope", 1.)?);
+        if !intercept.is_finite() || !slope.is_finite() {
+            return Err(err("intercept and slope must be finite"));
+        }
+        let line_width = number(local, "linewidth", 1.)?;
+        if !(line_width > 0.) {
+            return Err(err("linewidth must be positive"));
+        }
+        let abline = geom == "abline";
         Ok(Self {
+            intercept,
+            slope,
+            line_width,
+            color_by: if abline {
+                None
+            } else {
+                Mapping::new(t, &o, "color_by", missing, false)?
+            },
+            fill_by: if abline {
+                None
+            } else {
+                Mapping::new(t, &o, "fill_by", missing, false)?
+            },
+            shape_by: if abline {
+                None
+            } else {
+                Mapping::new(t, &o, "shape_by", missing, true)?
+            },
             geom,
             color: paint(string(&o, "color", if dark { "#e6e8eb" } else { "black" })?)?,
             fill: paint(string(&o, "fill", if dark { "#262a32" } else { "white" })?)?,
-            color_by: Mapping::new(t, &o, "color_by", missing, false)?,
-            fill_by: Mapping::new(t, &o, "fill_by", missing, false)?,
-            shape_by: Mapping::new(t, &o, "shape_by", missing, true)?,
             shape,
             alpha,
             size,
@@ -337,7 +375,19 @@ fn domain(t: &Table, col: usize, o: &Options, key: &str, log: bool) -> Result<(f
                 if log { "positive " } else { "" }
             )));
         }
-        (transform(v[0]), transform(v[1]))
+        let (lo, hi) = (transform(v[0]), transform(v[1]));
+        // Given limits are kept exact, unless expand is given: then they
+        // widen as ggplot widens a scale with limits.
+        if o.contains_key("expand") {
+            let expansion = number(o, "expand", 0.05)?;
+            if expansion < 0. {
+                return Err(err("expand must be nonnegative"));
+            }
+            let pad = (hi - lo) * expansion;
+            (lo - pad, hi + pad)
+        } else {
+            (lo, hi)
+        }
     } else {
         let vals: Vec<_> = t
             .rows
@@ -419,6 +469,13 @@ impl<'a> Chart<'a> {
         } else {
             (0., 1.)
         };
+        // Values beyond the limits are cut off, or with "squish" drawn at the
+        // edge, as ggplot's scales::squish and DESeq2's plotMA do.
+        let squish = match string(&o, "oob", "clip")? {
+            "clip" => false,
+            "squish" => true,
+            _ => return Err(err("oob must be clip or squish")),
+        };
         let local = match o.get("layers") {
             Some(Value::List(l)) => l
                 .iter()
@@ -484,7 +541,7 @@ impl<'a> Chart<'a> {
                     dropped: 0,
                 };
                 let mut groups: Vec<Vec<(usize, f64)>> = vec![vec![]; categories.len()];
-                for &(i, r) in &rows {
+                for &(i, r) in rows.iter().filter(|_| layer.geom != "abline") {
                     let x = if categorical {
                         categories
                             .iter()
@@ -510,6 +567,12 @@ impl<'a> Chart<'a> {
                         if ["boxplot", "violin"].contains(&layer.geom.as_str()) {
                             groups[x as usize].push((i, y));
                         } else {
+                            if squish {
+                                y = y.clamp(yd.0, yd.1);
+                                if !categorical {
+                                    x = x.clamp(xd.0, xd.1);
+                                }
+                            }
                             if layer.geom == "jitter" {
                                 let id = if let Some(c) = layer.id {
                                     finite(&r[c]).ok_or_else(|| {
@@ -1175,6 +1238,18 @@ impl Chart<'_> {
                     },
                     xml(&panel.name)
                 );
+                if layer.geom == "abline" {
+                    let (x0, x1) = self.xd;
+                    line(
+                        &mut out,
+                        sx(x0),
+                        sy(layer.intercept + layer.slope * x0),
+                        sx(x1),
+                        sy(layer.intercept + layer.slope * x1),
+                        &layer.color,
+                        layer.line_width,
+                    );
+                }
                 for p in &geometry.points {
                     let start = out.len();
                     point(
