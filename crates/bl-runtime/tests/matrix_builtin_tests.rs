@@ -472,6 +472,34 @@ fn dist_matrix_keeps_row_names_on_both_sides() {
 }
 
 #[test]
+fn colnames_reads_a_matrix() {
+    let named = Value::Matrix(
+        Matrix {
+            data: vec![1.0, 2.0],
+            nrow: 1,
+            ncol: 2,
+            row_names: None,
+            col_names: Some(vec!["(Intercept)".into(), "sexMale".into()]),
+            levels: None,
+        }
+        .into(),
+    );
+    let names = call_builtin("colnames", vec![named]).unwrap();
+    assert_eq!(
+        names,
+        Value::List(
+            vec![
+                Value::Str("(Intercept)".into()),
+                Value::Str("sexMale".into())
+            ]
+            .into()
+        )
+    );
+    let bare = mat(vec![vec![1.0, 2.0]]);
+    assert_eq!(call_builtin("colnames", vec![bare]).unwrap(), Value::Nil);
+}
+
+#[test]
 fn test_dist_matrix_single_point() {
     let m = mat(vec![vec![1.0, 2.0, 3.0]]);
     let result =

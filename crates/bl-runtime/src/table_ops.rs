@@ -484,6 +484,22 @@ fn builtin_nrow(args: Vec<Value>) -> Result<Value> {
 // ── colnames(table) ─────────────────────────────────────────────────
 
 fn builtin_colnames(args: Vec<Value>) -> Result<Value> {
+    // A matrix's column names, or nil when it has none, as R's colnames().
+    if let Value::Matrix(m) = &args[0] {
+        return Ok(m
+            .col_names
+            .as_ref()
+            .map(|names| {
+                Value::List(
+                    names
+                        .iter()
+                        .map(|s| Value::Str(s.clone()))
+                        .collect::<Vec<_>>()
+                        .into(),
+                )
+            })
+            .unwrap_or(Value::Nil));
+    }
     let table = require_table(&args[0], "colnames")?;
     let names: Vec<Value> = table
         .columns

@@ -3566,6 +3566,62 @@ impl Chart<'_> {
 /// Layers given their own `data`, as ggplot's layer(data = ...): their rows
 /// go under the plot's own in one table, with the columns of all of them, and
 /// each layer is told which rows are its.
+/// A layer's own data: a Table, a Record of equal-length columns or a List of
+/// Records, so every SDK can pass it as plain lists and maps.
+fn layer_table(v: &Value) -> Result<Table> {
+    match v {
+        Value::Table(t) => Ok(Table::clone(t)),
+        Value::Record(r) => {
+            let columns: Vec<String> = r.keys().cloned().collect();
+            let lists: Vec<&[Value]> = r
+                .values()
+                .map(|v| match v {
+                    Value::List(items) => Ok(&items[..]),
+                    _ => Err(err(
+                        "a layer's data as a Record must hold a List for each column",
+                    )),
+                })
+                .collect::<Result<_>>()?;
+            let n = lists.first().map_or(0, |l| l.len());
+            if lists.iter().any(|l| l.len() != n) {
+                return Err(err("a layer's data columns must all have the same length"));
+            }
+            let rows = (0..n)
+                .map(|i| lists.iter().map(|l| l[i].clone()).collect())
+                .collect();
+            Ok(Table::new(columns, rows))
+        }
+        Value::List(items) => {
+            let mut columns: Vec<String> = vec![];
+            for item in items.iter() {
+                let Value::Record(r) = item else {
+                    return Err(err("a layer's data as a List must hold Records"));
+                };
+                for k in r.keys() {
+                    if !columns.contains(k) {
+                        columns.push(k.clone());
+                    }
+                }
+            }
+            let rows = items
+                .iter()
+                .map(|item| match item {
+                    Value::Record(r) => columns
+                        .iter()
+                        .map(|c| r.get(c).cloned().unwrap_or(Value::Nil))
+                        .collect(),
+                    _ => unreachable!(),
+                })
+                .collect();
+            Ok(Table::new(columns, rows))
+        }
+        other => Err(err(format!(
+            "a layer's data must be a Table, a Record of columns or a List of Records, not {}",
+            other.type_of()
+        ))),
+    }
+}
+
 fn join_layer_data(t: &Table, o: &Options) -> Result<(Option<Table>, Options)> {
     let Some(Value::List(layers)) = o.get("layers") else {
         return Ok((None, o.clone()));
@@ -3583,7 +3639,7 @@ fn join_layer_data(t: &Table, o: &Options) -> Result<(Option<Table>, Options)> {
             Value::Record(r) => match r.get("data") {
                 None => tables.push(None),
                 Some(v) => {
-                    let own = require_table(v, "layered_plot")?;
+                    let own = layer_table(v)?;
                     for c in &own.columns {
                         if !columns.contains(c) {
                             columns.push(c.clone());

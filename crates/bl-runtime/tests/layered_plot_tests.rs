@@ -1093,3 +1093,93 @@ fn hex_layers_and_layers_with_their_own_data() {
     assert_eq!(items(field(&layers[0], "points")).len(), 21);
     assert_eq!(items(field(&layers[1], "points")).len(), 2);
 }
+
+/// A layer's data given as plain columns or as records, as the SDKs pass it,
+/// draws the same as a Table.
+#[test]
+fn layer_data_as_columns_or_records() {
+    let base = make_table(
+        vec!["x", "y"],
+        vec![
+            vec![Value::Float(1.0), Value::Float(2.0)],
+            vec![Value::Float(3.0), Value::Float(4.0)],
+        ],
+    );
+    let svg = |data: Value| {
+        let opts = make_opts(vec![
+            ("format", Value::Str("svg".into())),
+            ("x", Value::Str("x".into())),
+            ("y", Value::Str("y".into())),
+            (
+                "layers",
+                Value::List(
+                    vec![
+                        make_opts(vec![("geom", Value::Str("point".into()))]),
+                        make_opts(vec![("geom", Value::Str("line".into())), ("data", data)]),
+                    ]
+                    .into(),
+                ),
+            ),
+        ]);
+        match call_plot_builtin("layered_plot", vec![base.clone(), opts]).unwrap() {
+            Value::Str(s) => s,
+            other => panic!("{other:?}"),
+        }
+    };
+    let floats = |v: &[f64]| {
+        Value::List(
+            v.iter()
+                .map(|x| Value::Float(*x))
+                .collect::<Vec<_>>()
+                .into(),
+        )
+    };
+    let table = make_table(
+        vec!["x", "y"],
+        vec![
+            vec![Value::Float(0.0), Value::Float(1.0)],
+            vec![Value::Float(5.0), Value::Float(3.0)],
+        ],
+    );
+    let columns = make_opts(vec![("x", floats(&[0.0, 5.0])), ("y", floats(&[1.0, 3.0]))]);
+    let records = Value::List(
+        vec![
+            make_opts(vec![("x", Value::Float(0.0)), ("y", Value::Float(1.0))]),
+            make_opts(vec![("x", Value::Float(5.0)), ("y", Value::Float(3.0))]),
+        ]
+        .into(),
+    );
+    let expected = svg(table);
+    assert_eq!(svg(columns), expected);
+    assert_eq!(svg(records), expected);
+    let uneven = make_opts(vec![("x", floats(&[0.0, 5.0])), ("y", floats(&[1.0]))]);
+    let opts = make_opts(vec![
+        ("x", Value::Str("x".into())),
+        ("y", Value::Str("y".into())),
+        (
+            "layers",
+            Value::List(
+                vec![make_opts(vec![
+                    ("geom", Value::Str("line".into())),
+                    ("data", uneven),
+                ])]
+                .into(),
+            ),
+        ),
+    ]);
+    assert!(call_plot_builtin("layered_plot", vec![base.clone(), opts]).is_err());
+}
+
+fn make_table(cols: Vec<&str>, rows: Vec<Vec<Value>>) -> Value {
+    Value::Table(Table::new(cols.into_iter().map(String::from).collect(), rows).into())
+}
+
+fn make_opts(pairs: Vec<(&str, Value)>) -> Value {
+    Value::Record(
+        pairs
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v))
+            .collect::<RecordMap>()
+            .into(),
+    )
+}
