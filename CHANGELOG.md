@@ -11,6 +11,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- JavaScript: a matrix reads the same whether it is small or held in
+  BioLang's memory as a handle: both have `rowNames`, `columnNames`, `shape`,
+  `toFloat64Array()` and `toArrays()` (its rows as arrays of numbers).
 - `vst(counts, {trend: {asymptotic, extra}})` uses a dispersion curve of its own,
   such as the one DESeq2 fitted. With DESeq2's curve its values are DESeq2's.
 - `read_gtf()` works in every package, not only in JavaScript: a GTF file as
@@ -136,6 +139,9 @@ them:
 
 ### Fixed
 
+- `cor_matrix()` and `cov_matrix()` keep the names of the columns, on both
+  the rows and the columns, so a table of a correlation says which sample
+  is which. They came back as V1, V2, ...
 - `nb_test(fit, {reduced: ...})` lost digits of the statistic where the two
   likelihoods are large: it is now the difference sample by sample, so the
   packages give the same value to nine digits.

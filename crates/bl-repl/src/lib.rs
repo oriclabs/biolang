@@ -3355,8 +3355,8 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     // Matrix
     ("col_means", "Returns the mean of each column of a Matrix."),
     ("col_sums", "Returns the sum of each column of a Matrix."),
-    ("cor_matrix", "Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix."),
-    ("cov_matrix", "Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix."),
+    ("cor_matrix", "Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides."),
+    ("cov_matrix", "Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides."),
     ("determinant", "Returns the determinant of a square Matrix (LU decomposition with partial pivoting)."),
     ("diag", "Builds a square Matrix with the given numbers on the diagonal and zeros elsewhere."),
     ("dim", "Returns the dimensions of a Matrix as [nrow, ncol]."),

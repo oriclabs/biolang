@@ -442,3 +442,27 @@ test("a large map or table is asked for any name", async (context) => {
   assert.equal(table.column("n").length, 60_000);
   assert.equal([...table.column("the word")][59_999], words[59_999]);
 });
+
+test("a matrix reads the same whether it is small or held as a handle", async (context) => {
+  const bl = await BioLang.create({ network: false });
+  context.after(() => bl.dispose());
+  const source = 'cor_matrix(matrix_from_table(table({a: [1.0, 2.0, 4.0], b: [2.0, 1.0, 0.5], c: [3.0, 3.5, 5.0]}), ["a", "b", "c"]))';
+  const small = bl.evalValue(source);
+  const large = bl.evalValue(source, { maximumInlineBytes: 1 });
+  assert.ok(small instanceof BioMatrixValue);
+  assert.ok(large instanceof BioValueHandle);
+  for (const m of [small, large]) {
+    assert.deepEqual(m.rowNames, ["a", "b", "c"]);
+    assert.deepEqual(m.columnNames, ["a", "b", "c"]);
+    assert.deepEqual(m.shape, [3, 3]);
+  }
+  assert.deepEqual(large.toArrays(), small.toArrays());
+  assert.deepEqual([...large.toFloat64Array()], [...small.toFloat64Array()]);
+  assert.equal(small.toArrays()[1][0], small.at(1, 0));
+  // Long names come whole, though they are a handle of their own.
+  const tall = bl.evalValue('matrix_from_table(range(0, 3000) |> map(|i| {x: float(i)}) |> to_table(), ["x"])', { maximumInlineBytes: 1 });
+  assert.equal(tall.toArrays().length, 3000);
+  assert.equal(tall.columnNames[0], "x");
+  const list = bl.evalValue("range(0, 2500)", { maximumInlineBytes: 1 });
+  assert.throws(() => list.toArrays(), /needs a Matrix/);
+});

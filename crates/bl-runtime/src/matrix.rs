@@ -591,8 +591,11 @@ fn builtin_cor_matrix(args: Vec<Value>) -> Result<Value> {
                 bl_core::bio_core::stats_ops::pearson_correlation(&cols[i], &cols[j]);
         }
     }
-    let result = Matrix::new(data, ncol, ncol)
+    let mut result = Matrix::new(data, ncol, ncol)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
+    // A row and a column for each column of the input, under its name.
+    result.row_names = m.col_names.clone();
+    result.col_names = m.col_names.clone();
     Ok(Value::Matrix(result.into()))
 }
 
@@ -615,8 +618,11 @@ fn builtin_cov_matrix(args: Vec<Value>) -> Result<Value> {
             data[i * ncol + j] = cov;
         }
     }
-    let result = Matrix::new(data, ncol, ncol)
+    let mut result = Matrix::new(data, ncol, ncol)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
+    // A row and a column for each column of the input, under its name.
+    result.row_names = m.col_names.clone();
+    result.col_names = m.col_names.clone();
     Ok(Value::Matrix(result.into()))
 }
 

@@ -1,6 +1,7 @@
 import {
   BioLang,
   BioLangError,
+  type BioMatrixValue,
   type BioSequenceValue,
   type BioValueHandle as BioHandleType,
   BioValueHandle,
@@ -67,3 +68,11 @@ function errorKind(error: unknown): string | null {
   return null;
 }
 void errorKind;
+
+// A matrix reads the same small or as a handle.
+declare const smallMatrix: BioMatrixValue;
+declare const largeMatrix: BioValueHandle;
+const smallRows: number[][] = smallMatrix.toArrays();
+const largeRows: number[][] = largeMatrix.toArrays();
+const cells: Float64Array = smallMatrix.toFloat64Array();
+void [smallRows, largeRows, cells, largeMatrix.rowNames, largeMatrix.columnNames];

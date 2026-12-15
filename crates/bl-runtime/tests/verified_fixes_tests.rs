@@ -170,3 +170,27 @@ fn compressed_text_files_read_as_plain_ones() {
     assert_eq!(attributes.to_string(), want.to_string());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A correlation or covariance matrix has a row and a column for each column
+/// of its input, under that column's name; a table of it keeps the names.
+#[test]
+fn correlation_keeps_the_names_of_the_columns() {
+    let m = "matrix_from_table(table({a: [1.0, 2.0, 4.0], b: [2.0, 1.0, 0.5], c: [3.0, 3.5, 5.0]}), [\"a\", \"b\", \"c\"])";
+    for call in ["cor_matrix", "cov_matrix"] {
+        let names = run(&format!(
+            "let t = to_table({call}({m}))\nstr([t.name, columns(t)])"
+        ));
+        assert_eq!(
+            names.to_string(),
+            run("str([[\"a\", \"b\", \"c\"], [\"name\", \"a\", \"b\", \"c\"]])").to_string(),
+            "{call}"
+        );
+    }
+    let value = run(&format!(
+        "to_table(cor_matrix({m})) |> filter(|r| r.name == \"a\") |> first() |> |r| r.b"
+    ));
+    assert_eq!(
+        value.to_string(),
+        run(&format!("matrix_at(cor_matrix({m}), 0, 1)")).to_string()
+    );
+}

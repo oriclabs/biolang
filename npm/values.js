@@ -53,7 +53,14 @@ export class BioMatrixValue {
   get shape() { return [this.nrow, this.ncol]; }
   at(row, column) { return this.data[row * this.ncol + column]; }
   row(index) { return this.data.slice(index * this.ncol, (index + 1) * this.ncol); }
+  /** The cells, row by row, as a handle of a large matrix gives them. */
+  toFloat64Array() { return this.data; }
+  /** The rows as arrays of numbers, as a handle of a large matrix gives them. */
+  toArrays() { return matrixRows(this.data, this.nrow, this.ncol); }
 }
+
+const matrixRows = (data, nrow, ncol) =>
+  Array.from({ length: nrow }, (_, i) => Array.from(data.subarray(i * ncol, (i + 1) * ncol)));
 
 /** A DNA, RNA, or protein value with its biological kind preserved. */
 export class BioSequenceValue {
@@ -143,6 +150,27 @@ export class BioValueHandle {
 
   get disposed() { return this.#disposed; }
   get shape() { return this.rows == null ? null : [this.rows, this.columns]; }
+  // A matrix reads as a small one does; for any other value these read the field of that name.
+  get rowNames() { return this.valueType === "Matrix" ? this.#whole("row_names") : this.field("rowNames"); }
+  get columnNames() { return this.valueType === "Matrix" ? this.#whole("col_names") : this.field("columnNames"); }
+
+  /** A field copied whole, also when it is so long that it comes as a handle itself. */
+  #whole(name) {
+    const values = this.field(name);
+    if (!(values instanceof BioValueHandle)) return values;
+    try {
+      return values.page({ limit: values.length });
+    } finally {
+      values.dispose();
+    }
+  }
+
+  /** The rows of a matrix as arrays of numbers, as `toArrays()` of a small matrix gives. */
+  toArrays() {
+    this.#assertLive();
+    if (this.valueType !== "Matrix") throw new TypeError(`toArrays() needs a Matrix, and this handle holds a ${this.valueType}`);
+    return matrixRows(this.toFloat64Array(), this.rows, this.columns);
+  }
 
   /** Read a field from the session-bound value without copying the whole value. */
   field(name) {
