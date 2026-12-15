@@ -829,6 +829,12 @@ pub fn read_gff(path: &str) -> Result<Value> {
     gff_table(open_lines(path, "read_gff", "gff")?)
 }
 
+/// Read a GTF file as records whose attributes are records too.
+pub fn read_gtf(path: &str) -> Result<Value> {
+    let records = open_lines(path, "read_gtf", "gff")?.all(bl_core::bio_rows::gtf_record)?;
+    Ok(Value::List(records.into()))
+}
+
 /// The rows of GFF lines, as [`bed_table`] for BED.
 pub(crate) fn gff_table(lines: LineReader) -> Result<Value> {
     let columns = GFF_COLUMNS.iter().map(|c| c.to_string()).collect();

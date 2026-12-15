@@ -5825,210 +5825,47 @@ fn builtin_pca(args: Vec<Value>) -> Result<Value> {
         }
     };
 
-    if matrix.is_empty() {
-        return Err(BioLangError::runtime(
-            ErrorKind::TypeError,
-            "pca() requires non-empty matrix",
-            None,
-        ));
-    }
-    let n_samples = matrix.len();
-    let n_features = matrix[0].len();
-    if n_features == 0 {
-        return Err(BioLangError::runtime(
-            ErrorKind::TypeError,
-            "pca() matrix has no features",
-            None,
-        ));
-    }
+    let n_components = crate::arguments::whole_or(args.get(1), 50, "pca", "n_components")?
+        .min(matrix.len())
+        .min(matrix.first().map_or(0, Vec::len));
+    let pca = bl_core::bio_core::stats_ops::principal_component_analysis(&matrix, n_components)
+        .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, format!("pca(): {e}"), None))?;
+    Ok(Value::Record(pca_fields(&pca).into()))
+}
 
-    let n_components_arg = crate::arguments::whole_or(args.get(1), 50, "pca", "n_components")?;
-    let n_components = n_components_arg.min(n_features).min(n_samples);
-
-    // Compute column means and center the matrix
-    let mut col_means = vec![0.0f64; n_features];
-    for row in &matrix {
-        for (j, &v) in row.iter().enumerate() {
-            col_means[j] += v;
-        }
-    }
-    for m in &mut col_means {
-        *m /= n_samples as f64;
-    }
-
-    let mut x: Vec<Vec<f64>> = matrix
-        .iter()
-        .map(|row| {
-            row.iter()
-                .enumerate()
-                .map(|(j, &v)| v - col_means[j])
-                .collect()
-        })
-        .collect();
-
-    // Total variance over every column, before deflation: each component's
-    // ratio is its share of this (as R's prcomp reports), not of the
-    // components requested.
-    let total_variance: f64 = if n_samples > 1 {
-        x.iter().flatten().map(|v| v * v).sum::<f64>() / (n_samples - 1) as f64
-    } else {
-        0.0
+/// What pca() gives for every kind of input: the scores have a row for each
+/// sample, the loadings a row for each feature.
+pub(crate) fn pca_fields(pca: &bl_core::bio_core::stats_ops::PcaResult) -> RecordMap {
+    let list = |values: &[f64]| {
+        Value::List(
+            values
+                .iter()
+                .copied()
+                .map(Value::Float)
+                .collect::<Vec<_>>()
+                .into(),
+        )
     };
-    let mut loadings: Vec<Vec<f64>> = Vec::with_capacity(n_components);
-    let mut variances: Vec<f64> = Vec::with_capacity(n_components);
-
-    for _comp in 0..n_components {
-        // Initialize random vector using xorshift
-        let mut v: Vec<f64> = (0..n_features).map(|_| xorshift_f64() - 0.5).collect();
-
-        // Normalize
-        let norm = v.iter().map(|&vi| vi * vi).sum::<f64>().sqrt().max(1e-15);
-        for vi in &mut v {
-            *vi /= norm;
-        }
-
-        // Power iteration: 50 iterations
-        for _ in 0..50 {
-            // Compute X * v (n_samples vector)
-            let xv: Vec<f64> = x
-                .iter()
-                .map(|row| {
-                    row.iter()
-                        .zip(v.iter())
-                        .map(|(&xi, &vi)| xi * vi)
-                        .sum::<f64>()
-                })
-                .collect();
-
-            // Compute X^T * (X * v) (n_features vector)
-            let mut xtxv = vec![0.0f64; n_features];
-            for (i, row) in x.iter().enumerate() {
-                let xvi = xv[i];
-                for (j, &xij) in row.iter().enumerate() {
-                    xtxv[j] += xij * xvi;
-                }
-            }
-
-            // Normalize
-            let norm2 = xtxv
-                .iter()
-                .map(|&vi| vi * vi)
-                .sum::<f64>()
-                .sqrt()
-                .max(1e-15);
-            v = xtxv.iter().map(|&vi| vi / norm2).collect();
-        }
-
-        // Compute scores: X * v
-        let scores_col: Vec<f64> = x
-            .iter()
-            .map(|row| {
-                row.iter()
-                    .zip(v.iter())
-                    .map(|(&xi, &vi)| xi * vi)
-                    .sum::<f64>()
-            })
-            .collect();
-
-        // Variance: ||X*v||^2 / (n-1)
-        let var = if n_samples > 1 {
-            scores_col.iter().map(|&s| s * s).sum::<f64>() / (n_samples - 1) as f64
-        } else {
-            0.0
-        };
-
-        variances.push(var);
-        loadings.push(v.clone());
-
-        // Deflate: X = X - (X*v)*v^T
-        for (i, row) in x.iter_mut().enumerate() {
-            let s = scores_col[i];
-            for (j, xij) in row.iter_mut().enumerate() {
-                *xij -= s * v[j];
-            }
-        }
-    }
-
-    // Build scores matrix (n_samples x n_components): re-project original centered data
-    let x_centered: Vec<Vec<f64>> = matrix
-        .iter()
-        .map(|row| {
-            row.iter()
-                .enumerate()
-                .map(|(j, &v)| v - col_means[j])
-                .collect()
-        })
+    let rows = |rows: Vec<Value>| Value::List(rows.into());
+    let loadings = (0..pca.mean.len())
+        .map(|j| list(&pca.components.iter().map(|c| c[j]).collect::<Vec<_>>()))
         .collect();
-
-    let scores_matrix: Vec<Vec<f64>> = x_centered
-        .iter()
-        .map(|row| {
-            loadings
-                .iter()
-                .map(|load| {
-                    row.iter()
-                        .zip(load.iter())
-                        .map(|(&xi, &li)| xi * li)
-                        .sum::<f64>()
-                })
-                .collect()
-        })
-        .collect();
-
-    // Compute explained variance ratio
-    let total_var: f64 = total_variance.max(1e-15);
-    let explained_variance_ratio: Vec<f64> = variances.iter().map(|&v| v / total_var).collect();
-
-    // Build output Values
-    let scores_val = Value::List(
-        scores_matrix
-            .into_iter()
-            .map(|row| Value::List(row.into_iter().map(Value::Float).collect::<Vec<_>>().into()))
-            .collect::<Vec<_>>()
-            .into(),
-    );
-
-    // loadings: n_features x n_components
-    let loadings_by_feature: Vec<Vec<f64>> = (0..n_features)
-        .map(|j| loadings.iter().map(|l| l[j]).collect())
-        .collect();
-    let loadings_val = Value::List(
-        loadings_by_feature
-            .into_iter()
-            .map(|row| Value::List(row.into_iter().map(Value::Float).collect::<Vec<_>>().into()))
-            .collect::<Vec<_>>()
-            .into(),
-    );
-
-    let ev_val = Value::List(
-        variances
-            .into_iter()
-            .map(Value::Float)
-            .collect::<Vec<_>>()
-            .into(),
-    );
-    let evr_val = Value::List(
-        explained_variance_ratio
-            .into_iter()
-            .map(Value::Float)
-            .collect::<Vec<_>>()
-            .into(),
-    );
-    let mean_val = Value::List(
-        col_means
-            .into_iter()
-            .map(Value::Float)
-            .collect::<Vec<_>>()
-            .into(),
-    );
-
-    Ok(make_record(vec![
-        ("scores", scores_val),
-        ("loadings", loadings_val),
-        ("explained_variance", ev_val),
-        ("explained_variance_ratio", evr_val),
-        ("mean", mean_val),
-    ]))
+    RecordMap::from([
+        (
+            "scores".to_string(),
+            rows(pca.transformed_data.iter().map(|row| list(row)).collect()),
+        ),
+        ("loadings".to_string(), rows(loadings)),
+        (
+            "explained_variance".to_string(),
+            list(&pca.explained_variance),
+        ),
+        (
+            "explained_variance_ratio".to_string(),
+            list(&pca.explained_variance_ratio),
+        ),
+        ("mean".to_string(), list(&pca.mean)),
+    ])
 }
 
 fn log_rank_events(value: &Value) -> Result<Vec<bool>> {

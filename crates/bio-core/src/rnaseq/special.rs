@@ -35,6 +35,24 @@ pub fn digamma(x: f64) -> f64 {
                 - r * (1.0 / 252.0 - r * (1.0 / 240.0 - r * (1.0 / 132.0 - r * 691.0 / 32760.0)))))
 }
 
+/// The derivative by log(1/r) of `ln_rising_over_power(k, r)`, which is
+/// k - r (ψ(k + r) - ψ(r)), without the loss of digits for a large r.
+pub fn rising_over_power_slope(k: f64, r: f64) -> f64 {
+    if k <= 40.0 && k.fract() == 0.0 {
+        return (1..k as u32)
+            .map(|i| f64::from(i) / (r + f64::from(i)))
+            .sum();
+    }
+    if r < 20.0 {
+        return k - r * (digamma(k + r) - digamma(r));
+    }
+    let (u, v) = (1.0 / (k + r), 1.0 / r);
+    let part = |power: i32| u.powi(power) - v.powi(power);
+    k - r
+        * ((k / r).ln_1p() - part(1) / 2.0 - part(2) / 12.0 + part(4) / 120.0 - part(6) / 252.0
+            + part(8) / 240.0)
+}
+
 /// The second derivative of ln Γ.
 pub fn trigamma(x: f64) -> f64 {
     let mut y = x;

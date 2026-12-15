@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "counts": {
     "language": 31,
-    "builtin": 1316,
+    "builtin": 1317,
     "tutorial": 0,
     "example": 114
   },
@@ -3028,13 +3028,13 @@
       "title": "cor_matrix",
       "category": "matrix",
       "collection": "Runtime builtins",
-      "summary": "Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix.",
-      "body": "# cor_matrix\n\nReturns the ncol x ncol Pearson correlation matrix between the columns of a Matrix.\n\n## Signature\n\n```biolang\ncor_matrix(matrix) → Matrix\n```\n\n**Returns:** `Matrix`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides.",
+      "body": "# cor_matrix\n\nReturns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides.\n\n## Signature\n\n```biolang\ncor_matrix(matrix) → Matrix\n```\n\n**Returns:** `Matrix`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "cor_matrix(matrix) → Matrix",
       "example": null,
       "returnType": "Matrix",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "cor_matrix cor_matrix(matrix) → matrix matrix returns the ncol x ncol pearson correlation matrix between the columns of a matrix."
+      "keywords": "cor_matrix cor_matrix(matrix) → matrix matrix returns the ncol x ncol pearson correlation matrix between the columns of a matrix, named after them on both sides."
     },
     {
       "id": "builtin:cor_test",
@@ -3168,13 +3168,13 @@
       "title": "cov_matrix",
       "category": "matrix",
       "collection": "Runtime builtins",
-      "summary": "Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix.",
-      "body": "# cov_matrix\n\nReturns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix.\n\n## Signature\n\n```biolang\ncov_matrix(matrix) → Matrix\n```\n\n**Returns:** `Matrix`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides.",
+      "body": "# cov_matrix\n\nReturns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides.\n\n## Signature\n\n```biolang\ncov_matrix(matrix) → Matrix\n```\n\n**Returns:** `Matrix`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "cov_matrix(matrix) → Matrix",
       "example": null,
       "returnType": "Matrix",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "cov_matrix cov_matrix(matrix) → matrix matrix returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a matrix."
+      "keywords": "cov_matrix cov_matrix(matrix) → matrix matrix returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a matrix, named after them on both sides."
     },
     {
       "id": "builtin:coverage",
@@ -8544,13 +8544,13 @@
       "title": "layered_plot",
       "category": "plot",
       "collection": "Runtime builtins",
-      "summary": "Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.",
-      "body": "# layered_plot\n\nTable-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.\n\n## Signature\n\n```biolang\nlayered_plot(table, opts?) -> Str (SVG) | Record\n```\n\n## Example\n\n```biolang\nlet t = table([{treatment: \"A\", response: 2.0}, {treatment: \"A\", response: 3.0}, {treatment: \"B\", response: 5.0}])\nlayered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})\n```\n\n**Returns:** `Str (SVG) | Record`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale \"log10\" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.",
+      "body": "# layered_plot\n\nTable-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale \"log10\" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.\n\n## Signature\n\n```biolang\nlayered_plot(table, opts?) -> Str (SVG) | Record\n```\n\n## Example\n\n```biolang\nlet t = table([{treatment: \"A\", response: 2.0}, {treatment: \"A\", response: 3.0}, {treatment: \"B\", response: 5.0}])\nlayered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})\n```\n\n**Returns:** `Str (SVG) | Record`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "layered_plot(table, opts?) -> Str (SVG) | Record",
       "example": "let t = table([{treatment: \"A\", response: 2.0}, {treatment: \"A\", response: 3.0}, {treatment: \"B\", response: 5.0}])\nlayered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})",
       "returnType": "Str (SVG) | Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "layered_plot layered_plot(table, opts?) -> str (svg) | record plot table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis."
+      "keywords": "layered_plot layered_plot(table, opts?) -> str (svg) | record plot table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale \"log10\" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis."
     },
     {
       "id": "builtin:lcp_array",
@@ -10028,13 +10028,13 @@
       "title": "nb_fit",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().",
-      "body": "# nb_fit\n\nNegative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().\n\n## Signature\n\n```biolang\nnb_fit(counts, design, options?) → Record\n```\n\n## Example\n\n```biolang\nlet fit = nb_fit(counts, model_matrix(samples, \"~ batch + group\", {rows: \"sample\"}))\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as DESeq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().",
+      "body": "# nb_fit\n\nNegative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as DESeq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().\n\n## Signature\n\n```biolang\nnb_fit(counts, design, options?) → Record\n```\n\n## Example\n\n```biolang\nlet fit = nb_fit(counts, model_matrix(samples, \"~ batch + group\", {rows: \"sample\"}))\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "nb_fit(counts, design, options?) → Record",
       "example": "let fit = nb_fit(counts, model_matrix(samples, \"~ batch + group\", {rows: \"sample\"}))",
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "nb_fit nb_fit(counts, design, options?) → record bio negative binomial glm of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by cox-reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as love, huber & anders 2014 (deseq2's paper) describe. counts is a matrix or a table with one text column of gene names. options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). test the result with nb_test()."
+      "keywords": "nb_fit nb_fit(counts, design, options?) → record bio negative binomial glm of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by cox-reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as love, huber & anders 2014 (deseq2's paper) describe. counts is a matrix or a table with one text column of gene names. options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as deseq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). test the result with nb_test()."
     },
     {
       "id": "builtin:nb_shrink",
@@ -10056,13 +10056,13 @@
       "title": "nb_test",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: \"group\", level: \"treated\", versus: \"control\"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative \"two_sided\", \"greater\", \"less\" or \"within\"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.",
-      "body": "# nb_test\n\nWald test of one contrast of an nb_fit(): a coefficient's name, {factor: \"group\", level: \"treated\", versus: \"control\"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative \"two_sided\", \"greater\", \"less\" or \"within\"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.\n\n## Signature\n\n```biolang\nnb_test(fit, contrast, options?) → Record\n```\n\n## Example\n\n```biolang\nnb_test(fit, {factor: \"group\", level: \"treated\"}).results  # gene, log2fc, pvalue, padj\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: \"group\", level: \"treated\", versus: \"control\"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. {reduced: design}, with a model_matrix() that leaves terms out, instead makes a likelihood ratio test of all of those at once, for a factor with more than two levels or a time course; its `results` have no log2fc and se. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative \"two_sided\", \"greater\", \"less\" or \"within\"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.",
+      "body": "# nb_test\n\nWald test of one contrast of an nb_fit(): a coefficient's name, {factor: \"group\", level: \"treated\", versus: \"control\"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. {reduced: design}, with a model_matrix() that leaves terms out, instead makes a likelihood ratio test of all of those at once, for a factor with more than two levels or a time course; its `results` have no log2fc and se. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative \"two_sided\", \"greater\", \"less\" or \"within\"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.\n\n## Signature\n\n```biolang\nnb_test(fit, contrast, options?) → Record\n```\n\n## Example\n\n```biolang\nnb_test(fit, {factor: \"group\", level: \"treated\"}).results  # gene, log2fc, pvalue, padj\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "nb_test(fit, contrast, options?) → Record",
       "example": "nb_test(fit, {factor: \"group\", level: \"treated\"}).results  # gene, log2fc, pvalue, padj",
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "nb_test nb_test(fit, contrast, options?) → record bio wald test of one contrast of an nb_fit(): a coefficient's name, {factor: \"group\", level: \"treated\", versus: \"control\"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. genes with a count far off the fit (cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. with two or three samples a group more of the genes found are false than alpha says, as with deseq2. options: threshold (log2) with alternative \"two_sided\", \"greater\", \"less\" or \"within\"; alpha (0.1), filter, cooks. a gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1."
+      "keywords": "nb_test nb_test(fit, contrast, options?) → record bio wald test of one contrast of an nb_fit(): a coefficient's name, {factor: \"group\", level: \"treated\", versus: \"control\"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. {reduced: design}, with a model_matrix() that leaves terms out, instead makes a likelihood ratio test of all of those at once, for a factor with more than two levels or a time course; its `results` have no log2fc and se. genes with a count far off the fit (cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. with two or three samples a group more of the genes found are false than alpha says, as with deseq2. options: threshold (log2) with alternative \"two_sided\", \"greater\", \"less\" or \"within\"; alpha (0.1), filter, cooks. a gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1."
     },
     {
       "id": "builtin:ncbi_fetch",
@@ -11316,13 +11316,13 @@
       "title": "pca_plot",
       "category": "plot",
       "collection": "Runtime builtins",
-      "summary": "Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns a Record.",
-      "body": "# pca_plot\n\nRuns PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns a Record.\n\n## Signature\n\n```biolang\npca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil\n```\n\n**Returns:** `Str (SVG) | Record | Nil`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil",
+      "summary": "Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns a Record.",
+      "body": "# pca_plot\n\nRuns PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns a Record.\n\n## Signature\n\n```biolang\npca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil\n```\n\n**Returns:** `Str (SVG) | Record | Nil`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil",
       "example": null,
       "returnType": "Str (SVG) | Record | Nil",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "pca_plot pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → str (svg) | record | nil plot runs pca on the numeric columns of a table or a matrix and draws pc1 vs pc2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing pc1/pc2 columns. points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. returns svg text; format \"spec\" returns a record."
+      "keywords": "pca_plot pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}?) → str (svg) | record | nil plot runs pca on the numeric columns of a table or a matrix and draws pc1 vs pc2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing pc1/pc2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. returns svg text; format \"spec\" returns a record."
     },
     {
       "id": "builtin:pchisq",
@@ -13136,13 +13136,27 @@
       "title": "read_gmt",
       "category": "enrich",
       "collection": "Runtime builtins",
-      "summary": "Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column.",
-      "body": "# read_gmt\n\nReads a GMT file into a Map from gene set name to its list of genes, skipping the description column.\n\n## Signature\n\n```biolang\nread_gmt(path) → Map\n```\n\n**Returns:** `Map`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column. A file compressed as .gz is read too.",
+      "body": "# read_gmt\n\nReads a GMT file into a Map from gene set name to its list of genes, skipping the description column. A file compressed as .gz is read too.\n\n## Signature\n\n```biolang\nread_gmt(path) → Map\n```\n\n**Returns:** `Map`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "read_gmt(path) → Map",
       "example": null,
       "returnType": "Map",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_gmt read_gmt(path) → map enrich reads a gmt file into a map from gene set name to its list of genes, skipping the description column."
+      "keywords": "read_gmt read_gmt(path) → map enrich reads a gmt file into a map from gene set name to its list of genes, skipping the description column. a file compressed as .gz is read too."
+    },
+    {
+      "id": "builtin:read_gtf",
+      "kind": "builtin",
+      "title": "read_gtf",
+      "category": "bio",
+      "collection": "Runtime builtins",
+      "summary": "Reads a GTF file, also one compressed as .gz, into a List of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a Record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a List. read_gff() gives a Table with the attributes as text.",
+      "body": "# read_gtf\n\nReads a GTF file, also one compressed as .gz, into a List of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a Record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a List. read_gff() gives a Table with the attributes as text.\n\n## Signature\n\n```biolang\nread_gtf(path) → List[Record]\n```\n\n**Returns:** `List[Record]`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "read_gtf(path) → List[Record]",
+      "example": null,
+      "returnType": "List[Record]",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "read_gtf read_gtf(path) → list[record] bio reads a gtf file, also one compressed as .gz, into a list of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a list. read_gff() gives a table with the attributes as text."
     },
     {
       "id": "builtin:read_h5ad",
@@ -13206,13 +13220,13 @@
       "title": "read_lines",
       "category": "fs",
       "collection": "Runtime builtins",
-      "summary": "Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF).",
-      "body": "# read_lines\n\nReads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF).\n\n## Signature\n\n```biolang\nread_lines(path) → List[Str]\n```\n\n**Returns:** `List[Str]`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF). A file compressed as .gz is read too.",
+      "body": "# read_lines\n\nReads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF). A file compressed as .gz is read too.\n\n## Signature\n\n```biolang\nread_lines(path) → List[Str]\n```\n\n**Returns:** `List[Str]`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "read_lines(path) → List[Str]",
       "example": null,
       "returnType": "List[Str]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_lines read_lines(path) → list[str] fs reads a text file and returns its lines as a list of strings, without line endings (handles both lf and crlf)."
+      "keywords": "read_lines read_lines(path) → list[str] fs reads a text file and returns its lines as a list of strings, without line endings (handles both lf and crlf). a file compressed as .gz is read too."
     },
     {
       "id": "builtin:read_maf",
@@ -13374,13 +13388,13 @@
       "title": "read_text",
       "category": "fs",
       "collection": "Runtime builtins",
-      "summary": "Returns the whole contents of a text file as a string.",
-      "body": "# read_text\n\nReturns the whole contents of a text file as a string.\n\n## Signature\n\n```biolang\nread_text(path) → Str\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns the whole contents of a text file as a string, decompressed when its name ends in .gz.",
+      "body": "# read_text\n\nReturns the whole contents of a text file as a string, decompressed when its name ends in .gz.\n\n## Signature\n\n```biolang\nread_text(path) → Str\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "read_text(path) → Str",
       "example": null,
       "returnType": "Str",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_text read_text(path) → str fs returns the whole contents of a text file as a string."
+      "keywords": "read_text read_text(path) → str fs returns the whole contents of a text file as a string, decompressed when its name ends in .gz."
     },
     {
       "id": "builtin:read_tsv",
@@ -14690,13 +14704,13 @@
       "title": "select",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Keep the named columns, in the order given.",
-      "body": "# select\n\nKeep the named columns, in the order given.\n\n## Signature\n\n```biolang\nselect(table, cols...) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** atLeast, minimum 2",
+      "summary": "Keep the named columns, in the order given, named one by one or in one list.",
+      "body": "# select\n\nKeep the named columns, in the order given, named one by one or in one list.\n\n## Signature\n\n```biolang\nselect(table, cols...) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** atLeast, minimum 2",
       "signature": "select(table, cols...) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "select select(table, cols...) → table table keep the named columns, in the order given."
+      "keywords": "select select(table, cols...) → table table keep the named columns, in the order given, named one by one or in one list."
     },
     {
       "id": "builtin:select_cols",
@@ -16538,13 +16552,13 @@
       "title": "table",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.",
-      "body": "# table\n\nMake a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.\n\nAlso callable as `to_table`.\n\n## Signature\n\n```biolang\ntable(records) → Table\n```\n\n## Example\n\n```biolang\ntable([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.",
+      "body": "# table\n\nMake a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.\n\nAlso callable as `to_table`.\n\n## Signature\n\n```biolang\ntable(records) → Table\n```\n\n## Example\n\n```biolang\ntable([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "table(records) → Table",
       "example": "table([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table",
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "table table(records) → table table make a table from a list of records, or from a record of columns, or from a matrix (its row names, when it has them, become a first column, name). columns keep the order they were written in."
+      "keywords": "table table(records) → table table make a table from a list of records, or from a record of columns, or from a matrix (its row names, when it has them, become a first column, name); a table comes back as it is. columns keep the order they were written in."
     },
     {
       "id": "builtin:table1",
@@ -17070,13 +17084,13 @@
       "title": "to_table",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.",
-      "body": "# to_table\n\nAlias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.\n\n## Signature\n\n```biolang\nto_table(records) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.",
+      "body": "# to_table\n\nAlias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.\n\n## Signature\n\n```biolang\nto_table(records) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "to_table(records) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "to_table to_table(records) → table table alias of `table`. make a table from a list of records, or from a record of columns, or from a matrix (its row names, when it has them, become a first column, name). columns keep the order they were written in."
+      "keywords": "to_table to_table(records) → table table alias of `table`. make a table from a list of records, or from a record of columns, or from a matrix (its row names, when it has them, become a first column, name); a table comes back as it is. columns keep the order they were written in."
     },
     {
       "id": "builtin:tool",
@@ -18316,13 +18330,13 @@
       "title": "vst",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: \"entrez\"} names the column of genes when it holds numbers.",
-      "body": "# vst\n\nVariance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: \"entrez\"} names the column of genes when it holds numbers.\n\n## Signature\n\n```biolang\nvst(counts_or_fit, options?) → Matrix\n```\n\n## Example\n\n```biolang\nvst(counts) |> transpose() |> pca(2)\n```\n\n**Returns:** `Matrix`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {trend: {asymptotic, extra}} uses a curve of its own, such as the one DESeq2 fitted. {gene_col: \"entrez\"} names the column of genes when it holds numbers.",
+      "body": "# vst\n\nVariance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {trend: {asymptotic, extra}} uses a curve of its own, such as the one DESeq2 fitted. {gene_col: \"entrez\"} names the column of genes when it holds numbers.\n\n## Signature\n\n```biolang\nvst(counts_or_fit, options?) → Matrix\n```\n\n## Example\n\n```biolang\nvst(counts) |> transpose() |> pca(2)\n```\n\n**Returns:** `Matrix`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "vst(counts_or_fit, options?) → Matrix",
       "example": "vst(counts) |> transpose() |> pca(2)",
       "returnType": "Matrix",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "vst vst(counts_or_fit, options?) → matrix bio variance-stabilised log2 counts, for pca, clustering and heatmaps: a matrix on which the variance no longer depends on the mean. give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: \"entrez\"} names the column of genes when it holds numbers."
+      "keywords": "vst vst(counts_or_fit, options?) → matrix bio variance-stabilised log2 counts, for pca, clustering and heatmaps: a matrix on which the variance no longer depends on the mean. give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {trend: {asymptotic, extra}} uses a curve of its own, such as the one deseq2 fitted. {gene_col: \"entrez\"} names the column of genes when it holds numbers."
     },
     {
       "id": "builtin:wc",

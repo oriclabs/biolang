@@ -6,7 +6,9 @@
 
 use super::special::*;
 use crate::parallel::Run;
-use crate::stats_ops::{f_distribution_quantile, ln_gamma, normal_cdf, normal_quantile, normal_sf};
+use crate::stats_ops::{
+    chi_square_sf, f_distribution_quantile, ln_gamma, normal_cdf, normal_quantile, normal_sf,
+};
 
 /// The smallest dispersion considered; a gene there varies no more than
 /// Poisson counts do.
@@ -82,6 +84,32 @@ impl Design {
         });
         let raised: f64 = weights.iter().zip(&level).map(|(w, b)| w * b).sum();
         !is_level || raised.abs() < 1e-6
+    }
+
+    /// Whether every column of `other` can be made from these columns.
+    pub fn contains(&self, other: &Design) -> bool {
+        let (m, p) = (self.samples, self.coefficients);
+        let ones = vec![1.0; m];
+        let Some(l) = cholesky(&cross_product(&self.x, &ones, p), p) else {
+            return false;
+        };
+        other.samples == m
+            && (0..other.coefficients).all(|c| {
+                let mut weights = vec![0.0; p];
+                for j in 0..m {
+                    for (sum, x) in weights.iter_mut().zip(self.row(j)) {
+                        *sum += x * other.row(j)[c];
+                    }
+                }
+                cholesky_solve(&l, p, &mut weights);
+                let (mut left, mut whole) = (0.0, 0.0);
+                for j in 0..m {
+                    let made: f64 = self.row(j).iter().zip(&weights).map(|(x, b)| x * b).sum();
+                    left += (other.row(j)[c] - made).powi(2);
+                    whole += other.row(j)[c].powi(2);
+                }
+                left <= 1e-12 * whole
+            })
     }
 
     /// Whether the columns are linearly independent.
@@ -164,6 +192,25 @@ fn log_likelihood(k: &[f64], mu: &[f64], alpha: f64) -> f64 {
         .sum()
 }
 
+/// `log_likelihood(k, more, alpha) - log_likelihood(k, less, alpha)`, sample by
+/// sample. The parts that depend on the counts alone are the same in both and
+/// left out, so the difference keeps its digits where the two likelihoods are
+/// large and nearly equal.
+fn likelihood_gain(k: &[f64], more: &[f64], less: &[f64], alpha: f64) -> f64 {
+    let r = 1.0 / alpha;
+    k.iter()
+        .zip(more.iter().zip(less))
+        .map(|(&k, (&more, &less))| {
+            let step = more - less;
+            let mut term = -(k + r) * (alpha * step / (1.0 + alpha * less)).ln_1p();
+            if k > 0.0 {
+                term += k * (step / less).ln_1p();
+            }
+            term
+        })
+        .sum()
+}
+
 /// What the maximisation of one gene's dispersion needs.
 struct DispersionProblem<'a> {
     k: &'a [f64],
@@ -182,6 +229,91 @@ impl DispersionProblem<'_> {
             None => 0.0,
         };
         log_likelihood(self.k, self.mu, alpha) - half_log_det
+    }
+
+    /// The derivative of `adjusted` by log(alpha).
+    fn slope(&self, log_alpha: f64) -> f64 {
+        let alpha = log_alpha.exp();
+        let r = 1.0 / alpha;
+        let p = self.design.coefficients;
+        let likelihood: f64 = self
+            .k
+            .iter()
+            .zip(self.mu)
+            .map(|(&k, &mu)| {
+                let x = alpha * mu;
+                rising_over_power_slope(k, r) + r * x.ln_1p() - (k + r) * x / (1.0 + x)
+            })
+            .sum();
+        let w: Vec<f64> = self.mu.iter().map(|mu| 1.0 / (1.0 / mu + alpha)).collect();
+        let w2: Vec<f64> = w.iter().map(|w| w * w).collect();
+        let adjustment = match cholesky(&cross_product(&self.design.x, &w, p), p) {
+            Some(l) => {
+                let inverse = cholesky_inverse(&l, p);
+                let change = cross_product(&self.design.x, &w2, p);
+                0.5 * alpha * inverse.iter().zip(&change).map(|(a, b)| a * b).sum::<f64>()
+            }
+            None => 0.0,
+        };
+        likelihood + adjustment
+    }
+
+    /// The peak near `at`, to the last digits. Close to a peak the likelihood
+    /// is flat: comparing its values finds the place to five digits or so, and
+    /// the rest is rounding, which differs between compilers. Its slope is
+    /// steep there and goes through nought at the peak.
+    fn settle(&self, at: f64, low: f64, high: f64, prior: Option<(f64, f64)>) -> f64 {
+        let slope = |a: f64| {
+            self.slope(a) - prior.map_or(0.0, |(centre, variance)| (a - centre) / variance)
+        };
+        let mut width = 1e-5;
+        let (mut left, mut right, mut up, mut down);
+        loop {
+            (left, right) = ((at - width).max(low), (at + width).min(high));
+            (up, down) = (slope(left), slope(right));
+            if up > 0.0 && down < 0.0 {
+                break;
+            }
+            width *= 10.0;
+            if width > 0.2 {
+                // No peak here: the highest place is an end of the range.
+                return at;
+            }
+        }
+        // False position, with the Illinois rule against one side sticking.
+        let mut last = 0;
+        for _ in 0..100 {
+            let mut middle = (left * down - right * up) / (down - up);
+            if !(middle > left && middle < right) {
+                middle = 0.5 * (left + right);
+            }
+            let value = slope(middle);
+            if value == 0.0 || right - left <= 1e-13 * (1.0 + middle.abs()) {
+                return middle;
+            }
+            if value > 0.0 {
+                let moved = middle - left;
+                (left, up) = (middle, value);
+                if last == 1 {
+                    down *= 0.5;
+                }
+                last = 1;
+                if moved <= 1e-14 * (1.0 + middle.abs()) {
+                    return middle;
+                }
+            } else {
+                let moved = right - middle;
+                (right, down) = (middle, value);
+                if last == -1 {
+                    up *= 0.5;
+                }
+                last = -1;
+                if moved <= 1e-14 * (1.0 + middle.abs()) {
+                    return middle;
+                }
+            }
+        }
+        0.5 * (left + right)
     }
 
     /// The peak of the adjusted likelihood reached by going uphill from
@@ -208,7 +340,8 @@ impl DispersionProblem<'_> {
                 break;
             }
         }
-        maximise(&score, (at - STEP).max(low), (at + STEP).min(high), 1e-9)
+        let near = maximise(&score, (at - STEP).max(low), (at + STEP).min(high), 1e-6);
+        self.settle(near, low, high, None)
     }
 
     /// The log dispersion with the highest adjusted likelihood, or
@@ -235,12 +368,13 @@ impl DispersionProblem<'_> {
                 (best, best_score) = (i, value);
             }
         }
-        maximise(
+        let near = maximise(
             &score,
             at(best.saturating_sub(1)),
             at((best + 1).min(STEPS)),
-            1e-9,
-        )
+            1e-6,
+        );
+        self.settle(near, low, high, prior)
     }
 }
 
@@ -303,6 +437,7 @@ fn fit_means(
         }
     };
     let mut converged = false;
+    let mut settling = 0;
     let mut deviance = f64::INFINITY;
     for _ in 0..200 {
         let mu: Vec<f64> = means(&beta).iter().map(|mu| mu.max(MIN_MEAN)).collect();
@@ -314,13 +449,23 @@ fn fit_means(
         if next.iter().any(|b| !b.is_finite() || b.abs() > 30.0) {
             break;
         }
+        let change = next
+            .iter()
+            .zip(&beta)
+            .map(|(new, old)| (new - old).abs())
+            .fold(0.0, f64::max);
         beta = next;
         let mu: Vec<f64> = means(&beta).iter().map(|mu| mu.max(MIN_MEAN)).collect();
         let now = -2.0 * log_likelihood(k, &mu, alpha);
-        if (now - deviance).abs() / (now.abs() + 0.1) < 1e-13 {
-            converged = true;
+        // The deviance stops changing while the last digits of the
+        // coefficients still do, so a few more rounds settle those.
+        if converged && (change < 1e-13 || settling == 20) {
             break;
         }
+        if converged {
+            settling += 1;
+        }
+        converged |= (now - deviance).abs() / (now.abs() + 0.1) < 1e-13;
         deviance = now;
     }
     if !converged {
@@ -414,6 +559,9 @@ pub struct Options {
     pub mean_trend: bool,
     /// Dispersions to use as they are, one for each gene.
     pub dispersions: Option<Vec<f64>>,
+    /// Gene-wise estimates to use instead of searching for them, one for each
+    /// gene; the trend and the shrinkage towards it still follow.
+    pub gene_dispersions: Option<Vec<f64>>,
     /// Replace outlying counts in groups of this many samples or more.
     pub replace_from: Option<usize>,
 }
@@ -424,6 +572,7 @@ impl Default for Options {
             size_factors: None,
             mean_trend: false,
             dispersions: None,
+            gene_dispersions: None,
             replace_from: Some(7),
         }
     }
@@ -478,6 +627,7 @@ fn gene_dispersions(
     s: &[f64],
     design: &Design,
     rows: &[usize],
+    given: Option<&[f64]>,
     run: &Run,
 ) -> Result<(Vec<f64>, Vec<Vec<f64>>), String> {
     let (m, p) = (counts.samples, design.coefficients);
@@ -537,7 +687,9 @@ fn gene_dispersions(
         };
         let mu: Vec<f64> = mu.iter().map(|mu| mu.max(MIN_MEAN)).collect();
         let problem = DispersionProblem { k, mu: &mu, design };
-        let dispersion = if varies {
+        let dispersion = if let Some(given) = given {
+            given[rows[at]].clamp(MIN_DISPERSION, highest)
+        } else if varies {
             problem
                 .climb(start, highest)
                 .exp()
@@ -583,12 +735,21 @@ fn parametric_trend(means: &[f64], dispersions: &[f64]) -> Option<Trend> {
                 t1 += w * x * d;
             }
             let determinant = s0 * s2 - s1 * s1;
-            let next = [
+            let mut next = [
                 (s2 * t0 - s1 * t1) / determinant,
                 (s0 * t1 - s1 * t0) / determinant,
             ];
             if !next.iter().all(|v| v.is_finite()) {
                 return None;
+            }
+            // A step from far away can overshoot to a curve that is negative
+            // for some genes, though the best one is not. Half the step, as
+            // often as it takes, keeps it positive.
+            for _ in 0..60 {
+                if used.iter().all(|(x, _)| next[0] + next[1] * x > 0.0) {
+                    break;
+                }
+                next = [(next[0] + a[0]) / 2.0, (next[1] + a[1]) / 2.0];
             }
             let change = (next[0] - a[0]).abs() + (next[1] - a[1]).abs();
             a = next;
@@ -648,7 +809,7 @@ pub fn trend_only(
         .map(|g| mean(&normalised(counts.row(g), &s)))
         .collect();
     let rows: Vec<usize> = (0..counts.genes).filter(|&g| means[g] > 0.0).collect();
-    let (gene_wise, _) = gene_dispersions(counts, &s, design, &rows, run)?;
+    let (gene_wise, _) = gene_dispersions(counts, &s, design, &rows, None, run)?;
     let (x, d): (Vec<f64>, Vec<f64>) = rows
         .iter()
         .zip(&gene_wise)
@@ -791,7 +952,8 @@ pub fn fit(counts: &Counts, design: &Design, options: &Options, run: &Run) -> Re
         if m <= p {
             return Err(format!("{m} samples and {p} coefficients leave nothing to estimate dispersions from; give dispersions or a smaller design"));
         }
-        let (gene_wise, means) = gene_dispersions(counts, &s, design, &rows, run)?;
+        let given = options.gene_dispersions.as_deref();
+        let (gene_wise, means) = gene_dispersions(counts, &s, design, &rows, given, run)?;
         // An estimate at the lower bound says only that the gene varies no
         // more than Poisson counts do, not where its dispersion lies.
         let usable: Vec<usize> = (0..rows.len())
@@ -1069,7 +1231,8 @@ fn replace_outliers(
         }
     }
     if options.dispersions.is_none() {
-        let (gene_wise, means) = gene_dispersions(&counts, &fit.size_factors, design, &alive, run)?;
+        let (gene_wise, means) =
+            gene_dispersions(&counts, &fit.size_factors, design, &alive, None, run)?;
         for (i, &g) in alive.iter().enumerate() {
             fit.gene_dispersion[g] = gene_wise[i];
             (fit.dispersion[g], fit.dispersion_outlier[g]) = match fit.trend {
@@ -1227,14 +1390,90 @@ pub fn test(fit: &Tested, contrast: &[f64], options: &TestOptions) -> TestResult
             out.p[g] = value;
         }
     }
+    adjust(&mut out, fit.base_mean, options);
+    out
+}
+
+/// Likelihood ratio tests: how much worse the counts fit a `reduced` design,
+/// with the dispersions of the fit. Twice the difference of the
+/// log-likelihoods is chi-squared with as many degrees of freedom as the
+/// reduced design has coefficients fewer. Of the options only `alpha`,
+/// `filter` and `cooks_cutoff` have a say.
+pub fn likelihood_ratio(
+    fit: &Tested,
+    size_factors: &[f64],
+    dispersion: &[f64],
+    reduced: &Design,
+    options: &TestOptions,
+    run: &Run,
+) -> Result<TestResult, String> {
+    let (n, p) = (fit.counts.genes, fit.design.coefficients);
+    if reduced.coefficients >= p {
+        return Err(format!(
+            "the reduced design has {} coefficients and the fit {p}; it must have fewer",
+            reduced.coefficients
+        ));
+    }
+    if !fit.design.contains(reduced) {
+        return Err("the reduced design is not part of the design of the fit: leave terms out of that one and add none".into());
+    }
+    let df = p - reduced.coefficients;
+    let ridge = vec![RIDGE / (LN2 * LN2); reduced.coefficients];
+    let found = run.each(n, |g| {
+        let beta = &fit.beta[g * p..(g + 1) * p];
+        if beta.iter().any(|b| !b.is_finite()) {
+            return None;
+        }
+        let k = fit.counts.row(g);
+        let full: Vec<f64> = (0..fit.design.samples)
+            .map(|j| {
+                let eta: f64 = fit.design.row(j).iter().zip(beta).map(|(x, b)| x * b).sum();
+                (size_factors[j] * (eta * LN2).exp()).max(f64::MIN_POSITIVE)
+            })
+            .collect();
+        let less = fit_means(k, size_factors, reduced, dispersion[g], &ridge, None).mu;
+        Some((2.0 * likelihood_gain(k, &full, &less, dispersion[g])).max(0.0))
+    })?;
+    let mut out = TestResult {
+        change: vec![f64::NAN; n],
+        se: vec![f64::NAN; n],
+        statistic: vec![f64::NAN; n],
+        p: vec![f64::NAN; n],
+        adjusted: vec![f64::NAN; n],
+        status: vec![""; n],
+        filter_threshold: 0.0,
+    };
+    for (g, found) in found.into_iter().enumerate() {
+        let Some(statistic) = found else {
+            out.status[g] = "no counts";
+            continue;
+        };
+        out.statistic[g] = statistic;
+        if options
+            .cooks_cutoff
+            .is_some_and(|cutoff| fit.max_cooks[g] > cutoff)
+        {
+            out.status[g] = "outlier";
+        } else {
+            out.p[g] = chi_square_sf(statistic, df);
+        }
+    }
+    adjust(&mut out, fit.base_mean, options);
+    Ok(out)
+}
+
+/// Leave out genes with a low mean where that finds more, and adjust the
+/// p-values of the others.
+fn adjust(out: &mut TestResult, base_mean: &[f64], options: &TestOptions) {
+    let n = out.p.len();
     if options.filter {
-        out.filter_threshold = filter_threshold(fit.base_mean, &out.p, options.alpha);
+        out.filter_threshold = filter_threshold(base_mean, &out.p, options.alpha);
     }
     let kept: Vec<usize> = (0..n)
-        .filter(|&g| out.p[g].is_finite() && fit.base_mean[g] >= out.filter_threshold)
+        .filter(|&g| out.p[g].is_finite() && base_mean[g] >= out.filter_threshold)
         .collect();
     for g in 0..n {
-        if out.p[g].is_finite() && fit.base_mean[g] < out.filter_threshold {
+        if out.p[g].is_finite() && base_mean[g] < out.filter_threshold {
             out.status[g] = "low mean";
         }
     }
@@ -1242,7 +1481,6 @@ pub fn test(fit: &Tested, contrast: &[f64], options: &TestOptions) -> TestResult
     for (g, value) in kept.into_iter().zip(adjusted) {
         out.adjusted[g] = value;
     }
-    out
 }
 
 /// The samples whose counts bear on a comparison: those with a weight in the
@@ -1341,26 +1579,32 @@ fn filter_threshold(base_mean: &[f64], p: &[f64], alpha: f64) -> f64 {
         .map_or(cutoffs[0], |i| cutoffs[i])
 }
 
-/// A local straight line through the nearest quarter of the points, with
-/// tricube weights, and twice again with points far from it counting less
-/// (Cleveland 1979).
+/// A local straight line through the nearest fifth of the points, with
+/// tricube weights, and three times again with points far from it counting
+/// less (Cleveland 1979), as R's `lowess(x, y, f = 1/5)` does. Weights next to
+/// 1 and 0 are taken as 1 and 0, as there.
 fn smooth(x: &[f64], y: &[f64]) -> Vec<f64> {
     let n = x.len();
-    let near = (n / 4).max(3);
+    let near = (n / 5).max(3);
     let mut trust = vec![1.0; n];
     let mut curve = vec![0.0; n];
-    for round in 0..3 {
+    for round in 0..4 {
         for i in 0..n {
             let mut distance: Vec<f64> = x.iter().map(|v| (v - x[i]).abs()).collect();
             let all = distance.clone();
             distance.sort_by(f64::total_cmp);
-            let reach = distance[near - 1].max(f64::MIN_POSITIVE) * 1.0001;
+            let reach = distance[near - 1].max(f64::MIN_POSITIVE);
             let (mut sw, mut sx, mut sy, mut sxx, mut sxy) = (0.0, 0.0, 0.0, 0.0, 0.0);
             for j in 0..n {
-                if all[j] >= reach {
+                if all[j] > 0.999 * reach {
                     continue;
                 }
-                let w = (1.0 - (all[j] / reach).powi(3)).powi(3) * trust[j];
+                let tricube = if all[j] > 0.001 * reach {
+                    (1.0 - (all[j] / reach).powi(3)).powi(3)
+                } else {
+                    1.0
+                };
+                let w = tricube * trust[j];
                 let d = x[j] - x[i];
                 sw += w;
                 sx += w * d;
@@ -1377,15 +1621,21 @@ fn smooth(x: &[f64], y: &[f64]) -> Vec<f64> {
                 sy / sw
             };
         }
-        if round < 2 {
+        if round < 3 {
             let residuals: Vec<f64> = y.iter().zip(&curve).map(|(y, c)| (y - c).abs()).collect();
             let scale = 6.0 * median(&residuals);
             if scale <= 0.0 {
                 break;
             }
             for j in 0..n {
-                let u = (residuals[j] / scale).min(1.0);
-                trust[j] = (1.0 - u * u).powi(2);
+                let u = residuals[j] / scale;
+                trust[j] = if u > 0.999 {
+                    0.0
+                } else if u > 0.001 {
+                    (1.0 - u * u).powi(2)
+                } else {
+                    1.0
+                };
             }
         }
     }
@@ -1727,6 +1977,143 @@ mod tests {
             samples,
             values,
         }
+    }
+
+    /// Well expressed genes hardly vary and rare ones vary more than the
+    /// curve says, as in study GSE50499: the first step from the start goes
+    /// below 0, and the curve is still there to be found.
+    #[test]
+    fn the_trend_is_found_when_a_step_overshoots() {
+        let means: Vec<f64> = (0..500)
+            .map(|i| 0.3 * 10f64.powf(5.5 * i as f64 / 499.0))
+            .collect();
+        let dispersions: Vec<f64> = means
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let rare = if *m < 3.0 { 2.0 } else { 1.0 };
+                (0.0016 + 1.47 / m) * rare * [0.6, 1.0, 1.4][i % 3]
+            })
+            .collect();
+        match parametric_trend(&means, &dispersions) {
+            Some(Trend::Parametric { asymptotic, extra }) => {
+                assert!((asymptotic - 1.49116e-3).abs() < 1e-7, "{asymptotic}");
+                assert!((extra - 1.944710).abs() < 1e-5, "{extra}");
+            }
+            other => panic!("no curve: {other:?}"),
+        }
+    }
+
+    /// The peaks by mpmath with 40 digits. Every computer and compiler must
+    /// find them to nearly all digits, or the SDKs give different results.
+    #[test]
+    fn the_dispersion_is_the_peak_to_the_last_digits() {
+        let x = [[1.0, 1.0, 0.0]; 2]
+            .iter()
+            .chain(&[[1.0, 0.0, 1.0]; 3])
+            .chain(&[[1.0, 0.0, 0.0]; 3])
+            .flatten()
+            .copied()
+            .collect();
+        let design = Design {
+            samples: 8,
+            coefficients: 3,
+            x,
+        };
+        let genes = [
+            (
+                [
+                    1596.0, 1044.0, 71279.0, 65140.0, 31998.0, 1733.0, 1476.0, 1366.0,
+                ],
+                -2.3913427781347091,
+                0.9064443332947565,
+            ),
+            (
+                [16.0, 9.0, 1.0, 0.0, 0.0, 6.0, 7.0, 3.0],
+                -3.1737991844062296,
+                0.023453898791325772,
+            ),
+            (
+                [
+                    4309.0, 2674.0, 3301.0, 2799.0, 2215.0, 2702.0, 2322.0, 1677.0,
+                ],
+                -2.8122673809237116,
+                0.88406878765407978,
+            ),
+        ];
+        for (k, peak, slope_before) in genes {
+            let mean = |a: usize, b: usize| k[a..b].iter().sum::<f64>() / (b - a) as f64;
+            let (kd, oe, control) = (mean(0, 2), mean(2, 5), mean(5, 8));
+            let mu: Vec<f64> = [kd, kd, oe, oe, oe, control, control, control]
+                .iter()
+                .map(|mu: &f64| mu.max(MIN_MEAN))
+                .collect();
+            let problem = DispersionProblem {
+                k: &k,
+                mu: &mu,
+                design: &design,
+            };
+            for start in [0.001, 0.05, 0.5] {
+                let found = problem.climb(start, 10.0);
+                assert!((found - peak).abs() < 1e-11, "{start}: {found} {peak}");
+            }
+            let found = problem.maximum(10.0, None);
+            assert!((found - peak).abs() < 1e-11, "{found} {peak}");
+            let slope = problem.slope(peak - 0.3);
+            assert!((slope - slope_before).abs() < 1e-11, "{slope}");
+        }
+    }
+
+    /// R 4.5.2: lowess(x, y, f = 1/5)$y, with one point far off.
+    #[test]
+    fn smooth_is_the_lowess_of_r() {
+        let x: Vec<f64> = (0..50).map(|i| i as f64 / 49.0).collect();
+        let y: Vec<f64> = (0..50)
+            .map(|i| {
+                let t = i as f64;
+                let off = if i == 17 { 40.0 } else { 0.0 };
+                100.0 + 3.0 * t - 0.09 * t * t + (t * t * 0.7) % 5.0 + off
+            })
+            .collect();
+        let curve = smooth(&x, &y);
+        for (i, want) in [
+            (0, 101.026130139038),
+            (1, 103.796206707649),
+            (9, 121.771504631973),
+            (16, 127.203467504526),
+            (17, 127.079047108530),
+            (18, 126.903010067254),
+            (30, 110.923963967640),
+            (48, 38.057481925101),
+            (49, 32.572304857839),
+        ] {
+            assert!((curve[i] - want).abs() < 1e-8, "{i}: {} {want}", curve[i]);
+        }
+    }
+
+    /// The gain of the likelihood ratio test is the difference of the two
+    /// likelihoods, and nought where the means are the same, also for counts
+    /// so large that the likelihoods themselves have lost those digits.
+    #[test]
+    fn the_likelihood_gain_is_the_difference_without_its_loss() {
+        let k = [3.0, 0.0, 12.0, 7.0];
+        let (more, less) = ([2.5, 0.4, 11.0, 8.0], [4.0, 1.0, 9.0, 7.5]);
+        let gain = likelihood_gain(&k, &more, &less, 0.2);
+        let difference = log_likelihood(&k, &more, 0.2) - log_likelihood(&k, &less, 0.2);
+        assert!((gain - difference).abs() < 1e-12, "{gain} {difference}");
+        let big = [2.0e6, 3.1e6, 2.9e6];
+        assert_eq!(likelihood_gain(&big, &big, &big, 0.01), 0.0);
+        let near: Vec<f64> = big.iter().map(|m| m * (1.0 + 1e-9)).collect();
+        // The exact gain, to first order: the sum of k e - (k + r) a m e / (1 + a m).
+        let want: f64 = big
+            .iter()
+            .map(|&m| m * 1e-9 - (m + 100.0) * 0.01 * m * 1e-9 / (1.0 + 0.01 * m))
+            .sum();
+        let gain = likelihood_gain(&big, &near, &big, 0.01);
+        assert!(
+            (gain - want).abs() < 1e-9 * want.abs() + 1e-12,
+            "{gain} {want}"
+        );
     }
 
     #[test]

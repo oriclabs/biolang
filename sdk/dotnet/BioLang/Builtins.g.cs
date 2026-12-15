@@ -2118,7 +2118,7 @@ public sealed partial class Session
     public double Cor(JsonNode? list1, JsonNode? list2) =>
         ReturnType.Float("cor", InvokeBuiltin("cor", 2, [list1, list2]));
 
-    /// <summary>Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix.</summary>
+    /// <summary>Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides.</summary>
     /// <remarks>
     /// <para>BioLang: <c>cor_matrix(matrix) → Matrix</c></para>
     /// </remarks>
@@ -2226,7 +2226,7 @@ public sealed partial class Session
     public long CountWhere(JsonNode? collection, JsonNode? field, JsonNode? op, JsonNode? value) =>
         ReturnType.Int("count_where", InvokeBuiltin("count_where", 4, [collection, field, op, value]));
 
-    /// <summary>Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix.</summary>
+    /// <summary>Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides.</summary>
     /// <remarks>
     /// <para>BioLang: <c>cov_matrix(matrix) → Matrix</c></para>
     /// </remarks>
@@ -6420,7 +6420,7 @@ public sealed partial class Session
     public JsonNode? Last(JsonNode? collection) =>
         InvokeBuiltin("last", 1, [collection]);
 
-    /// <summary>Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.</summary>
+    /// <summary>Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.</summary>
     /// <remarks>
     /// <para>BioLang: <c>layered_plot(table, opts?) -&gt; Str (SVG) | Record</c></para>
     /// <code>
@@ -7592,7 +7592,7 @@ public sealed partial class Session
     public long N50(JsonNode? lengths) =>
         ReturnType.Int("n50", InvokeBuiltin("n50", 1, [lengths]));
 
-    /// <summary>Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber &amp; Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().</summary>
+    /// <summary>Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber &amp; Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as DESeq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().</summary>
     /// <remarks>
     /// <para>BioLang: <c>nb_fit(counts, design, options?) → Record</c></para>
     /// <code>
@@ -7622,7 +7622,7 @@ public sealed partial class Session
     public JsonObject NbShrink(JsonNode? fit, JsonNode? coefficient, JsonNode? options = null) =>
         ReturnType.Record("nb_shrink", InvokeBuiltin("nb_shrink", 2, [fit, coefficient, options]));
 
-    /// <summary>Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "control"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.</summary>
+    /// <summary>Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "control"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. {reduced: design}, with a model_matrix() that leaves terms out, instead makes a likelihood ratio test of all of those at once, for a factor with more than two levels or a time course; its `results` have no log2fc and se. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.</summary>
     /// <remarks>
     /// <para>BioLang: <c>nb_test(fit, contrast, options?) → Record</c></para>
     /// <code>
@@ -8627,12 +8627,12 @@ public sealed partial class Session
     public JsonObject Pca(JsonNode? data, JsonNode? nComponents = null) =>
         ReturnType.Record("pca", InvokeBuiltin("pca", 1, [data, nComponents]));
 
-    /// <summary>Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil</c></para>
+    /// <para>BioLang: <c>pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}.</param>
+    /// <param name="options">Optional: a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}.</param>
     /// <returns>The value (Str (SVG) | Record | Nil), in the wire format.</returns>
     public JsonNode? PcaPlot(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("pca_plot", 1, [data, options]);
@@ -10102,7 +10102,7 @@ public sealed partial class Session
     public Table ReadGff(JsonNode? path, JsonNode? region = null) =>
         ReturnType.Table("read_gff", InvokeBuiltin("read_gff", 1, [path, region]));
 
-    /// <summary>Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column.</summary>
+    /// <summary>Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column. A file compressed as .gz is read too.</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_gmt(path) → Map</c></para>
     /// </remarks>
@@ -10110,6 +10110,16 @@ public sealed partial class Session
     /// <returns>The value (Map), in the wire format.</returns>
     public JsonNode? ReadGmt(JsonNode? path) =>
         InvokeBuiltin("read_gmt", 1, [path]);
+
+    /// <summary>Reads a GTF file, also one compressed as .gz, into a List of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a Record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a List. read_gff() gives a Table with the attributes as text.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>read_gtf(path) → List[Record]</c></para>
+    /// </remarks>
+    /// <param name="path">Required.</param>
+    /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ReadGtf(JsonNode? path) =>
+        ReturnType.List("read_gtf", InvokeBuiltin("read_gtf", 1, [path]));
 
     /// <summary>Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files anndata wrote before 0.7 (compound obs and var) read too.</summary>
     /// <remarks>
@@ -10158,7 +10168,7 @@ public sealed partial class Session
     public Table ReadLengthHist(JsonNode? lengths, JsonNode? bins = null) =>
         ReturnType.Table("read_length_hist", InvokeBuiltin("read_length_hist", 1, [lengths, bins]));
 
-    /// <summary>Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF).</summary>
+    /// <summary>Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF). A file compressed as .gz is read too.</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_lines(path) → List[Str]</c></para>
     /// </remarks>
@@ -10287,7 +10297,7 @@ public sealed partial class Session
     public Table ReadStructure(JsonNode? path, JsonNode? options = null) =>
         ReturnType.Table("read_structure", InvokeBuiltin("read_structure", 1, [path, options]));
 
-    /// <summary>Returns the whole contents of a text file as a string.</summary>
+    /// <summary>Returns the whole contents of a text file as a string, decompressed when its name ends in .gz.</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_text(path) → Str</c></para>
     /// </remarks>
@@ -11354,7 +11364,7 @@ public sealed partial class Session
     public Table SecondaryStructure(JsonNode? atoms) =>
         ReturnType.Table("secondary_structure", InvokeBuiltin("secondary_structure", 1, [atoms]));
 
-    /// <summary>Keep the named columns, in the order given.</summary>
+    /// <summary>Keep the named columns, in the order given, named one by one or in one list.</summary>
     /// <remarks>
     /// <para>BioLang: <c>select(table, cols...) → Table</c></para>
     /// </remarks>
@@ -12942,7 +12952,7 @@ public sealed partial class Session
     public JsonNode? SymmetricDifference(JsonNode? set1, JsonNode? set2) =>
         InvokeBuiltin("symmetric_difference", 2, [set1, set2]);
 
-    /// <summary>Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.</summary>
+    /// <summary>Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.</summary>
     /// <remarks>
     /// <para>BioLang: <c>table(records) → Table</c></para>
     /// <code>
@@ -13342,7 +13352,7 @@ public sealed partial class Session
     public string ToStringBuiltin(JsonNode? value) =>
         ReturnType.Str("to_string", InvokeBuiltin("to_string", 1, [value]));
 
-    /// <summary>Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.</summary>
+    /// <summary>Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.</summary>
     /// <remarks>
     /// <para>BioLang: <c>to_table(records) → Table</c></para>
     /// </remarks>
@@ -14345,7 +14355,7 @@ public sealed partial class Session
     public JsonNode? VolcanoPlot(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("volcano_plot", 1, [data, options]);
 
-    /// <summary>Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: "entrez"} names the column of genes when it holds numbers.</summary>
+    /// <summary>Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {trend: {asymptotic, extra}} uses a curve of its own, such as the one DESeq2 fitted. {gene_col: "entrez"} names the column of genes when it holds numbers.</summary>
     /// <remarks>
     /// <para>BioLang: <c>vst(counts_or_fit, options?) → Matrix</c></para>
     /// <code>

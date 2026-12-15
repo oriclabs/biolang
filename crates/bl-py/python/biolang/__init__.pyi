@@ -1034,7 +1034,7 @@ def cor(list1: Any, list2: Any, /, **named: Any) -> float:
 def cor_matrix(matrix: Any, /, **named: Any) -> Any:
     """cor_matrix(matrix) → Matrix
 
-    Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix."""
+    Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides."""
 
 def cor_test(x: Any, y: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """cor_test(x, y, options?) → Record
@@ -1084,7 +1084,7 @@ def count_where(collection: Any, field: Any, op: Any, value: Any, /, **named: An
 def cov_matrix(matrix: Any, /, **named: Any) -> Any:
     """cov_matrix(matrix) → Matrix
 
-    Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix."""
+    Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides."""
 
 def coverage(tree_or_intervals: Any, chrom: Any = ..., start: Any = ..., end: Any = ..., /, **named: Any) -> Any:
     """coverage(tree_or_intervals, chrom?, start?, end?) → Table|Nil
@@ -3134,7 +3134,7 @@ def last(collection: Any, /, **named: Any) -> Any:
 def layered_plot(table: Any, opts: Any = ..., /, **named: Any) -> Any:
     """layered_plot(table, opts?) -> Str (SVG) | Record
 
-    Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
+    Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
 
     Example (BioLang):
 
@@ -3709,7 +3709,7 @@ def n50(lengths: Any, /, **named: Any) -> int:
 def nb_fit(counts: Any, design: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """nb_fit(counts, design, options?) → Record
 
-    Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
+    Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as DESeq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
 
     Example (BioLang):
 
@@ -3727,7 +3727,7 @@ def nb_shrink(fit: Any, coefficient: Any, options: Any = ..., /, **named: Any) -
 def nb_test(fit: Any, contrast: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """nb_test(fit, contrast, options?) → Record
 
-    Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "control"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.
+    Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "control"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. {reduced: design}, with a model_matrix() that leaves terms out, instead makes a likelihood ratio test of all of those at once, for a factor with more than two levels or a time course; its `results` have no log2fc and se. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.
 
     Example (BioLang):
 
@@ -4241,9 +4241,9 @@ def pca(data: Any, n_components: Any = ..., /, **named: Any) -> Dict[str, Any]:
         pca(matrix([[1,2],[3,4],[5,6]]), 2)  # → PCA result"""
 
 def pca_plot(data: Any, options: Any = ..., /, **named: Any) -> Any:
-    """pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil
+    """pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil
 
-    Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record."""
+    Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record."""
 
 def pchisq(x: Any, df: Any, /, **named: Any) -> float:
     """pchisq(x, df) → Float
@@ -4948,7 +4948,12 @@ def read_gff(path: Any, region: Any = ..., /, **named: Any) -> Table:
 def read_gmt(path: Any, /, **named: Any) -> Any:
     """read_gmt(path) → Map
 
-    Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column."""
+    Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column. A file compressed as .gz is read too."""
+
+def read_gtf(path: Any, /, **named: Any) -> List[Dict[str, Any]]:
+    """read_gtf(path) → List[Record]
+
+    Reads a GTF file, also one compressed as .gz, into a List of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a Record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a List. read_gff() gives a Table with the attributes as text."""
 
 def read_h5ad(path: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """read_h5ad(path, options?) → Record (matrix, obs, var, layers, obsm, raw)
@@ -4981,7 +4986,7 @@ def read_length_hist(lengths: Any, bins: Any = ..., /, **named: Any) -> Table:
 def read_lines(path: Any, /, **named: Any) -> List[str]:
     """read_lines(path) → List[Str]
 
-    Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF)."""
+    Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF). A file compressed as .gz is read too."""
 
 def read_maf(path: Any, /, **named: Any) -> Table:
     """read_maf(path) → Table
@@ -5046,7 +5051,7 @@ def read_structure(path: Any, options: Any = ..., /, **named: Any) -> Table:
 def read_text(path: Any, /, **named: Any) -> str:
     """read_text(path) → Str
 
-    Returns the whole contents of a text file as a string."""
+    Returns the whole contents of a text file as a string, decompressed when its name ends in .gz."""
 
 def read_tsv(path: Any, options: Any = ..., /, **named: Any) -> Table:
     """read_tsv(path, options?) → Table
@@ -5557,7 +5562,7 @@ def secondary_structure(atoms: Any, /, **named: Any) -> Table:
 def select(table: Any, cols: Any, /, *more: Any, **named: Any) -> Table:
     """select(table, cols...) → Table
 
-    Keep the named columns, in the order given."""
+    Keep the named columns, in the order given, named one by one or in one list."""
 
 def select_cols(matrix: Any, indices: Any, /, **named: Any) -> Any:
     """select_cols(matrix, indices) → Matrix|SparseMatrix|List
@@ -6418,7 +6423,7 @@ def symmetric_difference(set1: Any, set2: Any, /, **named: Any) -> Any:
 def table(records: Any, /, **named: Any) -> Table:
     """table(records) → Table
 
-    Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
+    Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.
 
     Example (BioLang):
 
@@ -6625,7 +6630,7 @@ def to_string(value: Any, /, **named: Any) -> str:
 def to_table(records: Any, /, **named: Any) -> Table:
     """to_table(records) → Table
 
-    Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in."""
+    Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in."""
 
 def tool(name: Any, cmd: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """tool(name, cmd, {mount, workdir, env}?) → Record{stdout, stderr, exit_code}
@@ -7147,7 +7152,7 @@ def volcano_plot(data: Any, options: Any = ..., /, **named: Any) -> Any:
 def vst(counts_or_fit: Any, options: Any = ..., /, **named: Any) -> Any:
     """vst(counts_or_fit, options?) → Matrix
 
-    Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: "entrez"} names the column of genes when it holds numbers.
+    Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {trend: {asymptotic, extra}} uses a curve of its own, such as the one DESeq2 fitted. {gene_col: "entrez"} names the column of genes when it holds numbers.
 
     Example (BioLang):
 

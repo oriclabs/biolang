@@ -1303,7 +1303,7 @@ export interface BioLangBuiltins {
    */
   cor(list1: unknown, list2: unknown): BioJsValue;
   /**
-   * Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix.
+   * Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides.
    *
    * BioLang: `cor_matrix(matrix) → Matrix`
    */
@@ -1364,7 +1364,7 @@ export interface BioLangBuiltins {
    */
   countWhere(collection: unknown, field: unknown, op: unknown, value: unknown): BioJsValue;
   /**
-   * Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix.
+   * Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides.
    *
    * BioLang: `cov_matrix(matrix) → Matrix`
    */
@@ -3944,7 +3944,7 @@ export interface BioLangBuiltins {
    */
   last(collection: unknown): BioJsValue;
   /**
-   * Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
+   * Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
    *
    * BioLang: `layered_plot(table, opts?) -> Str (SVG) | Record`
    *
@@ -4668,7 +4668,7 @@ export interface BioLangBuiltins {
    */
   n50(lengths: unknown): BioJsValue;
   /**
-   * Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
+   * Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as DESeq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
    *
    * BioLang: `nb_fit(counts, design, options?) → Record`
    *
@@ -4690,7 +4690,7 @@ export interface BioLangBuiltins {
    */
   nbShrink(fit: unknown, coefficient: unknown, options?: unknown): BioJsValue;
   /**
-   * Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "control"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.
+   * Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "control"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. {reduced: design}, with a model_matrix() that leaves terms out, instead makes a likelihood ratio test of all of those at once, for a factor with more than two levels or a time course; its `results` have no log2fc and se. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.
    *
    * BioLang: `nb_test(fit, contrast, options?) → Record`
    *
@@ -5323,10 +5323,10 @@ export interface BioLangBuiltins {
    */
   pca(data: unknown, nComponents?: unknown): BioJsValue;
   /**
-   * Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
+   * Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
    *
-   * BioLang: `pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil`
-   * @param options Optional: a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}.
+   * BioLang: `pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil`
+   * @param options Optional: a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}.
    */
   pcaPlot(data: unknown, options?: unknown): BioJsValue;
   /**
@@ -6234,11 +6234,17 @@ export interface BioLangBuiltins {
    */
   readGff(path: unknown, region?: unknown): BioJsValue;
   /**
-   * Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column.
+   * Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column. A file compressed as .gz is read too.
    *
    * BioLang: `read_gmt(path) → Map`
    */
   readGmt(path: unknown): BioJsValue;
+  /**
+   * Reads a GTF file, also one compressed as .gz, into a List of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a Record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a List. read_gff() gives a Table with the attributes as text.
+   *
+   * BioLang: `read_gtf(path) → List[Record]`
+   */
+  readGtf(path: unknown): BioJsValue;
   /**
    * Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files anndata wrote before 0.7 (compound obs and var) read too.
    *
@@ -6274,7 +6280,7 @@ export interface BioLangBuiltins {
    */
   readLengthHist(lengths: unknown, bins?: unknown): BioJsValue;
   /**
-   * Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF).
+   * Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF). A file compressed as .gz is read too.
    *
    * BioLang: `read_lines(path) → List[Str]`
    */
@@ -6356,7 +6362,7 @@ export interface BioLangBuiltins {
    */
   readStructure(path: unknown, options?: unknown): BioJsValue;
   /**
-   * Returns the whole contents of a text file as a string.
+   * Returns the whole contents of a text file as a string, decompressed when its name ends in .gz.
    *
    * BioLang: `read_text(path) → Str`
    */
@@ -7015,7 +7021,7 @@ export interface BioLangBuiltins {
    */
   secondaryStructure(atoms: unknown): BioJsValue;
   /**
-   * Keep the named columns, in the order given.
+   * Keep the named columns, in the order given, named one by one or in one list.
    *
    * BioLang: `select(table, cols...) → Table`
    * @param more Any number more.
@@ -8078,7 +8084,7 @@ export interface BioLangBuiltins {
    */
   symmetricDifference(set1: unknown, set2: unknown): BioJsValue;
   /**
-   * Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
+   * Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.
    *
    * BioLang: `table(records) → Table`
    *
@@ -8332,7 +8338,7 @@ export interface BioLangBuiltins {
    */
   toStringBuiltin(value: unknown): BioJsValue;
   /**
-   * Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
+   * Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.
    *
    * BioLang: `to_table(records) → Table`
    */
@@ -8987,7 +8993,7 @@ export interface BioLangBuiltins {
    */
   volcanoPlot(data: unknown, options?: unknown): BioJsValue;
   /**
-   * Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: "entrez"} names the column of genes when it holds numbers.
+   * Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {trend: {asymptotic, extra}} uses a curve of its own, such as the one DESeq2 fitted. {gene_col: "entrez"} names the column of genes when it holds numbers.
    *
    * BioLang: `vst(counts_or_fit, options?) → Matrix`
    *
@@ -10132,6 +10138,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["readGenbank", "read_genbank", 1, 1],
   ["readGff", "read_gff", 1, 2],
   ["readGmt", "read_gmt", 1, 1],
+  ["readGtf", "read_gtf", 1, 1],
   ["readH5ad", "read_h5ad", 1, 2],
   ["readHmmer", "read_hmmer", 1, 1],
   ["readJson", "read_json", 1, 1],

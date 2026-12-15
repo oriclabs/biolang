@@ -11,6 +11,26 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `nb_fit(counts, design, {gene_dispersions: ...})` starts from given gene-wise
+  estimates, such as DESeq2's, and still fits the curve and shrinks towards it.
+  Given DESeq2's estimates, the curve is DESeq2's to six digits.
+- `select(t, ["a", "b"])` takes the names in one list as well as one by one,
+  and `to_table()` of a table gives it back.
+- `layered_plot(t, {y_scale: "log10"})` draws a log y axis, as `x_scale` does
+  for x: for a dispersion plot, say. Values of 0 or below are left out and
+  counted, and very small or large powers of ten are written as `1e-8`.
+- JavaScript: a matrix reads the same whether it is small or held in
+  BioLang's memory as a handle: both have `rowNames`, `columnNames`, `shape`,
+  `toFloat64Array()` and `toArrays()` (its rows as arrays of numbers).
+- `vst(counts, {trend: {asymptotic, extra}})` uses a dispersion curve of its own,
+  such as the one DESeq2 fitted. With DESeq2's curve its values are DESeq2's.
+- `read_gtf()` works in every package, not only in JavaScript: a GTF file as
+  records whose attributes are a record too, such as `{gene_id, gene_name}`.
+  An attribute given twice, as `tag` often is, has the list of its values.
+- `read_text()`, `read_lines()` and `read_gmt()` read files compressed as `.gz`,
+  as the other readers do.
+- `read_csv()` and `read_tsv()` read a compressed table from a web address, such
+  as the `.txt.gz` files of GEO.
 - JavaScript has nearly all the functions of the other packages: 1,227 of 1,316,
   where 1.9.1 has 1,084. New are reading a region of a BAM, VCF, BED, GFF or
   FASTA file, indexes, `bgzip`, CRAM and bigWig, trimming and filtering reads
@@ -36,6 +56,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `msi_score()` compares the lengths of short repeats in a tumor BAM with those
   in its normal, as MSIsensor does, and gives the percent that differ.
   `microsatellites()` finds the repeats in a FASTA file.
+
+- `nb_test(fit, {reduced: design})` makes a likelihood ratio test: which genes
+  fit a design with terms left out worse. Use it for a factor with more than two
+  levels, or for a time course.
 
 - `trim_quality()` trims a read, its sequence together with its quality, and
   every read of a table. `mean_phred()`, `min_phred()`, `max_phred()`,
@@ -110,6 +134,8 @@ them:
 
 ### Changed
 
+- A log axis of `layered_plot()` is marked at whole powers of ten, every second
+  or third when it spans many, and writes them all as `1e-8` once one needs it.
 - `par_map()` and `par_filter()` hand each thread the next item when it is
   done with one, so items that take long no longer hold up a whole share of the
   list. When several items fail, the error is that of the first in the list.
@@ -123,6 +149,39 @@ them:
 
 ### Fixed
 
+- `pca_plot(t, {precomputed: true})` no longer labels its axes "PC1 (0.0%)":
+  without `pc1_variance_percent` and `pc2_variance_percent`, which it now
+  documents, an axis says only "PC1".
+- `cor_matrix()` and `cov_matrix()` keep the names of the columns, on both
+  the rows and the columns, so a table of a correlation says which sample
+  is which. They came back as V1, V2, ...
+- `nb_test(fit, {reduced: ...})` lost digits of the statistic where the two
+  likelihoods are large: it is now the difference sample by sample, so the
+  packages give the same value to nine digits.
+- In JavaScript, `read_csv()` and `read_tsv()` could not read `.gz` files, and
+  `{stream: true}` could not read any file.
+- `read_csv()` and `read_tsv()` stopped at 10 MB when reading from a web address.
+- A GTF value with a `;` between its quotes was cut at the `;`, also in
+  `parse_gff_attributes()`.
+- **`nb_fit()` missed most changed genes in some studies.** The curve of the
+  dispersion over the mean was given up when its first step went below 0, and
+  one average dispersion was used for every gene. In study GSE50499 it found 672
+  genes where DESeq2 finds 6,511; now it finds 6,468, all of them DESeq2's. Run an analysis again if
+  its `notes` say "the dispersions do not follow the curve". `vst()` uses the
+  same curve.
+- `nb_test()` leaves out genes with a low mean at the same mean as DESeq2. The
+  curve that decides it was smoothed over more points than there. With DESeq2's
+  dispersions both now find the same genes.
+- **`pca()` on a table or a list stopped too early** when two components explain
+  nearly the same share: later scores were up to 5% off. It now gives what
+  R's `prcomp` gives. A matrix gets the same fields as a table (`scores`,
+  `loadings`, `mean`), besides its own `components` and `transformed`, and a
+  matrix with many more features than samples no longer needs much memory.
+- `nb_fit()`, `nb_test()` and `nb_shrink()` gave slightly different numbers, from
+  the 5th digit on, in builds made by different compilers, such as `bl` and the
+  R package. The search for a gene's dispersion now goes on to the last digits.
+- `nb_fit()` takes the dispersions of an earlier fit also when some genes have
+  no counts.
 - `resume_checkpoint()` is described and typed as giving the saved value. The
   help and the types said text.
 - `kaplan_meier()` and `cox_ph()` take events written as 1.0 and 0.0, as every

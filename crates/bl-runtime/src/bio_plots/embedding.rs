@@ -219,12 +219,12 @@ pub(super) fn render_pca_scores_svg(
         .get("x_label")
         .and_then(Value::as_str)
         .map(str::to_string)
-        .unwrap_or_else(|| format!("PC1 ({pct1:.1}%)"));
+        .unwrap_or_else(|| axis_name("PC1", pct1));
     let y_label = opts
         .get("y_label")
         .and_then(Value::as_str)
         .map(str::to_string)
-        .unwrap_or_else(|| format!("PC2 ({pct2:.1}%)"));
+        .unwrap_or_else(|| axis_name("PC2", pct2));
     canvas.draw_x_axis(
         &Scale {
             domain: xr,
@@ -249,8 +249,13 @@ pub(super) fn render_pca_scores_svg(
     canvas.draw_title(&title);
     canvas.draw_subtitle(get_opt_str(opts, "subtitle", ""));
     canvas.draw_caption(get_opt_str(opts, "caption", ""));
+    let shares = if pct1.is_finite() && pct2.is_finite() {
+        format!("; PC1 explains {pct1:.1}% and PC2 explains {pct2:.1}% of total variance")
+    } else {
+        String::new()
+    };
     canvas.set_accessible_description(format!(
-        "PCA score plot with {} rendered of {} observations; PC1 explains {pct1:.1}% and PC2 explains {pct2:.1}% of total variance.",
+        "PCA score plot with {} rendered of {} observations{shares}.",
         finite_rows.len(),
         pc1.len().min(pc2.len())
     ));
@@ -339,8 +344,8 @@ pub(super) fn pca_plot_spec_value(
                             "title".into(),
                             Value::Str(get_opt_str(opts, "title", "PCA Plot").into()),
                         ),
-                        ("pc1_variance_percent".into(), Value::Float(pct1)),
-                        ("pc2_variance_percent".into(), Value::Float(pct2)),
+                        ("pc1_variance_percent".into(), share_value(pct1)),
+                        ("pc2_variance_percent".into(), share_value(pct2)),
                         ("has_groups".into(), Value::Bool(labels.is_some())),
                         ("has_labels".into(), Value::Bool(row_names.is_some())),
                         ("raster".into(), Value::Bool(raster.enabled)),
@@ -458,7 +463,7 @@ pub(crate) fn render_pca_plot_spec_value(
     };
     let pct1 = options
         .get("pc1_variance_percent")
-        .and_then(Value::as_float)
+        .and_then(share_of)
         .ok_or_else(|| {
             BioLangError::runtime(
                 ErrorKind::TypeError,
@@ -468,7 +473,7 @@ pub(crate) fn render_pca_plot_spec_value(
         })?;
     let pct2 = options
         .get("pc2_variance_percent")
-        .and_then(Value::as_float)
+        .and_then(share_of)
         .ok_or_else(|| {
             BioLangError::runtime(
                 ErrorKind::TypeError,
@@ -577,8 +582,10 @@ pub(super) fn builtin_pca_plot(args: Vec<Value>) -> Result<Value> {
             }
             _ => crate::plot::row_names(&args[0], &opts, "pca_plot")?,
         };
-        let pct1 = get_opt_f64(&opts, "pc1_variance_percent", 0.0);
-        let pct2 = get_opt_f64(&opts, "pc2_variance_percent", 0.0);
+        // Scores made elsewhere come without their shares of the variance
+        // unless they are given; an axis then says only which component it is.
+        let pct1 = get_opt_f64(&opts, "pc1_variance_percent", f64::NAN);
+        let pct2 = get_opt_f64(&opts, "pc2_variance_percent", f64::NAN);
         if fmt == "svg" {
             return render_pca_scores_svg(
                 &pc1,
@@ -1994,3 +2001,29 @@ pub(super) fn builtin_umap_plot(args: Vec<Value>) -> Result<Value> {
 }
 
 // ── coverage_track ───────────────────────────────────────────────
+
+/// "PC1 (72.1%)", or "PC1" when the share of the variance is not known.
+fn axis_name(component: &str, percent: f64) -> String {
+    if percent.is_finite() {
+        format!("{component} ({percent:.1}%)")
+    } else {
+        component.to_string()
+    }
+}
+
+/// A share of the variance in a plot spec: nil when it is not known.
+fn share_value(percent: f64) -> Value {
+    if percent.is_finite() {
+        Value::Float(percent)
+    } else {
+        Value::Nil
+    }
+}
+
+/// A share of the variance read back from a plot spec, where nil means not known.
+fn share_of(value: &Value) -> Option<f64> {
+    match value {
+        Value::Nil => Some(f64::NAN),
+        other => other.as_float(),
+    }
+}

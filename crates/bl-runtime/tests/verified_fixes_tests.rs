@@ -129,3 +129,115 @@ write_bedgraph(t, "{path}")"#
     );
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// Text, lines, gene sets and GTF files compressed as .gz read as they do
+/// uncompressed; a semicolon inside a GTF value stays in it.
+#[test]
+fn compressed_text_files_read_as_plain_ones() {
+    use std::io::Write;
+    let dir = std::env::temp_dir().join(format!("bl-gz-text-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let files = [
+        ("a.txt", "x\ny\n"),
+        ("a.gmt", "SET\tabout it\tTP53\tBRCA1\n"),
+        (
+            "a.gtf",
+            "chr1\ts\tgene\t1\t9\t.\t+\t.\tgene_id \"g1\"; note \"a; b\"; tag \"basic\"; tag \"MANE\";\n",
+        ),
+    ];
+    for (name, text) in files {
+        std::fs::write(dir.join(name), text).unwrap();
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), Default::default());
+        gz.write_all(text.as_bytes()).unwrap();
+        std::fs::write(dir.join(format!("{name}.gz")), gz.finish().unwrap()).unwrap();
+    }
+    let path = |name: &str| dir.join(name).display().to_string().replace('\\', "/");
+    for call in ["read_text", "read_lines", "read_gmt", "read_gtf"] {
+        let file = match call {
+            "read_gmt" => "a.gmt",
+            "read_gtf" => "a.gtf",
+            _ => "a.txt",
+        };
+        let plain = run(&format!("str({call}(\"{}\"))", path(file)));
+        let packed = run(&format!("str({call}(\"{}.gz\"))", path(file)));
+        assert_eq!(plain.to_string(), packed.to_string(), "{call}");
+    }
+    let attributes = run(&format!(
+        "read_gtf(\"{}\") |> first() |> |r| str(r.attributes)",
+        path("a.gtf")
+    ));
+    let want = run("str({gene_id: \"g1\", note: \"a; b\", tag: [\"basic\", \"MANE\"]})");
+    assert_eq!(attributes.to_string(), want.to_string());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A correlation or covariance matrix has a row and a column for each column
+/// of its input, under that column's name; a table of it keeps the names.
+#[test]
+fn correlation_keeps_the_names_of_the_columns() {
+    let m = "matrix_from_table(table({a: [1.0, 2.0, 4.0], b: [2.0, 1.0, 0.5], c: [3.0, 3.5, 5.0]}), [\"a\", \"b\", \"c\"])";
+    for call in ["cor_matrix", "cov_matrix"] {
+        let names = run(&format!(
+            "let t = to_table({call}({m}))\nstr([t.name, columns(t)])"
+        ));
+        assert_eq!(
+            names.to_string(),
+            run("str([[\"a\", \"b\", \"c\"], [\"name\", \"a\", \"b\", \"c\"]])").to_string(),
+            "{call}"
+        );
+    }
+    let value = run(&format!(
+        "to_table(cor_matrix({m})) |> filter(|r| r.name == \"a\") |> first() |> |r| r.b"
+    ));
+    assert_eq!(
+        value.to_string(),
+        run(&format!("matrix_at(cor_matrix({m}), 0, 1)")).to_string()
+    );
+}
+
+#[test]
+fn select_takes_its_names_in_a_list_too() {
+    let t = "table({a: [1, 2], b: [3, 4], c: [5, 6]})";
+    let one_by_one = run(&format!("str(select({t}, \"c\", \"a\"))"));
+    let listed = run(&format!("str(select({t}, [\"c\", \"a\"]))"));
+    assert_eq!(one_by_one.to_string(), listed.to_string());
+    assert_eq!(
+        run(&format!("columns(select({t}, [\"c\", \"a\"]))")).to_string(),
+        run("[\"c\", \"a\"]").to_string()
+    );
+    assert!(try_run(&format!("select({t}, [\"c\", 1])")).is_err());
+}
+
+#[test]
+fn a_table_is_already_a_table() {
+    let t = "table({a: [1, 2], b: [3, 4]})";
+    assert_eq!(
+        run(&format!("str(to_table({t}))")).to_string(),
+        run(&format!("str({t})")).to_string()
+    );
+}
+
+#[test]
+fn precomputed_scores_do_not_claim_a_share_of_nothing() {
+    let t = "table({sample: [\"a\", \"b\", \"c\"], PC1: [1.0, -2.0, 1.0], PC2: [0.5, 0.0, -0.5]})";
+    let plain = run(&format!("pca_plot({t}, {{precomputed: true}})")).to_string();
+    assert!(!plain.contains("0.0%"), "{plain}");
+    assert!(
+        plain.contains(">PC1<") && plain.contains(">PC2<"),
+        "{plain}"
+    );
+    let given = run(&format!(
+        "pca_plot({t}, {{precomputed: true, pc1_variance_percent: 72.1, pc2_variance_percent: 23.8}})"
+    ))
+    .to_string();
+    assert!(
+        given.contains("PC1 (72.1%)") && given.contains("PC2 (23.8%)"),
+        "{given}"
+    );
+    // A spec keeps an unknown share as nil, and draws the same as the plot.
+    let spec = run(&format!(
+        "render_plot(pca_plot({t}, {{precomputed: true, format: \"spec\"}}))"
+    ))
+    .to_string();
+    assert_eq!(spec, plain);
+}

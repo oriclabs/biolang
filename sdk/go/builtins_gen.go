@@ -1871,7 +1871,7 @@ func (s *Session) Cor(list1 any, list2 any) (float64, error) {
 	return asFloat("cor")(s.Call("cor", list1, list2))
 }
 
-// CorMatrix calls the BioLang builtin cor_matrix. Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix.
+// CorMatrix calls the BioLang builtin cor_matrix. Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides.
 //
 //	cor_matrix(matrix) → Matrix
 func (s *Session) CorMatrix(matrix any) (any, error) {
@@ -1959,7 +1959,7 @@ func (s *Session) CountWhere(collection any, field any, op any, value any) (int6
 	return asInt("count_where")(s.Call("count_where", collection, field, op, value))
 }
 
-// CovMatrix calls the BioLang builtin cov_matrix. Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix.
+// CovMatrix calls the BioLang builtin cov_matrix. Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides.
 //
 //	cov_matrix(matrix) → Matrix
 func (s *Session) CovMatrix(matrix any) (any, error) {
@@ -5655,7 +5655,7 @@ func (s *Session) Last(collection any) (any, error) {
 	return s.Call("last", collection)
 }
 
-// LayeredPlot calls the BioLang builtin layered_plot. Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
+// LayeredPlot calls the BioLang builtin layered_plot. Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
 //
 //	layered_plot(table, opts?) -> Str (SVG) | Record
 //
@@ -6682,7 +6682,7 @@ func (s *Session) N50(lengths any) (int64, error) {
 	return asInt("n50")(s.Call("n50", lengths))
 }
 
-// NbFit calls the BioLang builtin nb_fit. Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
+// NbFit calls the BioLang builtin nb_fit. Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as DESeq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
 //
 //	nb_fit(counts, design, options?) → Record
 //
@@ -6712,7 +6712,7 @@ func (s *Session) NbShrink(fit any, coefficient any, options ...any) (map[string
 	return asRecord("nb_shrink")(s.Call("nb_shrink", append([]any{fit, coefficient}, options...)...))
 }
 
-// NbTest calls the BioLang builtin nb_test. Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "control"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.
+// NbTest calls the BioLang builtin nb_test. Wald test of one contrast of an nb_fit(): a coefficient's name, {factor: "group", level: "treated", versus: "control"} (the reference when versus is left out), {coefficient: weight} or a list of weights. `results` has log2fc, se, stat, pvalue, padj and status for each gene. {reduced: design}, with a model_matrix() that leaves terms out, instead makes a likelihood ratio test of all of those at once, for a factor with more than two levels or a time course; its `results` have no log2fc and se. Genes with a count far off the fit (Cook's distance) get no p-value, and genes with a low mean are left out of the adjustment where that finds more. With two or three samples a group more of the genes found are false than alpha says, as with DESeq2. Options: threshold (log2) with alternative "two_sided", "greater", "less" or "within"; alpha (0.1), filter, cooks. A gene with no counts in either compared group can show a small log2fc with a very large se, and p near 1.
 //
 //	nb_test(fit, contrast, options?) → Record
 //
@@ -7612,11 +7612,11 @@ func (s *Session) Pca(data any, nComponents ...any) (map[string]any, error) {
 	return asRecord("pca")(s.Call("pca", append([]any{data}, nComponents...)...))
 }
 
-// PcaPlot calls the BioLang builtin pca_plot. Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
+// PcaPlot calls the BioLang builtin pca_plot. Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
 //
-//	pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil
+//	pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil
 //
-// options is optional (a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}): pass one value or none.
+// options is optional (a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}): pass one value or none.
 func (s *Session) PcaPlot(data any, options ...any) (any, error) {
 	return s.Call("pca_plot", append([]any{data}, options...)...)
 }
@@ -8923,11 +8923,20 @@ func (s *Session) ReadGff(path any, region ...any) (Table, error) {
 	return asTable("read_gff")(s.Call("read_gff", append([]any{path}, region...)...))
 }
 
-// ReadGmt calls the BioLang builtin read_gmt. Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column.
+// ReadGmt calls the BioLang builtin read_gmt. Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column. A file compressed as .gz is read too.
 //
 //	read_gmt(path) → Map
 func (s *Session) ReadGmt(path any) (any, error) {
 	return s.Call("read_gmt", path)
+}
+
+// ReadGtf calls the BioLang builtin read_gtf. Reads a GTF file, also one compressed as .gz, into a List of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a Record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a List. read_gff() gives a Table with the attributes as text.
+//
+//	read_gtf(path) → List[Record]
+//
+// Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadGtf(path any) ([]any, error) {
+	return asList("read_gtf")(s.Call("read_gtf", path))
 }
 
 // ReadH5ad calls the BioLang builtin read_h5ad. Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files anndata wrote before 0.7 (compound obs and var) read too.
@@ -8976,7 +8985,7 @@ func (s *Session) ReadLengthHist(lengths any, bins ...any) (Table, error) {
 	return asTable("read_length_hist")(s.Call("read_length_hist", append([]any{lengths}, bins...)...))
 }
 
-// ReadLines calls the BioLang builtin read_lines. Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF).
+// ReadLines calls the BioLang builtin read_lines. Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF). A file compressed as .gz is read too.
 //
 //	read_lines(path) → List[Str]
 //
@@ -9097,7 +9106,7 @@ func (s *Session) ReadStructure(path any, options ...any) (Table, error) {
 	return asTable("read_structure")(s.Call("read_structure", append([]any{path}, options...)...))
 }
 
-// ReadText calls the BioLang builtin read_text. Returns the whole contents of a text file as a string.
+// ReadText calls the BioLang builtin read_text. Returns the whole contents of a text file as a string, decompressed when its name ends in .gz.
 //
 //	read_text(path) → Str
 //
@@ -10038,7 +10047,7 @@ func (s *Session) SecondaryStructure(atoms any) (Table, error) {
 	return asTable("secondary_structure")(s.Call("secondary_structure", atoms))
 }
 
-// Select calls the BioLang builtin select. Keep the named columns, in the order given.
+// Select calls the BioLang builtin select. Keep the named columns, in the order given, named one by one or in one list.
 //
 //	select(table, cols...) → Table
 //
@@ -11511,7 +11520,7 @@ func (s *Session) SymmetricDifference(set1 any, set2 any) (any, error) {
 	return s.Call("symmetric_difference", set1, set2)
 }
 
-// Table calls the BioLang builtin table. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
+// Table calls the BioLang builtin table. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.
 //
 //	table(records) → Table
 //
@@ -11864,7 +11873,7 @@ func (s *Session) ToString(value any) (string, error) {
 	return asStr("to_string")(s.Call("to_string", value))
 }
 
-// ToTable calls the BioLang builtin to_table. Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
+// ToTable calls the BioLang builtin to_table. Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.
 //
 //	to_table(records) → Table
 //
@@ -12784,7 +12793,7 @@ func (s *Session) VolcanoPlot(data any, options ...any) (any, error) {
 	return s.Call("volcano_plot", append([]any{data}, options...)...)
 }
 
-// Vst calls the BioLang builtin vst. Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: "entrez"} names the column of genes when it holds numbers.
+// Vst calls the BioLang builtin vst. Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {trend: {asymptotic, extra}} uses a curve of its own, such as the one DESeq2 fitted. {gene_col: "entrez"} names the column of genes when it holds numbers.
 //
 //	vst(counts_or_fit, options?) → Matrix
 //

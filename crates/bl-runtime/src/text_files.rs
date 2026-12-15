@@ -59,6 +59,44 @@ impl Iterator for TextLines {
     }
 }
 
+/// Whether a file is compressed, by its name.
+pub(crate) fn compressed(path: &str) -> bool {
+    path.ends_with(".gz") || path.ends_with(".bgz")
+}
+
+/// A file open for reading, decompressed if its name says it is compressed.
+pub(crate) fn open(path: &str) -> std::io::Result<Box<dyn BufRead + Send>> {
+    let file = std::io::BufReader::new(bl_core::disk::File::open(path)?);
+    #[cfg(feature = "files")]
+    if compressed(path) {
+        let decoder = flate2::read::MultiGzDecoder::new(file);
+        return Ok(Box::new(std::io::BufReader::new(decoder)));
+    }
+    Ok(Box::new(file))
+}
+
+/// Everything a decompressor gives, as text. The size of the compressed file
+/// says little about it, so there must be memory for each piece.
+pub(crate) fn read_all(
+    mut reader: impl BufRead,
+    what: &str,
+    failed: impl Fn(std::io::Error) -> BioLangError,
+) -> Result<String> {
+    let mut bytes = Vec::new();
+    loop {
+        let piece = reader.fill_buf().map_err(&failed)?;
+        if piece.is_empty() {
+            break;
+        }
+        bl_core::memory::room_for(&mut bytes, piece.len(), what)?;
+        bytes.extend_from_slice(piece);
+        let count = piece.len();
+        reader.consume(count);
+    }
+    String::from_utf8(bytes)
+        .map_err(|e| failed(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))
+}
+
 // ── Arguments, options and values ────────────────────────────────────
 
 pub(crate) fn type_error(func: &str, message: impl std::fmt::Display) -> BioLangError {

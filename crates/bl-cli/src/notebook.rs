@@ -586,6 +586,7 @@ fn collect_data_files(source: &str, notebook_path: &str) -> Vec<(String, String)
         "read_vcf",
         "read_bed",
         "read_gff",
+        "read_gtf",
         "csv",
         "tsv",
         "fasta",
