@@ -8627,12 +8627,12 @@ public sealed partial class Session
     public JsonObject Pca(JsonNode? data, JsonNode? nComponents = null) =>
         ReturnType.Record("pca", InvokeBuiltin("pca", 1, [data, nComponents]));
 
-    /// <summary>Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil</c></para>
+    /// <para>BioLang: <c>pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, title, theme, palette, names, name_col, format}.</param>
+    /// <param name="options">Optional: a record of options, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}.</param>
     /// <returns>The value (Str (SVG) | Record | Nil), in the wire format.</returns>
     public JsonNode? PcaPlot(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("pca_plot", 1, [data, options]);
