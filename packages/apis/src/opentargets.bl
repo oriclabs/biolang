@@ -130,9 +130,16 @@ fn association_records(rows) {
     })
 }
 
+# The highest of a row's per-datatype scores. 1.9 took the first, and Open
+# Targets lists them in no fixed order, so the value changed between runs.
 fn first_score(scores) {
     if type(scores) != "List" || len(scores) == 0 { return 0.0 }
-    float_or_zero(at(scores[0], "score"))
+    let best = 0.0
+    for s in scores {
+        let value = float_or_zero(at(s, "score"))
+        if value > best { best = value }
+    }
+    best
 }
 
 fn associations(gene_id, max = 20) {

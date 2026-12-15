@@ -268,7 +268,7 @@ fn gtex_eqtls(gencode_id, tissue)       { gtex.eqtls(gencode_id, tissue) }
 ## Fetches an Open Targets target by Ensembl gene ID (e.g. ENSG00000141510) and returns its approved symbol and name, biotype, chromosome and description.
 ## -> Record{id, approved_symbol, approved_name, biotype, chromosome, description}
 fn ot_target(ensembl_id)                 { opentargets.target(ensembl_id) }
-## Returns up to `max` (default 20) Open Targets disease associations for a target (Ensembl gene ID), highest score first, as records {disease_id, disease_name, score, datatypes_score}.
+## Returns up to `max` (default 20) Open Targets disease associations for a target (Ensembl gene ID), highest score first, as records {disease_id, disease_name, score, datatypes_score}, the last the highest of its per-datatype scores.
 ## -> List[Record]
 fn ot_associations(ensembl_id, max = 20) { opentargets.associations(ensembl_id, max) }
 ## Returns known drugs for an Open Targets target (Ensembl gene ID) as records {id, name, molecule_type, max_phase, max_stage, indication}; max_phase is 0-4 with approval counted as 4.

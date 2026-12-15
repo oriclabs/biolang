@@ -167,10 +167,13 @@ fn text_or_number(v, key) {
     nil
 }
 
+# ClinVar moved the classification from `clinical_significance` into one
+# block per kind (see `classification`); 1.9 read only the old field, so
+# every current record came back with nil here.
 fn lookup_significance(data) {
-    let sig = at(data, "clinical_significance")
-    let described = at(sig, "description")
+    let described = at(classification(data), "description")
     if type(described) == "Str" { return described }
+    let sig = at(data, "clinical_significance")
     if type(sig) == "Str" { sig } else { nil }
 }
 
@@ -180,7 +183,8 @@ fn lookup_gene(data) {
         let symbols = []
         for g in genes {
             let s = at(g, "symbol")
-            if type(s) == "Str" { symbols = symbols + [s] }
+            # A gene is listed once per location: each symbol once.
+            if type(s) == "Str" && !contains(symbols, s) { symbols = symbols + [s] }
         }
         if len(symbols) == 1 { return symbols[0] }
         if len(symbols) > 1 { return symbols }
@@ -189,18 +193,12 @@ fn lookup_gene(data) {
 }
 
 fn lookup_conditions(data) {
-    let listed = at(data, "trait_set")
-    if type(listed) != "List" { return nil }
-    let names = []
-    for t in listed {
-        let name = at(t, "trait_name")
-        if type(name) == "Str" { names = names + [name] }
-    }
+    let names = conditions_of(data, classification(data))
     if len(names) == 0 { nil } else { names }
 }
 
 fn lookup_record(id, data) {
-    let review = at(at(data, "clinical_significance"), "review_status")
+    let review = at(classification(data), "review_status")
     {
         id: id,
         title: text_or_number(data, "title"),
