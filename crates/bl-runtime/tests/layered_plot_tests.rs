@@ -997,3 +997,86 @@ fn review_fixes_for_bar_density_and_base() {
     };
     assert!(top > 0. && top < 0.1, "{top}");
 }
+
+/// The panel's rectangle in theme_grey's panel grey: x, y, width, height.
+fn panel(out: &str) -> (f64, f64, f64, f64) {
+    let at = out.find("fill='#EBEBEB'").expect("a grey panel");
+    let start = out[..at].rfind("<rect").unwrap();
+    let get = |k: &str| -> f64 {
+        let tag = &out[start..at];
+        let from = tag.find(&format!(" {k}='")).unwrap() + k.len() + 3;
+        tag[from..].split('\'').next().unwrap().parse().unwrap()
+    };
+    (get("x"), get("y"), get("width"), get("height"))
+}
+
+#[test]
+fn minimal_theme_turned_ticks_fixed_ratio_and_named_colours() {
+    // theme_minimal: no border, ticks or strip fill, unlike theme_bw.
+    let bw = svg(json!({"x":"dose","y":"response","theme":"bw"}));
+    let minimal = svg(json!({"x":"dose","y":"response","theme":"minimal"}));
+    assert!(bw.contains("#333333") && !minimal.contains("#333333"));
+    // Tick labels turned as element_text(angle = 45, hjust = 1).
+    let turned = svg(json!({"x":"arm","y":"response","x_tick_angle":45,"x_tick_hjust":1}));
+    assert!(turned.contains("rotate(-45)' text-anchor='end'"));
+    // coord_fixed: a unit of y as long as a unit of x; y spans 6, x 20.
+    let (_, _, w, h) = panel(&svg(json!({"x":"dose","y":"response","coord_fixed":true})));
+    assert!((h / w - 6. / 20.).abs() < 1e-9, "{w} {h}");
+    let (_, _, w, h) = panel(&svg(json!({"x":"dose","y":"response","coord_fixed":2})));
+    assert!((h / w - 12. / 20.).abs() < 1e-9, "{w} {h}");
+    // Colours named for levels; a level not named is grey50.
+    let named = svg(json!({"x":"dose","y":"response","color_by":"arm","palette":{"arm-0":"#FF0000"}}));
+    assert!(named.contains("#FF0000") && named.contains("#7F7F7F"));
+    // A numeric colour runs through viridis when it is the palette.
+    let viridis = svg(json!({"x":"dose","y":"response","color_by":"dose","palette":"viridis"}));
+    assert!(viridis.contains("rgb(68,1,84)") && viridis.contains("rgb(253,231,37)"));
+    // geom_point(size = 5): a radius of 7.9 pixels.
+    let big = svg(json!({"x":"dose","y":"response","layers":[{"geom":"point","size":5}]}));
+    assert!(big.contains("r='7.90"), "{}", &big[..200]);
+    // Wide y labels push the panel right, as ggplot sizes the axis.
+    let (left, _, _, _) = panel(&svg(json!({"x":"dose","y":"response"})));
+    let (wide, _, _, _) = panel(&svg(json!({"x":"dose","y":"response","y_breaks":[2, 4, 100000]})));
+    assert_eq!(left, 47.);
+    assert!(wide > 60., "{wide}");
+}
+
+#[test]
+fn hex_layers_and_layers_with_their_own_data() {
+    // 21 points in hexagons a bins-th of the range wide: every row counted once.
+    let d = run(json!({"x":"dose","y":"response","layers":[{"geom":"hex","bins":5}],"format":"data"}));
+    let layer = &items(field(&items(field(&d, "panels"))[0], "layers"))[0];
+    let hexes = match field(layer, "hexes") {
+        Value::Table(t) => t.clone(),
+        _ => panic!("expected a table of hexagons"),
+    };
+    let total: f64 = hexes.rows.iter().map(|r| match &r[2] { Value::Float(v) => *v, _ => 0. }).sum();
+    assert_eq!(total, 21.);
+    // The count on a log scale takes a colourbar titled count.
+    let out = svg(json!({"x":"dose","y":"response","fill_scale":"log","layers":[{"geom":"hex","bins":5}]}));
+    assert!(out.contains("<polygon") && out.contains(">count<"));
+    // A layer's own table: its rows are drawn by it alone.
+    let own = Value::Table(Table::new(
+        vec!["dose".into(), "response".into()],
+        vec![
+            vec![Value::Float(1.), Value::Float(100.)],
+            vec![Value::Float(21.), Value::Float(100.)],
+        ],
+    ));
+    let mut second = match value(json!({"geom":"point"})) {
+        Value::Record(r) => r.as_ref().clone(),
+        _ => unreachable!(),
+    };
+    second.insert("data".into(), own);
+    let mut o = match value(json!({"x":"dose","y":"response","format":"data"})) {
+        Value::Record(r) => r.as_ref().clone(),
+        _ => unreachable!(),
+    };
+    o.insert(
+        "layers".into(),
+        Value::List(vec![value(json!({"geom":"point"})), Value::Record(second.into())].into()),
+    );
+    let d = call_plot_builtin("layered_plot", vec![table(), Value::Record(o.into())]).unwrap();
+    let layers = items(field(&items(field(&d, "panels"))[0], "layers"));
+    assert_eq!(items(field(&layers[0], "points")).len(), 21);
+    assert_eq!(items(field(&layers[1], "points")).len(), 2);
+}

@@ -21,6 +21,18 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `clustered_heatmap` takes pheatmap's colours with `colors: "rdylbu"`, the same 100 as R's, and `column_label_angle: 90` for upright column names; with `row_labels_side: "right"` it is laid out as pheatmap's.
 - `pca_plot(t, {palette: "ggplot"})` gives the groups ggplot's colours in sorted order, as ggplot and DESeq2's `plotPCA` do.
 - `dispersion_plot(fit)` draws the dispersions of what `nb_fit` returns as DESeq2's `plotDispEsts` does: each gene's own estimate in black, the curve in red, the final values in blue, and circled the genes that kept their own.
+- `layered_plot` draws the course plots of bioc-rnaseq as ggplot does:
+  `theme: "minimal"`, `coord_fixed`, bottom tick labels turned with
+  `x_tick_angle`, `x_tick_hjust` and `x_tick_vjust`, colours named for each
+  level by a Record palette, and viridis or cividis for a numeric colour.
+  A point layer's `size` is now ggplot's size. The y axis widens for wide
+  tick labels instead of running them into its title, a numeric legend's
+  labels share their decimals (35.0, not 35) and its width allows for its
+  title, and tick labels stay fixed where R's format() keeps them so
+  (-50000 is as wide as 100000). `{geom: "hex", bins}` counts points in
+  hexagons as geom_hex does, with the same cells and counts as hexbin,
+  coloured by count on a log scale with `fill_scale: "log"`, and a layer can
+  take its own table as `data`, as meanSdPlot draws its running median.
 - `layered_plot` counts and estimates as ggplot does: `{geom: "bar"}` counts
   the rows of each category (geom_bar), stacked by fill or colour, and
   `{geom: "density"}` draws a Gaussian kernel density estimate for each group

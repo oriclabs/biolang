@@ -211,6 +211,9 @@ impl Mapping {
 }
 struct Layer {
     geom: String,
+    /// The rows of the joined table that are this layer's: the plot's own, or
+    /// those of the table given as its `data`.
+    own: (usize, usize),
     color: String,
     fill: String,
     color_by: Option<Mapping>,
@@ -275,6 +278,9 @@ fn reference_line(geom: &str) -> bool {
     ["abline", "hline", "vline"].contains(&geom)
 }
 impl Layer {
+    fn owns(&self, row: usize) -> bool {
+        row >= self.own.0 && row < self.own.1
+    }
     fn new(t: &Table, global: &Options, local: &Options, missing: &str) -> Result<Self> {
         let mut o = global.clone();
         o.extend(local.clone());
@@ -288,6 +294,13 @@ impl Layer {
             }
         }
         let geom = string(local, "geom", "point")?.to_string();
+        let own = match local.get("_rows") {
+            Some(Value::List(v)) if v.len() == 2 => (
+                finite(&v[0]).unwrap_or(0.) as usize,
+                finite(&v[1]).unwrap_or(0.) as usize,
+            ),
+            _ => (0, usize::MAX),
+        };
         if ![
             "point",
             "jitter",
@@ -299,6 +312,7 @@ impl Layer {
             "boxplot",
             "violin",
             "col",
+            "hex",
             "abline",
             "hline",
             "vline",
@@ -320,7 +334,18 @@ impl Layer {
             )));
         }
         let alpha = number(&o, "alpha", 1.)?;
-        let size = number(&o, "size", 2.7)?;
+        // A point's size as ggplot's: size * .pt plus half the stroke makes the
+        // font size, and a filled circle's radius is 0.375 of it; at 100 pixels
+        // an inch, geom_point's usual 1.5 is a radius of 2.7.
+        let size = if o.contains_key("size") {
+            let s = number(&o, "size", 1.5)?;
+            if !(s > 0.) || !s.is_finite() {
+                return Err(err("a layer's size must be a positive number"));
+            }
+            0.375 * (s * 72.27 / 25.4 + 0.5 * 96. / 25.4 / 2.) * 100. / 72.
+        } else {
+            2.7
+        };
         // Canvas width is global; geometry width is deliberately layer-local.
         // Bars and violins take ggplot's 0.9 of a category, boxes 0.75.
         let base = string(&o, "theme", "grey")? == "base";
@@ -491,6 +516,7 @@ impl Layer {
             steps: steps as usize,
             bandwidth,
             trim: boolean(&o, "trim", true)?,
+            own,
             density_scale,
         })
     }
@@ -525,7 +551,36 @@ struct Curve {
     row: usize,
     points: Vec<(f64, f64)>,
 }
+/// One hexagon of a hex layer: its centre, its first row and how many rows fell in it.
+#[derive(Clone)]
+struct Hex {
+    row: usize,
+    x: f64,
+    y: f64,
+    count: f64,
+}
+/// What the hexagons of a plot share: their width and height in data units,
+/// the range of their counts, and whether the count is coloured on a log scale.
+struct HexScale {
+    size: (f64, f64),
+    counts: (f64, f64),
+    log: bool,
+    legend: Mapping,
+}
+impl HexScale {
+    /// Where a count stands between the fewest and the most, on the fill's scale.
+    fn share(&self, count: f64) -> f64 {
+        let f = |v: f64| if self.log { v.ln() } else { v };
+        let (lo, hi) = (f(self.counts.0), f(self.counts.1));
+        if hi > lo {
+            (f(count) - lo) / (hi - lo)
+        } else {
+            0.5
+        }
+    }
+}
 struct Geometry {
+    hexes: Vec<Hex>,
     bars: Vec<Bar>,
     points: Vec<Point>,
     groups: Vec<Group>,
@@ -550,6 +605,12 @@ struct Chart<'a> {
     yd: (f64, f64),
     missing: String,
     palette: Vec<String>,
+    /// Colours given by name, as scale_colour_manual(values = c(a = ...)).
+    named_colours: Option<Vec<(String, String)>>,
+    /// The CIELAB stops a numeric colour runs through, low to high.
+    ramp: Vec<[f64; 3]>,
+    /// The hexagons' shared size and count scale, when there are hex layers.
+    hex: Option<HexScale>,
     shapes: Vec<String>,
     facet: bool,
     columns: usize,
@@ -584,6 +645,7 @@ fn domain(
     key: &str,
     log: bool,
     extra: &[f64],
+    trains: &[bool],
 ) -> Result<(f64, f64)> {
     let transform = |v: f64| if log { v.log10() } else { v };
     let expand = expansion(o, &key[..1])?;
@@ -607,7 +669,9 @@ fn domain(
         let vals: Vec<_> = t
             .rows
             .iter()
-            .filter_map(|r| col.and_then(|c| finite(&r[c])))
+            .zip(trains)
+            .filter(|(_, trains)| **trains)
+            .filter_map(|(r, _)| col.and_then(|c| finite(&r[c])))
             .filter(|v| !log || *v > 0.)
             .map(transform)
             .chain(extra.iter().copied().filter(|v| v.is_finite()))
@@ -804,6 +868,77 @@ fn counted_only(o: &Options) -> bool {
 /// of bins the first is centred on the smallest value and the bins are
 /// (max - min) / (bins - 1) wide; with a binwidth they start from a multiple of
 /// it, offset by half a bin.
+/// The hexagons of stat_bin_hex, by the hexagon binning of Carr et al.
+/// (JASA, 1987): bounds a whole number of bins wide around the points, two
+/// lattices of centres offset by half a bin, and each point counted in the
+/// nearer centre, where a step up counts three times a step across.
+fn hex_cells(points: &[(usize, f64, f64)], size: (f64, f64)) -> Vec<Hex> {
+    if points.is_empty() {
+        return vec![];
+    }
+    let bounds = |v: &mut dyn Iterator<Item = f64>, w: f64| {
+        let (lo, hi) = v.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(x), b.max(x)));
+        ((lo / w).floor() * w - 1e-6, (hi / w).ceil() * w + 1e-6)
+    };
+    let xb = bounds(&mut points.iter().map(|p| p.1), size.0);
+    let yb = bounds(&mut points.iter().map(|p| p.2), size.1);
+    let xbins = (xb.1 - xb.0) / size.0;
+    let ybins = (yb.1 - yb.0) / size.1;
+    // Lattice units: one across is a bin's width, one up is √3 bins' height.
+    let c1 = xbins / (xb.1 - xb.0);
+    let c2 = ybins / ((yb.1 - yb.0) * 3f64.sqrt());
+    let mut cells: std::collections::BTreeMap<(i64, i64, i64), (usize, f64)> = Default::default();
+    for &(row, x, y) in points {
+        let (sx, sy) = (c1 * (x - xb.0), c2 * (y - yb.0));
+        let (j1, i1) = ((sx + 0.5).floor(), (sy + 0.5).floor());
+        let (j2, i2) = (sx.floor(), sy.floor());
+        let d1 = (sx - j1).powi(2) + 3. * (sy - i1).powi(2);
+        let d2 = (sx - j2 - 0.5).powi(2) + 3. * (sy - i2 - 0.5).powi(2);
+        // Rows of centres from the bottom: lattice one on even rows, two on odd.
+        let key = if d1 <= d2 {
+            (2 * i1 as i64, j1 as i64, 0)
+        } else {
+            (2 * i2 as i64 + 1, j2 as i64, 1)
+        };
+        let cell = cells.entry(key).or_insert((row, 0.));
+        cell.1 += 1.;
+    }
+    cells
+        .into_iter()
+        .map(|((r, j, lattice), (row, count))| {
+            let half = lattice as f64 * 0.5;
+            Hex {
+                row,
+                x: xb.0 + (j as f64 + half) / c1,
+                y: yb.0 + (r as f64 / 2.) / c2,
+                count,
+            }
+        })
+        .collect()
+}
+/// Breaks for a natural-log colour scale, as scales::breaks_log(5, base = e):
+/// whole powers, as few apart as still leave three within the range.
+fn log_breaks(lo: f64, hi: f64) -> Vec<f64> {
+    let (a, b) = (lo.ln(), hi.ln());
+    let (min, max) = (a.floor(), b.ceil());
+    if min == max {
+        return vec![min.exp()];
+    }
+    let n = 5.;
+    let mut by = ((max - min) / n).floor() + 1.;
+    loop {
+        let breaks: Vec<f64> = (0..)
+            .map(|k| min + k as f64 * by)
+            .take_while(|v| *v <= max + 1e-9)
+            .map(f64::exp)
+            .collect();
+        let inside = breaks.iter().filter(|v| **v >= lo && **v <= hi).count() as f64;
+        if inside >= n - 2. || by <= 1. {
+            return breaks;
+        }
+        by -= 1.;
+    }
+}
 fn bin_breaks(values: &[f64], bins: usize, binwidth: Option<f64>) -> Vec<f64> {
     if values.is_empty() {
         return vec![];
@@ -1077,6 +1212,9 @@ impl<'a> Chart<'a> {
                 }
             }
         }
+        if layers.iter().any(|l| l.geom == "hex") && (categorical || x_log || y_log || counted) {
+            return Err(err("a hex layer needs numeric x and y on linear scales"));
+        }
         if layers.iter().any(|l| l.geom == "bar") && !counted {
             return Err(err("a bar layer counts its x values: leave y unset"));
         }
@@ -1105,6 +1243,20 @@ impl<'a> Chart<'a> {
         // before training its scales: the stacks and zero are part of the range.
         let mut bars = vec![];
         let mut curves = vec![];
+        let mut hexes = vec![];
+        // Hexagons are a bins-th of the scales' range wide and high, as
+        // stat_bin_hex sizes them over every layer's x and y.
+        let span = |c: usize| {
+            let v: Vec<f64> = t.rows.iter().filter_map(|r| finite(&r[c])).collect();
+            let (lo, hi) = col_range(&v);
+            if hi > lo {
+                hi - lo
+            } else {
+                1.
+            }
+        };
+        let hex_bins = layers.iter().find(|l| l.geom == "hex").map(|l| l.bins as f64);
+        let hex_size = hex_bins.map(|bins| (span(xc) / bins, span(yc) / bins));
         for name in &facet_levels {
             let rows: Vec<_> = t
                 .rows
@@ -1117,6 +1269,7 @@ impl<'a> Chart<'a> {
                     .iter()
                     .enumerate()
                     .map(|(li, l)| {
+                        let rows: Vec<_> = rows.iter().filter(|(i, _)| l.owns(*i)).copied().collect();
                         if l.geom == "col" {
                             stack(t, &rows, l, &categories, xc, yc, &missing)
                         } else if l.geom == "bar" {
@@ -1129,11 +1282,29 @@ impl<'a> Chart<'a> {
                     })
                     .collect::<Vec<_>>(),
             );
+            hexes.push(
+                layers
+                    .iter()
+                    .map(|l| match hex_size {
+                        Some(size) if l.geom == "hex" => {
+                            let points: Vec<(usize, f64, f64)> = rows
+                                .iter()
+                                .filter(|(i, _)| l.owns(*i))
+                                .filter_map(|(i, r)| Some((*i, finite(&r[xc])?, finite(&r[yc])?)))
+                                .collect();
+                            hex_cells(&points, size)
+                        }
+                        _ => vec![],
+                    })
+                    .collect::<Vec<_>>(),
+            );
             curves.push(
                 layers
                     .iter()
                     .map(|l| {
                         if l.geom == "density" {
+                            let rows: Vec<_> =
+                                rows.iter().filter(|(i, _)| l.owns(*i)).copied().collect();
                             densities(t, &rows, l, x_range, xc, &missing)
                         } else {
                             (vec![], 0)
@@ -1163,6 +1334,10 @@ impl<'a> Chart<'a> {
                 }
             }
         }
+        for h in hexes.iter().flatten().flatten() {
+            x_extra.push(h.x);
+            y_extra.push(h.y);
+        }
         for c in curves.iter().flatten().flat_map(|(c, _)| c) {
             y_extra.push(0.);
             y_extra.extend(c.points.iter().map(|p| p.1));
@@ -1173,6 +1348,11 @@ impl<'a> Chart<'a> {
                 x_extra.extend([b.x - half, b.x + half]);
             }
         }
+        // The rows that train the scales: those of a layer drawn from its rows;
+        // a hex layer trains them with its centres instead.
+        let trains: Vec<bool> = (0..t.rows.len())
+            .map(|i| layers.iter().any(|l| l.owns(i) && l.geom != "hex"))
+            .collect();
         let base = string(&o, "theme", "grey")? == "base";
         // R's base graphics widen each axis by 4% of its range (xaxs = "r").
         let mut o = o;
@@ -1194,7 +1374,7 @@ impl<'a> Chart<'a> {
         } else if categorical {
             (-0.6, categories.len() as f64 - 0.4)
         } else if axes {
-            domain(t, Some(xc), &o, "x_limits", x_log, &x_extra)?
+            domain(t, Some(xc), &o, "x_limits", x_log, &x_extra, &trains)?
         } else {
             (0., 1.)
         };
@@ -1214,7 +1394,7 @@ impl<'a> Chart<'a> {
                 (low - 0.01 * span, low + span)
             }
         } else if axes {
-            domain(t, (!counted).then_some(yc), &o, "y_limits", y_log, &y_extra)?
+            domain(t, (!counted).then_some(yc), &o, "y_limits", y_log, &y_extra, &trains)?
         } else {
             (0., 1.)
         };
@@ -1241,6 +1421,7 @@ impl<'a> Chart<'a> {
             let mut geometries = vec![];
             for (li, layer) in layers.iter().enumerate() {
                 let mut g = Geometry {
+                    hexes: hexes[pi][li].clone(),
                     bars: bars[pi][li].0.clone(),
                     points: vec![],
                     groups: vec![],
@@ -1248,8 +1429,9 @@ impl<'a> Chart<'a> {
                     dropped: bars[pi][li].1 + curves[pi][li].1,
                 };
                 let mut groups: Vec<Vec<(usize, f64)>> = vec![vec![]; categories.len()];
-                for &(i, r) in rows.iter().filter(|_| {
-                    !reference_line(&layer.geom)
+                for &(i, r) in rows.iter().filter(|(i, _)| {
+                    layer.owns(*i)
+                        && !reference_line(&layer.geom)
                         && !["col", "histogram", "bar", "density"].contains(&layer.geom.as_str())
                 }) {
                     let x = if categorical {
@@ -1358,7 +1540,34 @@ impl<'a> Chart<'a> {
             })?),
             _ => None,
         };
-        let palette = if let Some(named) = named {
+        // A Record names a colour for each level; levels it leaves out are grey50.
+        let named_colours = match o.get("palette") {
+            Some(Value::Record(r)) => Some(
+                r.iter()
+                    .map(|(k, v)| match v {
+                        Value::Str(c) => Ok((k.to_string(), paint(c)?)),
+                        _ => Err(err("a palette Record gives a colour Str for each level")),
+                    })
+                    .collect::<Result<Vec<_>>>()?,
+            ),
+            _ => None,
+        };
+        // ggplot's continuous colour: its default blues, or viridis or cividis
+        // as scale_colour_viridis_c takes them, six colours apart in CIELAB.
+        let ramp = match named {
+            Some(NamedPalette::Viridis) => [0, 51, 102, 153, 204, 255]
+                .iter()
+                .map(|&i| hex_lab(VIRIDIS[i]))
+                .collect(),
+            Some(NamedPalette::Cividis) => [0, 51, 102, 153, 204, 255]
+                .iter()
+                .map(|&i| hex_lab(CIVIDIS[i]))
+                .collect(),
+            _ => vec![hex_lab("#132B43"), hex_lab("#56B1F7")],
+        };
+        let palette = if named_colours.is_some() {
+            vec!["#7F7F7F".to_string()]
+        } else if let Some(named) = named {
             PlotTheme {
                 palette: Some(named),
                 ..PlotTheme::from_name(string(&o, "theme", "grey")?)
@@ -1374,7 +1583,7 @@ impl<'a> Chart<'a> {
         } else {
             hue_palette(n)
         };
-        if palette.len() < n {
+        if named_colours.is_none() && palette.len() < n {
             return Err(err(format!("palette needs at least {n} colours")));
         }
         let shapes = strings(&o, "shapes")?
@@ -1415,6 +1624,34 @@ impl<'a> Chart<'a> {
             |_| f64::NAN,
             |_| MarkName::default(),
         )?;
+        // The count fills each hexagon along the continuous colours, on a log
+        // scale with fill_scale "log", as scale_fill_gradient(trans = "log").
+        let hex_log = match string(&o, "fill_scale", "linear")? {
+            "linear" => false,
+            "log" => true,
+            _ => return Err(err("fill_scale must be linear or log")),
+        };
+        let hex = hex_size.map(|size| {
+            let counts = panels
+                .iter()
+                .flat_map(|p| &p.layers)
+                .flat_map(|g| &g.hexes)
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), h| {
+                    (a.min(h.count), b.max(h.count))
+                });
+            HexScale {
+                size,
+                counts,
+                log: hex_log,
+                legend: Mapping {
+                    column: usize::MAX,
+                    name: "count".into(),
+                    levels: vec![],
+                    numeric: true,
+                    domain: counts,
+                },
+            }
+        });
         let names = if axes && named.iter().any(Option::is_some) {
             let labels = row_names(&Value::Table(t.clone()), &o, "layered_plot")?;
             let shown = |v: &Value| finite(v).map_or_else(|| label(v, &missing), mark_number);
@@ -1458,6 +1695,9 @@ impl<'a> Chart<'a> {
             yd,
             missing,
             palette,
+            named_colours,
+            ramp,
+            hex,
             shapes,
             facet: fc.is_some(),
             columns,
@@ -1468,17 +1708,32 @@ impl<'a> Chart<'a> {
             let v = &self.table.rows[row][m.column];
             if m.numeric {
                 if let Some(v) = finite(v) {
-                    return blue(if m.domain.0 == m.domain.1 {
-                        0.5
-                    } else {
-                        (v - m.domain.0) / (m.domain.1 - m.domain.0)
-                    });
+                    return gradient(
+                        &self.ramp,
+                        if m.domain.0 == m.domain.1 {
+                            0.5
+                        } else {
+                            (v - m.domain.0) / (m.domain.1 - m.domain.0)
+                        },
+                    );
                 }
                 return "#7F7F7F".into();
             }
-            return self.palette[m.index(v, &self.missing) % self.palette.len()].clone();
+            return self.key_colour(m, m.index(v, &self.missing));
         }
         fixed.into()
+    }
+    /// The colour of a mapping's `i`th level: the one named for it, or the
+    /// palette's `i`th.
+    fn key_colour(&self, m: &Mapping, i: usize) -> String {
+        match &self.named_colours {
+            Some(named) => m
+                .levels
+                .get(i)
+                .and_then(|level| named.iter().find(|(k, _)| k == level))
+                .map_or_else(|| "#7F7F7F".to_string(), |(_, c)| c.clone()),
+            None => self.palette[i % self.palette.len()].clone(),
+        }
     }
     /// Name the mark written to `out` from `start` on, after its row.
     fn name_mark(&self, out: &mut String, start: usize, row: usize) {
@@ -1667,6 +1922,23 @@ impl<'a> Chart<'a> {
                                         })),
                                     ),
                                     (
+                                        "hexes",
+                                        Value::Table(Table::new(
+                                            vec!["x".into(), "y".into(), "count".into(), "source_row".into()],
+                                            g.hexes
+                                                .iter()
+                                                .map(|h| {
+                                                    vec![
+                                                        num(h.x),
+                                                        num(h.y),
+                                                        num(h.count),
+                                                        Value::Int(h.row as i64),
+                                                    ]
+                                                })
+                                                .collect(),
+                                        )),
+                                    ),
+                                    (
                                         "curves",
                                         list(g.curves.iter().map(|c| {
                                             rec([
@@ -1721,13 +1993,40 @@ impl<'a> Chart<'a> {
     }
 }
 
-// ggplot's default continuous blue endpoints, interpolated in CIELAB (D65).
-fn blue(t: f64) -> String {
-    let a = [16.85077989331409, -0.297163310111731, -17.890013410791372];
-    let b = [69.56512588101096, -5.90958115993967, -42.782465724783215];
-    let lab: Vec<_> = (0..3)
-        .map(|i| a[i] + t.clamp(0., 1.) * (b[i] - a[i]))
+/// A colour's CIELAB coordinates (D65), from its sRGB hex, as farver gives them.
+fn hex_lab(hex: &str) -> [f64; 3] {
+    let h = hex.trim_start_matches('#');
+    let c: Vec<f64> = (0..3)
+        .map(|i| {
+            let v = u8::from_str_radix(&h[2 * i..2 * i + 2], 16).unwrap_or(0) as f64 / 255.;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        })
         .collect();
+    let x = (0.4124564 * c[0] + 0.3575761 * c[1] + 0.1804375 * c[2]) / 0.95047;
+    let y = 0.2126729 * c[0] + 0.7151522 * c[1] + 0.072175 * c[2];
+    let z = (0.0193339 * c[0] + 0.119192 * c[1] + 0.9503041 * c[2]) / 1.08883;
+    let f = |v: f64| {
+        if v > (6_f64 / 29.).powi(3) {
+            v.cbrt()
+        } else {
+            v / (3. * (6_f64 / 29.).powi(2)) + 4. / 29.
+        }
+    };
+    let (fx, fy, fz) = (f(x), f(y), f(z));
+    [116. * fy - 16., 500. * (fx - fy), 200. * (fy - fz)]
+}
+
+/// The colour at `t` (0 to 1) along stops spaced evenly and joined straight
+/// in CIELAB, as ggplot's continuous colour scales.
+fn gradient(stops: &[[f64; 3]], t: f64) -> String {
+    let at = t.clamp(0., 1.) * (stops.len() - 1) as f64;
+    let i = (at.floor() as usize).min(stops.len() - 2);
+    let (a, b, t) = (stops[i], stops[i + 1], at - i as f64);
+    let lab: Vec<_> = (0..3).map(|i| a[i] + t * (b[i] - a[i])).collect();
     let fy = (lab[0] + 16.) / 116.;
     let f = [fy + lab[1] / 500., fy, fy - lab[2] / 200.];
     let xyz: Vec<_> = f
@@ -2155,12 +2454,13 @@ fn scientific_labels(ticks: &[f64], decimals: usize) -> Option<Vec<String>> {
         2
     };
     let scientific = negative + if digits > 1 { digits + 1 } else { 1 } + 2 + exponent_width;
+    // Each value's own sign counts: 100000 and -50000 are both six wide.
     let whole = ticks
         .iter()
-        .map(|v| format!("{:.0}", v.abs().trunc()).len())
+        .map(|v| (*v < 0.) as usize + format!("{:.0}", v.abs().trunc()).len())
         .max()
         .unwrap_or(1);
-    let fixed = negative + whole + if decimals > 0 { decimals + 1 } else { 0 };
+    let fixed = whole + if decimals > 0 { decimals + 1 } else { 0 };
     if fixed <= scientific {
         return None;
     }
@@ -2234,14 +2534,17 @@ impl Chart<'_> {
                 "white", "#222222", "#EBEBEB", "#FFFFFF", "#333333", "#D9D9D9",
             ),
             "bw" => ("white", "#222222", "white", "#EBEBEB", "#333333", "#D9D9D9"),
+            // theme_minimal: theme_bw's grid with no border, ticks or strip fill.
+            "minimal" => ("white", "#222222", "white", "#EBEBEB", "#333333", "none"),
             "dark" => (
                 "#1b1e24", "#e6e8eb", "#262a32", "#3a3f49", "#b4b9c2", "#3a3f49",
             ),
             // R's base graphics: black on white, no panel, no grid.
             "base" => ("white", "black", "white", "none", "black", "none"),
-            _ => return Err(err("theme must be grey, bw, dark, or base")),
+            _ => return Err(err("theme must be grey, bw, minimal, dark, or base")),
         };
         let base = theme == "base";
+        let tick_marks = theme != "minimal";
         // theme_bw outlines its strips; theme_grey and the dark theme do not.
         let strip_edge = if theme == "bw" { edge } else { "none" };
         // A line of text in base graphics at 12 points: 14.4 pixels (par mex 1).
@@ -2268,6 +2571,10 @@ impl Chart<'_> {
                 }
             }
         }
+        // The count of a hex layer takes a colourbar of its own.
+        if let Some(h) = &self.hex {
+            legends.push((&h.legend, "fill"));
+        }
         if !boolean(o, "legend", true)? {
             legends.clear();
         }
@@ -2287,11 +2594,39 @@ impl Chart<'_> {
                             .map(|v| estimate_text_width(v, 12.))
                             .fold(0., f64::max)
                             .min(400.);
-                        (keys + 55.).max(estimate_text_width(&m.name, 15.) + 33.)
+                        let title = legend_title(o, &m.name).unwrap_or_else(|_| m.name.clone());
+                        (keys + 55.).max(estimate_text_width(&title, 15.) + 33.)
                     })
                     .fold(90., f64::max)
             },
         )?;
+        // The bottom axis's tick labels turned as element_text(angle, hjust,
+        // vjust) turns them; they then take the height of the turned text.
+        let angle = number(o, "x_tick_angle", 0.)?;
+        let hjust = number(o, "x_tick_hjust", 0.5)?;
+        let vjust = number(o, "x_tick_vjust", 1.)?;
+        if !angle.is_finite() || !hjust.is_finite() || !vjust.is_finite() {
+            return Err(err("x_tick_angle, x_tick_hjust and x_tick_vjust must be numbers"));
+        }
+        let turned = angle.rem_euclid(360.) != 0.;
+        let turned_height = if turned {
+            let (sin, cos) = angle.to_radians().sin_cos();
+            let labels: Vec<String> = if boolean(o, "flip", false)? {
+                let yt = ticks(o, "y_breaks", self.yd, self.y_log)?;
+                axis_labels(&yt, self.y_log, powers_form(&yt, self.y_log))
+            } else if self.categories.is_empty() {
+                let xt = ticks(o, "x_breaks", self.xd, self.x_log)?;
+                axis_labels(&xt, self.x_log, powers_form(&xt, self.x_log))
+            } else {
+                self.categories.clone()
+            };
+            labels
+                .iter()
+                .map(|l| (estimate_text_width(l, tick_size) * sin).abs() + (tick_size * cos).abs())
+                .fold(tick_size, f64::max)
+        } else {
+            tick_size
+        };
         let margin = match o.get("margin") {
             None => Options::new(),
             Some(Value::Record(v)) => v.as_ref().clone(),
@@ -2355,7 +2690,16 @@ impl Chart<'_> {
                     .fold(0., f64::max);
                 fixed.max(widest + 11. + axis_size + 12.)
             } else {
-                fixed
+                // ggplot makes the axis as wide as its widest label: the plot
+                // margin, the title, their gaps and the tick take 33.6 pixels
+                // besides, so two digits fit the usual 47 and wider labels
+                // push the panel right instead of running into the title.
+                let yt = ticks(o, "y_breaks", self.yd, self.y_log)?;
+                let widest = axis_labels(&yt, self.y_log, powers_form(&yt, self.y_log))
+                    .iter()
+                    .map(|l| estimate_text_width(l, tick_size))
+                    .fold(0., f64::max);
+                fixed.max(widest + fixed - 13.4)
             }
         };
         // Base graphics keep par's margins: 5.1, 4.1, 4.1 and 2.1 lines.
@@ -2364,13 +2708,13 @@ impl Chart<'_> {
         } else {
             left_default
         };
-        let left = number(&margin, "left", left_default)?;
-        let right = w - number(
+        let mut left = number(&margin, "left", left_default)?;
+        let mut right = w - number(
             &margin,
             "right",
             if base { 2.1 * line_height } else { 7. } + legend_width,
         )?;
-        let top = number(
+        let mut top = number(
             &margin,
             "top",
             if base {
@@ -2387,10 +2731,11 @@ impl Chart<'_> {
         } else {
             0.
         };
-        let bottom = h - number(
+        let mut bottom = h - number(
             &margin,
             "bottom",
-            if base {
+            (turned_height - tick_size)
+                + if base {
                 5.1 * line_height
             } else if wrap_width > 0. && !flip {
                 83.
@@ -2405,8 +2750,39 @@ impl Chart<'_> {
         let rows = self.panels.len().div_ceil(self.columns).max(1);
         // Strips on the right take room from the panels, not from the legend.
         let panels_right = if strips_right { right - strip } else { right };
-        let pw = (panels_right - left - gap * (self.columns - 1) as f64) / self.columns as f64;
-        let ph = (bottom - top - gap * (rows - 1) as f64) / rows as f64;
+        let mut pw = (panels_right - left - gap * (self.columns - 1) as f64) / self.columns as f64;
+        let mut ph = (bottom - top - gap * (rows - 1) as f64) / rows as f64;
+        // coord_fixed: a unit of y is `ratio` times as long as a unit of x. The
+        // panels give up the room left over, and the plot, legend and titles
+        // with them, stands in the middle of the page.
+        let (mut ox, mut oy) = (0., 0.);
+        let ratio = match o.get("coord_fixed") {
+            None | Some(Value::Bool(false)) => None,
+            Some(Value::Bool(true)) => Some(1.),
+            Some(_) => Some(number(o, "coord_fixed", 1.)?),
+        };
+        if let Some(ratio) = ratio {
+            if !(ratio > 0.) || !ratio.is_finite() {
+                return Err(err("coord_fixed must be true or a positive ratio"));
+            }
+            let (across, upward) = if flip {
+                (self.yd.1 - self.yd.0, self.xd.1 - self.xd.0)
+            } else {
+                (self.xd.1 - self.xd.0, self.yd.1 - self.yd.0)
+            };
+            let tall = ratio * upward / across;
+            if ph > pw * tall {
+                oy = (ph - pw * tall) * rows as f64 / 2.;
+                ph = pw * tall;
+            } else {
+                ox = (pw - ph / tall) * self.columns as f64 / 2.;
+                pw = ph / tall;
+            }
+            left += ox;
+            right -= ox;
+            top += oy;
+            bottom -= oy;
+        }
         if left < 0. || top < 0. || right > w || bottom > h || pw <= 0. || ph <= 0. {
             return Err(err("margins/facet gaps leave no plotting area"));
         }
@@ -2540,7 +2916,9 @@ impl Chart<'_> {
                         tick_size,
                     );
                 }
-                line(&mut out, pl - 4., y, pl, y, edge, 1.);
+                if tick_marks {
+                    line(&mut out, pl - 4., y, pl, y, edge, 1.);
+                }
             }
             let bottom_panel = pi + self.columns >= self.panels.len();
             for (v, labels) in bottom_marks {
@@ -2548,7 +2926,34 @@ impl Chart<'_> {
                 if vertical {
                     line(&mut out, x, pt, x, pb, grid, 1.);
                 }
-                if bottom_panel && !base {
+                if bottom_panel && !base && turned {
+                    // rotate_just: in each quarter turn hjust and vjust trade
+                    // places; the text then hangs from the top of the axis.
+                    let vn = match (angle.rem_euclid(360.) / 90.).floor() as i32 {
+                        1 => hjust,
+                        2 => 1. - vjust,
+                        3 => 1. - hjust,
+                        _ => vjust,
+                    };
+                    let anchor = if hjust <= 0.25 {
+                        "start"
+                    } else if hjust >= 0.75 {
+                        "end"
+                    } else {
+                        "middle"
+                    };
+                    let y = pb + 4. + tick_size * 0.28 + (1. - vn) * turned_height;
+                    let _ = write!(
+                        out,
+                        "<text transform='translate({x},{y}) rotate({})' text-anchor='{anchor}' dy='{}' font-size='{tick_size}' fill='{tick_ink}'>{}</text>",
+                        -angle,
+                        vjust * tick_size * 0.72,
+                        xml(&labels.join(" "))
+                    );
+                    if tick_marks {
+                        line(&mut out, x, pb, x, pb + 4., edge, 1.);
+                    }
+                } else if bottom_panel && !base {
                     for (j, label) in labels.iter().enumerate() {
                         tick_text(
                             &mut out,
@@ -2560,7 +2965,9 @@ impl Chart<'_> {
                             tick_size,
                         );
                     }
-                    line(&mut out, x, pb, x, pb + 4., edge, 1.);
+                    if tick_marks {
+                        line(&mut out, x, pb, x, pb + 4., edge, 1.);
+                    }
                 }
             }
             if base {
@@ -2733,6 +3140,33 @@ impl Chart<'_> {
                     out.push_str("</g>");
                     continue;
                 }
+                if layer.geom == "hex" {
+                    if let Some(scale) = &self.hex {
+                        // geom_hex: a hexagon standing on a point, half a bin
+                        // across each way and a bin over √3 from its centre up.
+                        let (dx, dy) = (scale.size.0 / 2., scale.size.1 / 3f64.sqrt() / 2.);
+                        let corners = [(dx, dy), (0., 2. * dy), (-dx, dy), (-dx, -dy), (0., -2. * dy), (dx, -dy)];
+                        for h in &geometry.hexes {
+                            let start = out.len();
+                            let points: Vec<String> = corners
+                                .iter()
+                                .map(|(cx, cy)| {
+                                    let (x, y) = at(h.x + cx, h.y + cy);
+                                    format!("{x},{y}")
+                                })
+                                .collect();
+                            let _ = write!(
+                                out,
+                                "<polygon points='{}' fill='{}'/>",
+                                points.join(" "),
+                                gradient(&self.ramp, scale.share(h.count))
+                            );
+                            self.name_mark(&mut out, start, h.row);
+                        }
+                    }
+                    out.push_str("</g>");
+                    continue;
+                }
                 for p in &geometry.points {
                     let start = out.len();
                     let (x, y) = at(p.x, p.y);
@@ -2898,13 +3332,13 @@ impl Chart<'_> {
             text(
                 &mut out,
                 (left + right) / 2.,
-                h - 9.,
+                h - 9. - oy,
                 bottom_title,
                 axis_size,
                 "middle",
                 false,
             );
-            let _=write!(out,"<text transform='translate(17,{}) rotate(-90)' text-anchor='middle' font-size='{axis_size}'>{}</text>",(top+bottom)/2.,xml(left_title));
+            let _=write!(out,"<text transform='translate({},{}) rotate(-90)' text-anchor='middle' font-size='{axis_size}'>{}</text>",17. + ox,(top+bottom)/2.,xml(left_title));
         }
         if !title.is_empty() && !base {
             let (tx, anchor) = match string(o, "title_align", "left")? {
@@ -2915,13 +3349,13 @@ impl Chart<'_> {
             text(
                 &mut out,
                 tx,
-                if title_size > 20. { 29. } else { 21. },
+                oy + if title_size > 20. { 29. } else { 21. },
                 title,
                 title_size,
                 anchor,
                 boolean(o, "title_bold", false)?,
             );
-            text(&mut out, tx, 50., subtitle, 15., anchor, false);
+            text(&mut out, tx, 50. + oy, subtitle, 15., anchor, false);
         }
         let mut legend_y = number(o, "legend_y", (h - 154.) / 2.)?;
         // plot_grid() can take one legend of colours from its panels.
@@ -2930,13 +3364,16 @@ impl Chart<'_> {
             _ => None,
         };
         if let Some(mapping) = shareable {
+            let keys: Vec<String> = (0..mapping.levels.len())
+                .map(|i| self.key_colour(mapping, i))
+                .collect();
             out.push_str(&legend_group_open(
                 &legend_title(o, &mapping.name)?,
                 mapping
                     .levels
                     .iter()
-                    .enumerate()
-                    .map(|(i, key)| (key.as_str(), self.palette[i % self.palette.len()].as_str())),
+                    .zip(&keys)
+                    .map(|(key, c)| (key.as_str(), c.as_str())),
                 Some(right + 10.),
             ));
         }
@@ -2976,24 +3413,47 @@ impl Chart<'_> {
                         legend_y + 12. + i as f64,
                         18.,
                         1.2,
-                        &blue(1. - i as f64 / 100.),
+                        &gradient(&self.ramp, 1. - i as f64 / 100.),
                         "none",
                     );
                 }
-                let breaks = ticks(o, "color_breaks", mapping.domain, false)?;
-                let span = (mapping.domain.1 - mapping.domain.0).max(f64::MIN_POSITIVE);
-                for v in breaks {
-                    if v >= mapping.domain.0 && v <= mapping.domain.1 {
-                        text(
-                            &mut out,
-                            lx + 25.,
-                            legend_y + 16. + (mapping.domain.1 - v) / span * 100.,
-                            &v.to_string(),
-                            12.,
-                            "start",
-                            false,
-                        );
-                    }
+                let hex = self
+                    .hex
+                    .as_ref()
+                    .filter(|h| std::ptr::eq(&h.legend, mapping));
+                let log = hex.is_some_and(|h| h.log);
+                let breaks: Vec<f64> = if log {
+                    log_breaks(mapping.domain.0, mapping.domain.1)
+                } else {
+                    ticks(o, "color_breaks", mapping.domain, false)?
+                }
+                .into_iter()
+                .filter(|v| *v >= mapping.domain.0 && *v <= mapping.domain.1)
+                .collect();
+                // The labels share their decimals, 32.5 35.0 37.5, as ggplot
+                // writes them; a log count is written whole, as meanSdPlot does.
+                let labels = if log {
+                    breaks.iter().map(|v| format!("{}", v.round())).collect()
+                } else {
+                    axis_labels(&breaks, false, false)
+                };
+                for (v, label) in breaks.iter().zip(&labels) {
+                    let share = match hex {
+                        Some(h) => h.share(*v),
+                        None => {
+                            let span = (mapping.domain.1 - mapping.domain.0).max(f64::MIN_POSITIVE);
+                            (v - mapping.domain.0) / span
+                        }
+                    };
+                    text(
+                        &mut out,
+                        lx + 25.,
+                        legend_y + 16. + (1. - share) * 100.,
+                        label,
+                        12.,
+                        "start",
+                        false,
+                    );
                 }
                 legend_y += 150.;
             } else {
@@ -3007,16 +3467,9 @@ impl Chart<'_> {
                         if !(cm || fm || sm) {
                             continue;
                         }
-                        let color = if cm {
-                            self.palette[i % self.palette.len()].as_str()
-                        } else {
-                            &l.color
-                        };
-                        let fill = if fm {
-                            self.palette[i % self.palette.len()].as_str()
-                        } else {
-                            &l.fill
-                        };
+                        let key = self.key_colour(mapping, i);
+                        let color = if cm { key.as_str() } else { &l.color };
+                        let fill = if fm { key.as_str() } else { &l.fill };
                         if ["point", "jitter"].contains(&l.geom.as_str()) {
                             point(
                                 &mut out,
@@ -3082,6 +3535,77 @@ impl Chart<'_> {
     }
 }
 
+/// Layers given their own `data`, as ggplot's layer(data = ...): their rows
+/// go under the plot's own in one table, with the columns of all of them, and
+/// each layer is told which rows are its.
+fn join_layer_data(t: &Table, o: &Options) -> Result<(Option<Table>, Options)> {
+    let Some(Value::List(layers)) = o.get("layers") else {
+        return Ok((None, o.clone()));
+    };
+    if !layers
+        .iter()
+        .any(|l| matches!(l, Value::Record(r) if r.contains_key("data")))
+    {
+        return Ok((None, o.clone()));
+    }
+    let mut columns = t.columns.clone();
+    let mut tables = vec![];
+    for l in layers.iter() {
+        match l {
+            Value::Record(r) => match r.get("data") {
+                None => tables.push(None),
+                Some(v) => {
+                    let own = require_table(v, "layered_plot")?;
+                    for c in &own.columns {
+                        if !columns.contains(c) {
+                            columns.push(c.clone());
+                        }
+                    }
+                    tables.push(Some(own));
+                }
+            },
+            _ => return Err(err("each layer must be a Record")),
+        }
+    }
+    let place = |from: &Table, row: &[Value]| -> Vec<Value> {
+        columns
+            .iter()
+            .map(|c| {
+                from.columns
+                    .iter()
+                    .position(|k| k == c)
+                    .map_or(Value::Nil, |i| row[i].clone())
+            })
+            .collect()
+    };
+    let mut rows: Vec<Vec<Value>> = t.rows.iter().map(|r| place(t, r)).collect();
+    let plot_rows = (0, rows.len());
+    let mut out = vec![];
+    for (l, own) in layers.iter().zip(&tables) {
+        let mut l = match l {
+            Value::Record(r) => r.as_ref().clone(),
+            _ => unreachable!(),
+        };
+        let range = match own {
+            None => plot_rows,
+            Some(own) => {
+                let start = rows.len();
+                rows.extend(own.rows.iter().map(|r| place(own, r)));
+                (start, rows.len())
+            }
+        };
+        l.shift_remove("data");
+        l.insert(
+            "_rows".into(),
+            list([num(range.0 as f64), num(range.1 as f64)]),
+        );
+        out.push(Value::Record(l.into()));
+    }
+    let mut o = o.clone();
+    o.insert("layers".into(), list(out));
+    Ok((Some(Table::new(columns, rows)), o))
+}
+
 pub(super) fn builtin(args: Vec<Value>) -> Result<Value> {
     let t = require_table(
         args.first().ok_or_else(|| err("requires a table"))?,
@@ -3091,7 +3615,9 @@ pub(super) fn builtin(args: Vec<Value>) -> Result<Value> {
         return Err(err("options must be a Record"));
     }
     let o = parse_options(&args);
-    let chart = Chart::new(t, o.clone())?;
+    let (joined, layered) = join_layer_data(t, &o)?;
+    let t = joined.as_ref().unwrap_or(t);
+    let chart = Chart::new(t, layered)?;
     match string(&o, "format", "svg")? {
         "data" => Ok(chart.data()),
         "spec" => {
@@ -3151,6 +3677,15 @@ mod tests {
         assert_eq!(labels(&[1e-5, 2e-5]), ["1e-05", "2e-05"]);
         assert_eq!(labels(&[0., 0.5, 1.]), ["0.0", "0.5", "1.0"]);
         assert_eq!(labels(&[0., 50., 100.]), ["0", "50", "100"]);
+        // Each value's own sign: -50000 is no wider than 100000.
+        assert_eq!(
+            labels(&[-50000., 0., 50000., 100000.]),
+            ["-50000", "0", "50000", "100000"]
+        );
+        assert_eq!(
+            labels(&[-1e5, -5e4, 0., 5e4, 1e5]),
+            ["-1e+05", "-5e+04", "0e+00", "5e+04", "1e+05"]
+        );
     }
     #[test]
     fn small_ranges_still_get_breaks() {
