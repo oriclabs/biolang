@@ -3944,7 +3944,7 @@ export interface BioLangBuiltins {
    */
   last(collection: unknown): BioJsValue;
   /**
-   * Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
+   * Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis; oob "squish" draws values beyond x_limits and y_limits at the edge), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
    *
    * BioLang: `layered_plot(table, opts?) -> Str (SVG) | Record`
    *

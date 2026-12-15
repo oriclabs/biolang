@@ -16,6 +16,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Given DESeq2's estimates, the curve is DESeq2's to six digits.
 - `select(t, ["a", "b"])` takes the names in one list as well as one by one,
   and `to_table()` of a table gives it back.
+- `layered_plot(t, {y_limits: [-2, 2], oob: "squish"})` draws values beyond the
+  limits at the edge instead of cutting them off, as DESeq2's `plotMA` does.
 - `layered_plot(t, {y_scale: "log10"})` draws a log y axis, as `x_scale` does
   for x: for a dispersion plot, say. Values of 0 or below are left out and
   counted, and very small or large powers of ten are written as `1e-8`.

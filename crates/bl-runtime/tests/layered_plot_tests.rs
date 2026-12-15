@@ -318,3 +318,37 @@ fn a_log_y_axis_places_points_by_their_power_of_ten() {
         );
     }
 }
+
+#[test]
+fn squish_draws_values_beyond_the_limits_at_the_edge() {
+    let t = Value::Table(Table::new(
+        vec!["mean".into(), "change".into()],
+        vec![
+            vec![value(json!(10)), value(json!(0.5))],
+            vec![value(json!(100)), value(json!(3))],
+            vec![value(json!(1000)), value(json!(-5))],
+        ],
+    ));
+    let ys = |oob: &str| -> Vec<f64> {
+        let d = call_plot_builtin(
+            "layered_plot",
+            vec![
+                t.clone(),
+                value(json!({"x":"mean","y":"change","x_scale":"log10","y_limits":[-2,2],"oob":oob,"format":"data"})),
+            ],
+        )
+        .unwrap();
+        let layer = &items(field(&items(field(&d, "panels"))[0], "layers"))[0];
+        items(field(layer, "points"))
+            .iter()
+            .map(|p| field(p, "y").as_float().unwrap())
+            .collect()
+    };
+    assert_eq!(ys("squish"), vec![0.5, 2.0, -2.0]);
+    assert_eq!(ys("clip"), vec![0.5, 3.0, -5.0]);
+    assert!(call_plot_builtin(
+        "layered_plot",
+        vec![t, value(json!({"x":"mean","y":"change","oob":"censor"}))]
+    )
+    .is_err());
+}

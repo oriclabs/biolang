@@ -419,6 +419,13 @@ impl<'a> Chart<'a> {
         } else {
             (0., 1.)
         };
+        // Values beyond the limits are cut off, or with "squish" drawn at the
+        // edge, as ggplot's scales::squish and DESeq2's plotMA do.
+        let squish = match string(&o, "oob", "clip")? {
+            "clip" => false,
+            "squish" => true,
+            _ => return Err(err("oob must be clip or squish")),
+        };
         let local = match o.get("layers") {
             Some(Value::List(l)) => l
                 .iter()
@@ -510,6 +517,12 @@ impl<'a> Chart<'a> {
                         if ["boxplot", "violin"].contains(&layer.geom.as_str()) {
                             groups[x as usize].push((i, y));
                         } else {
+                            if squish {
+                                y = y.clamp(yd.0, yd.1);
+                                if !categorical {
+                                    x = x.clamp(xd.0, xd.1);
+                                }
+                            }
                             if layer.geom == "jitter" {
                                 let id = if let Some(c) = layer.id {
                                     finite(&r[c]).ok_or_else(|| {
