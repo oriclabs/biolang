@@ -7152,7 +7152,7 @@ def volcano_plot(data: Any, options: Any = ..., /, **named: Any) -> Any:
 def vst(counts_or_fit: Any, options: Any = ..., /, **named: Any) -> Any:
     """vst(counts_or_fit, options?) → Matrix
 
-    Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: "entrez"} names the column of genes when it holds numbers.
+    Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {trend: {asymptotic, extra}} uses a curve of its own, such as the one DESeq2 fitted. {gene_col: "entrez"} names the column of genes when it holds numbers.
 
     Example (BioLang):
 

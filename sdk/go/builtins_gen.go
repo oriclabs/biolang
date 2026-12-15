@@ -12793,7 +12793,7 @@ func (s *Session) VolcanoPlot(data any, options ...any) (any, error) {
 	return s.Call("volcano_plot", append([]any{data}, options...)...)
 }
 
-// Vst calls the BioLang builtin vst. Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: "entrez"} names the column of genes when it holds numbers.
+// Vst calls the BioLang builtin vst. Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {trend: {asymptotic, extra}} uses a curve of its own, such as the one DESeq2 fitted. {gene_col: "entrez"} names the column of genes when it holds numbers.
 //
 //	vst(counts_or_fit, options?) → Matrix
 //

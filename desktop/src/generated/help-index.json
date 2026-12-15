@@ -18330,13 +18330,13 @@
       "title": "vst",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: \"entrez\"} names the column of genes when it holds numbers.",
-      "body": "# vst\n\nVariance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: \"entrez\"} names the column of genes when it holds numbers.\n\n## Signature\n\n```biolang\nvst(counts_or_fit, options?) → Matrix\n```\n\n## Example\n\n```biolang\nvst(counts) |> transpose() |> pca(2)\n```\n\n**Returns:** `Matrix`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Variance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {trend: {asymptotic, extra}} uses a curve of its own, such as the one DESeq2 fitted. {gene_col: \"entrez\"} names the column of genes when it holds numbers.",
+      "body": "# vst\n\nVariance-stabilised log2 counts, for PCA, clustering and heatmaps: a Matrix on which the variance no longer depends on the mean. Give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {trend: {asymptotic, extra}} uses a curve of its own, such as the one DESeq2 fitted. {gene_col: \"entrez\"} names the column of genes when it holds numbers.\n\n## Signature\n\n```biolang\nvst(counts_or_fit, options?) → Matrix\n```\n\n## Example\n\n```biolang\nvst(counts) |> transpose() |> pca(2)\n```\n\n**Returns:** `Matrix`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "vst(counts_or_fit, options?) → Matrix",
       "example": "vst(counts) |> transpose() |> pca(2)",
       "returnType": "Matrix",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "vst vst(counts_or_fit, options?) → matrix bio variance-stabilised log2 counts, for pca, clustering and heatmaps: a matrix on which the variance no longer depends on the mean. give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {gene_col: \"entrez\"} names the column of genes when it holds numbers."
+      "keywords": "vst vst(counts_or_fit, options?) → matrix bio variance-stabilised log2 counts, for pca, clustering and heatmaps: a matrix on which the variance no longer depends on the mean. give raw counts (the design is ignored unless {design: ...} is given) or the record of nb_fit() to use its trend. {trend: {asymptotic, extra}} uses a curve of its own, such as the one deseq2 fitted. {gene_col: \"entrez\"} names the column of genes when it holds numbers."
     },
     {
       "id": "builtin:wc",
