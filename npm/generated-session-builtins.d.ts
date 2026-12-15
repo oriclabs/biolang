@@ -2845,6 +2845,7 @@ export interface BioLangSessionBuiltinMethods {
    * @category bio
    */
   "interval"(chrom: unknown, start: unknown, end: unknown, strand?: unknown): BioJsValue;
+  "intervalMembership"(arg1: unknown, arg2?: unknown): BioJsValue;
   /**
    * Joins two tables with chrom, start and end columns on overlapping intervals (start < other end on both sides), returning one row per overlapping pair with the subject columns suffixed _subject.
    * BioLang: `interval_overlap(query, subject) → Table`

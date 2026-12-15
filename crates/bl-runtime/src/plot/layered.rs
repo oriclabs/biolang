@@ -1592,7 +1592,7 @@ fn ticks(o: &Options, key: &str, d: (f64, f64), log: bool) -> Result<Vec<f64>> {
 /// with its default weights and nice numbers, as ggplot uses for a continuous
 /// scale: about `m` breaks, scored for simplicity, coverage of the data range,
 /// and density. The searches stop once no candidate can score higher.
-fn extended_breaks(dmin: f64, dmax: f64, m: usize) -> Vec<f64> {
+pub(crate) fn extended_breaks(dmin: f64, dmax: f64, m: usize) -> Vec<f64> {
     const Q: [f64; 6] = [1., 5., 2., 2.5, 4., 3.];
     const W: [f64; 4] = [0.25, 0.2, 0.5, 0.05];
     const EPS: f64 = 1e-10;

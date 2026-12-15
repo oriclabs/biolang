@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 1228,
+  "count": 1229,
   "builtins": [
     {
       "name": "abs",
@@ -1873,6 +1873,10 @@
     {
       "name": "interval",
       "arity": "Range(3, 4)"
+    },
+    {
+      "name": "interval_membership",
+      "arity": "Range(1, 2)"
     },
     {
       "name": "interval_overlap",

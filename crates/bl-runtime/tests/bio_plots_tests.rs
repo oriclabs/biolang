@@ -2955,3 +2955,208 @@ fn venn_and_upset_refuse_a_field_that_is_not_a_collection() {
         assert!(message.contains("'B'"), "{name}: {message}");
     }
 }
+
+fn counts(pairs: &[(&str, i64)]) -> Value {
+    make_opts(pairs.iter().map(|(k, v)| (*k, Value::Int(*v))).collect())
+}
+
+/// Counts by region, as UpSetR's fromExpression takes them, give the same
+/// diagram as the items they count, with each set's colours as VennDiagram's.
+#[test]
+fn venn_draws_counts_by_region_in_each_sets_colours() {
+    let given = counts(&[("a", 3), ("b", 2), ("a&b", 1)]);
+    let items = make_opts(vec![
+        (
+            "a",
+            Value::List(
+                vec![1, 2, 3, 4]
+                    .into_iter()
+                    .map(Value::Int)
+                    .collect::<Vec<_>>()
+                    .into(),
+            ),
+        ),
+        (
+            "b",
+            Value::List(
+                vec![4, 5, 6]
+                    .into_iter()
+                    .map(Value::Int)
+                    .collect::<Vec<_>>()
+                    .into(),
+            ),
+        ),
+    ]);
+    let numbers = |v: Value| {
+        let Value::Str(svg) = v else {
+            panic!("expected SVG")
+        };
+        let mut found: Vec<String> = svg
+            .split("</text>")
+            .filter_map(|t| t.rsplit('>').next())
+            .filter(|t| t.parse::<i64>().is_ok())
+            .map(str::to_string)
+            .collect();
+        found.sort();
+        found
+    };
+    let from_counts = call_bio_plots_builtin("venn", vec![given.clone(), svg_opts()]).unwrap();
+    let from_items = call_bio_plots_builtin("venn", vec![items, svg_opts()]).unwrap();
+    assert_eq!(numbers(from_counts), numbers(from_items));
+    let styled = call_bio_plots_builtin(
+        "venn",
+        vec![
+            given,
+            make_opts(vec![
+                (
+                    "fill",
+                    Value::List(
+                        vec![Value::Str("#CC79A7".into()), Value::Str("#56B4E9".into())].into(),
+                    ),
+                ),
+                (
+                    "border",
+                    Value::List(
+                        vec![Value::Str("#D55E00".into()), Value::Str("#0072B2".into())].into(),
+                    ),
+                ),
+                ("name_colors", Value::Str("#E69F00".into())),
+                ("opacity", Value::Float(0.5)),
+            ]),
+        ],
+    )
+    .unwrap();
+    let Value::Str(svg) = styled else {
+        panic!("expected SVG")
+    };
+    assert!(
+        svg.contains(r##"fill="#CC79A7" fill-opacity="0.5" stroke="#D55E00""##),
+        "{svg}"
+    );
+    assert!(svg.contains(r##"fill="#E69F00""##));
+    let bad = call_bio_plots_builtin("venn", vec![counts(&[("a", 1), ("a&a", 2)])]).unwrap_err();
+    assert!(bad.message.contains("twice"), "{}", bad.message);
+    let short = call_bio_plots_builtin(
+        "venn",
+        vec![
+            counts(&[("a", 1), ("b", 2)]),
+            make_opts(vec![(
+                "fill",
+                Value::List(vec![Value::Str("red".into())].into()),
+            )]),
+        ],
+    )
+    .unwrap_err();
+    assert!(
+        short.message.contains("at least 2 colours"),
+        "{}",
+        short.message
+    );
+}
+
+/// UpSetR's layout: regions largest first, the sets from smallest at the top
+/// to largest at the bottom, each with its size.
+#[test]
+fn upset_plot_orders_regions_and_sets_as_upsetr() {
+    let given = counts(&[
+        ("a&c", 1477),
+        ("b&c", 3691),
+        ("c", 4127),
+        ("a", 15927),
+        ("a&b", 17083),
+        ("b", 26222),
+        ("a&b&c", 55058),
+    ]);
+    let Value::Str(svg) =
+        call_bio_plots_builtin("upset_plot", vec![given.clone(), svg_opts()]).unwrap()
+    else {
+        panic!("expected SVG")
+    };
+    let at = |label: &str| {
+        svg.find(&format!(">{label}</text>"))
+            .unwrap_or_else(|| panic!("no {label}"))
+    };
+    assert!(at("55058") < at("26222") && at("26222") < at("17083") && at("15927") < at("1477"));
+    // c holds 64353, a 89545 and b 102054: c on top, b at the bottom.
+    assert!(at("c") < at("a") && at("a") < at("b"));
+    assert!(svg.contains("Intersection Size") && svg.contains("Set Size"));
+    let Value::Str(by_degree) = call_bio_plots_builtin(
+        "upset_plot",
+        vec![
+            given,
+            make_opts(vec![
+                ("order_by", Value::Str("degree".into())),
+                ("format", Value::Str("svg".into())),
+            ]),
+        ],
+    )
+    .unwrap() else {
+        panic!("expected SVG")
+    };
+    let at = |label: &str| by_degree.find(&format!(">{label}</text>")).unwrap();
+    assert!(at("26222") < at("55058"), "one set before three");
+}
+
+/// A table of membership, one true/false column per set, as UpSetR's binary
+/// data frames and interval_membership give, counts each row once.
+#[test]
+fn set_plots_read_a_table_of_membership() {
+    let t = make_table(
+        vec!["region", "a", "b"],
+        vec![
+            vec![
+                Value::Str("r1".into()),
+                Value::Bool(true),
+                Value::Bool(false),
+            ],
+            vec![
+                Value::Str("r2".into()),
+                Value::Bool(true),
+                Value::Bool(true),
+            ],
+            vec![Value::Str("r3".into()), Value::Int(0), Value::Int(1)],
+        ],
+    );
+    let Value::Str(svg) =
+        call_bio_plots_builtin("upset_plot", vec![t.clone(), svg_opts()]).unwrap()
+    else {
+        panic!("expected SVG")
+    };
+    // Three regions of one row each: three dark bars as tall as each other
+    // (the two set-size bars are as long as each other, and wider).
+    let heights: Vec<&str> = svg
+        .split("<rect ")
+        .filter(|r| r.contains(r##"fill="#3B3B3B""##) && r.contains(r#"width="99.4""#))
+        .map(|r| {
+            r.split("height=\"")
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(heights.len(), 3, "{svg}");
+    assert!(heights.iter().all(|h| *h == heights[0]));
+    assert!(
+        !svg.contains(">0.5<"),
+        "a count axis has whole numbers only"
+    );
+    assert!(call_bio_plots_builtin("venn", vec![t.clone(), svg_opts()]).is_ok());
+    let missing = call_bio_plots_builtin(
+        "venn",
+        vec![
+            t,
+            make_opts(vec![(
+                "sets",
+                Value::List(vec![Value::Str("a".into()), Value::Str("z".into())].into()),
+            )]),
+        ],
+    )
+    .unwrap_err();
+    assert!(
+        missing.message.contains("no column 'z'"),
+        "{}",
+        missing.message
+    );
+}

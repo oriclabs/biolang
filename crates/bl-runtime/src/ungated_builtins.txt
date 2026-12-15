@@ -419,6 +419,7 @@ interop_status
 intersect
 intersection
 interval
+interval_membership
 interval_overlap
 interval_tree
 into
