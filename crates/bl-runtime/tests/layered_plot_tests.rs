@@ -932,3 +932,68 @@ fn the_base_theme_and_a_font_family() {
     let font = svg(json!({"x":"dose","y":"response","font_family":"Bookman"}));
     assert!(font.contains("font-family='Bookman, Arial, sans-serif'"));
 }
+
+#[test]
+fn review_fixes_for_bar_density_and_base() {
+    // A numeric colour makes no groups: one density curve, not one per value.
+    let d =
+        run(json!({"x":"dose","color_by":"dose","layers":[{"geom":"density"}],"format":"data"}));
+    let panel = &items(field(&d, "panels"))[0];
+    assert_eq!(
+        items(field(&items(field(panel, "layers"))[0], "curves")).len(),
+        1
+    );
+    // Fill and colour on different columns group together.
+    let d = run(
+        json!({"x":"arm","fill_by":"arm","color_by":"batch","layers":[{"geom":"bar"}],"format":"data"}),
+    );
+    let panel = &items(field(&d, "panels"))[0];
+    assert_eq!(
+        items(field(&items(field(panel, "layers"))[0], "bars")).len(),
+        21
+    );
+    // The base theme keeps a subtitle.
+    let out = svg(
+        json!({"x":"arm","theme":"base","title":"T","subtitle":"Sub","layers":[{"geom":"bar"}]}),
+    );
+    assert!(out.contains(">Sub<"));
+    // Levels of a Bool column may be written in lower case.
+    let t = Value::Table(Table::new(
+        vec!["indel".into()],
+        (0..4).map(|i| vec![Value::Bool(i % 2 == 0)]).collect(),
+    ));
+    assert!(call_plot_builtin(
+        "layered_plot",
+        vec![
+            t,
+            value(json!({"x":"indel","x_levels":["false","true"],"layers":[{"geom":"bar"}]}))
+        ],
+    )
+    .is_ok());
+    // Base bars below zero end at zero.
+    let neg = Value::Table(Table::new(
+        vec!["k".into(), "v".into()],
+        vec![
+            vec![value(json!("a")), value(json!(-3))],
+            vec![value(json!("b")), value(json!(-5))],
+        ],
+    ));
+    let d = call_plot_builtin(
+        "layered_plot",
+        vec![
+            neg,
+            value(
+                json!({"x":"k","y":"v","theme":"base","layers":[{"geom":"col"}],"format":"data"}),
+            ),
+        ],
+    )
+    .unwrap();
+    let Value::List(yd) = field(&d, "y_domain") else {
+        panic!("expected a list")
+    };
+    let top = match &yd[1] {
+        Value::Float(v) => *v,
+        _ => panic!("expected a number"),
+    };
+    assert!(top > 0. && top < 0.1, "{top}");
+}

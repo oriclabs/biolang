@@ -116,7 +116,18 @@ fn finite(v: &Value) -> Option<f64> {
 }
 fn levels(t: &Table, col: usize, o: &Options, key: &str, missing: &str) -> Result<Vec<String>> {
     let observed: BTreeSet<_> = t.rows.iter().map(|r| label(&r[col], missing)).collect();
-    if let Some(given) = strings(o, key)? {
+    if let Some(mut given) = strings(o, key)? {
+        // A Bool column reads TRUE and FALSE; its levels may still be given in any case.
+        if t.rows
+            .iter()
+            .all(|r| matches!(r[col], Value::Bool(_) | Value::Nil))
+        {
+            for g in given.iter_mut() {
+                if ["true", "false"].contains(&g.to_ascii_lowercase().as_str()) {
+                    *g = g.to_ascii_uppercase();
+                }
+            }
+        }
         let set: BTreeSet<_> = given.iter().cloned().collect();
         if set.len() != given.len() || !observed.is_subset(&set) || given.is_empty() {
             return Err(err(format!("'{key}' must contain every observed category exactly once (extra empty categories are allowed)")));
@@ -664,6 +675,17 @@ fn stack(
     }
     (bars, dropped)
 }
+/// The group of a row for a bar or density layer: the levels of its fill and
+/// colour columns together, as ggplot groups by every discrete mapping. A
+/// numeric (continuous) colour or fill makes no groups.
+fn group_of(t: &Table, layer: &Layer, row: usize, missing: &str) -> (usize, usize) {
+    let level = |m: &Option<Mapping>| {
+        m.as_ref()
+            .filter(|m| !m.numeric)
+            .map_or(0, |m| m.index(&t.rows[row][m.column], missing))
+    };
+    (level(&layer.fill_by), level(&layer.color_by))
+}
 /// The bars of a bar layer, as ggplot's geom_bar: the number of rows of each
 /// group in each category, stacked as a col layer stacks its values, the last
 /// group of the fill (or colour) at the bottom.
@@ -675,17 +697,18 @@ fn count_stack(
     xc: usize,
     missing: &str,
 ) -> (Vec<Bar>, usize) {
-    let group = layer.fill_by.as_ref().or(layer.color_by.as_ref());
     // For each category and group: its first row (for the colours) and its count.
-    let mut counts: std::collections::BTreeMap<(usize, std::cmp::Reverse<usize>), (usize, f64)> =
-        Default::default();
+    let mut counts: std::collections::BTreeMap<
+        (usize, std::cmp::Reverse<(usize, usize)>),
+        (usize, f64),
+    > = Default::default();
     let mut dropped = 0;
     for &(i, r) in rows {
         let Some(x) = categories.iter().position(|v| v == &label(&r[xc], missing)) else {
             dropped += 1;
             continue;
         };
-        let level = group.map_or(0, |m| m.index(&t.rows[i][m.column], missing));
+        let level = group_of(t, layer, i, missing);
         counts
             .entry((x, std::cmp::Reverse(level)))
             .or_insert((i, 0.))
@@ -722,15 +745,15 @@ fn densities(
     xc: usize,
     missing: &str,
 ) -> (Vec<Curve>, usize) {
-    let group = layer.fill_by.as_ref().or(layer.color_by.as_ref());
-    let mut groups: std::collections::BTreeMap<usize, (usize, Vec<f64>)> = Default::default();
+    let mut groups: std::collections::BTreeMap<(usize, usize), (usize, Vec<f64>)> =
+        Default::default();
     let mut dropped = 0;
     for &(i, r) in rows {
         let Some(x) = finite(&r[xc]) else {
             dropped += 1;
             continue;
         };
-        let level = group.map_or(0, |m| m.index(&t.rows[i][m.column], missing));
+        let level = group_of(t, layer, i, missing);
         groups.entry(level).or_insert_with(|| (i, vec![])).1.push(x);
     }
     let steps = layer.steps.max(2);
@@ -1034,7 +1057,7 @@ impl<'a> Chart<'a> {
                 .any(|l| ["col", "bar"].contains(&l.geom.as_str()))
         {
             return Err(err(
-                "a col layer needs a linear y scale: a bar's length starts at zero",
+                "col and bar layers need a linear y scale: a bar's length starts at zero",
             ));
         }
         if categorical && layers.iter().any(|l| l.geom == "vline") {
@@ -1153,12 +1176,14 @@ impl<'a> Chart<'a> {
         let base = string(&o, "theme", "grey")? == "base";
         // R's base graphics widen each axis by 4% of its range (xaxs = "r").
         let mut o = o;
-        if base
-            && !["expand", "x_expand", "y_expand"]
-                .iter()
-                .any(|k| o.contains_key(*k))
-        {
-            o.insert("expand".into(), Value::Float(0.04));
+        // Each axis keeps the expansion asked for it; the others get base's 4%.
+        let asked_y = o.contains_key("expand") || o.contains_key("y_expand");
+        if base && !o.contains_key("expand") {
+            for key in ["x_expand", "y_expand"] {
+                if !o.contains_key(key) {
+                    o.insert(key.into(), Value::Float(0.04));
+                }
+            }
         }
         let xd = if categorical && base {
             // barplot's bars and their spaces, then 4%.
@@ -1177,12 +1202,17 @@ impl<'a> Chart<'a> {
             && layers
                 .iter()
                 .all(|l| ["col", "bar"].contains(&l.geom.as_str()) || reference_line(&l.geom));
-        let yd = if axes && base && bar_chart && !o.contains_key("y_limits") {
-            // barplot reaches from a hundredth of the tallest bar below zero to
-            // the tallest bar, and does not widen that.
+        let yd = if axes && base && bar_chart && !o.contains_key("y_limits") && !asked_y {
+            // barplot reaches from the bars' lowest end to their highest, zero
+            // included, and a hundredth of that further on zero's side.
             let top = y_extra.iter().cloned().fold(0., f64::max);
             let low = y_extra.iter().cloned().fold(0., f64::min);
-            (low - 0.01 * top, if top > 0. { top } else { 1. })
+            let span = if top > low { top - low } else { 1. };
+            if top == 0. && low < 0. {
+                (low, 0.01 * span)
+            } else {
+                (low - 0.01 * span, low + span)
+            }
         } else if axes {
             domain(t, (!counted).then_some(yc), &o, "y_limits", y_log, &y_extra)?
         } else {
@@ -2272,7 +2302,13 @@ impl Chart<'_> {
         let y_title = string(
             o,
             "ylabel",
-            if self.y_name.is_empty() && self.layers.iter().any(|l| l.geom == "density") {
+            if self.y_name.is_empty()
+                && self.layers.iter().any(|l| l.geom == "density")
+                && !self
+                    .layers
+                    .iter()
+                    .any(|l| ["histogram", "bar"].contains(&l.geom.as_str()))
+            {
                 "density"
             } else if self.y_name.is_empty() {
                 "count"
@@ -2834,15 +2870,28 @@ impl Chart<'_> {
                 (top + bottom) / 2.,
                 xml(left_title)
             );
+            // title_align moves the title as for the other themes; centred by default, as main is.
+            let (tx, anchor) = match string(o, "title_align", "center")? {
+                "left" => (left, "start"),
+                "center" => (middle, "middle"),
+                _ => return Err(err("title_align must be left or center")),
+            };
             if !title.is_empty() {
                 text(
                     &mut out,
-                    middle,
+                    tx,
                     top - 1.7 * line_height,
                     title,
                     tick_size * 1.2,
-                    "middle",
+                    anchor,
                     true,
+                );
+            }
+            // title(sub = ...) writes the subtitle a line beyond the x axis title.
+            let sub_y = bottom + 4. * line_height + tick_size * 0.75;
+            if !subtitle.is_empty() {
+                text(
+                    &mut out, middle, sub_y, subtitle, tick_size, "middle", false,
                 );
             }
         } else {

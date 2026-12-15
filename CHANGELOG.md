@@ -26,7 +26,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `{geom: "density"}` draws a Gaussian kernel density estimate for each group
   (geom_density). `facet_layout: "rows"` or `"columns"` lays the panels out as
   facet_grid, `theme: "base"` draws as R's base graphics (`plot(factor)`),
-  `font_family` sets the typeface, Bool values read TRUE and FALSE, and tick
+  `font_family` sets the typeface, Bool values read TRUE and FALSE (level lists
+  may still name them in lower case), and tick
   labels turn scientific (1e+06) where R's format() would. The grey theme's
   facet strips lose their border, as in ggplot.
 - `layered_plot` draws bars and reference lines as ggplot does:
