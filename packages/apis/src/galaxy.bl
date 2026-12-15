@@ -1,0 +1,191 @@
+# Galaxy ToolShed (https://toolshed.g2.bx.psu.edu), read only.
+#
+# The address can be changed with BIOLANG_GALAXY_TOOLSHED_URL or the
+# `galaxy_toolshed` key in ~/.biolang/apis.yaml.
+
+import "apis/src/common" as c
+
+fn base() { api_url("galaxy_toolshed", "https://toolshed.g2.bx.psu.edu") }
+
+fn field(record, key) {
+    if type(record) == "Record" && has_key(record, key) { record[key] } else { nil }
+}
+
+# ── Reading repositories ────────────────────────────────────────────────────
+# Read as strictly as BioLang 1.9 read them: a repository with a field of the
+# wrong type fails the answer, with the same message.
+
+# How serde names a JSON value in "invalid type: ..., expected ...".
+fn unexpected(v) {
+    let t = type(v)
+    if t == "Nil" { return "null" }
+    if t == "Bool" { return f"boolean `{v}`" }
+    if t == "Int" { return f"integer `{v}`" }
+    if t == "Float" { return f"floating point `{v}`" }
+    if t == "Str" { return "string " + json_stringify(v) }
+    if t == "List" { return "sequence" }
+    "map"
+}
+
+fn parse_error(url, message) { error(f"parse error in {url}: {message}") }
+
+fn invalid(url, v, expected) {
+    parse_error(url, f"invalid type: {unexpected(v)}, expected {expected}")
+}
+
+# The ToolShed does not type its text fields consistently: `approved` is
+# "yes" from some endpoints and a bool in search hits, and dates may be
+# null. Text is kept, null is "", anything else is written as JSON.
+fn loose_text(v) {
+    let t = type(v)
+    if t == "Str" { return v }
+    if t == "Nil" { return "" }
+    json_stringify(v)
+}
+
+# The field each key fills; a search hit names the owner repo_owner_username.
+fn repo_field(key) {
+    if key == "repo_owner_username" { return "owner" }
+    if key == "update_time" || key == "full_last_updated" { return "last_updated" }
+    let fields = ["id", "name", "owner", "description", "type", "remote_repository_url", "homepage_url", "times_downloaded", "approved", "last_updated", "create_time"]
+    if contains(fields, key) { key } else { nil }
+}
+
+fn parse_repo(item, url) {
+    if type(item) != "Record" { invalid(url, item, "struct Repository") }
+    let r = {
+        id: "",
+        name: "",
+        owner: "",
+        description: "",
+        type: "",
+        remote_repository_url: "",
+        homepage_url: "",
+        times_downloaded: 0,
+        approved: "",
+        last_updated: "",
+        create_time: ""
+    }
+    let seen = []
+    for kv in item {
+        let name = repo_field(kv.key)
+        if name != nil {
+            if contains(seen, name) { parse_error(url, f"duplicate field `{name}`") }
+            seen = push(seen, name)
+            let v = kv.value
+            if name == "times_downloaded" {
+                if type(v) == "Int" && v < 0 { parse_error(url, f"invalid value: integer `{v}`, expected u64") }
+                if type(v) != "Int" { invalid(url, v, "u64") }
+                r[name] = v
+            } else {
+                r[name] = loose_text(v)
+            }
+        }
+    }
+    r
+}
+
+# The repository of a search hit; a hit without one is read as it is.
+fn hit_repository(hit) {
+    if type(hit) == "Record" && has_key(hit, "repository") { hit.repository } else { hit }
+}
+
+# A bare array of repositories, or a search answer {hits: [{score,
+# repository}]}.
+fn parse_repos(json, url) {
+    let hits = field(json, "hits")
+    let items = if type(json) != "Record" || !has_key(json, "hits") {
+        json
+    } else if type(hits) == "List" {
+        hits |> map(|h| hit_repository(h))
+    } else {
+        []
+    }
+    if type(items) != "List" { invalid(url, items, "a sequence") }
+    items |> map(|item| parse_repo(item, url))
+}
+
+fn parse_categories(json, url) {
+    if type(json) != "List" { invalid(url, json, "a sequence") }
+    let out = []
+    for item in json {
+        if type(item) != "Record" { invalid(url, item, "struct Category") }
+        let cat = {id: "", name: "", description: ""}
+        for kv in item {
+            if kv.key == "id" || kv.key == "name" || kv.key == "description" {
+                if type(kv.value) != "Str" { invalid(url, kv.value, "a string") }
+                cat[kv.key] = kv.value
+            }
+        }
+        out = push(out, {name: cat.name, description: cat.description})
+    }
+    out
+}
+
+fn repo_url(r) {
+    if r.remote_repository_url == "" {
+        return f"https://toolshed.g2.bx.psu.edu/view/{r.owner}/{r.name}"
+    }
+    r.remote_repository_url
+}
+
+fn repo_summary(r) {
+    {
+        name: r.name,
+        owner: r.owner,
+        description: r.description,
+        downloads: r.times_downloaded,
+        approved: r.approved,
+        last_updated: r.last_updated,
+        url: repo_url(r)
+    }
+}
+
+# The ToolShed returns 10 results a page unless asked for more.
+fn search_url(query, limit) {
+    let size = if limit < 1 { 1 } else if limit > 1000 { 1000 } else { limit }
+    base() + "/api/repositories?q=" + url_encode(query) + "&page_size=" + str(size)
+}
+
+fn tool_url(owner, name) {
+    base() + "/api/repositories?owner=" + url_encode(owner) + "&name=" + url_encode(name)
+}
+
+fn search(query, limit = 25) {
+    let query = c.text(query, "galaxy_search")
+    let limit = c.count(limit, "galaxy_search")
+    let url = search_url(query, limit)
+    take(parse_repos(api_get(url), url), limit) |> map(|r| repo_summary(r))
+}
+
+# Every repository, most downloaded first.
+fn popular(limit = 20) {
+    let limit = c.count(limit, "galaxy_popular")
+    let url = base() + "/api/repositories"
+    let repos = sort(parse_repos(api_get(url), url), |a, b| compare(b.times_downloaded, a.times_downloaded))
+    take(repos, limit) |> map(|r| repo_summary(r))
+}
+
+fn categories() {
+    let url = base() + "/api/categories"
+    parse_categories(api_get(url), url)
+}
+
+fn tool(owner, name) {
+    let owner = c.text(owner, "galaxy_tool")
+    let name = c.text(name, "galaxy_tool")
+    let url = tool_url(owner, name)
+    let repos = parse_repos(api_get(url), url)
+    if len(repos) == 0 { parse_error(url, f"no repository found for {owner}/{name}") }
+    let r = repos[0]
+    {
+        name: r.name,
+        owner: r.owner,
+        description: r.description,
+        downloads: r.times_downloaded,
+        approved: r.approved,
+        url: repo_url(r),
+        created: r.create_time,
+        last_updated: r.last_updated
+    }
+}

@@ -1,0 +1,272 @@
+# nf-core pipelines (https://nf-co.re): the catalog at nf-co.re/pipelines.json,
+# repository details and releases from the GitHub API, and parameter schemas
+# from raw.githubusercontent.com.
+#
+# GitHub allows 60 requests an hour without a token; set GITHUB_TOKEN for
+# more. The addresses can be changed with BIOLANG_NFCORE_CATALOG_URL,
+# BIOLANG_NFCORE_GITHUB_URL and BIOLANG_NFCORE_RAW_URL, or the
+# `nfcore_catalog`, `nfcore_github` and `nfcore_raw` keys in
+# ~/.biolang/apis.yaml. Pipeline names go into the address as written, as
+# they did in BioLang 1.9.
+
+import "apis/src/common" as c
+
+fn catalog_url() { api_url("nfcore_catalog", "https://nf-co.re/pipelines.json") }
+
+fn github_url() { api_url("nfcore_github", "https://api.github.com") }
+
+fn raw_url() { api_url("nfcore_raw", "https://raw.githubusercontent.com") }
+
+fn field(record, key) {
+    if type(record) == "Record" && has_key(record, key) { record[key] } else { nil }
+}
+
+fn text_at(record, key, fallback = "") {
+    let v = field(record, key)
+    if type(v) == "Str" { v } else { fallback }
+}
+
+fn count_at(record, key) {
+    let v = field(record, key)
+    if type(v) == "Int" && v >= 0 { v } else { 0 }
+}
+
+fn github_headers() {
+    let headers = {Accept: "application/vnd.github.v3+json", "User-Agent": "bio-apis/0.1"}
+    let token = api_key("GITHUB_TOKEN")
+    if token == nil { headers } else { merge(headers, {Authorization: "Bearer " + token}) }
+}
+
+fn github_get(url) { api_get(url, {headers: github_headers()}) }
+
+# ── Reading the catalog ─────────────────────────────────────────────────────
+# The catalog is read as strictly as BioLang 1.9 read it: an entry with a
+# field of the wrong type fails the whole list, with the same message.
+
+# How serde names a JSON value in "invalid type: ..., expected ...".
+fn unexpected(v) {
+    let t = type(v)
+    if t == "Nil" { return "null" }
+    if t == "Bool" { return f"boolean `{v}`" }
+    if t == "Int" { return f"integer `{v}`" }
+    if t == "Float" { return f"floating point `{v}`" }
+    if t == "Str" { return "string " + json_stringify(v) }
+    if t == "List" { return "sequence" }
+    "map"
+}
+
+fn entry_error(message) { error("parse error in nf-core pipeline entry: " + message) }
+
+fn invalid(v, expected) { entry_error(f"invalid type: {unexpected(v)}, expected {expected}") }
+
+# Text that may be null (read as "").
+fn loose_text(v) {
+    if v == nil { return "" }
+    if type(v) != "Str" { invalid(v, "a string") }
+    v
+}
+
+fn whole(v) {
+    if type(v) == "Int" && v < 0 { entry_error(f"invalid value: integer `{v}`, expected u64") }
+    if type(v) != "Int" { invalid(v, "u64") }
+    v
+}
+
+fn flag(v) {
+    if type(v) != "Bool" { invalid(v, "a boolean") }
+    v
+}
+
+fn text_list(v) {
+    if v == nil { return [] }
+    if type(v) != "List" { invalid(v, "a sequence") }
+    v |> map(|t| if type(t) == "Str" { t } else { invalid(t, "a string") })
+}
+
+fn parse_release(item) {
+    if type(item) != "Record" { invalid(item, "struct Release") }
+    let out = {tag_name: "", published_at: ""}
+    for kv in item {
+        if kv.key == "tag_name" || kv.key == "published_at" {
+            out[kv.key] = loose_text(kv.value)
+        }
+    }
+    out
+}
+
+fn release_list(v) {
+    if v == nil { return [] }
+    if type(v) != "List" { invalid(v, "a sequence") }
+    v |> map(|r| parse_release(r))
+}
+
+# One catalog entry: {name, description, topics, stars, archived, releases}.
+fn parse_pipeline(item) {
+    if type(item) != "Record" { invalid(item, "struct PipelineSummary") }
+    let p = {name: "", description: "", topics: [], stars: 0, archived: false, releases: []}
+    for kv in item {
+        let k = kv.key
+        let v = kv.value
+        if k == "name" || k == "description" {
+            p[k] = loose_text(v)
+        } else if k == "topics" {
+            p["topics"] = text_list(v)
+        } else if k == "stargazers_count" {
+            p["stars"] = whole(v)
+        } else if k == "archived" {
+            p["archived"] = flag(v)
+        } else if k == "releases" {
+            p["releases"] = release_list(v)
+        }
+    }
+    p
+}
+
+# The catalog is an array, or an object with a remote_workflows array.
+# Archived pipelines are left out.
+fn parse_catalog(json) {
+    let items = if type(json) == "List" {
+        json
+    } else if type(field(json, "remote_workflows")) == "List" {
+        json.remote_workflows
+    } else {
+        error("parse error in nf-core pipelines.json: expected array or object with remote_workflows key")
+    }
+    items |> map(|item| parse_pipeline(item)) |> filter(|p| !p.archived)
+}
+
+fn list_pipelines() { parse_catalog(api_get(catalog_url())) }
+
+fn latest_published(p) {
+    if len(p.releases) > 0 { p.releases[0].published_at } else { "" }
+}
+
+# Most stars first; "name" sorts by name, "release" by the newest release
+# first; anything else sorts by stars. The sorts keep catalog order on ties.
+fn sort_pipelines(pipelines, sort_by) {
+    if sort_by == "name" { return sort(pipelines, |a, b| compare(a.name, b.name)) }
+    if sort_by == "release" {
+        return sort(pipelines, |a, b| compare(latest_published(b), latest_published(a)))
+    }
+    sort(pipelines, |a, b| compare(b.stars, a.stars))
+}
+
+# The first `limit` pipelines; 0 keeps them all.
+fn limited(items, limit) {
+    if limit > 0 { take(items, limit) } else { items }
+}
+
+fn summary(p) {
+    {
+        name: p.name,
+        description: p.description,
+        stars: p.stars,
+        topics: p.topics,
+        latest_release: if len(p.releases) > 0 { p.releases[0].tag_name } else { nil }
+    }
+}
+
+# Name, description or a topic contains the query, ignoring case.
+fn pipeline_matches(p, query) {
+    let q = lower(query)
+    if contains(lower(p.name), q) || contains(lower(p.description), q) { return true }
+    len(p.topics |> filter(|t| contains(lower(t), q))) > 0
+}
+
+# The parameter groups of a nextflow_schema.json, each a list of
+# {name, type, description, default}; a schema without definitions (or defs,
+# or $defs) comes back as it is.
+fn param_groups(schema) {
+    let defs = if type(schema) != "Record" {
+        nil
+    } else if has_key(schema, "definitions") {
+        schema.definitions
+    } else if has_key(schema, "defs") {
+        schema.defs
+    } else if has_key(schema, "$defs") {
+        schema["$defs"]
+    } else {
+        nil
+    }
+    if type(defs) != "Record" { return schema }
+    let groups = {}
+    for group in defs {
+        let props = field(group.value, "properties")
+        if type(props) == "Record" {
+            let entries = []
+            for p in props {
+                entries = push(entries, {
+                        name: p.key,
+                        type: text_at(p.value, "type", "string"),
+                        description: text_at(p.value, "description"),
+                        default: field(p.value, "default")
+                })
+            }
+            groups[group.key] = entries
+        }
+    }
+    groups
+}
+
+fn info_record(json, name) {
+    let license = field(json, "license")
+    let topics = field(json, "topics")
+    {
+        name: text_at(json, "name", name),
+        full_name: text_at(json, "full_name"),
+        description: text_at(json, "description"),
+        stars: count_at(json, "stargazers_count"),
+        url: text_at(json, "html_url"),
+        license: if license == nil { nil } else { text_at(license, "spdx_id") },
+        topics: if type(topics) == "List" { topics |> filter(|t| type(t) == "Str") } else { [] },
+        open_issues: count_at(json, "open_issues_count"),
+        created: text_at(json, "created_at"),
+        updated: text_at(json, "updated_at")
+    }
+}
+
+fn releases_url(name, page) {
+    github_url() + "/repos/nf-core/" + name + "/releases?per_page=100&page=" + str(page)
+}
+
+# ── The builtins ────────────────────────────────────────────────────────────
+
+fn pipelines(sort_by = "stars", limit = 0) {
+    let sort_by = c.text(sort_by, "nfcore_list")
+    let limit = c.count(limit, "nfcore_list")
+    limited(sort_pipelines(list_pipelines(), sort_by), limit) |> map(|p| summary(p))
+}
+
+fn search(query, limit = 0) {
+    let query = c.text(query, "nfcore_search")
+    let limit = c.count(limit, "nfcore_search")
+    let found = list_pipelines() |> filter(|p| pipeline_matches(p, query))
+    limited(sort_pipelines(found, "stars"), limit) |> map(|p| summary(p))
+}
+
+fn info(name) {
+    let name = c.text(name, "nfcore_info")
+    info_record(github_get(github_url() + "/repos/nf-core/" + name), name)
+}
+
+# Every release, newest first: pages of 100 until a short one, up to 1,000.
+fn releases(name) {
+    let name = c.text(name, "nfcore_releases")
+    let out = []
+    for page in range(1, 11) {
+        let json = github_get(releases_url(name, page))
+        if type(json) != "List" {
+            error(f"parse error in nf-core {name} releases: expected array")
+        }
+        for item in json {
+            out = push(out, {tag: text_at(item, "tag_name"), published_at: text_at(item, "published_at")})
+        }
+        if len(json) < 100 { return out }
+    }
+    out
+}
+
+fn params(name) {
+    let name = c.text(name, "nfcore_params")
+    param_groups(api_get(raw_url() + "/nf-core/" + name + "/master/nextflow_schema.json"))
+}

@@ -1,0 +1,65 @@
+# COSMIC, the Catalogue Of Somatic Mutations In Cancer
+# (https://cancer.sanger.ac.uk/cosmic/help/api).
+#
+# Needs a key in COSMIC_API_KEY, sent as `Authorization: Basic <key>`. The
+# address can be changed with BIOLANG_COSMIC_URL or the `cosmic` key in
+# ~/.biolang/apis.yaml. Genes go into the address as written, as they did in
+# BioLang 1.9.
+
+import "apis/src/common" as c
+
+fn base() { api_url("cosmic", "https://cancer.sanger.ac.uk/api/v1") }
+
+fn field(record, key) {
+    if type(record) == "Record" && has_key(record, key) { record[key] } else { nil }
+}
+
+fn text_at(record, key, fallback = "") {
+    let v = field(record, key)
+    if type(v) == "Str" { v } else { fallback }
+}
+
+# A whole number that is not negative, or nil.
+fn count_or_nil(record, key) {
+    let v = field(record, key)
+    if type(v) == "Int" && v >= 0 { v } else { nil }
+}
+
+# The request headers; an error when no key is set, before anything is sent.
+fn auth_headers() {
+    let key = api_key("COSMIC_API_KEY")
+    if key == nil {
+        error("auth error: COSMIC_API_KEY environment variable not set")
+    }
+    {Authorization: "Basic " + key}
+}
+
+# One mutation; COSMIC's export names (COSMIC_ID, gene_name, ...) are read
+# when the short ones are missing.
+fn parse_mutation(item) {
+    let count = count_or_nil(item, "count")
+    let total = count_or_nil(item, "MUTATION_TOTAL")
+    {
+        id: text_at(item, "id", text_at(item, "COSMIC_ID")),
+        gene: text_at(item, "gene", text_at(item, "gene_name")),
+        cds: text_at(item, "cds", text_at(item, "CDS_MUT_SYNTAX")),
+        aa: text_at(item, "aa", text_at(item, "AA_MUT_SYNTAX")),
+        primary_site: text_at(item, "primary_site"),
+        mutation_type: text_at(item, "mutation_type", text_at(item, "MUTATION_DESCRIPTION")),
+        count: if count != nil { count } else if total != nil { total } else { 0 }
+    }
+}
+
+# An array of mutations, or one mutation on its own.
+fn parse_mutations(json) {
+    let t = type(json)
+    if t == "List" { return json |> map(|m| parse_mutation(m)) }
+    if t == "Record" { return [parse_mutation(json)] }
+    error("parse error in COSMIC mutations: expected array or object")
+}
+
+fn gene(gene) {
+    let gene = c.text(gene, "cosmic_gene")
+    let headers = auth_headers()
+    parse_mutations(api_get(base() + "/mutations/gene/" + gene, {headers: headers}))
+}

@@ -32,6 +32,10 @@ import "apis/src/crossref" as crossref
 import "apis/src/gnomad" as gnomad
 import "apis/src/gtex" as gtex
 import "apis/src/opentargets" as opentargets
+import "apis/src/cbioportal" as cbioportal
+import "apis/src/cosmic" as cosmic
+import "apis/src/nfcore" as nfcore
+import "apis/src/galaxy" as galaxy
 
 # ── NCBI ────────────────────────────────────────────────────────────────────
 ## Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.
@@ -277,3 +281,53 @@ fn ot_drugs(ensembl_id)                  { opentargets.drugs(ensembl_id) }
 ## Returns the Open Targets safety liabilities of a target (Ensembl gene ID) as records {event, effects, sources}.
 ## -> List[Record]
 fn ot_safety(ensembl_id)                 { opentargets.safety(ensembl_id) }
+
+# ── cBioPortal ──────────────────────────────────────────────────────────────
+## Lists up to 50 cBioPortal cancer studies, optionally filtered by keyword, as records {study_id, name, description, cancer_type, reference_genome, n_samples}.
+## -> List[Record]
+fn cbio_studies(keyword = nil)                  { cbioportal.studies(keyword) }
+## Returns the mutations in a gene for a cBioPortal study as records {sample_id, gene, protein_change, mutation_type, chromosome, start_position, ref_allele, alt_allele, variant_classification}.
+## -> List[Record]
+fn cbio_mutations(study_id, gene)               { cbioportal.mutations(study_id, gene) }
+## Returns the clinical data of every sample in a cBioPortal study as records {sample_id, patient_id, attribute, value}, one record per attribute.
+## -> List[Record]
+fn cbio_clinical(study_id)                      { cbioportal.clinical(study_id) }
+## Returns mRNA expression of a gene across samples of a cBioPortal study (its <study>_rna_seq_v2_mrna profile) as up to `max` (default 500) records {sample_id, gene, value}.
+## -> List[Record]
+fn cbio_expression(study_id, gene, max = 500)   { cbioportal.expression(study_id, gene, max) }
+
+# ── COSMIC ──────────────────────────────────────────────────────────────────
+## Returns COSMIC mutations in a gene as records {id, gene, cds, aa, primary_site, mutation_type, count}; needs the COSMIC_API_KEY environment variable.
+## -> List[Record]
+fn cosmic_gene(gene)                            { cosmic.gene(gene) }
+
+# ── nf-core ─────────────────────────────────────────────────────────────────
+## Lists the non-archived nf-core pipelines sorted by stars (default), name or release (newest first) as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all.
+## -> List[Record]
+fn nfcore_list(sort_by = "stars", limit = 0)    { nfcore.pipelines(sort_by, limit) }
+## Returns nf-core pipelines whose name, description or topics contain the query (case-insensitive), most stars first, as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all.
+## -> List[Record]
+fn nfcore_search(query, limit = 0)              { nfcore.search(query, limit) }
+## Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times.
+## -> Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}
+fn nfcore_info(name)                            { nfcore.info(name) }
+## Returns every GitHub release of an nf-core pipeline, newest first, as records {tag, published_at}.
+## -> List[Record]
+fn nfcore_releases(name)                        { nfcore.releases(name) }
+## Reads an nf-core pipeline's nextflow_schema.json and returns a record mapping each parameter group to a list of {name, type, description, default}, or the raw schema if it has no definitions.
+## -> Record
+fn nfcore_params(name)                          { nfcore.params(name) }
+
+# ── Galaxy ToolShed ─────────────────────────────────────────────────────────
+## Searches Galaxy ToolShed repositories and returns up to `limit` (default 25) records {name, owner, description, downloads, approved, last_updated, url}.
+## -> List[Record]
+fn galaxy_search(query, limit = 25)             { galaxy.search(query, limit) }
+## Returns the `limit` (default 20) most-downloaded Galaxy ToolShed repositories as records {name, owner, description, downloads, approved, last_updated, url}.
+## -> List[Record]
+fn galaxy_popular(limit = 20)                   { galaxy.popular(limit) }
+## Lists the Galaxy ToolShed tool categories as records {name, description}.
+## -> List[Record]
+fn galaxy_categories()                          { galaxy.categories() }
+## Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times.
+## -> Record{name, owner, description, downloads, approved, url, created, last_updated}
+fn galaxy_tool(owner, name)                     { galaxy.tool(owner, name) }
