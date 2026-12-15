@@ -1,0 +1,85 @@
+# UCSC Genome Browser API (https://genome.ucsc.edu/goldenPath/help/api.html).
+#
+# The address can be changed with BIOLANG_UCSC_URL or the `ucsc` key in
+# ~/.biolang/apis.yaml.
+
+import "apis/src/common" as c
+
+fn base() { api_url("ucsc", "https://api.genome.ucsc.edu") }
+
+fn str_at(v, key) {
+    if type(v) != "Record" || !has_key(v, key) { return "" }
+    let x = v[key]
+    if type(x) == "Str" { x } else { "" }
+}
+
+fn record_at(v, key) {
+    if type(v) != "Record" || !has_key(v, key) { return nil }
+    let x = v[key]
+    if type(x) == "Record" { x } else { nil }
+}
+
+fn whole(value, func) {
+    if type(value) != "Int" {
+        let hint = if type(value) == "Float" { "; if it came from `/`, which always gives a Float (5 / 2 is 2.5), use idiv(a, b) for a whole-number quotient, otherwise int(x) or round(x)" } else { "" }
+        error(f"{func}() requires Int, got {type(value)}{hint}")
+    }
+    value
+}
+
+# A coordinate as the built-in client sent it: as an unsigned 64-bit number,
+# so -1 went as 18446744073709551615.
+fn u64_text(n) {
+    if n >= 0 { return str(n) }
+    # 2^64 + n, worked in two 10-digit halves of 18446744073709551615.
+    let m = -(n + 1)
+    let hi = idiv(m, 10000000000)
+    let lo = m % 10000000000
+    let low = 3709551615 - lo
+    let high = 1844674407 - hi
+    if low < 0 {
+        low = low + 10000000000
+        high = high - 1
+    }
+    str(high) + pad_left(str(low), 10, "0")
+}
+
+# Entries of a record as records of name and fields, sorted by name.
+fn named_entries(found, build) {
+    if found == nil { return [] }
+    let out = []
+    for kv in found {
+        out = out + [build(kv.key, kv.value)]
+    }
+    sort_by(out, |e| e.name)
+}
+
+fn genomes() {
+    let answer = api_get(base() + "/list/ucscGenomes")
+    named_entries(record_at(answer, "ucscGenomes"), |name, info| {
+            name: name,
+            description: str_at(info, "description"),
+            organism: str_at(info, "organism")
+    })
+}
+
+fn tracks(genome) {
+    let genome = c.text(genome, "ucsc_tracks")
+    let answer = api_get(base() + "/list/tracks?genome=" + genome)
+    named_entries(record_at(answer, genome), |name, info| {
+            name: name,
+            short_label: str_at(info, "shortLabel"),
+            long_label: str_at(info, "longLabel"),
+            type: str_at(info, "type")
+    })
+}
+
+fn sequence(genome, chrom, start, stop) {
+    let genome = c.text(genome, "ucsc_sequence")
+    let chrom = c.text(chrom, "ucsc_sequence")
+    let start = whole(start, "ucsc_sequence")
+    let stop = whole(stop, "ucsc_sequence")
+    let answer = api_get(base() + "/getData/sequence?genome=" + genome + ";chrom=" + chrom + ";start=" + u64_text(start) + ";end=" + u64_text(stop))
+    api_check(answer, "UCSC", "a sequence", ["dna"])
+    str_at(answer, "dna")
+}

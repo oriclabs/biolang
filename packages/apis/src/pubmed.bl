@@ -1,0 +1,31 @@
+# PubMed through NCBI E-utilities: a search that also gives the number of
+# matching articles, and an article's abstract as text. ncbi_pubmed gives
+# the IDs alone.
+#
+# Requests go to the NCBI address (BIOLANG_NCBI_URL or the `ncbi` key in
+# ~/.biolang/apis.yaml) and are spaced like every NCBI request.
+
+import "apis/src/common" as c
+import "apis/src/ncbi" as ncbi
+
+# The number of matches NCBI reports: text holding a whole number, else 0.
+fn count_of(result) {
+    let n = c.text_field(result, "count")
+    if regex_match(n, "^\\+?[0-9]{1,18}$") { int(n) } else { 0 }
+}
+
+fn search(query, max = 10) {
+    let query = c.text(query, "pubmed_search")
+    let max = c.count(max, "pubmed_search")
+    let answer = api_get(ncbi.base() + "/esearch.fcgi", {
+            query: ncbi.with_key({db: "pubmed", term: query, retmax: max, retmode: "json", usehistory: "y"})
+    })
+    api_check(answer, "NCBI", "search results", ["esearchresult.idlist"])
+    let result = answer.esearchresult
+    let ids = if type(result.idlist) == "List" { result.idlist |> filter(|id| type(id) == "Str") } else { [] }
+    {count: count_of(result), ids: ids}
+}
+
+fn abstract_text(pmid) {
+    ncbi.efetch("pubmed", c.text(pmid, "pubmed_abstract"), "abstract")
+}

@@ -1,0 +1,64 @@
+# NCBI BLAST URL API (https://blast.ncbi.nlm.nih.gov/doc/blast-help/urlapi.html).
+#
+# blast_remote submits a search and returns its request ID (RID) without
+# waiting for the results; status_url and results_url say where to look
+# for them. NCBI asks for no more than one submission every 10 seconds.
+# The address can be changed with BIOLANG_BLAST_URL or the `blast` key in
+# ~/.biolang/apis.yaml.
+
+fn base() { api_url("blast", "https://blast.ncbi.nlm.nih.gov") }
+
+# The letters of a DNA, RNA or Protein value, or text in capitals.
+fn sequence_text(value) {
+    let t = type(value)
+    if t == "DNA" || t == "RNA" || t == "Protein" { return str(value) }
+    if t == "Str" { return upper(value) }
+    error(f"blast_remote() requires a sequence type or Str, got {t}")
+}
+
+# blastn when every letter is a nucleotide (A, C, G, T, U or N), else blastp.
+fn program_for(sequence) {
+    if regex_match(sequence, "^[ACGTNUacgtnu]*$") { "blastn" } else { "blastp" }
+}
+
+# The text after "RID = " on the first line starting with RID, as BLAST's
+# QBlastInfo block gives it; "" when there is none.
+fn rid_from(text) {
+    for line in lines(text) {
+        if starts_with(trim(line), "RID") {
+            let parts = split(line, "=")
+            if len(parts) >= 2 { return trim(parts[1]) }
+            return rid_after_marker(text)
+        }
+    }
+    rid_after_marker(text)
+}
+
+fn rid_after_marker(text) {
+    let parts = split(text, "RID = ")
+    if len(parts) < 2 { return "" }
+    let rest = parts |> slice(1, len(parts)) |> join("RID = ")
+    trim(split(rest, "\n")[0])
+}
+
+fn failed(record, message) {
+    merge(record, {rid: nil, submitted: false, error: message, status_url: nil, results_url: nil})
+}
+
+fn remote(sequence, database = nil) {
+    let seq = sequence_text(sequence)
+    let db = if type(database) == "Str" { database } else { "nt" }
+    let program = program_for(seq)
+    let record = {program: program, database: db, query_length: len(seq)}
+    let form = {CMD: "Put", PROGRAM: program, DATABASE: db, QUERY: seq}
+    let answer = try { {text: api_post(base() + "/blast/Blast.cgi", form, {form: true, as: "text"})} } catch e { {failure: str(e)} }
+    if has_key(answer, "failure") { return failed(record, f"BLAST submission failed: {answer.failure}") }
+    let rid = rid_from(answer.text)
+    if rid == "" { return failed(record, "could not parse RID from BLAST response") }
+    merge(record, {
+            rid: rid,
+            submitted: true,
+            status_url: base() + f"/blast/Blast.cgi?CMD=Get&RID={rid}&FORMAT_TYPE=JSON2",
+            results_url: base() + f"/Blast.cgi?CMD=Get&RID={rid}&FORMAT_TYPE=Text"
+    })
+}

@@ -1,0 +1,49 @@
+# Offline checks: the query BioMart is sent, how its answer is read and how
+# the arguments are checked. The live answers are compared with BioLang 1.9
+# by the daily api-health check.
+import "apis/src/biomart" as bm
+import "apis/src/ensembl" as ens
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn test_the_query_is_xml_with_filters_before_attributes() {
+    let xml = bm.query_xml("hsapiens_gene_ensembl", ["ensembl_gene_id", "external_gene_name"], [["external_gene_name", "TP53,BRCA1"]])
+    assert starts_with(xml, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><!DOCTYPE Query><Query virtualSchemaName=\"default\" formatter=\"TSV\" header=\"0\"")
+    assert contains(xml, "<Dataset name=\"hsapiens_gene_ensembl\" interface=\"default\"><Filter name=\"external_gene_name\" value=\"TP53,BRCA1\"/><Attribute name=\"ensembl_gene_id\"/><Attribute name=\"external_gene_name\"/></Dataset></Query>")
+}
+
+fn test_the_query_is_safe_in_a_url() {
+    let encoded = ens.url_encode(bm.query_xml("hsapiens_gene_ensembl", ["external_gene_name"], [["external_gene_name", "TP53,BRCA1,KRAS"]]))
+    assert !contains(encoded, "<")
+    assert !contains(encoded, ">")
+    assert !contains(encoded, " ")
+    assert contains(encoded, "TP53%2CBRCA1%2CKRAS")
+    assert contains(encoded, "%3CQuery+virtualSchemaName")
+}
+
+fn test_filters_that_are_not_pairs_are_skipped() {
+    assert bm.filter_pairs([["a", "1"], "junk", ["only"], 5, ["b", "2", "extra"]], "biomart_query") == [["a", "1"], ["b", "2"]]
+}
+
+fn test_answer_rows_are_split_on_tabs() {
+    let text = "ENSG1\tTP53\t17\r\n\n[success]\n  ENSG2\tBRCA1\t\n"
+    assert bm.rows(text) == [["ENSG1", "TP53", "17"], ["ENSG2", "BRCA1"]]
+    assert bm.rows("") == []
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| bm.query(1, [], []), "biomart_query() requires Str, got Int")
+    assert fails_with(|| bm.query("x", "a", []), "biomart_query() requires List, got Str")
+    assert fails_with(|| bm.query("x", ["a"], "f"), "biomart_query() requires List, got Str")
+    assert fails_with(|| bm.query("x", ["a", 2], [["k", "v"]]), "biomart_query() list items must be Str, got Int")
+    assert fails_with(|| bm.query("x", ["a"], [[1, "v"]]), "biomart_query() requires Str, got Int")
+    assert fails_with(|| bm.query("x", ["a"], [["k", 2]]), "biomart_query() requires Str, got Int")
+    # The attributes are checked before the filters.
+    assert fails_with(|| bm.query("x", [3], [[1, "v"]]), "list items must be Str, got Int")
+}

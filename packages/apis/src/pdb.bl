@@ -1,0 +1,176 @@
+# RCSB Protein Data Bank (https://data.rcsb.org/redoc/index.html and
+# https://search.rcsb.org/).
+#
+# Entries and entities come from the Data API, searches from the Search API.
+# The addresses can be changed with BIOLANG_PDB_DATA_URL and
+# BIOLANG_PDB_SEARCH_URL, or the `pdb_data` and `pdb_search` keys in
+# ~/.biolang/apis.yaml.
+
+import "apis/src/common" as c
+
+fn data_base() { api_url("pdb_data", "https://data.rcsb.org/rest/v1/core") }
+
+fn search_base() { api_url("pdb_search", "https://search.rcsb.org/rcsbsearch/v2/query") }
+
+# The first item of a list, or nil.
+fn first_of(value) {
+    if type(value) == "List" && len(value) > 0 { value[0] } else { nil }
+}
+
+fn field(record, key) {
+    if type(record) == "Record" && has_key(record, key) { record[key] } else { nil }
+}
+
+# The polymer entity IDs an `/entry/{id}` answer names, as text, in its order.
+fn polymer_entity_id_texts(entry) {
+    let ids = field(field(entry, "rcsb_entry_container_identifiers"), "polymer_entity_ids")
+    if type(ids) != "List" { return [] }
+    ids |> filter(|id| type(id) == "Str")
+}
+
+# The same IDs as numbers; one that is not a whole number from 0 to
+# 4294967295 is left out.
+fn polymer_entity_ids_of(entry) {
+    let out = []
+    for id in polymer_entity_id_texts(entry) {
+        if regex_match(id, "^\\+?[0-9]{1,10}$") {
+            let n = int(id)
+            if n <= 4294967295 { out = out + [n] }
+        }
+    }
+    out
+}
+
+# Source organism of a polymer entity, from a `/polymer_entity/{id}/{n}` answer.
+fn entity_organism(entity) {
+    let source = first_of(field(entity, "rcsb_entity_source_organism"))
+    let name = field(source, "scientific_name")
+    if type(name) == "Str" { return name }
+    let ncbi_name = field(source, "ncbi_scientific_name")
+    if type(ncbi_name) == "Str" { ncbi_name } else { "" }
+}
+
+# The organism of the first polymer entity that has one, fetching each entity
+# with `fetch` (which gives nil when it cannot). 1TUP starts with two
+# synthetic DNA strands; its organism is that of entity 3, p53.
+fn first_entity_organism(entry, fetch) {
+    for id in polymer_entity_id_texts(entry) {
+        let entity = fetch(id)
+        if entity != nil {
+            let organism = entity_organism(entity)
+            if organism != "" { return organism }
+        }
+    }
+    ""
+}
+
+fn resolution_of(entry) {
+    let r = first_of(field(field(entry, "rcsb_entry_info"), "resolution_combined"))
+    let t = type(r)
+    if t == "Float" { return r }
+    if t == "Int" { return float(r) }
+    nil
+}
+
+# One polymer entity as a record; pdb_entity and pdb_chains give the same one.
+fn parse_entity(json, entity_id) {
+    let poly = field(json, "entity_poly")
+    let ids = field(field(json, "rcsb_polymer_entity_container_identifiers"), "auth_asym_ids")
+    let chains = if type(ids) == "List" { ids |> filter(|ch| type(ch) == "Str") } else { [] }
+    {
+        entity_id: entity_id,
+        description: c.text_field(field(json, "rcsb_polymer_entity"), "pdbx_description"),
+        entity_type: c.text_field(poly, "type"),
+        polymer_type: c.text_field(poly, "rcsb_entity_polymer_type"),
+        chains: chains,
+        sequence: c.text_field(poly, "pdbx_seq_one_letter_code_can")
+    }
+}
+
+fn get_entry(id) { api_get(data_base() + "/entry/" + id) }
+
+fn get_entity(id, entity_id) {
+    api_get(data_base() + "/polymer_entity/" + id + "/" + str(entity_id))
+}
+
+# A PDB entity's sequence as the type its polymer is. A DNA/RNA hybrid is
+# neither and comes back as text. Letters the DNA, RNA or Protein type does
+# not take (such as U in a DNA strand) also come back as text.
+fn typed_sequence(polymer_type, data) {
+    if polymer_type == "DNA" { return dna(data) }
+    if polymer_type == "RNA" { return rna(data) }
+    protein(data)
+}
+
+fn polymer_sequence(polymer_type, sequence) {
+    let data = upper(sequence)
+    if polymer_type == "NA-hybrid" { return data }
+    try { typed_sequence(polymer_type, data) } catch e { data }
+}
+
+# The search body: a full-text query for experimental entries, first 25 hits.
+fn search_body(query) {
+    {
+        query: {type: "terminal", service: "full_text", parameters: {value: query}},
+        return_type: "entry",
+        request_options: {results_content_type: ["experimental"], paginate: {start: 0, rows: 25}}
+    }
+}
+
+# RCSB answers a search with no hits with 204 and no body. api_post reads an
+# empty body as a JSON error, so that error is taken as "no hits".
+fn is_empty_answer(message, url) {
+    contains(message, f"parse error in {url}: EOF while parsing a value at line 1 column 0")
+}
+
+fn entry(id) {
+    let id = upper(c.text(id, "pdb_entry"))
+    let json = get_entry(id)
+    let organism = first_entity_organism(json, |entity_id| try { get_entity(id, entity_id) } catch e { nil })
+    let title = c.text_field(field(json, "struct"), "title")
+    let method = c.text_field(first_of(field(json, "exptl")), "method")
+    let released = c.text_field(field(json, "rcsb_accession_info"), "initial_release_date")
+    {
+        id: id,
+        title: title,
+        method: method,
+        resolution: resolution_of(json),
+        release_date: released,
+        organism: organism
+    }
+}
+
+fn search(query) {
+    let query = c.text(query, "pdb_search")
+    let url = search_base()
+    let answer = try { api_post(url, search_body(query)) } catch e {
+        if !is_empty_answer(str(e), url) { error(str(e)) }
+        nil
+    }
+    if answer == nil { return [] }
+    api_check(answer, "RCSB PDB", "search results", ["result_set"])
+    let hits = if type(answer.result_set) == "List" { answer.result_set } else { [] }
+    hits |> map(|r| field(r, "identifier")) |> filter(|id| type(id) == "Str")
+}
+
+fn entity(pdb_id, entity_id) {
+    let pdb_id = c.text(pdb_id, "pdb_entity")
+    let entity_id = c.count(entity_id, "pdb_entity")
+    parse_entity(get_entity(upper(pdb_id), entity_id), entity_id)
+}
+
+fn sequence(pdb_id, entity_id) {
+    let pdb_id = c.text(pdb_id, "pdb_sequence")
+    let entity_id = c.count(entity_id, "pdb_sequence")
+    let ent = parse_entity(get_entity(upper(pdb_id), entity_id), entity_id)
+    if ent.sequence == "" {
+        error(f"pdb_sequence(): {pdb_id} entity {entity_id} has no sequence")
+    }
+    polymer_sequence(ent.polymer_type, ent.sequence)
+}
+
+# One record per polymer entity, each naming the chains that are copies of it.
+fn chains(pdb_id) {
+    let id = upper(c.text(pdb_id, "pdb_chains"))
+    polymer_entity_ids_of(get_entry(id)) |> map(|n| parse_entity(get_entity(id, n), n))
+}

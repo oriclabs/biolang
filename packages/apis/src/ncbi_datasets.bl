@@ -1,0 +1,50 @@
+# NCBI Datasets v2 (https://www.ncbi.nlm.nih.gov/datasets/docs/v2/api/rest-api/).
+#
+# NCBI_API_KEY, when set, is sent in the api-key header. The address can be
+# changed with BIOLANG_NCBI_DATASETS_URL or the `ncbi_datasets` key in
+# ~/.biolang/apis.yaml.
+
+import "apis/src/common" as c
+
+fn base() { api_url("ncbi_datasets", "https://api.ncbi.nlm.nih.gov/datasets/v2") }
+
+fn key_headers() {
+    let key = api_key("NCBI_API_KEY")
+    if key == nil { {} } else { {"api-key": key} }
+}
+
+# A gene ID as text; Datasets has sent it both as a number and as text.
+fn gene_id_text(value) {
+    let t = type(value)
+    if t == "Int" && value >= 0 { return str(value) }
+    if t == "Str" { return value }
+    ""
+}
+
+fn gene_record(report) {
+    let g = if type(report) == "Record" && has_key(report, "gene") && type(report.gene) == "Record" { report.gene } else { {} }
+    let taxname = if has_key(g, "taxname") && type(g.taxname) == "Str" { g.taxname } else { c.text_field(g, "tax_name") }
+    let chromosomes = if has_key(g, "chromosomes") { g.chromosomes } else { nil }
+    let chromosome = if type(chromosomes) == "List" && len(chromosomes) > 0 && type(chromosomes[0]) == "Str" { chromosomes[0] } else { "" }
+    {
+        gene_id: if has_key(g, "gene_id") { gene_id_text(g.gene_id) } else { "" },
+        symbol: c.text_field(g, "symbol"),
+        description: c.text_field(g, "description"),
+        taxname: taxname,
+        chromosome: chromosome,
+        gene_type: c.text_field(g, "type")
+    }
+}
+
+# Every report of a gene answer; none when there are no reports.
+fn parse_genes(json) {
+    if type(json) != "Record" || !has_key(json, "reports") || type(json.reports) != "List" { return [] }
+    json.reports |> map(gene_record)
+}
+
+fn gene(symbol, taxon = "human") {
+    let symbol = c.text(symbol, "datasets_gene")
+    let taxon = c.text(taxon, "datasets_gene")
+    let answer = api_get(base() + "/gene/symbol/" + symbol + "/taxon/" + taxon, {headers: key_headers()})
+    parse_genes(answer)
+}

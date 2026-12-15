@@ -1,0 +1,71 @@
+# Offline checks for fetch_sra: how the esummary XML fragments are read and
+# the record it gives. Nothing here goes online.
+import "apis/src/sra" as sra
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn field_names(record) {
+    let names = []
+    for kv in record { names = names + [kv.key] }
+    names
+}
+
+# SRR390728's esummary document, trimmed.
+fn expxml() {
+    "<Summary><Title>RNA-Seq (polyA+) analysis of DLBCL cell line HS0798</Title><Platform instrument_model=\"Illumina Genome Analyzer IIx\">ILLUMINA</Platform></Summary><Organism taxid=\"9606\" ScientificName=\"Homo sapiens\"/><Library_descriptor><LIBRARY_STRATEGY>RNA-Seq</LIBRARY_STRATEGY></Library_descriptor>"
+}
+
+fn runs() {
+    "<Run acc=\"SRR292241\" total_bases=\"699939648\"/><Run acc=\"SRR390728\" total_bases=\"516857472\"/>"
+}
+
+fn test_an_attribute_is_read_from_the_first_tag_of_its_name() {
+    assert sra.xml_attr(expxml(), "Platform", "instrument_model") == "Illumina Genome Analyzer IIx"
+    assert sra.xml_attr(runs(), "Run", "total_bases") == "699939648"
+    assert sra.xml_attr(expxml(), "Platform", "missing") == nil
+    assert sra.xml_attr("", "Run", "acc") == nil
+}
+
+fn test_a_tag_s_text_is_read_and_trimmed() {
+    assert sra.xml_tag("<Platform x=\"1\"> ILLUMINA </Platform>", "Platform") == "ILLUMINA"
+    assert sra.xml_tag("<Platform/>", "Platform") == nil
+    assert sra.xml_tag("<Platform></Platform>", "Platform") == nil
+}
+
+fn test_a_document_becomes_a_record() {
+    let r = sra.describe("SRR390728", {expxml: expxml(), runs: runs()})
+    assert field_names(r) == ["accession", "title", "platform", "strategy", "source", "organism", "total_runs", "total_bases", "download_cmd"]
+    assert r.platform == "Illumina Genome Analyzer IIx"
+    assert r.organism == "Homo sapiens"
+    assert r.total_runs == 2
+    assert r.total_bases == 699939648
+    assert r.download_cmd == "fasterq-dump SRR390728 --split-3 -e 8"
+}
+
+# As in BioLang 1.9: the title is read from a field the summary does not
+# have, and the library tags are looked for in mixed case.
+fn test_fields_the_summary_lacks_are_nil() {
+    let r = sra.describe("SRR390728", {expxml: expxml(), runs: runs()})
+    assert r.title == nil
+    assert r.strategy == nil
+    let empty = sra.describe("X", {})
+    assert empty.total_runs == 0
+    assert empty.total_bases == nil
+    assert empty.platform == nil
+}
+
+fn test_an_unknown_accession_gives_an_error_field() {
+    let r = sra.not_found("SRR0")
+    assert field_names(r) == ["accession", "error", "title", "platform", "strategy", "source", "organism", "total_runs", "total_bases", "download_cmd"]
+    assert r.error == "no SRA results found"
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| sra.fetch(5), "fetch_sra() requires Str, got Int")
+}

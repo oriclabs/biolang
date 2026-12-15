@@ -11,6 +11,14 @@
 # is used in place of the one bundled with BioLang.
 
 import "apis/src/ncbi" as ncbi
+import "apis/src/pubmed" as pubmed
+import "apis/src/ncbi_datasets" as datasets
+import "apis/src/blast" as blast
+import "apis/src/sra" as sra
+import "apis/src/ensembl" as ensembl
+import "apis/src/ucsc" as ucsc
+import "apis/src/biomart" as biomart
+import "apis/src/pdb" as pdb
 
 # ── NCBI ────────────────────────────────────────────────────────────────────
 ## Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.
@@ -31,3 +39,78 @@ fn ncbi_pubmed(term, max = 10)          { ncbi.pubmed(term, max) }
 ## Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text.
 ## -> Str
 fn ncbi_sequence(id)                    { ncbi.sequence(id) }
+
+# ── PubMed ──────────────────────────────────────────────────────────────────
+## Searches PubMed and returns {count, ids}: the total number of hits and up to `max` (default 10) PMIDs as strings.
+## -> Record{count, ids}
+fn pubmed_search(query, max = 10)       { pubmed.search(query, max) }
+## Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract.
+## -> Str
+fn pubmed_abstract(pmid)                { pubmed.abstract_text(pmid) }
+
+# ── NCBI Datasets ───────────────────────────────────────────────────────────
+## Looks up a gene symbol in NCBI Datasets for a taxon (default human) and returns records {gene_id, symbol, description, taxname, chromosome, gene_type}.
+## -> List[Record]
+fn datasets_gene(symbol, taxon = "human") { datasets.gene(symbol, taxon) }
+
+# ── NCBI BLAST ──────────────────────────────────────────────────────────────
+## Submits a sequence to NCBI BLAST (blastn for nucleotides, else blastp) and returns {program, database, query_length, rid, submitted, status_url, results_url} or an error field; results are not waited for.
+## -> Record
+fn blast_remote(sequence, database = nil) { blast.remote(sequence, database) }
+
+# ── SRA ─────────────────────────────────────────────────────────────────────
+## Looks up an SRA accession through NCBI E-utilities and returns {accession, title, platform, strategy, source, organism, total_runs, total_bases, download_cmd}, or an error field when nothing is found.
+## -> Record
+fn fetch_sra(accession)                 { sra.fetch(accession) }
+
+# ── Ensembl ─────────────────────────────────────────────────────────────────
+## Looks up an Ensembl gene ID (e.g. ENSG00000141510) and returns its symbol, description, species, biotype, chromosome, 1-based start and end, strand and canonical transcript.
+## -> Record
+fn ensembl_gene(id)                             { ensembl.gene(id) }
+## Looks up a gene by species (e.g. homo_sapiens) and symbol in Ensembl and returns the same record as ensembl_gene, with 1-based start and end.
+## -> Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}
+fn ensembl_symbol(species, symbol)              { ensembl.symbol(species, symbol) }
+## Fetches the sequence of an Ensembl ID; type is genomic (default), cdna, cds or protein (cds and protein need a transcript ID), returned as {id, seq, molecule} with seq a Str.
+## -> Record{id, seq, molecule}
+fn ensembl_sequence(id, seq_type = "genomic")   { ensembl.sequence(id, seq_type) }
+## Runs the Ensembl Variant Effect Predictor on a human HGVS notation and returns records {allele_string, most_severe_consequence, transcript_consequences}, each consequence {gene_id, transcript_id, impact, consequences}.
+## -> List[Record]
+fn ensembl_vep(hgvs)                            { ensembl.vep(hgvs) }
+## Maps a human region between assemblies with the Ensembl REST map endpoint (1-based coordinates) and returns {input_chrom, input_start, input_end, mapped_chrom, mapped_start, mapped_end, strand, from_build, to_build}, or an error field.
+## -> Record
+fn liftover(chrom, start, stop, from_build = "GRCh37", to_build = "GRCh38") {
+    ensembl.liftover(chrom, start, stop, from_build, to_build)
+}
+
+# ── UCSC ────────────────────────────────────────────────────────────────────
+## Lists the UCSC Genome Browser assemblies as records {name, description, organism}.
+## -> List[Record]
+fn ucsc_genomes()                               { ucsc.genomes() }
+## Returns the DNA of a region (e.g. hg38, chr1, 1000000, 1000100) from the UCSC API as a Str; start is 0-based and end exclusive, the UCSC convention.
+## -> Str
+fn ucsc_sequence(genome, chrom, start, stop)    { ucsc.sequence(genome, chrom, start, stop) }
+## Lists the annotation tracks of a UCSC assembly, sorted by name, as records {name, short_label, long_label, type}.
+## -> List[Record]
+fn ucsc_tracks(genome)                          { ucsc.tracks(genome) }
+
+# ── BioMart ─────────────────────────────────────────────────────────────────
+## Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of [filter, value] pairs, returning each result row as a list of strings.
+## -> List[List[Str]]
+fn biomart_query(dataset, attributes, filters)  { biomart.query(dataset, attributes, filters) }
+
+# ── PDB ─────────────────────────────────────────────────────────────────────
+## Fetches an RCSB PDB entry (e.g. 4HHB) and returns its title, experimental method, resolution in angstroms (nil if none), release date and source organism.
+## -> Record
+fn pdb_entry(id)                        { pdb.entry(id) }
+## Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches.
+## -> List[Str]
+fn pdb_search(query)                    { pdb.search(query) }
+## Fetches one polymer entity of a PDB entry by number and returns its description, entity and polymer type, author chain IDs and one-letter sequence.
+## -> Record{entity_id, description, entity_type, polymer_type, chains, sequence}
+fn pdb_entity(pdb_id, entity_id)        { pdb.entity(pdb_id, entity_id) }
+## Returns the sequence of a PDB polymer entity typed by its polymer: Protein, DNA or RNA, or a Str for a DNA/RNA hybrid; errors if the entity has no sequence.
+## -> Protein|DNA|RNA|Str
+fn pdb_sequence(pdb_id, entity_id)      { pdb.sequence(pdb_id, entity_id) }
+## Returns one record per polymer entity of a PDB entry, {entity_id, description, entity_type, polymer_type, chains, sequence}, where chains lists the author chain IDs that are copies of it.
+## -> List[Record]
+fn pdb_chains(pdb_id)                   { pdb.chains(pdb_id) }
