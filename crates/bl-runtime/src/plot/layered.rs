@@ -121,15 +121,9 @@ fn levels(t: &Table, col: usize, o: &Options, key: &str, missing: &str) -> Resul
         }
         Ok(given)
     } else {
-        // As R's factor() orders text in an English locale, so groups come in
-        // ggplot's order: letters regardless of case (cKO before WT), and a lower-case
-        // letter before its capital when that is all that differs.
+        // In R's order, so groups come as ggplot gives them (cKO before WT).
         let mut levels: Vec<String> = observed.into_iter().collect();
-        levels.sort_by(|a, b| {
-            a.to_lowercase()
-                .cmp(&b.to_lowercase())
-                .then_with(|| b.cmp(a))
-        });
+        r_text_order(&mut levels);
         Ok(levels)
     }
 }
