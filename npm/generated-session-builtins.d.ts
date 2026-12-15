@@ -1505,6 +1505,12 @@ export interface BioLangSessionBuiltinMethods {
    */
   "dim"(matrix: unknown): BioJsValue[] | BioValueHandle;
   /**
+   * Draws how much each gene varies against its mean level from what nb_fit returns (or its genes table), as DESeq2's plotDispEsts does: each gene's own estimate in black, the fitted curve in red, the final value in blue, and circled the genes that kept their own; both axes are logarithmic. Genes without reads are left out. Returns SVG text.
+   * BioLang: `dispersion_plot(fit, {title, xlabel, ylabel, width, height}?) → Str (SVG)`
+   * @category plot
+   */
+  "dispersionPlot"(fit: unknown, options?: unknown): string;
+  /**
    * Returns the nrow x nrow pairwise distance matrix between the rows of a Matrix, with method 'euclidean' or 'manhattan'.
    * BioLang: `dist_matrix(matrix, method) → Matrix`
    * @category matrix
