@@ -623,3 +623,19 @@ fn a_reduced_design_must_be_part_of_the_design() {
     let missing = message("nb_fit(counts, model_matrix(samples, \"~ 1\", {rows: \"s\"}), {dispersions: [nil, 0.1, nil]})");
     assert!(missing.contains("one for each gene"), "{missing}");
 }
+
+/// A curve of one's own, as another program fitted it, gives DESeq2's
+/// formula at that curve; a wrong one is an error that says what it needs.
+#[test]
+fn vst_takes_a_given_curve() {
+    let code = r#"let counts = table({gene: ["a", "b"], s1: [10, 0], s2: [20, 3], s3: [40, 7]})
+vst(counts, {size_factors: [1.0, 1.0, 1.0], trend: {asymptotic: 0.05, extra: 1.5}}) |> matrix_at(0, 2)"#;
+    let (a0, a1, q) = (0.05_f64, 1.5_f64, 40.0_f64);
+    let b = 1.0 + a1;
+    let want = ((b + 2.0 * a0 * q + 2.0 * (a0 * q * (b + a0 * q)).sqrt()) / (4.0 * a0)).log2();
+    let got = number(&run(code).unwrap());
+    assert!((got - want).abs() < 1e-12, "{got} {want}");
+    let error = run(r#"vst(table({gene: ["a"], s1: [1], s2: [2]}), {trend: {asymptotic: 0.05}})"#)
+        .unwrap_err();
+    assert!(error.contains("trend needs extra"), "{error}");
+}

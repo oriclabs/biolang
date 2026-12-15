@@ -192,6 +192,25 @@ fn log_likelihood(k: &[f64], mu: &[f64], alpha: f64) -> f64 {
         .sum()
 }
 
+/// `log_likelihood(k, more, alpha) - log_likelihood(k, less, alpha)`, sample by
+/// sample. The parts that depend on the counts alone are the same in both and
+/// left out, so the difference keeps its digits where the two likelihoods are
+/// large and nearly equal.
+fn likelihood_gain(k: &[f64], more: &[f64], less: &[f64], alpha: f64) -> f64 {
+    let r = 1.0 / alpha;
+    k.iter()
+        .zip(more.iter().zip(less))
+        .map(|(&k, (&more, &less))| {
+            let step = more - less;
+            let mut term = -(k + r) * (alpha * step / (1.0 + alpha * less)).ln_1p();
+            if k > 0.0 {
+                term += k * (step / less).ln_1p();
+            }
+            term
+        })
+        .sum()
+}
+
 /// What the maximisation of one gene's dispersion needs.
 struct DispersionProblem<'a> {
     k: &'a [f64],
@@ -1404,9 +1423,7 @@ pub fn likelihood_ratio(
             })
             .collect();
         let less = fit_means(k, size_factors, reduced, dispersion[g], &ridge, None).mu;
-        let gain =
-            log_likelihood(k, &full, dispersion[g]) - log_likelihood(k, &less, dispersion[g]);
-        Some((2.0 * gain).max(0.0))
+        Some((2.0 * likelihood_gain(k, &full, &less, dispersion[g])).max(0.0))
     })?;
     let mut out = TestResult {
         change: vec![f64::NAN; n],
@@ -2063,6 +2080,31 @@ mod tests {
         ] {
             assert!((curve[i] - want).abs() < 1e-8, "{i}: {} {want}", curve[i]);
         }
+    }
+
+    /// The gain of the likelihood ratio test is the difference of the two
+    /// likelihoods, and nought where the means are the same, also for counts
+    /// so large that the likelihoods themselves have lost those digits.
+    #[test]
+    fn the_likelihood_gain_is_the_difference_without_its_loss() {
+        let k = [3.0, 0.0, 12.0, 7.0];
+        let (more, less) = ([2.5, 0.4, 11.0, 8.0], [4.0, 1.0, 9.0, 7.5]);
+        let gain = likelihood_gain(&k, &more, &less, 0.2);
+        let difference = log_likelihood(&k, &more, 0.2) - log_likelihood(&k, &less, 0.2);
+        assert!((gain - difference).abs() < 1e-12, "{gain} {difference}");
+        let big = [2.0e6, 3.1e6, 2.9e6];
+        assert_eq!(likelihood_gain(&big, &big, &big, 0.01), 0.0);
+        let near: Vec<f64> = big.iter().map(|m| m * (1.0 + 1e-9)).collect();
+        // The exact gain, to first order: the sum of k e - (k + r) a m e / (1 + a m).
+        let want: f64 = big
+            .iter()
+            .map(|&m| m * 1e-9 - (m + 100.0) * 0.01 * m * 1e-9 / (1.0 + 0.01 * m))
+            .sum();
+        let gain = likelihood_gain(&big, &near, &big, 0.01);
+        assert!(
+            (gain - want).abs() < 1e-9 * want.abs() + 1e-12,
+            "{gain} {want}"
+        );
     }
 
     #[test]

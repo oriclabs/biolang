@@ -1280,6 +1280,33 @@ fn vst(args: &[Value]) -> Result<Value> {
         },
         Some(value) => design_for(value, &data, func)?.0,
     };
+    let size_factors = positive_list(&opts, "size_factors", data.samples.len(), "sample", func)?;
+    // A curve of its own, such as another program's: {asymptotic, extra}.
+    if let Some(Value::Record(given)) = opts.get("trend") {
+        let at = |key: &str| {
+            match given.get(key).and_then(number) {
+            Some(x) if x.is_finite() && x >= 0.0 => Ok(x),
+            _ => Err(type_error(
+                func,
+                format!("trend needs {key}, a number of 0 or more, as in {{asymptotic: 0.01, extra: 1.5}}"),
+            )),
+        }
+        };
+        let (asymptotic, extra) = (at("asymptotic")?, at("extra")?);
+        if asymptotic == 0.0 {
+            return Err(type_error(
+                func,
+                "the trend's asymptotic dispersion must be above 0",
+            ));
+        }
+        let size_factors = match size_factors {
+            Some(s) => s,
+            None => nb::size_factors(&data.values).map_err(|e| failed(func, e))?,
+        };
+        let trend = nb::Trend::Parametric { asymptotic, extra };
+        let values = nb::variance_stabilised(&data.values, &size_factors, trend);
+        return Ok(matrix(values, data.genes, data.samples));
+    }
     let trend = match str_option(&opts, "trend", func)? {
         None => "parametric",
         Some(name) => {
@@ -1287,7 +1314,6 @@ fn vst(args: &[Value]) -> Result<Value> {
             name
         }
     };
-    let size_factors = positive_list(&opts, "size_factors", data.samples.len(), "sample", func)?;
     let (trend, size_factors) = nb::trend_only(
         &data.values,
         &design,

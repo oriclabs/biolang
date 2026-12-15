@@ -11,6 +11,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `vst(counts, {trend: {asymptotic, extra}})` uses a dispersion curve of its own,
+  such as the one DESeq2 fitted. With DESeq2's curve its values are DESeq2's.
 - `read_gtf()` works in every package, not only in JavaScript: a GTF file as
   records whose attributes are a record too, such as `{gene_id, gene_name}`.
   An attribute given twice, as `tag` often is, has the list of its values.
@@ -134,6 +136,9 @@ them:
 
 ### Fixed
 
+- `nb_test(fit, {reduced: ...})` lost digits of the statistic where the two
+  likelihoods are large: it is now the difference sample by sample, so the
+  packages give the same value to nine digits.
 - In JavaScript, `read_csv()` and `read_tsv()` could not read `.gz` files, and
   `{stream: true}` could not read any file.
 - `read_csv()` and `read_tsv()` stopped at 10 MB when reading from a web address.
