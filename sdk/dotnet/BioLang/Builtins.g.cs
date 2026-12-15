@@ -8613,19 +8613,20 @@ public sealed partial class Session
     public double Pbinom(JsonNode? k, JsonNode? n, JsonNode? prob) =>
         ReturnType.Float("pbinom", InvokeBuiltin("pbinom", 3, [k, n, prob]));
 
-    /// <summary>Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default.</summary>
+    /// <summary>Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default. A component's sign is arbitrary; BioLang turns each so its loadings sum to a positive number, and `{sign: "loading"}` (its largest loading positive, as scikit-learn 1.5 and later) or `{sign: "score"}` (its largest score positive, as scikit-learn before 1.5) follow other tools. R's prcomp has no rule: to match a plot of it, turn each component so a chosen sample is positive.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pca(data, n_components?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}</c></para>
+    /// <para>BioLang: <c>pca(data, n_components?, {sign}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}</c></para>
     /// <code>
     /// pca(matrix([[1,2],[3,4],[5,6]]), 2)  # → PCA result
     /// </code>
     /// </remarks>
     /// <param name="data">Required.</param>
     /// <param name="nComponents">Optional.</param>
+    /// <param name="options">Optional: a record of options, {sign}.</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonObject Pca(JsonNode? data, JsonNode? nComponents = null) =>
-        ReturnType.Record("pca", InvokeBuiltin("pca", 1, [data, nComponents]));
+    public JsonObject Pca(JsonNode? data, JsonNode? nComponents = null, JsonNode? options = null) =>
+        ReturnType.Record("pca", InvokeBuiltin("pca", 1, [data, nComponents, options]));
 
     /// <summary>Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. With `palette: "ggplot"` the groups take ggplot's colours in sorted order, as ggplot and DESeq2's plotPCA give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>

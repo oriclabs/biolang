@@ -7597,19 +7597,19 @@ func (s *Session) Pbinom(k any, n any, prob any) (float64, error) {
 	return asFloat("pbinom")(s.Call("pbinom", k, n, prob))
 }
 
-// Pca calls the BioLang builtin pca. Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default.
+// Pca calls the BioLang builtin pca. Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default. A component's sign is arbitrary; BioLang turns each so its loadings sum to a positive number, and `{sign: "loading"}` (its largest loading positive, as scikit-learn 1.5 and later) or `{sign: "score"}` (its largest score positive, as scikit-learn before 1.5) follow other tools. R's prcomp has no rule: to match a plot of it, turn each component so a chosen sample is positive.
 //
-//	pca(data, n_components?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}
+//	pca(data, n_components?, {sign}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}
 //
 // Example, in BioLang:
 //
 //	pca(matrix([[1,2],[3,4],[5,6]]), 2)  # → PCA result
 //
-// nComponents is optional: pass one value or none.
+// optional is up to 2 more arguments, in this order: nComponents, options (a record of options, {sign}).
 //
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) Pca(data any, nComponents ...any) (map[string]any, error) {
-	return asRecord("pca")(s.Call("pca", append([]any{data}, nComponents...)...))
+func (s *Session) Pca(data any, optional ...any) (map[string]any, error) {
+	return asRecord("pca")(s.Call("pca", append([]any{data}, optional...)...))
 }
 
 // PcaPlot calls the BioLang builtin pca_plot. Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. With `palette: "ggplot"` the groups take ggplot's colours in sorted order, as ggplot and DESeq2's plotPCA give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.

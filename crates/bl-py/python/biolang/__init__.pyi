@@ -4231,10 +4231,10 @@ def pbinom(k: Any, n: Any, prob: Any, /, **named: Any) -> float:
 
     Probability of at most k successes in n trials."""
 
-def pca(data: Any, n_components: Any = ..., /, **named: Any) -> Dict[str, Any]:
-    """pca(data, n_components?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}
+def pca(data: Any, n_components: Any = ..., options: Any = ..., /, **named: Any) -> Dict[str, Any]:
+    """pca(data, n_components?, {sign}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}
 
-    Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default.
+    Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default. A component's sign is arbitrary; BioLang turns each so its loadings sum to a positive number, and `{sign: "loading"}` (its largest loading positive, as scikit-learn 1.5 and later) or `{sign: "score"}` (its largest score positive, as scikit-learn before 1.5) follow other tools. R's prcomp has no rule: to match a plot of it, turn each component so a chosen sample is positive.
 
     Example (BioLang):
 

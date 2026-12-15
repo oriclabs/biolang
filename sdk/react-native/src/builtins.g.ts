@@ -5312,16 +5312,17 @@ export interface BioLangBuiltins {
    */
   pbinom(k: unknown, n: unknown, prob: unknown): BioJsValue;
   /**
-   * Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default.
+   * Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default. A component's sign is arbitrary; BioLang turns each so its loadings sum to a positive number, and `{sign: "loading"}` (its largest loading positive, as scikit-learn 1.5 and later) or `{sign: "score"}` (its largest score positive, as scikit-learn before 1.5) follow other tools. R's prcomp has no rule: to match a plot of it, turn each component so a chosen sample is positive.
    *
-   * BioLang: `pca(data, n_components?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}`
+   * BioLang: `pca(data, n_components?, {sign}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}`
    *
    * ```biolang
    * pca(matrix([[1,2],[3,4],[5,6]]), 2)  # → PCA result
    * ```
    * @param nComponents Optional.
+   * @param options Optional: a record of options, {sign}.
    */
-  pca(data: unknown, nComponents?: unknown): BioJsValue;
+  pca(data: unknown, nComponents?: unknown, options?: unknown): BioJsValue;
   /**
    * Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. With `palette: "ggplot"` the groups take ggplot's colours in sorted order, as ggplot and DESeq2's plotPCA give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
    *
@@ -10006,7 +10007,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["patristicDistance", "patristic_distance", 3, 3],
   ["pbeta", "pbeta", 3, 3],
   ["pbinom", "pbinom", 3, 3],
-  ["pca", "pca", 1, 2],
+  ["pca", "pca", 1, 3],
   ["pcaPlot", "pca_plot", 1, 2],
   ["pchisq", "pchisq", 2, 2],
   ["pcrEfficiency", "pcr_efficiency", 2, 2],

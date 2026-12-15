@@ -7235,19 +7235,24 @@ extension SessionBuiltins on Session {
   double pbinom(Object? k, Object? n, Object? prob) =>
       _float(this, 'pbinom', 3, [k, n, prob]);
 
-  /// Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default.
+  /// Runs principal component analysis on a table or list of rows (samples by features), centred but not scaled, returning scores, loadings, explained variance and its share of the total; up to 50 components by default. A component's sign is arbitrary; BioLang turns each so its loadings sum to a positive number, and \`{sign: "loading"}\` (its largest loading positive, as scikit-learn 1.5 and later) or \`{sign: "score"}\` (its largest score positive, as scikit-learn before 1.5) follow other tools. R's prcomp has no rule: to match a plot of it, turn each component so a chosen sample is positive.
   ///
-  /// BioLang: `pca(data, n_components?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}`
+  /// BioLang: `pca(data, n_components?, {sign}?) → Record{scores, loadings, explained_variance, explained_variance_ratio, mean}`
   ///
   /// ```biolang
   /// pca(matrix([[1,2],[3,4],[5,6]]), 2)  # → PCA result
   /// ```
   ///
   /// - `nComponents`: Optional.
+  /// - `options`: Optional: a record of options, {sign}.
   ///
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  Map<String, Object?> pca(Object? data, [Object? nComponents]) =>
-      _record(this, 'pca', 1, [data, nComponents]);
+  Map<String, Object?> pca(
+    Object? data, [
+    Object? nComponents,
+    Object? options,
+  ]) =>
+      _record(this, 'pca', 1, [data, nComponents, options]);
 
   /// Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by \`color\`; \`precomputed: true\` plots existing PC1/PC2 columns, with their shares of the variance on the axes when \`pc1_variance_percent\` and \`pc2_variance_percent\` give them. With \`palette: "ggplot"\` the groups take ggplot's colours in sorted order, as ggplot and DESeq2's plotPCA give them. Points carry their name, taken from \`name_col\` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
   ///
