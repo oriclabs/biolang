@@ -805,3 +805,25 @@ fn groups_come_in_rs_order_whatever_their_case() {
     assert!(svg.find(">cKO<").unwrap() < svg.find(">WT<").unwrap());
     assert!(matches!(d, Value::Record(_)));
 }
+
+#[test]
+fn a_line_coloured_by_a_number_is_drawn_in_pieces() {
+    let pieces = |o: Json| svg(o).matches("<line x1=").count();
+    let plain = pieces(json!({"x":"dose","y":"response","layers":[{"geom":"line"}]}));
+    let coloured =
+        pieces(json!({"x":"dose","y":"response","color_by":"dose","layers":[{"geom":"line"}]}));
+    // 21 rows make 20 pieces, each in the colour of its first row.
+    assert_eq!(coloured - plain, 20);
+}
+
+#[test]
+fn numbers_as_categories_come_in_numeric_order() {
+    let out = svg(json!({"x":"dose","y":"response","x_type":"categorical"}));
+    // The numbers are floats here, written 2 or 2.0.
+    let at = |label: &str| {
+        out.find(&format!(">{label}<"))
+            .or_else(|| out.find(&format!(">{label}.0<")))
+            .unwrap()
+    };
+    assert!(at("2") < at("10"), "1, 2, ..., 10 as factor() orders them");
+}

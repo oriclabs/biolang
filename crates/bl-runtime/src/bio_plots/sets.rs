@@ -129,8 +129,7 @@ impl SetRegions {
             .iter()
             .enumerate()
             .filter(|(mask, _)| mask & (1 << set) != 0)
-            .map(|(_, count)| count)
-            .sum()
+            .fold(0usize, |sum, (_, count)| sum.saturating_add(*count))
     }
 }
 
@@ -164,8 +163,11 @@ pub(super) fn set_regions(value: &Value, opts: &RecordMap, func: &str) -> Result
                 .columns
                 .iter()
                 .enumerate()
-                .filter(|(c, _)| {
-                    !t.rows.is_empty() && t.rows.iter().all(|r| flag(&r[*c]).is_some())
+                // interval_membership's counts are 1 in every row when no peaks overlap: they are not sets.
+                .filter(|(c, name)| {
+                    !matches!(name.as_str(), "n_sets" | "n_intervals")
+                        && !t.rows.is_empty()
+                        && t.rows.iter().all(|r| flag(&r[*c]).is_some())
                 })
                 .map(|(_, name)| name.clone())
                 .collect(),
@@ -311,7 +313,7 @@ pub(super) fn set_regions(value: &Value, opts: &RecordMap, func: &str) -> Result
             .filter(|k| mask & (1 << k) != 0)
             .map(|k| 1 << place[k])
             .sum();
-        counts[moved] += n;
+        counts[moved] = counts[moved].saturating_add(n);
     }
     Ok(SetRegions { names, counts })
 }
@@ -623,8 +625,7 @@ pub(super) fn builtin_venn(args: Vec<Value>) -> Result<Value> {
             .iter()
             .enumerate()
             .filter(|(mask, _)| mask & bits == bits)
-            .map(|(_, c)| c)
-            .sum()
+            .fold(0usize, |sum, (_, c)| sum.saturating_add(*c))
     };
     for i in 0..n {
         for j in (i + 1)..n {

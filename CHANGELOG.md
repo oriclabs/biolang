@@ -153,6 +153,9 @@ them:
 - A linear axis of `layered_plot()` is marked where ggplot marks it: by the
   extended algorithm of Talbot, Lin and Hanrahan, so bars to 125 are marked at
   0, 40, 80 and 120. Tick labels are grey, as ggplot's.
+- In the npm package, a large matrix's `rowNames` and `columnNames` are copied
+  once and the same array given after, as a small matrix gives its own, so
+  `m.rowNames[i]` in a loop no longer copies every name each time.
 - A log axis of `layered_plot()` is marked at whole powers of ten, every second
   or third when it spans many, and writes them all as `1e-8` once one needs it.
 - `par_map()` and `par_filter()` hand each thread the next item when it is

@@ -121,9 +121,19 @@ fn levels(t: &Table, col: usize, o: &Options, key: &str, missing: &str) -> Resul
         }
         Ok(given)
     } else {
-        // In R's order, so groups come as ggplot gives them (cKO before WT).
+        // In R's order, so groups come as ggplot gives them (cKO before WT); numbers
+        // as numbers, as factor() orders them (1, 2, 10).
         let mut levels: Vec<String> = observed.into_iter().collect();
-        r_text_order(&mut levels);
+        let numbers = t
+            .rows
+            .iter()
+            .all(|r| matches!(r[col], Value::Int(_) | Value::Float(_) | Value::Nil));
+        if numbers {
+            let value = |s: &String| s.parse::<f64>().unwrap_or(f64::INFINITY);
+            levels.sort_by(|a, b| value(a).total_cmp(&value(b)).then_with(|| a.cmp(b)));
+        } else {
+            r_text_order(&mut levels);
+        }
         Ok(levels)
     }
 }
@@ -658,10 +668,9 @@ fn bin_breaks(values: &[f64], bins: usize, binwidth: Option<f64>) -> Vec<f64> {
     let (lo, hi) = col_range(values);
     let (width, boundary) = match binwidth {
         Some(w) => (w, w / 2.),
-        None if bins == 1 || lo == hi => {
-            let w = if lo == hi { 0.1 } else { hi - lo };
-            (w, lo - if lo == hi { w / 2. } else { 0. })
-        }
+        // All values alike: ggplot takes bins 0.1 wide on its default boundary, half a bin.
+        None if lo == hi => (0.1, 0.05),
+        None if bins == 1 => (hi - lo, lo),
         None => {
             let w = (hi - lo) / (bins as f64 - 1.);
             (w, lo - w / 2.)
@@ -757,7 +766,11 @@ fn repel(
             1.
         }
     };
-    for _ in 0..3000 {
+    // Each pass compares every pair of labels and every label with every point: about 1.5 n² steps. Labels that
+    // cannot all fit keep moving, so the passes are capped by work as well as by count, as ggrepel caps them by
+    // time; up to about 250 labels all 3000 passes run.
+    let passes = (300_000_000 / (3 * n * n / 2).max(1)).clamp(20, 3000);
+    for _ in 0..passes {
         let mut push = vec![(0., 0.); n];
         for i in 0..n {
             for j in i + 1..n {
@@ -1256,7 +1269,9 @@ impl<'a> Chart<'a> {
     }
     /// A line layer: one line per colour group through its rows in order of
     /// x, as geom_line. Vertices within a quarter pixel of the last one drawn add
-    /// nothing visible and are left out, so long series stay small.
+    /// nothing visible and are left out, so long series stay small. Coloured by a
+    /// number, it is one line whose pieces each take the colour of their first
+    /// row, as ggplot draws a continuous colour.
     fn lines(
         &self,
         out: &mut String,
@@ -1265,14 +1280,43 @@ impl<'a> Chart<'a> {
         at: &dyn Fn(f64, f64) -> (f64, f64),
     ) {
         let mut groups: std::collections::BTreeMap<usize, Vec<&Point>> = Default::default();
+        let numeric = layer.color_by.as_ref().is_some_and(|m| m.numeric);
         for p in &g.points {
-            let level = layer.color_by.as_ref().map_or(0, |m| {
-                m.index(&self.table.rows[p.row][m.column], &self.missing)
-            });
+            let level = layer
+                .color_by
+                .as_ref()
+                .filter(|m| !m.numeric)
+                .map_or(0, |m| {
+                    m.index(&self.table.rows[p.row][m.column], &self.missing)
+                });
             groups.entry(level).or_default().push(p);
         }
+        let dash = if layer.dashes.is_empty() {
+            String::new()
+        } else {
+            format!(" stroke-dasharray='{}'", layer.dashes)
+        };
         for points in groups.values_mut() {
             points.sort_by(|a, b| a.x.total_cmp(&b.x));
+            if numeric {
+                for pair in points.windows(2) {
+                    let (x1, y1) = at(pair[0].x, pair[0].y);
+                    let (x2, y2) = at(pair[1].x, pair[1].y);
+                    let r = |v: f64| (v * 100.).round() / 100.;
+                    let _ = write!(
+                        out,
+                        "<line x1='{}' y1='{}' x2='{}' y2='{}' stroke='{}' stroke-width='{}' opacity='{}'{dash}/>",
+                        r(x1),
+                        r(y1),
+                        r(x2),
+                        r(y2),
+                        xml(&self.color(&layer.color_by, &layer.color, pair[0].row)),
+                        layer.line_width,
+                        layer.alpha
+                    );
+                }
+                continue;
+            }
             let mut path = String::new();
             let mut last: Option<(f64, f64)> = None;
             for (k, p) in points.iter().enumerate() {
@@ -1289,11 +1333,6 @@ impl<'a> Chart<'a> {
                 );
                 last = Some((x, y));
             }
-            let dash = if layer.dashes.is_empty() {
-                String::new()
-            } else {
-                format!(" stroke-dasharray='{}'", layer.dashes)
-            };
             let _ = write!(
                 out,
                 "<polyline points='{}' fill='none' stroke='{}' stroke-width='{}' opacity='{}'{dash}/>",
@@ -1595,9 +1634,20 @@ fn ticks(o: &Options, key: &str, d: (f64, f64), log: bool) -> Result<Vec<f64>> {
 pub(crate) fn extended_breaks(dmin: f64, dmax: f64, m: usize) -> Vec<f64> {
     const Q: [f64; 6] = [1., 5., 2., 2.5, 4., 3.];
     const W: [f64; 4] = [0.25, 0.2, 0.5, 0.05];
-    const EPS: f64 = 1e-10;
-    if !(dmax - dmin >= EPS) || !dmin.is_finite() || !dmax.is_finite() {
+    // labeling's own tolerance, 100 machine epsilons: small data still gets its breaks.
+    const EPS: f64 = 100. * f64::EPSILON;
+    if !dmin.is_finite() || !dmax.is_finite() {
         return vec![dmin];
+    }
+    if !(dmax - dmin >= EPS) {
+        // As labeling does for a range too small to search: m points from dmin to dmax.
+        if dmax <= dmin {
+            return vec![dmin];
+        }
+        let m = m.max(2);
+        return (0..m)
+            .map(|k| dmin + (dmax - dmin) * k as f64 / (m - 1) as f64)
+            .collect();
     }
     let m = m.max(2) as f64;
     let n = Q.len() as f64;
@@ -2515,4 +2565,25 @@ pub(super) fn render_spec(spec: &Options, overrides: &Options) -> Result<Value> 
     o.insert("format".into(), s("svg"));
     o.extend(overrides.clone());
     builtin(vec![data.clone(), Value::Record(o.into())])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{bin_breaks, extended_breaks};
+
+    #[test]
+    fn small_ranges_still_get_breaks() {
+        let b = extended_breaks(1e-11, 5e-11, 5);
+        assert!(b.len() >= 3, "{b:?}");
+        assert_eq!(extended_breaks(2., 2., 5), vec![2.]);
+    }
+
+    #[test]
+    fn alike_values_fall_in_bins_on_ggplots_grid() {
+        let b = bin_breaks(&[1.02, 1.02], 30, None);
+        assert!(
+            (b[0] - 0.95).abs() < 1e-12 && (b[1] - 1.05).abs() < 1e-12,
+            "{b:?}"
+        );
+    }
 }

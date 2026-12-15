@@ -789,8 +789,6 @@ fn dispersion_trend(means: &[f64], dispersions: &[f64], flat: bool) -> Trend {
     })
 }
 
-/// The dispersion trend of the counts and the size factors, without fitting
-/// anything else.
 /// `n` rows spanning the range of mean normalised counts, as DESeq2's vst
 /// chooses the genes it fits its curve to: of the rows whose mean normalised
 /// count is above 5, in order of that mean, those at round(seq(1, rows, length.out
@@ -838,6 +836,8 @@ impl Counts {
     }
 }
 
+/// The dispersion trend of the counts and the size factors, without fitting
+/// anything else.
 pub fn trend_only(
     counts: &Counts,
     design: &Design,

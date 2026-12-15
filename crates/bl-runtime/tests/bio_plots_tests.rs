@@ -3160,3 +3160,43 @@ fn set_plots_read_a_table_of_membership() {
         missing.message
     );
 }
+
+/// interval_membership's n_sets and n_intervals are 1 in every row when no
+/// intervals overlap; they are counts, not sets, and are not drawn as sets.
+#[test]
+fn set_plots_leave_out_the_counts_of_interval_membership() {
+    let t = make_table(
+        vec!["chrom", "start", "end", "a", "b", "n_sets", "n_intervals"],
+        vec![
+            vec![
+                Value::Str("chr1".into()),
+                Value::Int(0),
+                Value::Int(10),
+                Value::Bool(true),
+                Value::Bool(false),
+                Value::Int(1),
+                Value::Int(1),
+            ],
+            vec![
+                Value::Str("chr1".into()),
+                Value::Int(20),
+                Value::Int(30),
+                Value::Bool(false),
+                Value::Bool(true),
+                Value::Int(1),
+                Value::Int(1),
+            ],
+        ],
+    );
+    for name in ["venn", "upset_plot"] {
+        let Value::Str(svg) = call_bio_plots_builtin(name, vec![t.clone(), svg_opts()]).unwrap()
+        else {
+            panic!("expected SVG")
+        };
+        assert!(
+            !svg.contains(">n_sets<") && !svg.contains(">n_intervals<"),
+            "{name}: {svg}"
+        );
+        assert!(svg.contains(">a<") && svg.contains(">b<"), "{name}");
+    }
+}
