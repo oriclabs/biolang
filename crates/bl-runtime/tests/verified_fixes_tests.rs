@@ -335,6 +335,39 @@ fn pca_signs_follow_scikit_learn_when_asked() {
         .contains("\"sum\", \"loading\" or \"score\""));
 }
 
+#[test]
+fn ma_plot_draws_as_plotma_when_given_alpha() {
+    let t = r#"table({gene: ["a", "b", "c", "d"], base_mean: [5.0, 50.0, 500.0, 0.0], log2fc: [3.0, 0.4, -0.2, 0.0], padj: [0.01, 0.2, 0.001, nil]})"#;
+    let svg = eval_str(&format!(
+        r#"ma_plot({t}, {{alpha: 0.05, y_limits: [-2, 2], x_scale: "log10"}})"#
+    ));
+    // a beyond the limit, as an open triangle; c marked blue; b in gray60;
+    // d, without reads, left off the log axis.
+    assert!(
+        svg.contains("<polygon") && svg.contains("fill=\"none\" stroke=\"#0000ff\""),
+        "{svg}"
+    );
+    assert!(
+        svg.contains("fill=\"#0000ff\"") && svg.contains("fill=\"#999999\""),
+        "{svg}"
+    );
+    assert!(svg.contains("3 rendered of 4 rows; 2 marked"), "{svg}");
+    for tick in [">10<", ">100<"] {
+        assert!(svg.contains(tick), "{tick} missing");
+    }
+    // The same through the specification.
+    let spec = eval_str(&format!(
+        r#"render_plot(ma_plot({t}, {{alpha: 0.05, y_limits: [-2, 2], x_scale: "log10", format: "spec"}}))"#
+    ));
+    assert!(spec.contains("2 marked"), "{spec}");
+    assert!(
+        eval_err(&format!(r#"ma_plot({t}, {{alpha: 0.05, p: "q"}})"#)).contains("no 'q' column")
+    );
+    // Without alpha, nothing changes.
+    let old = eval_str(&format!("ma_plot({t})"));
+    assert!(old.contains("#e15759") && !old.contains("#0000ff"));
+}
+
 fn eval_str(code: &str) -> String {
     match run(code) {
         Value::Str(text) => text.to_string(),

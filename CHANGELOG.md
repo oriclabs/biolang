@@ -16,6 +16,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Given DESeq2's estimates, the curve is DESeq2's to six digits.
 - `select(t, ["a", "b"])` takes the names in one list as well as one by one,
   and `to_table()` of a table gives it back.
+- `ma_plot(res, {alpha: 0.05, y_limits: [-2, 2], x_scale: "log10"})` draws as DESeq2's `plotMA(res, ylim = c(-2, 2))` does: the genes with padj below alpha in blue, changes beyond the limits as triangles at the edge, the mean in counts.
 - `pca(data, n, {sign: "loading"})` turns each component as scikit-learn 1.5 and later do (and so PyDESeq2), `{sign: "score"}` as scikit-learn before 1.5. BioLang's own rule stays the default.
 - `clustered_heatmap` takes pheatmap's colours with `colors: "rdylbu"`, the same 100 as R's, and `column_label_angle: 90` for upright column names; with `row_labels_side: "right"` it is laid out as pheatmap's.
 - `pca_plot(t, {palette: "ggplot"})` gives the groups ggplot's colours in sorted order, as ggplot and DESeq2's `plotPCA` do.

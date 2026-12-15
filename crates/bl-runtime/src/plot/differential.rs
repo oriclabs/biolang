@@ -182,20 +182,74 @@ pub(super) fn render_ma_svg(
     m_vals: &[f64],
     labels: &[String],
     m_threshold: f64,
+    marked: Option<&[bool]>,
     opts: &RecordMap,
 ) -> Result<String> {
     let width = get_opt_f64(opts, "width", 800.0);
     let height = get_opt_f64(opts, "height", 600.0);
     let a_col = get_opt_str(opts, "a", "baseMean");
     let m_col = get_opt_str(opts, "m", "log2fc");
+    // The mean on a log2 axis in log2 units, or with x_scale "log10" in counts
+    // marked at powers of ten, as plotMA draws it; a mean of 0 is left out there.
+    let log10 = match get_opt_str(opts, "x_scale", "log2") {
+        "log2" => false,
+        "log10" => true,
+        other => {
+            return Err(BioLangError::type_error(
+                format!("ma_plot(): x_scale must be \"log2\" or \"log10\", got \"{other}\""),
+                None,
+            ))
+        }
+    };
     let a_log: Vec<f64> = a_vals
         .iter()
-        .map(|&value| if value > 0.0 { value.log2() } else { 0.0 })
+        .map(|&value| match (value > 0.0, log10) {
+            (true, true) => value.log10(),
+            (true, false) => value.log2(),
+            (false, true) => f64::NAN,
+            (false, false) => 0.0,
+        })
         .collect();
-    let (x_min, x_max) = col_range(&a_log);
+    let limits = match opts.get("y_limits") {
+        None => None,
+        Some(Value::List(items)) if items.len() == 2 => {
+            match (items[0].as_float(), items[1].as_float()) {
+                (Some(lo), Some(hi)) if lo < hi => Some((lo, hi)),
+                _ => None,
+            }
+            .map(Some)
+            .ok_or_else(|| {
+                BioLangError::type_error(
+                    "ma_plot(): y_limits must be [low, high] with low below high",
+                    None,
+                )
+            })?
+        }
+        Some(_) => {
+            return Err(BioLangError::type_error(
+                "ma_plot(): y_limits must be [low, high] with low below high",
+                None,
+            ))
+        }
+    };
+    let finite_x = a_log
+        .iter()
+        .copied()
+        .filter(|x| x.is_finite())
+        .collect::<Vec<_>>();
+    let (x_min, x_max) = col_range(&finite_x);
     let (y_min, y_max) = col_range(m_vals);
     // Room for the whole of the outermost points.
-    let y_abs = y_min.abs().max(y_max.abs()) * 1.04;
+    let (y_low, y_high) = match limits {
+        Some((lo, hi)) => {
+            let room = (hi - lo) * 0.04;
+            (lo - room, hi + room)
+        }
+        None => {
+            let y_abs = y_min.abs().max(y_max.abs()) * 1.04;
+            (-y_abs, y_abs)
+        }
+    };
     let x_room = (x_max - x_min) * 0.02;
     let (x_min, x_max) = (x_min - x_room, x_max + x_room);
     let mut canvas = SvgCanvas::for_options(width, height, opts);
@@ -204,33 +258,37 @@ pub(super) fn render_ma_svg(
         range: (canvas.margin.left, canvas.margin.left + canvas.plot_width()),
     };
     let y_scale = Scale {
-        domain: (-y_abs, y_abs),
+        domain: (y_low, y_high),
         range: (canvas.margin.top + canvas.plot_height(), canvas.margin.top),
     };
-    canvas.add_line(
-        canvas.margin.left,
-        y_scale.map(0.0),
-        canvas.margin.left + canvas.plot_width(),
-        y_scale.map(0.0),
-        "#ccc",
-        1.0,
-    );
     let renderable = (0..a_log.len().min(m_vals.len()))
         .filter(|&index| a_log[index].is_finite() && m_vals[index].is_finite())
         .collect::<Vec<_>>();
     let raster = raster_choice(opts, "ma_plot", renderable.len())?;
-    let points: Vec<(f64, f64, &str)> = renderable
+    // plotMA's colours: blue for the genes marked, gray60 for the rest.
+    let colour_of = |index: usize| match marked {
+        Some(marked) if marked.get(index).copied().unwrap_or(false) => "#0000ff",
+        Some(_) => "#999999",
+        None if m_vals[index].abs() > m_threshold => "#e15759",
+        None => "#999",
+    };
+    // Values beyond the limits are drawn at the edge as open triangles,
+    // pointing the way they go, as plotMA draws them.
+    let beyond = |index: usize| match limits {
+        Some((lo, _)) if m_vals[index] < lo => Some(lo),
+        Some((_, hi)) if m_vals[index] > hi => Some(hi),
+        _ => None,
+    };
+    let (inside, outside): (Vec<usize>, Vec<usize>) = renderable
+        .iter()
+        .partition(|&&index| beyond(index).is_none());
+    let points: Vec<(f64, f64, &str)> = inside
         .iter()
         .map(|&index| {
-            let colour = if m_vals[index].abs() > m_threshold {
-                "#e15759"
-            } else {
-                "#999"
-            };
             (
                 x_scale.map(a_log[index]),
                 y_scale.map(m_vals[index]),
-                colour,
+                colour_of(index),
             )
         })
         .collect();
@@ -238,10 +296,10 @@ pub(super) fn render_ma_svg(
     let names = mark_names(
         opts,
         "ma_plot",
-        renderable.len(),
-        |point| m_vals[renderable[point]].abs(),
+        inside.len(),
+        |point| m_vals[inside[point]].abs(),
         |point| {
-            let row = renderable[point];
+            let row = inside[point];
             MarkName {
                 label: labels.get(row).cloned().unwrap_or_default(),
                 value: format!(
@@ -252,27 +310,103 @@ pub(super) fn render_ma_svg(
             }
         },
     )?;
-    canvas.add_named_scatter(&points, &names, 3.0, area, raster);
-    canvas.draw_x_axis(
-        &Scale {
-            domain: (x_min, x_max),
-            range: (x_min, x_max),
-        },
-        &axis_label(opts, "xlabel", &format!("A (log2 {a_col})")),
+    let radius = if marked.is_some() { 2.0 } else { 3.0 };
+    canvas.add_named_scatter(&points, &names, radius, area, raster);
+    for &index in &outside {
+        let edge = beyond(index).unwrap_or(0.0);
+        let (x, y) = (x_scale.map(a_log[index]), y_scale.map(edge));
+        let r = 3.5;
+        let tip = if m_vals[index] > 0.0 { -r } else { r };
+        canvas.elements.push(format!(
+            r#"<polygon points="{:.1},{:.1} {:.1},{:.1} {:.1},{:.1}" fill="none" stroke="{}" stroke-width="0.8"><title>{}: {m_col} {}</title></polygon>"#,
+            x,
+            y + tip,
+            x - r,
+            y - tip * 0.6,
+            x + r,
+            y - tip * 0.6,
+            colour_of(index),
+            crate::plot::marks::escape_mark(labels.get(index).map(String::as_str).unwrap_or("")),
+            mark_number(m_vals[index])
+        ));
+    }
+    // plotMA's line at 0, drawn over the points.
+    let (line_colour, line_width) = if marked.is_some() {
+        ("#666666", 2.0)
+    } else {
+        ("#ccc", 1.0)
+    };
+    canvas.add_line(
+        canvas.margin.left,
+        y_scale.map(0.0),
+        canvas.margin.left + canvas.plot_width(),
+        y_scale.map(0.0),
+        line_colour,
+        line_width,
     );
+    let x_title = axis_label(
+        opts,
+        "xlabel",
+        &if log10 {
+            a_col.to_string()
+        } else {
+            format!("A (log2 {a_col})")
+        },
+    );
+    if log10 {
+        let ticks = (x_min.ceil() as i32..=x_max.floor() as i32)
+            .map(|power| {
+                let text = if (-3..=5).contains(&power) {
+                    let value = 10f64.powi(power);
+                    if power < 0 {
+                        format!("{value}")
+                    } else {
+                        format!("{value:.0}")
+                    }
+                } else {
+                    format!("1e{power}")
+                };
+                (power as f64, text)
+            })
+            .collect::<Vec<_>>();
+        canvas.draw_x_axis_with_ticks(
+            &Scale {
+                domain: (x_min, x_max),
+                range: (x_min, x_max),
+            },
+            &ticks,
+            &x_title,
+        );
+    } else {
+        canvas.draw_x_axis(
+            &Scale {
+                domain: (x_min, x_max),
+                range: (x_min, x_max),
+            },
+            &x_title,
+        );
+    }
     canvas.draw_y_axis(
         &Scale {
-            domain: (-y_abs, y_abs),
-            range: (-y_abs, y_abs),
+            domain: (y_low, y_high),
+            range: (y_low, y_high),
         },
         &axis_label(opts, "ylabel", &format!("M ({m_col})")),
     );
     canvas.draw_title(get_opt_str(opts, "title", "MA Plot"));
-    canvas.set_accessible_description(format!(
-        "MA plot with {} rendered of {} rows; absolute log2 fold-change threshold {m_threshold}.",
-        renderable.len(),
-        a_vals.len().min(m_vals.len())
-    ));
+    canvas.set_accessible_description(match marked {
+        Some(marked) => format!(
+            "MA plot with {} rendered of {} rows; {} marked by their adjusted p-value.",
+            renderable.len(),
+            a_vals.len().min(m_vals.len()),
+            renderable.iter().filter(|&&index| marked.get(index).copied().unwrap_or(false)).count()
+        ),
+        None => format!(
+            "MA plot with {} rendered of {} rows; absolute log2 fold-change threshold {m_threshold}.",
+            renderable.len(),
+            a_vals.len().min(m_vals.len())
+        ),
+    });
     Ok(canvas.render())
 }
 
@@ -380,6 +514,8 @@ pub(super) fn differential_plot_spec_value(
     }
     let default_x_label = if plot_kind == "volcano" {
         format!("log2(FC) [{x_column}]")
+    } else if get_opt_str(opts, "x_scale", "log2") == "log10" {
+        x_column.to_string()
     } else {
         format!("A (log2 {x_column})")
     };
@@ -404,6 +540,14 @@ pub(super) fn differential_plot_spec_value(
         if plot_kind == "volcano" { "p" } else { "m" }.into(),
         Value::Str(y_column.into()),
     );
+    // The MA plot's way of drawing, as plotMA does, goes with it.
+    if plot_kind == "ma" {
+        for key in ["alpha", "x_scale", "y_limits"] {
+            if let Some(value) = opts.get(key) {
+                spec_options.insert(key.into(), value.clone());
+            }
+        }
+    }
     let non_finite_coordinates = point_count - rendered_points;
     let mut warnings = if non_finite_coordinates == 0 {
         Vec::new()
@@ -567,7 +711,25 @@ pub(super) fn render_differential_plot_spec_value(
                 })?;
             render_volcano_svg(&raw_x, &raw_y, &labels, threshold, p_threshold, &options)?
         }
-        "ma" => render_ma_svg(&raw_x, &raw_y, &labels, threshold, &options)?,
+        "ma" => {
+            let marked = options.contains_key("alpha").then(|| {
+                table
+                    .rows
+                    .iter()
+                    .map(|row| {
+                        row[table.col_index("status").unwrap_or(0)].as_str() == Some("changed")
+                    })
+                    .collect::<Vec<_>>()
+            });
+            render_ma_svg(
+                &raw_x,
+                &raw_y,
+                &labels,
+                threshold,
+                marked.as_deref(),
+                &options,
+            )?
+        }
         other => {
             return Err(BioLangError::runtime(
                 ErrorKind::TypeError,
@@ -652,10 +814,40 @@ pub(super) fn builtin_ma_plot(args: Vec<Value>) -> Result<Value> {
 
     // Preserve the legacy MA classification boundary exactly.
     const M_THRESHOLD: f64 = 1.0;
+    // With alpha, the genes marked are those whose adjusted p-value is below
+    // it, as DESeq2's plotMA marks them; a gene without one is not marked.
+    let marked = match opts.get("alpha") {
+        None => None,
+        Some(value) => {
+            let alpha = value
+                .as_float()
+                .filter(|a| *a > 0.0 && *a <= 1.0)
+                .ok_or_else(|| {
+                    BioLangError::type_error(
+                        "ma_plot(): alpha must be a number above 0 and at most 1",
+                        None,
+                    )
+                })?;
+            let p_col = get_opt_str(&opts, "p", "padj").to_string();
+            let at = table.col_index(&p_col).ok_or_else(|| {
+                BioLangError::type_error(
+                    format!("ma_plot(): alpha marks genes by their adjusted p-value, and the table has no '{p_col}' column; name it with p"),
+                    None,
+                )
+            })?;
+            Some(
+                table
+                    .rows
+                    .iter()
+                    .map(|row| row[at].as_float().is_some_and(|p| p < alpha))
+                    .collect::<Vec<_>>(),
+            )
+        }
+    };
     let labels = row_names(&args[0], &opts, "ma_plot")?.unwrap_or_default();
     let format = get_opt_str(&opts, "format", "svg").to_ascii_lowercase();
     if matches!(format.as_str(), "spec" | "data" | "html" | "canvas") {
-        let spec = differential_plot_spec_value(
+        let mut spec = differential_plot_spec_value(
             "ma",
             &a_vals,
             &m_vals,
@@ -666,11 +858,49 @@ pub(super) fn builtin_ma_plot(args: Vec<Value>) -> Result<Value> {
             None,
             &opts,
         )?;
+        if let Some(marked) = &marked {
+            mark_status(&mut spec, marked);
+        }
         let spec = keep_options(spec, &opts);
         if matches!(format.as_str(), "spec" | "data") {
             return Ok(spec);
         }
         return render_differential_plot_spec_value(&spec, &opts);
     }
-    render_ma_svg(&a_vals, &m_vals, &labels, M_THRESHOLD, &opts).map(Value::Str)
+    render_ma_svg(
+        &a_vals,
+        &m_vals,
+        &labels,
+        M_THRESHOLD,
+        marked.as_deref(),
+        &opts,
+    )
+    .map(Value::Str)
+}
+
+/// The status of each row of an MA plot's specification, from the genes marked.
+fn mark_status(spec: &mut Value, marked: &[bool]) {
+    let Value::Record(map) = spec else { return };
+    let map = std::sync::Arc::make_mut(map);
+    let Some(Value::Table(table)) = map.get_mut("data") else {
+        return;
+    };
+    let Some(status) = table.col_index("status") else {
+        return;
+    };
+    let Some(source) = table.col_index("source_row") else {
+        return;
+    };
+    for row in std::sync::Arc::make_mut(&mut table.rows).iter_mut() {
+        let at = row[source].as_int().unwrap_or(-1);
+        if row[status].as_str() == Some("not_rendered") {
+            continue;
+        }
+        let changed = usize::try_from(at)
+            .ok()
+            .and_then(|at| marked.get(at))
+            .copied()
+            .unwrap_or(false);
+        row[status] = Value::Str(if changed { "changed" } else { "not_changed" }.into());
+    }
 }
