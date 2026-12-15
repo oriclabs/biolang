@@ -11,6 +11,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `read_gtf()` works in every package, not only in JavaScript: a GTF file as
+  records whose attributes are a record too, such as `{gene_id, gene_name}`.
+  An attribute given twice, as `tag` often is, has the list of its values.
+- `read_text()`, `read_lines()` and `read_gmt()` read files compressed as `.gz`,
+  as the other readers do.
+- `read_csv()` and `read_tsv()` read a compressed table from a web address, such
+  as the `.txt.gz` files of GEO.
 - JavaScript has nearly all the functions of the other packages: 1,227 of 1,316,
   where 1.9.1 has 1,084. New are reading a region of a BAM, VCF, BED, GFF or
   FASTA file, indexes, `bgzip`, CRAM and bigWig, trimming and filtering reads
@@ -127,6 +134,11 @@ them:
 
 ### Fixed
 
+- In JavaScript, `read_csv()` and `read_tsv()` could not read `.gz` files, and
+  `{stream: true}` could not read any file.
+- `read_csv()` and `read_tsv()` stopped at 10 MB when reading from a web address.
+- A GTF value with a `;` between its quotes was cut at the `;`, also in
+  `parse_gff_attributes()`.
 - **`nb_fit()` missed most changed genes in some studies.** The curve of the
   dispersion over the mean was given up when its first step went below 0, and
   one average dispersion was used for every gene. In study GSE50499 it found 672

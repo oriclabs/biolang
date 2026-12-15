@@ -39,6 +39,7 @@ pub fn bio_builtin_list() -> Vec<(&'static str, Arity)> {
         ("read_vcf", Arity::Range(1, 2)),
         ("read_bed", Arity::Range(1, 2)),
         ("read_gff", Arity::Range(1, 2)),
+        ("read_gtf", Arity::Exact(1)),
         ("read_sam", Arity::Range(1, 2)),
         ("read_bam", Arity::Range(1, 2)),
         ("read_cram", Arity::Range(1, 2)),
@@ -355,6 +356,7 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 crate::io::read_gff_stream(&path)
             }
         }
+        "read_gtf" => crate::io::read_gtf(&require_str(&args[0], "read_gtf")?),
         "read_gff" => {
             let path = require_str(&args[0], "read_gff")?;
             match region_arg(&args, "read_gff")? {
@@ -1786,17 +1788,7 @@ fn parse_gff_attr_str(attr: &str) -> RecordMap {
     let is_gtf = attr.contains("\" ") || attr.contains("\";");
     if is_gtf {
         // GTF: gene_id "ENSG..."; gene_name "TP53";
-        for field in attr.split(';') {
-            let field = field.trim();
-            if field.is_empty() {
-                continue;
-            }
-            if let Some((k, v)) = field.split_once(char::is_whitespace) {
-                let k = k.trim();
-                let v = v.trim().trim_matches('"');
-                result.insert(k.to_string(), Value::Str(v.to_string()));
-            }
-        }
+        result = bl_core::bio_rows::gtf_attributes(attr);
     } else {
         // GFF3: ID=gene1;Name=TP53;Dbxref=GeneID:1234,HGNC:5678
         for field in attr.split(';') {

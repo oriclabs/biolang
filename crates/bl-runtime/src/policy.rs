@@ -211,10 +211,9 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         "fasta" | "fastq" | "bed" | "gff" | "vcf" | "sam" | "bam" | "cram" | "maf" | "bedgraph"
         | "genbank" | "read_genbank" | "read_blast" | "read_hmmer" | "alignments"
         | "read_alignment" | "read_structure" => &[FsRead],
-        "read_fasta" | "read_fastq" | "read_bed" | "read_gff" | "read_vcf" | "read_sam"
-        | "read_bam" | "read_cram" | "read_maf" | "read_bedgraph" | "read_bigwig" | "bigwig" => {
-            &[FsRead]
-        }
+        "read_fasta" | "read_fastq" | "read_bed" | "read_gff" | "read_gtf" | "read_vcf"
+        | "read_sam" | "read_bam" | "read_cram" | "read_maf" | "read_bedgraph" | "read_bigwig"
+        | "bigwig" => &[FsRead],
         "fasta_stats" | "sam_header" | "validate" | "vcf_filter" | "read_stats"
         | "detect_adapters" | "depth" | "insert_size" | "mapping_rate" | "coverage_hist"
         | "gc_bias" | "on_target" | "microsatellites" | "msi_score" => &[FsRead],
@@ -551,6 +550,7 @@ impl Policy {
                 | "read_vcf"
                 | "read_bed"
                 | "read_gff"
+                | "read_gtf"
                 | "read_fasta"
                 | "read_bigwig"
                 | "read_cram"

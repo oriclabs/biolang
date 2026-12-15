@@ -129,3 +129,44 @@ write_bedgraph(t, "{path}")"#
     );
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// Text, lines, gene sets and GTF files compressed as .gz read as they do
+/// uncompressed; a semicolon inside a GTF value stays in it.
+#[test]
+fn compressed_text_files_read_as_plain_ones() {
+    use std::io::Write;
+    let dir = std::env::temp_dir().join(format!("bl-gz-text-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let files = [
+        ("a.txt", "x\ny\n"),
+        ("a.gmt", "SET\tabout it\tTP53\tBRCA1\n"),
+        (
+            "a.gtf",
+            "chr1\ts\tgene\t1\t9\t.\t+\t.\tgene_id \"g1\"; note \"a; b\"; tag \"basic\"; tag \"MANE\";\n",
+        ),
+    ];
+    for (name, text) in files {
+        std::fs::write(dir.join(name), text).unwrap();
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), Default::default());
+        gz.write_all(text.as_bytes()).unwrap();
+        std::fs::write(dir.join(format!("{name}.gz")), gz.finish().unwrap()).unwrap();
+    }
+    let path = |name: &str| dir.join(name).display().to_string().replace('\\', "/");
+    for call in ["read_text", "read_lines", "read_gmt", "read_gtf"] {
+        let file = match call {
+            "read_gmt" => "a.gmt",
+            "read_gtf" => "a.gtf",
+            _ => "a.txt",
+        };
+        let plain = run(&format!("str({call}(\"{}\"))", path(file)));
+        let packed = run(&format!("str({call}(\"{}.gz\"))", path(file)));
+        assert_eq!(plain.to_string(), packed.to_string(), "{call}");
+    }
+    let attributes = run(&format!(
+        "read_gtf(\"{}\") |> first() |> |r| str(r.attributes)",
+        path("a.gtf")
+    ));
+    let want = run("str({gene_id: \"g1\", note: \"a; b\", tag: [\"basic\", \"MANE\"]})");
+    assert_eq!(attributes.to_string(), want.to_string());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -53,14 +53,13 @@ fn builtin_read_gmt(args: Vec<Value>) -> Result<Value> {
     };
 
     bl_core::memory::ensure_file(&path, "read_gmt()")?;
-    let file = bl_core::disk::File::open(&path).map_err(|e| {
+    let reader = crate::text_files::open(&path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("read_gmt() failed to read '{}': {}", path, e),
             None,
         )
     })?;
-    let reader = Box::new(std::io::BufReader::new(file));
     gene_sets_of(LineReader::new(reader, "read_gmt", &path))
 }
 

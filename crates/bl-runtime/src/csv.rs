@@ -96,6 +96,13 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
 }
 
 /// A CSV or TSV file open for reading, decompressed if its name ends in `.gz`.
+/// Without a file system, the file comes from the program around this one.
+#[cfg(not(feature = "native"))]
+fn open_delimited(path: &str) -> Result<Box<dyn BufRead + Send>> {
+    crate::bio_wasm::open_source(path, "csv")
+}
+
+#[cfg(feature = "native")]
 fn open_delimited(path: &str) -> Result<Box<dyn BufRead + Send>> {
     let file = std::fs::File::open(path).map_err(|e| {
         BioLangError::runtime(
@@ -105,17 +112,10 @@ fn open_delimited(path: &str) -> Result<Box<dyn BufRead + Send>> {
         )
     })?;
     if path.ends_with(".gz") || path.ends_with(".bgz") {
-        #[cfg(feature = "native")]
         return Ok(Box::new(std::io::BufReader::with_capacity(
             128 * 1024,
             flate2::read::MultiGzDecoder::new(file),
         )));
-        #[cfg(not(feature = "native"))]
-        return Err(BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("csv: gzip support requires native feature: '{path}'"),
-            None,
-        ));
     }
     Ok(Box::new(std::io::BufReader::with_capacity(
         128 * 1024,
@@ -432,8 +432,12 @@ fn builtin_read_csv(name: &str, args: Vec<Value>) -> Result<Value> {
         return read_csv_from_url(path, &layout);
     }
 
-    // For local paths, try the fetch hook first (enables WASM local file access
-    // via the __blFetch.sync JS hook that checks in-memory file registries).
+    // Without a file system, the program around this one holds the files: in
+    // pieces, which can be compressed, or else as text.
+    let in_pieces = crate::browser_files::ChunkReader::open(path).is_some();
+    if cfg!(not(feature = "native")) && in_pieces {
+        return read_delimited(|| open_delimited(path), path, &layout);
+    }
     if let Some(result) = try_fetch_url(path) {
         match result {
             Ok(text) if !text.starts_with("ERROR:") => {
@@ -471,13 +475,29 @@ fn read_csv_from_url(url: &str, layout: &Layout) -> Result<Value> {
                 None,
             )
         })?;
-        let text = resp.into_string().map_err(|e| {
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut resp.into_reader(), &mut bytes).map_err(|e| {
             BioLangError::runtime(
                 ErrorKind::IOError,
                 format!("read_csv: read error for '{url}': {e}"),
                 None,
             )
         })?;
+        // Known by its first bytes: an address need not end in `.gz`.
+        if bytes.starts_with(&[0x1f, 0x8b]) {
+            let bytes: Arc<[u8]> = bytes.into();
+            return read_delimited(
+                || {
+                    let decoder =
+                        flate2::read::MultiGzDecoder::new(std::io::Cursor::new(bytes.clone()));
+                    Ok(Box::new(std::io::BufReader::new(decoder)))
+                },
+                url,
+                layout,
+            );
+        }
+        let text = String::from_utf8(bytes)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
         parse_csv_text(text, url, layout)
     }
 
@@ -751,6 +771,38 @@ mod tests {
         let fetched = fetch_url_text(&format!("http://127.0.0.1:{port}/x"));
         server.join().unwrap();
         assert_eq!(fetched, Some(Ok("{\"ok\":true}".to_string())));
+    }
+
+    #[cfg(feature = "native")]
+    #[test]
+    fn a_compressed_table_is_read_from_an_address() {
+        use std::io::{Read, Write};
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), Default::default());
+        encoder.write_all(b"gene\tn\nTP53\t7\n").unwrap();
+        let body = encoder.finish().unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0u8; 1024]);
+            let length = body.len();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+            )
+            .unwrap();
+            stream.write_all(&body).unwrap();
+        });
+
+        set_fetch_hook(None);
+        let url = format!("http://127.0.0.1:{port}/counts.tsv.gz");
+        let read = builtin_read_tsv("read_tsv", vec![Value::Str(url)]);
+        server.join().unwrap();
+        let Value::Table(table) = read.unwrap() else {
+            panic!("expected a table");
+        };
+        assert_eq!(table.columns, vec!["gene", "n"]);
+        assert_eq!(table.rows[0][1], Value::Int(7));
     }
 
     #[test]

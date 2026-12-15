@@ -154,3 +154,21 @@ test("Node reads a file in pieces, not whole", async (t) => {
 
   assert.throws(() => bl.evalValue('fastq("missing.fastq") |> collect()'), /missing\.fastq/);
 });
+
+test("Node reads compressed tables, whole and as a stream", async (t) => {
+  const cwd = mkdtempSync(path.join(tmpdir(), "biolang-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const table = "gene\tn\nTP53\t7\nBRCA1\t12\n";
+  writeFileSync(path.join(cwd, "counts.tsv"), table);
+  writeFileSync(path.join(cwd, "counts.tsv.gz"), gzipSync(table));
+  writeFileSync(path.join(cwd, "counts.csv.gz"), gzipSync(table.replaceAll("\t", ",")));
+
+  const bl = await BioLang.create({ cwd, network: false });
+  const rows = [{ gene: "TP53", n: 7 }, { gene: "BRCA1", n: 12 }];
+  for (const [read, file] of [["readTsv", "counts.tsv"], ["readTsv", "counts.tsv.gz"], ["readCsv", "counts.csv.gz"]]) {
+    assert.deepEqual(JSON.parse(JSON.stringify(bl[read](file).toRows())), rows, file);
+    const total = bl.evalValue(`${read === "readTsv" ? "read_tsv" : "read_csv"}("${file}", {stream: true}) |> collect() |> map(|r| r.n) |> sum()`);
+    assert.equal(Number(total), 19, file);
+  }
+  assert.throws(() => bl.readTsv("missing.tsv.gz"), /missing\.tsv\.gz/);
+});

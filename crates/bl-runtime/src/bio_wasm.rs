@@ -16,7 +16,7 @@ use std::io::{BufRead, BufReader, Cursor};
 use std::sync::Arc;
 
 use bl_core::bio_rows::{
-    as_record, bed_column_name, bed_values, gff_values, named, vcf_variant, GFF_COLUMNS,
+    as_record, bed_column_name, bed_values, gff_values, gtf_record, vcf_variant, GFF_COLUMNS,
 };
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::line_reader::LineReader;
@@ -115,6 +115,12 @@ pub fn call_bio_wasm_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
 
 fn read_text(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args, "read_text")?;
+    if is_gzip(&path) {
+        let reader = open_source(&path, "read_text")?;
+        let failed = |e: std::io::Error| io_error("read_text", e);
+        let what = "what read_text() decompressed";
+        return crate::text_files::read_all(reader, what, failed).map(Value::Str);
+    }
     Ok(Value::Str(fetch_file_text(&path, "read_text")?))
 }
 
@@ -562,39 +568,11 @@ fn parse_gff(args: Vec<Value>) -> Result<Value> {
 
 // ── GTF ─────────────────────────────────────────────────────────
 
-/// A GTF line's attributes: `gene_id "BRCA1"; transcript_id "NM_007294";`.
-fn gtf_attributes(text: &str) -> RecordMap {
-    // Parse GTF attributes (col 8): key "value"; pairs
-    // Format: gene_id "BRCA1"; transcript_id "NM_007294";
-    let mut attrs: RecordMap = RecordMap::new();
-    for item in text.split(';') {
-        let item = item.trim();
-        if item.is_empty() {
-            continue;
-        }
-        // Split on first whitespace: key "value"
-        if let Some((key, value)) = item.split_once(char::is_whitespace) {
-            let key = key.trim();
-            let value = value.trim().trim_matches('"');
-            attrs.insert(key.to_string(), Value::Str(value.to_string()));
-        } else {
-            attrs.insert(item.to_string(), Value::Bool(true));
-        }
-    }
-    attrs
-}
-
 fn parse_gtf(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args, "read_gtf")?;
-    let records = open_lines(&path, "read_gtf")?.all(|line| {
-        Ok(gff_values(line)?.map(|mut row| {
-            if let Some(Value::Str(text)) = row.pop() {
-                row.push(Value::Record(gtf_attributes(&text).into()));
-            }
-            named(GFF_COLUMNS.iter().map(|c| c.to_string()), row)
-        }))
-    })?;
-    Ok(Value::List(records.into()))
+    Ok(Value::List(
+        open_lines(&path, "read_gtf")?.all(gtf_record)?.into(),
+    ))
 }
 
 #[cfg(test)]
