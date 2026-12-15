@@ -1467,8 +1467,10 @@ impl Interpreter {
                 return self.load_virtual_module(path, Some(span));
             }
             match self.resolve_module_path(path, Some(span)) {
-                Ok(resolved) => self.load_module(&resolved, Some(span)),
-                Err(_) if self.fallback_source(&virtual_key).is_some() => {
+                Ok(resolved) if !apis_copy_is_older(&virtual_key, &resolved) => {
+                    self.load_module(&resolved, Some(span))
+                }
+                _ if self.fallback_source(&virtual_key).is_some() => {
                     // From here on the module is an ordinary virtual one, so
                     // `from ... import` and repeated imports find it the same
                     // way.
@@ -1476,6 +1478,8 @@ impl Interpreter {
                     self.virtual_modules.insert(virtual_key.clone(), source);
                     self.load_virtual_module(path, Some(span))
                 }
+                // An older copy, but none compiled in to use instead.
+                Ok(resolved) => self.load_module(&resolved, Some(span)),
                 Err(_) => {
                     // Fall back to plugin resolution.
                     let exports = crate::plugins::load_plugin(path)?;
@@ -7753,3 +7757,56 @@ fn flatten_into(result: &mut Vec<Value>, mapped: Value) {
 }
 
 include!(concat!(env!("OUT_DIR"), "/apis_package.rs"));
+
+/// Whether `resolved`, the file found on disk for the import `key`, belongs
+/// to a copy of the `apis` package older than the one compiled in. The copy
+/// installed with `bl install apis` is there to bring a fix sooner than the
+/// next release, so once a release carries a newer one, the old copy would
+/// only hide its fixes: the compiled-in package is imported instead, and a
+/// note says so once.
+pub(crate) fn apis_copy_is_older(key: &str, resolved: &std::path::Path) -> bool {
+    if APIS_VERSION.is_empty() || !(key == "apis" || key.starts_with("apis/")) {
+        return false;
+    }
+    let Some(manifest) = resolved
+        .ancestors()
+        .map(|dir| dir.join("biolang.toml"))
+        .find(|file| file.is_file())
+    else {
+        return false;
+    };
+    let Ok(text) = std::fs::read_to_string(&manifest) else {
+        return false;
+    };
+    let Some(version) = text.lines().find_map(|line| {
+        let value = line
+            .trim()
+            .strip_prefix("version")?
+            .trim_start()
+            .strip_prefix('=')?;
+        Some(value.trim().trim_matches('"').to_string())
+    }) else {
+        return false;
+    };
+    let older = version_parts(&version) < version_parts(APIS_VERSION);
+    if older {
+        static NOTED: std::sync::Once = std::sync::Once::new();
+        NOTED.call_once(|| {
+            eprintln!(
+                "note: the apis package at {} is version {version}, older than the {APIS_VERSION} built into this BioLang, so the built-in one is used. `bl install apis` updates the installed copy; deleting it does too.",
+                manifest.parent().unwrap_or(&manifest).display()
+            );
+        });
+    }
+    older
+}
+
+/// "1.10.2" as numbers, for comparing versions; a part that is not a number
+/// counts as 0.
+fn version_parts(version: &str) -> Vec<u64> {
+    version
+        .split(['.', '-', '+'])
+        .take(3)
+        .map(|part| part.parse().unwrap_or(0))
+        .collect()
+}

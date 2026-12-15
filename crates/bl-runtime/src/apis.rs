@@ -3529,3 +3529,37 @@ mod apis_autoload_tests {
             .is_none());
     }
 }
+
+#[cfg(test)]
+mod apis_copy_tests {
+    use crate::interpreter::{apis_copy_is_older, APIS_VERSION};
+
+    /// A copy of the package at `version`, and the path its entry resolves to.
+    fn installed(version: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let pkg = dir.path().join("apis");
+        std::fs::create_dir_all(pkg.join("src")).unwrap();
+        std::fs::write(
+            pkg.join("biolang.toml"),
+            format!("[package]\nname = \"apis\"\nversion = \"{version}\"\n"),
+        )
+        .unwrap();
+        std::fs::write(pkg.join("src/mod.bl"), "").unwrap();
+        let entry = pkg.join("src/mod.bl");
+        (dir, entry)
+    }
+
+    #[test]
+    fn an_installed_copy_is_passed_over_only_when_it_is_older() {
+        assert!(!APIS_VERSION.is_empty());
+        let (_old, old_entry) = installed("0.0.1");
+        assert!(apis_copy_is_older("apis", &old_entry));
+        assert!(apis_copy_is_older("apis/src/ncbi", &old_entry));
+        let (_same, same_entry) = installed(APIS_VERSION);
+        assert!(!apis_copy_is_older("apis", &same_entry));
+        let (_new, new_entry) = installed("99.0.0");
+        assert!(!apis_copy_is_older("apis", &new_entry));
+        // Another package is never second-guessed.
+        assert!(!apis_copy_is_older("statistics", &old_entry));
+    }
+}

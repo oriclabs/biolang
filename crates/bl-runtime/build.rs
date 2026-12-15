@@ -551,6 +551,7 @@ fn apis_package() {
         PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../packages/apis");
     let mut modules: Vec<(String, PathBuf)> = Vec::new();
     let mut exports: Vec<String> = Vec::new();
+    let mut version = String::new();
     if std::env::var_os("CARGO_FEATURE_APIS").is_some() {
         if root.join("src/mod.bl").is_file() {
             println!("cargo:rerun-if-changed={}", root.display());
@@ -566,6 +567,12 @@ fn apis_package() {
                 let stem = file.file_stem().unwrap().to_string_lossy().into_owned();
                 modules.push((format!("apis/src/{stem}"), file));
             }
+            let manifest = fs::read_to_string(root.join("biolang.toml")).unwrap();
+            version = Regex::new(r#"(?m)^version\s*=\s*"([^"]+)""#)
+                .unwrap()
+                .captures(&manifest)
+                .map(|c| c[1].to_string())
+                .unwrap_or_default();
             let source = fs::read_to_string(&entry).unwrap();
             let pattern = Regex::new(r"(?m)^fn\s+([A-Za-z_]\w*)\s*\(").unwrap();
             for capture in pattern.captures_iter(&source) {
@@ -593,6 +600,9 @@ fn apis_package() {
         code.push_str(&format!("    {name:?},\n"));
     }
     code.push_str("];\n");
+    code.push_str(&format!(
+        "/// The version of the compiled-in `apis` package.\npub static APIS_VERSION: &str = {version:?};\n"
+    ));
     let dest = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("apis_package.rs");
     fs::write(dest, code).unwrap();
 }
