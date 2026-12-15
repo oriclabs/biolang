@@ -21,6 +21,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `clustered_heatmap` takes pheatmap's colours with `colors: "rdylbu"`, the same 100 as R's, and `column_label_angle: 90` for upright column names; with `row_labels_side: "right"` it is laid out as pheatmap's.
 - `pca_plot(t, {palette: "ggplot"})` gives the groups ggplot's colours in sorted order, as ggplot and DESeq2's `plotPCA` do.
 - `dispersion_plot(fit)` draws the dispersions of what `nb_fit` returns as DESeq2's `plotDispEsts` does: each gene's own estimate in black, the curve in red, the final values in blue, and circled the genes that kept their own.
+- `layered_plot` counts and estimates as ggplot does: `{geom: "bar"}` counts
+  the rows of each category (geom_bar), stacked by fill or colour, and
+  `{geom: "density"}` draws a Gaussian kernel density estimate for each group
+  (geom_density). `facet_layout: "rows"` or `"columns"` lays the panels out as
+  facet_grid, `theme: "base"` draws as R's base graphics (`plot(factor)`),
+  `font_family` sets the typeface, Bool values read TRUE and FALSE (level lists
+  may still name them in lower case), and tick
+  labels turn scientific (1e+06) where R's format() would. The grey theme's
+  facet strips lose their border, as in ggplot.
 - `layered_plot` draws bars and reference lines as ggplot does:
   `{geom: "col", fill_by: "antibody"}` stacks bars from zero (geom_col), and
   `{geom: "hline", yintercept: 20, linetype: "dashed"}` and `vline` cross the

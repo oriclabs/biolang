@@ -106,6 +106,8 @@ fn label(v: &Value, missing: &str) -> String {
     match v {
         Value::Nil => missing.into(),
         Value::Str(v) => v.clone(),
+        // As R writes a logical, so a TRUE/FALSE axis reads as ggplot's.
+        Value::Bool(b) => if *b { "TRUE" } else { "FALSE" }.into(),
         _ => v.to_string(),
     }
 }
@@ -114,7 +116,18 @@ fn finite(v: &Value) -> Option<f64> {
 }
 fn levels(t: &Table, col: usize, o: &Options, key: &str, missing: &str) -> Result<Vec<String>> {
     let observed: BTreeSet<_> = t.rows.iter().map(|r| label(&r[col], missing)).collect();
-    if let Some(given) = strings(o, key)? {
+    if let Some(mut given) = strings(o, key)? {
+        // A Bool column reads TRUE and FALSE; its levels may still be given in any case.
+        if t.rows
+            .iter()
+            .all(|r| matches!(r[col], Value::Bool(_) | Value::Nil))
+        {
+            for g in given.iter_mut() {
+                if ["true", "false"].contains(&g.to_ascii_lowercase().as_str()) {
+                    *g = g.to_ascii_uppercase();
+                }
+            }
+        }
         let set: BTreeSet<_> = given.iter().cloned().collect();
         if set.len() != given.len() || !observed.is_subset(&set) || given.is_empty() {
             return Err(err(format!("'{key}' must contain every observed category exactly once (extra empty categories are allowed)")));
@@ -281,6 +294,8 @@ impl Layer {
             "line",
             "text",
             "histogram",
+            "bar",
+            "density",
             "boxplot",
             "violin",
             "col",
@@ -308,9 +323,13 @@ impl Layer {
         let size = number(&o, "size", 2.7)?;
         // Canvas width is global; geometry width is deliberately layer-local.
         // Bars and violins take ggplot's 0.9 of a category, boxes 0.75.
+        let base = string(&o, "theme", "grey")? == "base";
         let width = if local.contains_key("width") {
             number(local, "width", 0.75)?
-        } else if ["violin", "col"].contains(&geom.as_str()) {
+        } else if base && ["col", "bar"].contains(&geom.as_str()) {
+            // barplot's bars are a unit wide with 0.2 of a unit between them.
+            1. / 1.2
+        } else if ["violin", "col", "bar"].contains(&geom.as_str()) {
             0.9
         } else {
             0.75
@@ -353,7 +372,7 @@ impl Layer {
         let line_width = number(
             local,
             "linewidth",
-            if ["line", "hline", "vline"].contains(&geom.as_str()) {
+            if ["line", "hline", "vline", "density"].contains(&geom.as_str()) {
                 1.5
             } else {
                 1.
@@ -382,16 +401,25 @@ impl Layer {
             vec![]
         };
         let abline = reference_line(&geom);
-        // A bar has no outline unless one is asked for, as ggplot's geom_col.
-        let bars = ["col", "histogram"].contains(&geom.as_str());
-        let outline = if bars && !local.contains_key("color") {
+        // A bar has no outline unless one is asked for, as ggplot's geom_col;
+        // a density curve is a black line over no fill, as geom_density.
+        let bars = ["col", "histogram", "bar"].contains(&geom.as_str());
+        let base = string(&o, "theme", "grey")? == "base";
+        let outline = if base {
+            "black"
+        } else if bars && !local.contains_key("color") {
             "none"
         } else if dark {
             "#e6e8eb"
         } else {
             "black"
         };
-        let filling = if bars {
+        let filling = if geom == "density" {
+            "none"
+        } else if base && bars {
+            // barplot fills its bars "grey", R's #BEBEBE.
+            "#BEBEBE"
+        } else if bars {
             "#595959"
         } else if dark {
             "#262a32"
@@ -490,10 +518,18 @@ struct Bar {
     /// Half a histogram bin; a col bar takes its layer's width.
     half: Option<f64>,
 }
+/// One density curve of a group: its first row (for the colours) and the
+/// estimate at each x.
+#[derive(Clone)]
+struct Curve {
+    row: usize,
+    points: Vec<(f64, f64)>,
+}
 struct Geometry {
     bars: Vec<Bar>,
     points: Vec<Point>,
     groups: Vec<Group>,
+    curves: Vec<Curve>,
     dropped: usize,
 }
 struct Panel {
@@ -639,9 +675,115 @@ fn stack(
     }
     (bars, dropped)
 }
-/// Whether every layer asked for is a histogram or a reference line: then y is
-/// the count and needs no column.
-fn histogram_only(o: &Options) -> bool {
+/// The group of a row for a bar or density layer: the levels of its fill and
+/// colour columns together, as ggplot groups by every discrete mapping. A
+/// numeric (continuous) colour or fill makes no groups.
+fn group_of(t: &Table, layer: &Layer, row: usize, missing: &str) -> (usize, usize) {
+    let level = |m: &Option<Mapping>| {
+        m.as_ref()
+            .filter(|m| !m.numeric)
+            .map_or(0, |m| m.index(&t.rows[row][m.column], missing))
+    };
+    (level(&layer.fill_by), level(&layer.color_by))
+}
+/// The bars of a bar layer, as ggplot's geom_bar: the number of rows of each
+/// group in each category, stacked as a col layer stacks its values, the last
+/// group of the fill (or colour) at the bottom.
+fn count_stack(
+    t: &Table,
+    rows: &[(usize, &Vec<Value>)],
+    layer: &Layer,
+    categories: &[String],
+    xc: usize,
+    missing: &str,
+) -> (Vec<Bar>, usize) {
+    // For each category and group: its first row (for the colours) and its count.
+    let mut counts: std::collections::BTreeMap<
+        (usize, std::cmp::Reverse<(usize, usize)>),
+        (usize, f64),
+    > = Default::default();
+    let mut dropped = 0;
+    for &(i, r) in rows {
+        let Some(x) = categories.iter().position(|v| v == &label(&r[xc], missing)) else {
+            dropped += 1;
+            continue;
+        };
+        let level = group_of(t, layer, i, missing);
+        counts
+            .entry((x, std::cmp::Reverse(level)))
+            .or_insert((i, 0.))
+            .1 += 1.;
+    }
+    let mut bars = vec![];
+    let (mut base, mut at) = (0., usize::MAX);
+    for ((x, _), (row, n)) in counts {
+        if x != at {
+            (base, at) = (0., x);
+        }
+        bars.push(Bar {
+            row,
+            x: x as f64,
+            low: base,
+            high: base + n,
+            half: None,
+        });
+        base += n;
+    }
+    (bars, dropped)
+}
+/// The curves of a density layer, as ggplot's stat_density: for each group of
+/// the fill (or colour), a Gaussian kernel density estimate with R's bw.nrd0
+/// bandwidth (or the layer's), at `density_points` evenly spaced x over the
+/// range of all the x values. The estimate is the exact sum over the values;
+/// R's density() bins them first, which moves the curve by a hair. A group of
+/// fewer than two values has no curve, as in ggplot, and counts as dropped.
+fn densities(
+    t: &Table,
+    rows: &[(usize, &Vec<Value>)],
+    layer: &Layer,
+    range: (f64, f64),
+    xc: usize,
+    missing: &str,
+) -> (Vec<Curve>, usize) {
+    let mut groups: std::collections::BTreeMap<(usize, usize), (usize, Vec<f64>)> =
+        Default::default();
+    let mut dropped = 0;
+    for &(i, r) in rows {
+        let Some(x) = finite(&r[xc]) else {
+            dropped += 1;
+            continue;
+        };
+        let level = group_of(t, layer, i, missing);
+        groups.entry(level).or_insert_with(|| (i, vec![])).1.push(x);
+    }
+    let steps = layer.steps.max(2);
+    let mut curves = vec![];
+    for (row, values) in groups.into_values() {
+        if values.len() < 2 || !(range.1 >= range.0) {
+            dropped += values.len();
+            continue;
+        }
+        let bw = layer
+            .bandwidth
+            .unwrap_or_else(|| silverman_bandwidth(&values));
+        let scale = 1. / (values.len() as f64 * bw * (2. * std::f64::consts::PI).sqrt());
+        let points = (0..steps)
+            .map(|k| {
+                let x = range.0 + (range.1 - range.0) * k as f64 / (steps - 1) as f64;
+                let sum: f64 = values
+                    .iter()
+                    .map(|v| (-0.5 * ((x - v) / bw).powi(2)).exp())
+                    .sum();
+                (x, sum * scale)
+            })
+            .collect();
+        curves.push(Curve { row, points });
+    }
+    (curves, dropped)
+}
+/// Whether every layer asked for computes its y (histogram, bar, density) or
+/// is a reference line: then y needs no column.
+fn counted_only(o: &Options) -> bool {
     let Some(Value::List(layers)) = o.get("layers") else {
         return false;
     };
@@ -652,10 +794,11 @@ fn histogram_only(o: &Options) -> bool {
         },
         _ => String::new(),
     };
-    layers.iter().any(|v| geom(v) == "histogram")
+    let counted = |g: &str| ["histogram", "bar", "density"].contains(&g);
+    layers.iter().any(|v| counted(&geom(v)))
         && layers
             .iter()
-            .all(|v| geom(v) == "histogram" || reference_line(&geom(v)))
+            .all(|v| counted(&geom(v)) || reference_line(&geom(v)))
 }
 /// A histogram's bin edges over the values, as ggplot's stat_bin: with a number
 /// of bins the first is centred on the smallest value and the bins are
@@ -824,11 +967,12 @@ impl<'a> Chart<'a> {
         let x_name = string(&o, "x", "")?.to_owned();
         let y_name = string(&o, "y", "")?.to_owned();
         let axes = !x_name.is_empty() || !y_name.is_empty();
-        // A histogram counts its x values: y is the count, not a column.
-        let counted = !x_name.is_empty() && y_name.is_empty() && histogram_only(&o);
+        // A histogram or bar layer counts its x values, a density layer
+        // estimates their density: y is computed, not a column.
+        let counted = !x_name.is_empty() && y_name.is_empty() && counted_only(&o);
         if axes && !counted && (x_name.is_empty() || y_name.is_empty()) {
             return Err(err(
-                "supply both x and y mappings (histogram layers alone need no y)",
+                "supply both x and y mappings (histogram, bar and density layers alone need no y)",
             ));
         }
         let xc = if axes { column(t, &x_name)? } else { 0 };
@@ -903,25 +1047,38 @@ impl<'a> Chart<'a> {
         if !categorical
             && layers
                 .iter()
-                .any(|l| ["boxplot", "violin", "col"].contains(&l.geom.as_str()))
+                .any(|l| ["boxplot", "violin", "col", "bar"].contains(&l.geom.as_str()))
         {
-            return Err(err("boxplot, violin and col layers require categorical x (set x_type for numeric group codes)"));
+            return Err(err("boxplot, violin, col and bar layers require categorical x (set x_type for numeric group codes)"));
         }
-        if y_log && layers.iter().any(|l| l.geom == "col") {
+        if y_log
+            && layers
+                .iter()
+                .any(|l| ["col", "bar"].contains(&l.geom.as_str()))
+        {
             return Err(err(
-                "a col layer needs a linear y scale: a bar's length starts at zero",
+                "col and bar layers need a linear y scale: a bar's length starts at zero",
             ));
         }
         if categorical && layers.iter().any(|l| l.geom == "vline") {
             return Err(err("a vline layer needs a numeric x"));
         }
-        if layers.iter().any(|l| l.geom == "histogram") {
-            if categorical || x_log || y_log {
-                return Err(err("a histogram layer needs a numeric x on linear scales"));
+        for geom in ["histogram", "density"] {
+            if layers.iter().any(|l| l.geom == geom) {
+                if categorical || x_log || y_log {
+                    return Err(err(format!(
+                        "a {geom} layer needs a numeric x on linear scales"
+                    )));
+                }
+                if !counted {
+                    return Err(err(format!(
+                        "a {geom} layer computes y from its x values: leave y unset"
+                    )));
+                }
             }
-            if !counted {
-                return Err(err("a histogram layer counts its x values: leave y unset"));
-            }
+        }
+        if layers.iter().any(|l| l.geom == "bar") && !counted {
+            return Err(err("a bar layer counts its x values: leave y unset"));
         }
         // Bins are set once over all the rows, as ggplot sets them over the scale.
         let xs: Vec<f64> = t.rows.iter().filter_map(|r| finite(&r[xc])).collect();
@@ -941,9 +1098,13 @@ impl<'a> Chart<'a> {
         } else {
             vec!["all".into()]
         };
+        // Density is estimated over the range of all the x values, as ggplot's
+        // stat_density evaluates it over the scale's range.
+        let x_range = col_range(&xs);
         // Bars are stacked before the scales are set, as ggplot stacks them
         // before training its scales: the stacks and zero are part of the range.
         let mut bars = vec![];
+        let mut curves = vec![];
         for name in &facet_levels {
             let rows: Vec<_> = t
                 .rows
@@ -958,8 +1119,22 @@ impl<'a> Chart<'a> {
                     .map(|(li, l)| {
                         if l.geom == "col" {
                             stack(t, &rows, l, &categories, xc, yc, &missing)
+                        } else if l.geom == "bar" {
+                            count_stack(t, &rows, l, &categories, xc, &missing)
                         } else if l.geom == "histogram" {
                             histogram(t, &rows, l, &breaks[li], xc, &missing)
+                        } else {
+                            (vec![], 0)
+                        }
+                    })
+                    .collect::<Vec<_>>(),
+            );
+            curves.push(
+                layers
+                    .iter()
+                    .map(|l| {
+                        if l.geom == "density" {
+                            densities(t, &rows, l, x_range, xc, &missing)
                         } else {
                             (vec![], 0)
                         }
@@ -988,20 +1163,57 @@ impl<'a> Chart<'a> {
                 }
             }
         }
+        for c in curves.iter().flatten().flat_map(|(c, _)| c) {
+            y_extra.push(0.);
+            y_extra.extend(c.points.iter().map(|p| p.1));
+        }
         for b in bars.iter().flatten().flat_map(|(b, _)| b) {
             y_extra.extend([b.low, b.high]);
             if let Some(half) = b.half {
                 x_extra.extend([b.x - half, b.x + half]);
             }
         }
-        let xd = if categorical {
+        let base = string(&o, "theme", "grey")? == "base";
+        // R's base graphics widen each axis by 4% of its range (xaxs = "r").
+        let mut o = o;
+        // Each axis keeps the expansion asked for it; the others get base's 4%.
+        let asked_y = o.contains_key("expand") || o.contains_key("y_expand");
+        if base && !o.contains_key("expand") {
+            for key in ["x_expand", "y_expand"] {
+                if !o.contains_key(key) {
+                    o.insert(key.into(), Value::Float(0.04));
+                }
+            }
+        }
+        let xd = if categorical && base {
+            // barplot's bars and their spaces, then 4%.
+            let half = 0.5 / 1.2;
+            let (lo, hi) = (-half, categories.len() as f64 - 1. + half);
+            let pad = 0.04 * (hi - lo);
+            (lo - pad, hi + pad)
+        } else if categorical {
             (-0.6, categories.len() as f64 - 0.4)
         } else if axes {
             domain(t, Some(xc), &o, "x_limits", x_log, &x_extra)?
         } else {
             (0., 1.)
         };
-        let yd = if axes {
+        let bar_chart = categorical
+            && layers
+                .iter()
+                .all(|l| ["col", "bar"].contains(&l.geom.as_str()) || reference_line(&l.geom));
+        let yd = if axes && base && bar_chart && !o.contains_key("y_limits") && !asked_y {
+            // barplot reaches from the bars' lowest end to their highest, zero
+            // included, and a hundredth of that further on zero's side.
+            let top = y_extra.iter().cloned().fold(0., f64::max);
+            let low = y_extra.iter().cloned().fold(0., f64::min);
+            let span = if top > low { top - low } else { 1. };
+            if top == 0. && low < 0. {
+                (low, 0.01 * span)
+            } else {
+                (low - 0.01 * span, low + span)
+            }
+        } else if axes {
             domain(t, (!counted).then_some(yc), &o, "y_limits", y_log, &y_extra)?
         } else {
             (0., 1.)
@@ -1010,7 +1222,14 @@ impl<'a> Chart<'a> {
         if columns < 1. || columns > 100. || columns.fract() != 0. {
             return Err(err("facet_columns must be an integer from 1 to 100"));
         }
-        let columns = (columns as usize).min(facet_levels.len().max(1));
+        // facet_layout "rows" and "columns" lay the panels out as ggplot's
+        // facet_grid(group ~ .) and facet_grid(~ group); "wrap" as facet_wrap.
+        let columns = match string(&o, "facet_layout", "wrap")? {
+            "wrap" => (columns as usize).min(facet_levels.len().max(1)),
+            "rows" => 1,
+            "columns" => facet_levels.len().max(1),
+            _ => return Err(err("facet_layout must be wrap, rows or columns")),
+        };
         let mut panels = vec![];
         for (pi, name) in facet_levels.into_iter().enumerate() {
             let rows: Vec<_> = t
@@ -1025,12 +1244,13 @@ impl<'a> Chart<'a> {
                     bars: bars[pi][li].0.clone(),
                     points: vec![],
                     groups: vec![],
-                    dropped: bars[pi][li].1,
+                    curves: curves[pi][li].0.clone(),
+                    dropped: bars[pi][li].1 + curves[pi][li].1,
                 };
                 let mut groups: Vec<Vec<(usize, f64)>> = vec![vec![]; categories.len()];
                 for &(i, r) in rows.iter().filter(|_| {
                     !reference_line(&layer.geom)
-                        && !["col", "histogram"].contains(&layer.geom.as_str())
+                        && !["col", "histogram", "bar", "density"].contains(&layer.geom.as_str())
                 }) {
                     let x = if categorical {
                         categories
@@ -1447,6 +1667,24 @@ impl<'a> Chart<'a> {
                                         })),
                                     ),
                                     (
+                                        "curves",
+                                        list(g.curves.iter().map(|c| {
+                                            rec([
+                                                ("source_row", Value::Int(c.row as i64)),
+                                                (
+                                                    "data",
+                                                    Value::Table(Table::new(
+                                                        vec!["x".into(), "density".into()],
+                                                        c.points
+                                                            .iter()
+                                                            .map(|(x, y)| vec![num(*x), num(*y)])
+                                                            .collect(),
+                                                    )),
+                                                ),
+                                            ])
+                                        })),
+                                    ),
+                                    (
                                         "groups",
                                         list(g.groups.iter().map(|g| {
                                             rec([
@@ -1587,6 +1825,13 @@ fn ticks(o: &Options, key: &str, d: (f64, f64), log: bool) -> Result<Vec<f64>> {
         }
         return Ok(v);
     }
+    if !log && string(o, "theme", "grey")? == "base" {
+        // R's base graphics mark an axis with pretty() over the axis as drawn.
+        return Ok(pretty_breaks(d.0, d.1, 5)
+            .into_iter()
+            .filter(|v| *v >= d.0 - 1e-10 * (d.1 - d.0) && *v <= d.1 + 1e-10 * (d.1 - d.0))
+            .collect());
+    }
     if !log {
         // ggplot's breaks: the extended algorithm on the axis as drawn, padding
         // included, keeping those inside it.
@@ -1626,6 +1871,43 @@ fn ticks(o: &Options, key: &str, d: (f64, f64), log: bool) -> Result<Vec<f64>> {
     Ok(exponents.into_iter().map(power).collect())
 }
 
+/// Axis breaks as R's pretty() describes them: about `n` intervals of a unit of
+/// 1, 2, 5 or 10 times a power of ten, the larger units chosen against the
+/// biases high.u.bias = 1.5 and u5.bias = 0.5 + 1.5 * 1.5, covering the range.
+pub(crate) fn pretty_breaks(lo: f64, hi: f64, n: usize) -> Vec<f64> {
+    if !lo.is_finite() || !hi.is_finite() || hi < lo {
+        return vec![];
+    }
+    let n = n.max(1) as f64;
+    let (h, h5) = (1.5, 0.5 + 1.5 * 1.5);
+    let span = hi - lo;
+    let cell = if span > 100. * f64::EPSILON * lo.abs().max(hi.abs()) {
+        span / n
+    } else {
+        // A range of (almost) nothing: the size of the values sets the unit.
+        lo.abs().max(hi.abs()).max(1e-300) * 0.75 / (n / 3.).floor().max(1.)
+    };
+    let base = 10f64.powf(cell.log10().floor());
+    let mut unit = base;
+    if 2. * base - cell < h * (cell - unit) {
+        unit = 2. * base;
+        if 5. * base - cell < h5 * (cell - unit) {
+            unit = 5. * base;
+            if 10. * base - cell < h * (cell - unit) {
+                unit = 10. * base;
+            }
+        }
+    }
+    let first = (lo / unit + 1e-10).floor() as i64;
+    let last = (hi / unit - 1e-10).ceil() as i64;
+    (first..=last)
+        .map(|k| {
+            // A multiple of a power of ten parsed from its text is exact.
+            let v = k as f64 * unit;
+            format!("{v:.12e}").parse().unwrap_or(v)
+        })
+        .collect()
+}
 /// Axis breaks by the extended algorithm of Talbot, Lin and Hanrahan (2010),
 /// "An extension of Wilkinson's algorithm for positioning tick labels on axes",
 /// with its default weights and nice numbers, as ggplot uses for a continuous
@@ -1815,6 +2097,9 @@ fn axis_labels(ticks: &[f64], log: bool, powers: bool) -> Vec<String> {
             .unwrap_or(15)
     };
     let most = ticks.iter().map(|v| decimals(*v)).max().unwrap_or(0) as usize;
+    if let Some(labels) = scientific_labels(ticks, most) {
+        return labels;
+    }
     ticks
         .iter()
         .map(|v| {
@@ -1831,6 +2116,68 @@ fn axis_labels(ticks: &[f64], log: bool, powers: bool) -> Vec<String> {
             }
         })
         .collect()
+}
+/// The labels in scientific notation when R's format() would choose it: as
+/// ?options says of scipen (0), fixed notation is used unless it is wider than
+/// scientific. Both are written as R writes a vector: in fixed notation with
+/// the decimals of the value that needs most, in scientific with as many
+/// significant digits as the value that needs most (of 7) and a two-digit
+/// exponent, so 0, 1e6, 2e6 read 0e+00 1e+06 2e+06.
+fn scientific_labels(ticks: &[f64], decimals: usize) -> Option<Vec<String>> {
+    if ticks.is_empty() || ticks.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    // Each value's mantissa and exponent at 7 significant digits, and the
+    // fewest digits that still write it.
+    let parts: Vec<(f64, i32, usize)> = ticks
+        .iter()
+        .map(|&v| {
+            if v == 0. {
+                return (0., 0, 1);
+            }
+            let text = format!("{:.6e}", v);
+            let (m, e) = text.split_once('e').unwrap_or((&text, "0"));
+            let (m, e): (f64, i32) = (m.parse().unwrap_or(v), e.parse().unwrap_or(0));
+            let digits = (1..=7)
+                .find(|d| {
+                    let scaled = m * 10f64.powi(*d as i32 - 1);
+                    (scaled - scaled.round()).abs() < 1e-6
+                })
+                .unwrap_or(7);
+            (m, e, digits)
+        })
+        .collect();
+    let negative = ticks.iter().any(|v| *v < 0.) as usize;
+    let digits = parts.iter().map(|p| p.2).max().unwrap_or(1);
+    let exponent_width = if parts.iter().any(|p| p.1.abs() >= 100) {
+        3
+    } else {
+        2
+    };
+    let scientific = negative + if digits > 1 { digits + 1 } else { 1 } + 2 + exponent_width;
+    let whole = ticks
+        .iter()
+        .map(|v| format!("{:.0}", v.abs().trunc()).len())
+        .max()
+        .unwrap_or(1);
+    let fixed = negative + whole + if decimals > 0 { decimals + 1 } else { 0 };
+    if fixed <= scientific {
+        return None;
+    }
+    Some(
+        parts
+            .iter()
+            .map(|&(m, e, _)| {
+                let sign = if e < 0 { '-' } else { '+' };
+                format!(
+                    "{m:.prec$}e{sign}{:0width$}",
+                    e.abs(),
+                    prec = digits - 1,
+                    width = exponent_width
+                )
+            })
+            .collect(),
+    )
 }
 fn wrap(value: &str, width: usize) -> Vec<String> {
     if width == 0 {
@@ -1862,7 +2209,11 @@ impl Chart<'_> {
         let title = string(o, "title", "")?;
         let subtitle = string(o, "subtitle", "")?;
         let wrap_width = number(o, "label_wrap", 0.)?;
-        let gap = number(o, "facet_gap", 31.)?;
+        // facet_grid sets its panels 5.5 points apart and labels only the outer axes.
+        let layout = string(o, "facet_layout", "wrap")?;
+        let grid_layout = self.facet && layout != "wrap";
+        let strips_right = self.facet && layout == "rows";
+        let gap = number(o, "facet_gap", if grid_layout { 7.33 } else { 31. })?;
         let strip = number(o, "strip_height", 24.)?;
         if w < 100.
             || h < 100.
@@ -1886,10 +2237,21 @@ impl Chart<'_> {
             "dark" => (
                 "#1b1e24", "#e6e8eb", "#262a32", "#3a3f49", "#b4b9c2", "#3a3f49",
             ),
-            _ => return Err(err("theme must be grey, bw, or dark")),
+            // R's base graphics: black on white, no panel, no grid.
+            "base" => ("white", "black", "white", "none", "black", "none"),
+            _ => return Err(err("theme must be grey, bw, dark, or base")),
         };
+        let base = theme == "base";
+        // theme_bw outlines its strips; theme_grey and the dark theme do not.
+        let strip_edge = if theme == "bw" { edge } else { "none" };
+        // A line of text in base graphics at 12 points: 14.4 pixels (par mex 1).
+        let line_height = 14.4;
         // ggplot writes tick labels in grey30, a little lighter than titles.
-        let tick_ink = if theme == "dark" { ink } else { "#4D4D4D" };
+        let tick_ink = if theme == "dark" || base {
+            ink
+        } else {
+            "#4D4D4D"
+        };
         let mut legends: Vec<(&Mapping, &str)> = vec![];
         for l in &self.layers {
             for (m, kind) in [
@@ -1940,7 +2302,15 @@ impl Chart<'_> {
         let y_title = string(
             o,
             "ylabel",
-            if self.y_name.is_empty() {
+            if self.y_name.is_empty()
+                && self.layers.iter().any(|l| l.geom == "density")
+                && !self
+                    .layers
+                    .iter()
+                    .any(|l| ["histogram", "bar"].contains(&l.geom.as_str()))
+            {
+                "density"
+            } else if self.y_name.is_empty() {
                 "count"
             } else {
                 &self.y_name
@@ -1988,23 +2358,41 @@ impl Chart<'_> {
                 fixed
             }
         };
+        // Base graphics keep par's margins: 5.1, 4.1, 4.1 and 2.1 lines.
+        let left_default = if base {
+            4.1 * line_height
+        } else {
+            left_default
+        };
         let left = number(&margin, "left", left_default)?;
-        let right = w - number(&margin, "right", 7. + legend_width)?;
+        let right = w - number(
+            &margin,
+            "right",
+            if base { 2.1 * line_height } else { 7. } + legend_width,
+        )?;
         let top = number(
             &margin,
             "top",
-            if title.is_empty() {
+            if base {
+                4.1 * line_height
+            } else if title.is_empty() {
                 7.
             } else if subtitle.is_empty() {
                 32.
             } else {
                 68.
             },
-        )? + if self.facet { strip } else { 0. };
+        )? + if self.facet && !strips_right {
+            strip
+        } else {
+            0.
+        };
         let bottom = h - number(
             &margin,
             "bottom",
-            if wrap_width > 0. && !flip {
+            if base {
+                5.1 * line_height
+            } else if wrap_width > 0. && !flip {
                 83.
             } else if o.contains_key("tick_size") {
                 (if axis_size > 15. { 50_f64 } else { 45. }).max(tick_size + 14. + axis_size)
@@ -2015,12 +2403,19 @@ impl Chart<'_> {
             },
         )?;
         let rows = self.panels.len().div_ceil(self.columns).max(1);
-        let pw = (right - left - gap * (self.columns - 1) as f64) / self.columns as f64;
+        // Strips on the right take room from the panels, not from the legend.
+        let panels_right = if strips_right { right - strip } else { right };
+        let pw = (panels_right - left - gap * (self.columns - 1) as f64) / self.columns as f64;
         let ph = (bottom - top - gap * (rows - 1) as f64) / rows as f64;
         if left < 0. || top < 0. || right > w || bottom > h || pw <= 0. || ph <= 0. {
             return Err(err("margins/facet gaps leave no plotting area"));
         }
-        let mut out=format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\" role='img' aria-label='{}'><g font-family='Arial, sans-serif' fill='{ink}'>",xml(if title.is_empty() {"Layered statistical plot"} else {title}));
+        // font_family names the typeface first, as ggplot's element_text(family); Arial stays as the fallback.
+        let family = match string(o, "font_family", "")? {
+            "" => "Arial, sans-serif".to_string(),
+            f => format!("{}, Arial, sans-serif", xml(f)),
+        };
+        let mut out=format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\" role='img' aria-label='{}'><g font-family='{family}' fill='{ink}'>",xml(if title.is_empty() {"Layered statistical plot"} else {title}));
         rect(&mut out, 0., 0., w, h, page, "none");
         if self.x_name.is_empty() {
             rect(&mut out, 7., 7., w - 14., h - 14., bg, "none");
@@ -2086,8 +2481,8 @@ impl Chart<'_> {
         } else {
             (&x_marks, &y_marks, &x_minor, &y_minor)
         };
-        let vertical = boolean(o, "vertical_grid", true)?;
-        let horizontal = boolean(o, "horizontal_grid", true)?;
+        let vertical = boolean(o, "vertical_grid", !base)?;
+        let horizontal = boolean(o, "horizontal_grid", !base)?;
         for (pi, panel) in self.panels.iter().enumerate() {
             let pl = left + (pi % self.columns) as f64 * (pw + gap);
             let pt = top + (pi / self.columns) as f64 * (ph + gap);
@@ -2110,7 +2505,9 @@ impl Chart<'_> {
             } else {
                 (&|v| across(fx(v)), &|v| up(fy(v)))
             };
-            rect(&mut out, pl, pt, pw, ph, bg, "none");
+            if !base {
+                rect(&mut out, pl, pt, pw, ph, bg, "none");
+            }
             if horizontal {
                 for v in left_minor {
                     line(&mut out, pl, left_at(*v), pr, left_at(*v), grid, 0.5);
@@ -2121,10 +2518,14 @@ impl Chart<'_> {
                     line(&mut out, bottom_at(*v), pt, bottom_at(*v), pb, grid, 0.5);
                 }
             }
+            let left_panel = !grid_layout || pi % self.columns == 0;
             for (v, labels) in left_marks {
                 let y = left_at(*v);
                 if horizontal {
                     line(&mut out, pl, y, pr, y, grid, 1.);
+                }
+                if !left_panel || base {
+                    continue;
                 }
                 let middle = (labels.len() as f64 - 1.) / 2.;
                 for (j, label) in labels.iter().enumerate() {
@@ -2147,7 +2548,7 @@ impl Chart<'_> {
                 if vertical {
                     line(&mut out, x, pt, x, pb, grid, 1.);
                 }
-                if bottom_panel {
+                if bottom_panel && !base {
                     for (j, label) in labels.iter().enumerate() {
                         tick_text(
                             &mut out,
@@ -2160,6 +2561,55 @@ impl Chart<'_> {
                         );
                     }
                     line(&mut out, x, pb, x, pb + 4., edge, 1.);
+                }
+            }
+            if base {
+                // axis(): a line from the first tick to the last, ticks half a
+                // line long outward, labels a line out, parallel to the axis.
+                let tick = line_height / 2.;
+                if left_panel && !left_marks.is_empty() {
+                    let ys: Vec<f64> = left_marks.iter().map(|(v, _)| left_at(*v)).collect();
+                    let (y0, y1) = (
+                        ys.iter().cloned().fold(f64::INFINITY, f64::min),
+                        ys.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
+                    );
+                    line(&mut out, pl, y0, pl, y1, ink, 1.);
+                    for ((_, labels), y) in left_marks.iter().zip(&ys) {
+                        line(&mut out, pl - tick, *y, pl, *y, ink, 1.);
+                        let _ = write!(
+                            out,
+                            "<text transform='translate({},{}) rotate(-90)' text-anchor='middle' font-size='{tick_size}'>{}</text>",
+                            pl - line_height - 2.,
+                            y,
+                            xml(&labels.join(" "))
+                        );
+                    }
+                }
+                if bottom_panel && !bottom_marks.is_empty() {
+                    let xs: Vec<f64> = bottom_marks.iter().map(|(v, _)| bottom_at(*v)).collect();
+                    // barplot writes the names under the bars with no axis line.
+                    let names_only = !self.categories.is_empty() && !flip;
+                    if !names_only {
+                        let (x0, x1) = (
+                            xs.iter().cloned().fold(f64::INFINITY, f64::min),
+                            xs.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
+                        );
+                        line(&mut out, x0, pb, x1, pb, ink, 1.);
+                    }
+                    for ((_, labels), x) in bottom_marks.iter().zip(&xs) {
+                        if !names_only {
+                            line(&mut out, *x, pb, *x, pb + tick, ink, 1.);
+                        }
+                        tick_text(
+                            &mut out,
+                            *x,
+                            pb + line_height + tick_size * 0.75,
+                            &labels.join(" "),
+                            "middle",
+                            ink,
+                            tick_size,
+                        );
+                    }
                 }
             }
             // Nested SVG clips geometry to the panel without document-global clip IDs.
@@ -2234,6 +2684,44 @@ impl Chart<'_> {
                     if layer.geom == "col" {
                         self.name_mark(&mut out, start, b.row);
                     }
+                }
+                // A density curve: its area filled, and its outline along the
+                // top only, as geom_density's outline.type "upper".
+                for c in &geometry.curves {
+                    let fill = self.color(&layer.fill_by, &layer.fill, c.row);
+                    let color = self.color(&layer.color_by, &layer.color, c.row);
+                    let r = |v: f64| (v * 100.).round() / 100.;
+                    let mut top = String::new();
+                    for &(x, y) in &c.points {
+                        let (px, py) = at(x, y);
+                        let _ = write!(top, "{},{} ", r(px), r(py));
+                    }
+                    if fill != "none" {
+                        let (x0, y0) = at(c.points[0].0, 0.);
+                        let (x1, y1) = at(c.points[c.points.len() - 1].0, 0.);
+                        let _ = write!(
+                            out,
+                            "<polygon points='{top}{},{} {},{}' fill='{}' stroke='none' opacity='{}'/>",
+                            r(x1),
+                            r(y1),
+                            r(x0),
+                            r(y0),
+                            xml(&fill),
+                            layer.alpha
+                        );
+                    }
+                    let _ = write!(
+                        out,
+                        "<polyline points='{}' fill='none' stroke='{}' stroke-width='{}'{}/>",
+                        top.trim_end(),
+                        xml(&color),
+                        layer.line_width,
+                        if layer.dashes.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" stroke-dasharray='{}'", layer.dashes)
+                        }
+                    );
                 }
                 if layer.geom == "line" {
                     self.lines(&mut out, geometry, layer, &at);
@@ -2333,11 +2821,24 @@ impl Chart<'_> {
                 out.push_str("</g>");
             }
             out.push_str("</svg>");
-            if theme == "bw" {
+            // plot() draws a box round its region; barplot() does not.
+            let bars_only = self.layers.iter().all(|l| {
+                ["col", "bar", "histogram"].contains(&l.geom.as_str()) || reference_line(&l.geom)
+            });
+            if theme == "bw" || (base && !bars_only) {
                 rect(&mut out, pl, pt, pw, ph, "none", edge);
             }
-            if self.facet {
-                rect(&mut out, pl, pt - strip, pw, strip, strip_fill, edge);
+            if strips_right {
+                rect(&mut out, pr, pt, strip, ph, strip_fill, strip_edge);
+                let _ = write!(
+                    out,
+                    "<text transform='translate({},{}) rotate(90)' text-anchor='middle' font-size='12'>{}</text>",
+                    pr + 8.,
+                    (pt + pb) / 2.,
+                    xml(&panel.name)
+                );
+            } else if self.facet {
+                rect(&mut out, pl, pt - strip, pw, strip, strip_fill, strip_edge);
                 text(
                     &mut out,
                     (pl + pr) / 2.,
@@ -2349,17 +2850,63 @@ impl Chart<'_> {
                 );
             }
         }
-        text(
-            &mut out,
-            (left + right) / 2.,
-            h - 9.,
-            bottom_title,
-            axis_size,
-            "middle",
-            false,
-        );
-        let _=write!(out,"<text transform='translate(17,{}) rotate(-90)' text-anchor='middle' font-size='{axis_size}'>{}</text>",(top+bottom)/2.,xml(left_title));
-        if !title.is_empty() {
+        if base {
+            // title(): the axis titles three lines out, the main title bold and
+            // 1.2 times larger over the middle of the plot.
+            let middle = (left + right) / 2.;
+            text(
+                &mut out,
+                middle,
+                bottom + 3. * line_height + tick_size * 0.75,
+                bottom_title,
+                tick_size,
+                "middle",
+                false,
+            );
+            let _ = write!(
+                out,
+                "<text transform='translate({},{}) rotate(-90)' text-anchor='middle' font-size='{tick_size}'>{}</text>",
+                left - 3. * line_height + 2.,
+                (top + bottom) / 2.,
+                xml(left_title)
+            );
+            // title_align moves the title as for the other themes; centred by default, as main is.
+            let (tx, anchor) = match string(o, "title_align", "center")? {
+                "left" => (left, "start"),
+                "center" => (middle, "middle"),
+                _ => return Err(err("title_align must be left or center")),
+            };
+            if !title.is_empty() {
+                text(
+                    &mut out,
+                    tx,
+                    top - 1.7 * line_height,
+                    title,
+                    tick_size * 1.2,
+                    anchor,
+                    true,
+                );
+            }
+            // title(sub = ...) writes the subtitle a line beyond the x axis title.
+            let sub_y = bottom + 4. * line_height + tick_size * 0.75;
+            if !subtitle.is_empty() {
+                text(
+                    &mut out, middle, sub_y, subtitle, tick_size, "middle", false,
+                );
+            }
+        } else {
+            text(
+                &mut out,
+                (left + right) / 2.,
+                h - 9.,
+                bottom_title,
+                axis_size,
+                "middle",
+                false,
+            );
+            let _=write!(out,"<text transform='translate(17,{}) rotate(-90)' text-anchor='middle' font-size='{axis_size}'>{}</text>",(top+bottom)/2.,xml(left_title));
+        }
+        if !title.is_empty() && !base {
             let (tx, anchor) = match string(o, "title_align", "left")? {
                 "left" => (left, "start"),
                 "center" => ((left + right) / 2., "middle"),
@@ -2486,8 +3033,18 @@ impl Chart<'_> {
                             );
                         } else if l.geom == "violin" {
                             rect(&mut out, lx, ly, 22., 24., fill, color);
-                        } else if ["col", "histogram"].contains(&l.geom.as_str()) {
+                        } else if ["col", "histogram", "bar"].contains(&l.geom.as_str()) {
                             rect(&mut out, lx + 1., ly + 1., 20., 22., fill, color);
+                        } else if l.geom == "density" {
+                            let _ = write!(
+                                out,
+                                "<rect x='{}' y='{}' width='20' height='22' fill='{}' fill-opacity='{}' stroke='{}'/>",
+                                lx + 1.,
+                                ly + 1.,
+                                xml(fill),
+                                l.alpha,
+                                xml(color)
+                            );
                         } else if l.geom == "line" {
                             line(
                                 &mut out,
@@ -2569,8 +3126,32 @@ pub(super) fn render_spec(spec: &Options, overrides: &Options) -> Result<Value> 
 
 #[cfg(test)]
 mod tests {
-    use super::{bin_breaks, extended_breaks};
+    use super::{axis_labels, bin_breaks, extended_breaks, pretty_breaks};
 
+    #[test]
+    fn pretty_breaks_follow_r() {
+        // pretty(c(0, 1)), pretty(c(1, 79)), and barplot's axis over 0 to 211.
+        assert_eq!(pretty_breaks(0., 1., 5), [0., 0.2, 0.4, 0.6, 0.8, 1.]);
+        assert_eq!(pretty_breaks(1., 79., 5), [0., 20., 40., 60., 80.]);
+        assert_eq!(
+            pretty_breaks(-2.11, 211., 5),
+            [-50., 0., 50., 100., 150., 200., 250.]
+        );
+    }
+    #[test]
+    fn labels_turn_scientific_where_r_would() {
+        let labels = |v: &[f64]| axis_labels(v, false, false);
+        assert_eq!(
+            labels(&[0., 1e6, 2e6, 3e6, 4e6]),
+            ["0e+00", "1e+06", "2e+06", "3e+06", "4e+06"]
+        );
+        // As wide either way: R keeps fixed notation.
+        assert_eq!(labels(&[0., 2.5e6, 5e6]), ["0", "2500000", "5000000"]);
+        assert_eq!(labels(&[0., 2.5e7, 5e7]), ["0.0e+00", "2.5e+07", "5.0e+07"]);
+        assert_eq!(labels(&[1e-5, 2e-5]), ["1e-05", "2e-05"]);
+        assert_eq!(labels(&[0., 0.5, 1.]), ["0.0", "0.5", "1.0"]);
+        assert_eq!(labels(&[0., 50., 100.]), ["0", "50", "100"]);
+    }
     #[test]
     fn small_ranges_still_get_breaks() {
         let b = extended_breaks(1e-11, 5e-11, 5);
