@@ -57,6 +57,12 @@ where
 
 pub fn apis_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
+        // General requests through the shared client (pacing, retries, cache)
+        ("api_get", Arity::Range(1, 2)),
+        ("api_post", Arity::Range(2, 3)),
+        ("api_url", Arity::Exact(2)),
+        ("api_key", Arity::Exact(1)),
+        ("api_check", Arity::Exact(4)),
         // NCBI
         ("ncbi_search", Arity::Range(2, 3)),
         ("ncbi_fetch", Arity::Range(2, 3)),
@@ -167,7 +173,12 @@ pub fn apis_builtin_list() -> Vec<(&'static str, Arity)> {
 pub fn is_apis_builtin(name: &str) -> bool {
     matches!(
         name,
-        "ncbi_search"
+        "api_get"
+            | "api_post"
+            | "api_url"
+            | "api_key"
+            | "api_check"
+            | "ncbi_search"
             | "ncbi_fetch"
             | "ncbi_summary"
             | "ncbi_gene"
@@ -252,6 +263,11 @@ pub fn is_apis_builtin(name: &str) -> bool {
 
 pub fn call_apis_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     match name {
+        "api_get" => builtin_api_get(args),
+        "api_post" => builtin_api_post(args),
+        "api_url" => builtin_api_url(args),
+        "api_key" => builtin_api_key(args),
+        "api_check" => builtin_api_check(args),
         // NCBI
         "ncbi_search" => builtin_ncbi_search(args),
         "ncbi_fetch" => builtin_ncbi_fetch(args),
@@ -504,6 +520,273 @@ fn api_call<T>(
     f: impl FnOnce() -> std::result::Result<T, bl_apis::ApiError>,
 ) -> Result<T> {
     with_progress(label, f).map_err(api_err)
+}
+
+// ── api_get / api_post ─────────────────────────────────────────────────────
+//
+// The general requests the `apis` package is written with. They go through
+// the same client as the built-in database clients: requests to a host that
+// asks for a gap between them are spaced, a busy service is retried (Retry-After
+// and rate-limit headers honoured), GET answers are cached on disk, and when a
+// service cannot be reached a cached answer is used with a warning.
+
+/// Percent-encodes a query value (RFC 3986 unreserved characters kept).
+fn encode_query_value(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// A query value as text: strings as they are, numbers and booleans written out,
+/// a list as repeated values joined by commas.
+fn query_text(value: &Value, func: &str, key: &str) -> Result<String> {
+    Ok(match value {
+        Value::Str(s) => s.clone(),
+        Value::Int(i) => i.to_string(),
+        Value::Float(f) => f.to_string(),
+        Value::Bool(b) => b.to_string(),
+        Value::List(items) => items
+            .iter()
+            .map(|v| query_text(v, func, key))
+            .collect::<Result<Vec<_>>>()?
+            .join(","),
+        other => {
+            return Err(BioLangError::type_error(
+                format!("{func}(): query value {key} must be text, a number, a boolean or a list of them, got {}", other.type_of()),
+                None,
+            ))
+        }
+    })
+}
+
+/// `url` with the `query` record appended (keys in the record's order; nil values left out).
+fn url_with_query(url: &str, query: Option<&Value>, func: &str) -> Result<String> {
+    let Some(query) = query else {
+        return Ok(url.to_string());
+    };
+    let Value::Record(fields) = query else {
+        return Err(BioLangError::type_error(
+            format!("{func}(): query must be a record such as {{term: \"BRCA1\"}}"),
+            None,
+        ));
+    };
+    let mut parts = Vec::new();
+    for (key, value) in fields.iter() {
+        if matches!(value, Value::Nil) {
+            continue;
+        }
+        parts.push(format!(
+            "{}={}",
+            encode_query_value(key),
+            encode_query_value(&query_text(value, func, key)?)
+        ));
+    }
+    if parts.is_empty() {
+        return Ok(url.to_string());
+    }
+    let joiner = if url.contains('?') { '&' } else { '?' };
+    Ok(format!("{url}{joiner}{}", parts.join("&")))
+}
+
+fn header_pairs(headers: Option<&Value>, func: &str) -> Result<Vec<(String, String)>> {
+    let Some(headers) = headers else {
+        return Ok(Vec::new());
+    };
+    let Value::Record(fields) = headers else {
+        return Err(BioLangError::type_error(
+            format!("{func}(): headers must be a record of text values"),
+            None,
+        ));
+    };
+    fields
+        .iter()
+        .map(|(k, v)| match v {
+            Value::Str(s) => Ok((k.clone(), s.clone())),
+            other => Err(BioLangError::type_error(
+                format!("{func}(): header {k} must be text, got {}", other.type_of()),
+                None,
+            )),
+        })
+        .collect()
+}
+
+fn api_options<'a>(
+    args: &'a [Value],
+    at: usize,
+    func: &str,
+    allowed: &[&str],
+) -> Result<Option<&'a RecordMap>> {
+    match args.get(at) {
+        None | Some(Value::Nil) => Ok(None),
+        Some(Value::Record(opts)) => {
+            if let Some(unknown) = opts.keys().find(|k| !allowed.contains(&k.as_str())) {
+                return Err(BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!(
+                        "{func}(): unknown option {unknown}; options are {}",
+                        allowed.join(", ")
+                    ),
+                    None,
+                ));
+            }
+            Ok(Some(opts))
+        }
+        Some(other) => Err(BioLangError::type_error(
+            format!(
+                "{func}(): options must be a record, got {}",
+                other.type_of()
+            ),
+            None,
+        )),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Answer {
+    Json,
+    Text,
+    /// Text that must be FASTA; anything else (a web page) is an error and is not cached.
+    Fasta,
+}
+
+/// "json" (the default), "text", or (for api_get) "fasta".
+fn answer_kind(opts: Option<&RecordMap>, func: &str, fasta: bool) -> Result<Answer> {
+    match opts.and_then(|o| o.get("as")) {
+        None | Some(Value::Nil) => Ok(Answer::Json),
+        Some(Value::Str(s)) if s == "json" => Ok(Answer::Json),
+        Some(Value::Str(s)) if s == "text" => Ok(Answer::Text),
+        Some(Value::Str(s)) if s == "fasta" && fasta => Ok(Answer::Fasta),
+        Some(other) => Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!(
+                "{func}(): as must be {}, got {other}",
+                if fasta {
+                    "\"json\", \"text\" or \"fasta\""
+                } else {
+                    "\"json\" or \"text\""
+                }
+            ),
+            None,
+        )),
+    }
+}
+
+/// The host a URL names, for the progress line.
+fn url_host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    rest.split(['/', '?', '#']).next().unwrap_or(rest)
+}
+
+fn builtin_api_get(args: Vec<Value>) -> Result<Value> {
+    let url = require_str(&args[0], "api_get")?;
+    let opts = api_options(&args, 1, "api_get", &["query", "headers", "as"])?;
+    let url = url_with_query(url, opts.and_then(|o| o.get("query")), "api_get")?;
+    let headers = header_pairs(opts.and_then(|o| o.get("headers")), "api_get")?;
+    let pairs: Vec<(&str, &str)> = headers
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let kind = answer_kind(opts, "api_get", true)?;
+    let label = format!("Fetching from {}", url_host(&url));
+    let client = bl_apis::BaseClient::new();
+    match kind {
+        Answer::Json => {
+            let value = api_call(&label, || client.get_json_with_headers(&url, &pairs))?;
+            Ok(json_to_value(&value))
+        }
+        Answer::Text => Ok(Value::Str(api_call(&label, || {
+            client.get_text_with_headers(&url, &pairs)
+        })?)),
+        Answer::Fasta => Ok(Value::Str(api_call(&label, || {
+            client.get_text_as(&url, &pairs, bl_apis::client::TextKind::Fasta)
+        })?)),
+    }
+}
+
+fn builtin_api_post(args: Vec<Value>) -> Result<Value> {
+    let url = require_str(&args[0], "api_post")?;
+    let opts = api_options(&args, 2, "api_post", &["headers", "as", "form"])?;
+    if opts.and_then(|o| o.get("headers")).is_some() {
+        // BaseClient's POST sends its own JSON or form headers.
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            "api_post(): headers are not supported yet; the body is sent as JSON, or as a form with {form: true}".to_string(),
+            None,
+        ));
+    }
+    let form = matches!(opts.and_then(|o| o.get("form")), Some(Value::Bool(true)));
+    let json = answer_kind(opts, "api_post", false)? == Answer::Json;
+    let label = format!("Sending to {}", url_host(url));
+    let client = bl_apis::BaseClient::new();
+    if form {
+        let Value::Record(fields) = &args[1] else {
+            return Err(BioLangError::type_error(
+                "api_post(): with {form: true} the body must be a record".to_string(),
+                None,
+            ));
+        };
+        let values: Vec<(String, String)> = fields
+            .iter()
+            .filter(|(_, v)| !matches!(v, Value::Nil))
+            .map(|(k, v)| Ok((k.clone(), query_text(v, "api_post", k)?)))
+            .collect::<Result<_>>()?;
+        let pairs: Vec<(&str, &str)> = values
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        let text = api_call(&label, || client.post_form(url, &pairs))?;
+        if json {
+            let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| {
+                BioLangError::runtime(
+                    ErrorKind::IOError,
+                    format!("api_post(): the answer is not JSON ({e}); pass {{as: \"text\"}}"),
+                    None,
+                )
+            })?;
+            return Ok(json_to_value(&value));
+        }
+        return Ok(Value::Str(text));
+    }
+    let body = crate::json::value_to_json(&args[1]);
+    let value = api_call(&label, || client.post_json(url, &body))?;
+    if json {
+        Ok(json_to_value(&value))
+    } else {
+        Ok(Value::Str(match value {
+            serde_json::Value::String(s) => s,
+            other => other.to_string(),
+        }))
+    }
+}
+
+fn builtin_api_url(args: Vec<Value>) -> Result<Value> {
+    let service = require_str(&args[0], "api_url")?;
+    let default = require_str(&args[1], "api_url")?;
+    Ok(Value::Str(bl_apis::config::resolve_url(service, default)))
+}
+
+fn builtin_api_key(args: Vec<Value>) -> Result<Value> {
+    let name = require_str(&args[0], "api_key")?;
+    Ok(bl_apis::client::api_key_variable(name).map_or(Value::Nil, Value::Str))
+}
+
+/// `api_check(answer, service, what, paths)`: nil when every dotted path is
+/// present and not nil, otherwise the same error the built-in clients raise.
+fn builtin_api_check(args: Vec<Value>) -> Result<Value> {
+    let service = require_str(&args[1], "api_check")?;
+    let what = require_str(&args[2], "api_check")?;
+    let paths = list_of_str_refs(require_list(&args[3], "api_check")?, "api_check")?;
+    let refs: Vec<&str> = paths.iter().map(|s| s.as_str()).collect();
+    let json = crate::json::value_to_json(&args[0]);
+    bl_apis::client::require_fields(&json, service, what, &refs).map_err(api_err)?;
+    Ok(Value::Nil)
 }
 
 /// Convert a serde_json::Value to a BioLang Value.
@@ -3036,5 +3319,100 @@ mod stale_summary_tests {
         );
         let one = summarize_stale(&[stale("rest.ensembl.org", 120)]).unwrap();
         assert!(one.starts_with("1 answer came"), "{one}");
+    }
+}
+
+#[cfg(test)]
+mod api_request_tests {
+    use super::*;
+
+    fn record(pairs: &[(&str, Value)]) -> Value {
+        let mut map = RecordMap::new();
+        for (k, v) in pairs {
+            map.insert(k.to_string(), v.clone());
+        }
+        Value::Record(map.into())
+    }
+
+    #[test]
+    fn query_values_are_percent_encoded_and_nil_is_left_out() {
+        let query = record(&[
+            ("term", Value::Str("BRCA1[sym] AND human".into())),
+            ("retmax", Value::Int(5)),
+            ("skip", Value::Nil),
+        ]);
+        let url = url_with_query("https://x.org/esearch", Some(&query), "api_get").unwrap();
+        assert!(url.starts_with("https://x.org/esearch?"), "{url}");
+        assert!(url.contains("term=BRCA1%5Bsym%5D%20AND%20human"), "{url}");
+        assert!(url.contains("retmax=5"), "{url}");
+        assert!(!url.contains("skip"), "{url}");
+    }
+
+    #[test]
+    fn a_url_that_already_has_a_query_is_extended() {
+        let query = record(&[(
+            "id",
+            Value::List(vec![Value::Str("1".into()), Value::Int(2)].into()),
+        )]);
+        let url = url_with_query("https://x.org/a?db=gene", Some(&query), "api_get").unwrap();
+        assert_eq!(url, "https://x.org/a?db=gene&id=1%2C2");
+        assert_eq!(
+            url_with_query("https://x.org/a", None, "api_get").unwrap(),
+            "https://x.org/a"
+        );
+    }
+
+    #[test]
+    fn unknown_options_and_wrong_answer_kinds_are_errors() {
+        let args = vec![
+            Value::Str("https://x.org".into()),
+            record(&[("timeout", Value::Int(1))]),
+        ];
+        let error = builtin_api_get(args).unwrap_err();
+        assert!(
+            error.to_string().contains("unknown option timeout"),
+            "{error}"
+        );
+        let args = vec![
+            Value::Str("https://x.org".into()),
+            record(&[("as", Value::Str("xml".into()))]),
+        ];
+        let error = builtin_api_get(args).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("\"json\", \"text\" or \"fasta\""),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn the_progress_line_names_the_host() {
+        assert_eq!(
+            url_host("https://rest.ensembl.org/lookup/id/X?a=1"),
+            "rest.ensembl.org"
+        );
+        assert_eq!(
+            url_host("eutils.ncbi.nlm.nih.gov"),
+            "eutils.ncbi.nlm.nih.gov"
+        );
+    }
+
+    #[test]
+    fn api_check_raises_the_clients_error() {
+        let answer = record(&[("result", Value::Nil)]);
+        let args = vec![
+            answer,
+            Value::Str("NCBI".into()),
+            Value::Str("summaries".into()),
+            Value::List(vec![Value::Str("result".into())].into()),
+        ];
+        let error = builtin_api_check(args).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("NCBI's answer for summaries has no result"),
+            "{error}"
+        );
     }
 }

@@ -1,0 +1,21 @@
+# apis: clients for public biological databases.
+#
+#   import "apis"
+#   ncbi_gene("TP53")
+#   ensembl_symbol("homo_sapiens", "BRCA1")
+#
+# Each function sends its requests through api_get and api_post, which space
+# requests to each service's limit, retry a busy service, cache answers on
+# disk and fall back to a cached answer, with a warning, when a service cannot
+# be reached. A newer version of this package installed with `bl install apis`
+# is used in place of the one bundled with BioLang.
+
+import "apis/src/ncbi" as ncbi
+
+# ── NCBI ────────────────────────────────────────────────────────────────────
+fn ncbi_search(db, term, max = 20)      { ncbi.search(db, term, max) }
+fn ncbi_fetch(ids, db, rettype = nil)   { ncbi.fetch(ids, db, rettype) }
+fn ncbi_summary(ids, db)                { ncbi.summary(ids, db) }
+fn ncbi_gene(term, max = 10)            { ncbi.gene(term, max) }
+fn ncbi_pubmed(term, max = 10)          { ncbi.pubmed(term, max) }
+fn ncbi_sequence(id)                    { ncbi.sequence(id) }

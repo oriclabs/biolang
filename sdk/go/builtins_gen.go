@@ -294,6 +294,13 @@ func (s *Session) Any(list any, fn any) (bool, error) {
 	return asBool("any")(s.Call("any", list, fn))
 }
 
+// ApiCheck calls the BioLang builtin api_check. Raises the error the database clients raise when an answer lacks fields they read ("<service>'s answer for <what> has no <paths>", or the service's own message); returns nil when every dotted path is present and not nil.
+//
+//	api_check(answer, service, what, paths) → Nil
+func (s *Session) ApiCheck(answer any, service any, what any, paths any) (any, error) {
+	return s.Call("api_check", answer, service, what, paths)
+}
+
 // ApiEndpoints calls the BioLang builtin api_endpoints. Returns a record mapping each database client (ncbi, ensembl, uniprot, kegg, gnomad, gtex, ...) to the base URL it uses, after BIOLANG_<SERVICE>_URL or ~/.biolang/apis.yaml overrides.
 //
 //	api_endpoints() → Record
@@ -301,6 +308,40 @@ func (s *Session) Any(list any, fn any) (bool, error) {
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) ApiEndpoints() (map[string]any, error) {
 	return asRecord("api_endpoints")(s.Call("api_endpoints"))
+}
+
+// ApiGet calls the BioLang builtin api_get. Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.
+//
+//	api_get(url, {query?, headers?, as?}) → Any
+//
+// options is optional (a record of options, {query?, headers?, as?}): pass one value or none.
+func (s *Session) ApiGet(url any, options ...any) (any, error) {
+	return s.Call("api_get", append([]any{url}, options...)...)
+}
+
+// ApiKey calls the BioLang builtin api_key. The value of a key variable such as NCBI_API_KEY, or nil when it is not set or empty.
+//
+//	api_key(name) → Str?
+func (s *Session) ApiKey(name any) (any, error) {
+	return s.Call("api_key", name)
+}
+
+// ApiPost calls the BioLang builtin api_post. Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}). A busy service is retried; POST answers are not cached.
+//
+//	api_post(url, body, {form?, as?}) → Any
+//
+// options is optional (a record of options, {form?, as?}): pass one value or none.
+func (s *Session) ApiPost(url any, body any, options ...any) (any, error) {
+	return s.Call("api_post", append([]any{url, body}, options...)...)
+}
+
+// ApiUrl calls the BioLang builtin api_url. The base address of a web service: BIOLANG_<SERVICE>_URL if set, else the service's key in ~/.biolang/apis.yaml, else the default given.
+//
+//	api_url(service, default) → Str
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ApiUrl(service any, defaultArg any) (string, error) {
+	return asStr("api_url")(s.Call("api_url", service, defaultArg))
 }
 
 // AppendText calls the BioLang builtin append_text. Appends the text to the end of a file, creating the file if it does not exist, and returns nil; no newline is added.

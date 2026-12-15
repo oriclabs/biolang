@@ -339,6 +339,18 @@ public sealed partial class Session
     public bool Any(JsonNode? list, JsonNode? fn) =>
         ReturnType.Bool("any", InvokeBuiltin("any", 2, [list, fn]));
 
+    /// <summary>Raises the error the database clients raise when an answer lacks fields they read ("&lt;service&gt;'s answer for &lt;what&gt; has no &lt;paths&gt;", or the service's own message); returns nil when every dotted path is present and not nil.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>api_check(answer, service, what, paths) → Nil</c></para>
+    /// </remarks>
+    /// <param name="answer">Required.</param>
+    /// <param name="service">Required.</param>
+    /// <param name="what">Required.</param>
+    /// <param name="paths">Required.</param>
+    /// <returns>The value (Nil), in the wire format.</returns>
+    public JsonNode? ApiCheck(JsonNode? answer, JsonNode? service, JsonNode? what, JsonNode? paths) =>
+        InvokeBuiltin("api_check", 4, [answer, service, what, paths]);
+
     /// <summary>Returns a record mapping each database client (ncbi, ensembl, uniprot, kegg, gnomad, gtex, ...) to the base URL it uses, after BIOLANG_&lt;SERVICE&gt;_URL or ~/.biolang/apis.yaml overrides.</summary>
     /// <remarks>
     /// <para>BioLang: <c>api_endpoints() → Record</c></para>
@@ -347,6 +359,47 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject ApiEndpoints() =>
         ReturnType.Record("api_endpoints", InvokeBuiltin("api_endpoints", 0, []));
+
+    /// <summary>Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>api_get(url, {query?, headers?, as?}) → Any</c></para>
+    /// </remarks>
+    /// <param name="url">Required.</param>
+    /// <param name="options">Optional: a record of options, {query?, headers?, as?}.</param>
+    /// <returns>The value (Any), in the wire format.</returns>
+    public JsonNode? ApiGet(JsonNode? url, JsonNode? options = null) =>
+        InvokeBuiltin("api_get", 1, [url, options]);
+
+    /// <summary>The value of a key variable such as NCBI_API_KEY, or nil when it is not set or empty.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>api_key(name) → Str?</c></para>
+    /// </remarks>
+    /// <param name="name">Required.</param>
+    /// <returns>The value (Str?), in the wire format.</returns>
+    public JsonNode? ApiKey(JsonNode? name) =>
+        InvokeBuiltin("api_key", 1, [name]);
+
+    /// <summary>Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}). A busy service is retried; POST answers are not cached.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>api_post(url, body, {form?, as?}) → Any</c></para>
+    /// </remarks>
+    /// <param name="url">Required.</param>
+    /// <param name="body">Required.</param>
+    /// <param name="options">Optional: a record of options, {form?, as?}.</param>
+    /// <returns>The value (Any), in the wire format.</returns>
+    public JsonNode? ApiPost(JsonNode? url, JsonNode? body, JsonNode? options = null) =>
+        InvokeBuiltin("api_post", 2, [url, body, options]);
+
+    /// <summary>The base address of a web service: BIOLANG_&lt;SERVICE&gt;_URL if set, else the service's key in ~/.biolang/apis.yaml, else the default given.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>api_url(service, default) → Str</c></para>
+    /// </remarks>
+    /// <param name="service">Required.</param>
+    /// <param name="defaultArg">Required.</param>
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string ApiUrl(JsonNode? service, JsonNode? defaultArg) =>
+        ReturnType.Str("api_url", InvokeBuiltin("api_url", 2, [service, defaultArg]));
 
     /// <summary>Appends the text to the end of a file, creating the file if it does not exist, and returns nil; no newline is added.</summary>
     /// <remarks>

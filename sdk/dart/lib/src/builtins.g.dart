@@ -400,12 +400,52 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Bool as `bool`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   bool any(Object? list, Object? fn) => _bool(this, 'any', 2, [list, fn]);
 
+  /// Raises the error the database clients raise when an answer lacks fields they read ("\<service\>'s answer for \<what\> has no \<paths\>", or the service's own message); returns nil when every dotted path is present and not nil.
+  ///
+  /// BioLang: `api_check(answer, service, what, paths) → Nil`
+  Object? apiCheck(
+    Object? answer,
+    Object? service,
+    Object? what,
+    Object? paths,
+  ) =>
+      _invoke(this, 'api_check', 4, [answer, service, what, paths]);
+
   /// Returns a record mapping each database client (ncbi, ensembl, uniprot, kegg, gnomad, gtex, ...) to the base URL it uses, after BIOLANG_\<SERVICE\>_URL or ~/.biolang/apis.yaml overrides.
   ///
   /// BioLang: `api_endpoints() → Record`
   ///
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> apiEndpoints() => _record(this, 'api_endpoints', 0, []);
+
+  /// Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The \`apis\` package is written with it.
+  ///
+  /// BioLang: `api_get(url, {query?, headers?, as?}) → Any`
+  ///
+  /// - `options`: Optional: a record of options, {query?, headers?, as?}.
+  Object? apiGet(Object? url, [Object? options]) =>
+      _invoke(this, 'api_get', 1, [url, options]);
+
+  /// The value of a key variable such as NCBI_API_KEY, or nil when it is not set or empty.
+  ///
+  /// BioLang: `api_key(name) → Str?`
+  Object? apiKey(Object? name) => _invoke(this, 'api_key', 1, [name]);
+
+  /// Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}). A busy service is retried; POST answers are not cached.
+  ///
+  /// BioLang: `api_post(url, body, {form?, as?}) → Any`
+  ///
+  /// - `options`: Optional: a record of options, {form?, as?}.
+  Object? apiPost(Object? url, Object? body, [Object? options]) =>
+      _invoke(this, 'api_post', 2, [url, body, options]);
+
+  /// The base address of a web service: BIOLANG_\<SERVICE\>_URL if set, else the service's key in ~/.biolang/apis.yaml, else the default given.
+  ///
+  /// BioLang: `api_url(service, default) → Str`
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String apiUrl(Object? service, Object? defaultArg) =>
+      _str(this, 'api_url', 2, [service, defaultArg]);
 
   /// Appends the text to the end of a file, creating the file if it does not exist, and returns nil; no newline is added.
   ///

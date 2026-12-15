@@ -215,11 +215,43 @@ export interface BioLangBuiltins {
    */
   any(list: unknown, fn: unknown): BioJsValue;
   /**
+   * Raises the error the database clients raise when an answer lacks fields they read ("<service>'s answer for <what> has no <paths>", or the service's own message); returns nil when every dotted path is present and not nil.
+   *
+   * BioLang: `api_check(answer, service, what, paths) → Nil`
+   */
+  apiCheck(answer: unknown, service: unknown, what: unknown, paths: unknown): BioJsValue;
+  /**
    * Returns a record mapping each database client (ncbi, ensembl, uniprot, kegg, gnomad, gtex, ...) to the base URL it uses, after BIOLANG_<SERVICE>_URL or ~/.biolang/apis.yaml overrides.
    *
    * BioLang: `api_endpoints() → Record`
    */
   apiEndpoints(): BioJsValue;
+  /**
+   * Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.
+   *
+   * BioLang: `api_get(url, {query?, headers?, as?}) → Any`
+   * @param options Optional: a record of options, {query?, headers?, as?}.
+   */
+  apiGet(url: unknown, options?: unknown): BioJsValue;
+  /**
+   * The value of a key variable such as NCBI_API_KEY, or nil when it is not set or empty.
+   *
+   * BioLang: `api_key(name) → Str?`
+   */
+  apiKey(name: unknown): BioJsValue;
+  /**
+   * Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}). A busy service is retried; POST answers are not cached.
+   *
+   * BioLang: `api_post(url, body, {form?, as?}) → Any`
+   * @param options Optional: a record of options, {form?, as?}.
+   */
+  apiPost(url: unknown, body: unknown, options?: unknown): BioJsValue;
+  /**
+   * The base address of a web service: BIOLANG_<SERVICE>_URL if set, else the service's key in ~/.biolang/apis.yaml, else the default given.
+   *
+   * BioLang: `api_url(service, default) → Str`
+   */
+  apiUrl(service: unknown, defaultArg: unknown): BioJsValue;
   /**
    * Appends the text to the end of a file, creating the file if it does not exist, and returns nil; no newline is added.
    *
@@ -9266,7 +9298,12 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["anovaTwoWay", "anova_two_way", 3, 4],
   ["antiJoin", "anti_join", 3, 3],
   ["any", "any", 2, 2],
+  ["apiCheck", "api_check", 4, 4],
   ["apiEndpoints", "api_endpoints", 0, 0],
+  ["apiGet", "api_get", 1, 2],
+  ["apiKey", "api_key", 1, 1],
+  ["apiPost", "api_post", 2, 3],
+  ["apiUrl", "api_url", 2, 2],
   ["appendText", "append_text", 2, 2],
   ["applyMissing", "apply_missing", 1, 1],
   ["argmax", "argmax", 1, 1],

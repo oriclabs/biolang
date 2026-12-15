@@ -183,10 +183,35 @@ def any(list: Any, fn: Any, /, **named: Any) -> bool:
 
     Returns true if fn returns a truthy value for at least one element of the list (false for an empty list), stopping at the first match."""
 
+def api_check(answer: Any, service: Any, what: Any, paths: Any, /, **named: Any) -> Any:
+    """api_check(answer, service, what, paths) → Nil
+
+    Raises the error the database clients raise when an answer lacks fields they read ("<service>'s answer for <what> has no <paths>", or the service's own message); returns nil when every dotted path is present and not nil."""
+
 def api_endpoints() -> Dict[str, Any]:
     """api_endpoints() → Record
 
     Returns a record mapping each database client (ncbi, ensembl, uniprot, kegg, gnomad, gtex, ...) to the base URL it uses, after BIOLANG_<SERVICE>_URL or ~/.biolang/apis.yaml overrides."""
+
+def api_get(url: Any, options: Any = ..., /, **named: Any) -> Any:
+    """api_get(url, {query?, headers?, as?}) → Any
+
+    Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it."""
+
+def api_key(name: Any, /, **named: Any) -> Any:
+    """api_key(name) → Str?
+
+    The value of a key variable such as NCBI_API_KEY, or nil when it is not set or empty."""
+
+def api_post(url: Any, body: Any, options: Any = ..., /, **named: Any) -> Any:
+    """api_post(url, body, {form?, as?}) → Any
+
+    Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}). A busy service is retried; POST answers are not cached."""
+
+def api_url(service: Any, default: Any, /, **named: Any) -> str:
+    """api_url(service, default) → Str
+
+    The base address of a web service: BIOLANG_<SERVICE>_URL if set, else the service's key in ~/.biolang/apis.yaml, else the default given."""
 
 def append_text(path: Any, text: Any, /, **named: Any) -> Any:
     """append_text(path, text) → Nil

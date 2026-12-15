@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "counts": {
     "language": 31,
-    "builtin": 1319,
+    "builtin": 1324,
     "tutorial": 0,
     "example": 114
   },
@@ -727,6 +727,20 @@
       "keywords": "any any(list, fn) → bool hof returns true if fn returns a truthy value for at least one element of the list (false for an empty list), stopping at the first match."
     },
     {
+      "id": "builtin:api_check",
+      "kind": "builtin",
+      "title": "api_check",
+      "category": "api",
+      "collection": "Runtime builtins",
+      "summary": "Raises the error the database clients raise when an answer lacks fields they read (\"<service>'s answer for <what> has no <paths>\", or the service's own message); returns nil when every dotted path is present and not nil.",
+      "body": "# api_check\n\nRaises the error the database clients raise when an answer lacks fields they read (\"<service>'s answer for <what> has no <paths>\", or the service's own message); returns nil when every dotted path is present and not nil.\n\n## Signature\n\n```biolang\napi_check(answer, service, what, paths) → Nil\n```\n\n**Returns:** `Nil`\n\n**Arity:** exact, minimum 4, maximum 4",
+      "signature": "api_check(answer, service, what, paths) → Nil",
+      "example": null,
+      "returnType": "Nil",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "api_check api_check(answer, service, what, paths) → nil api raises the error the database clients raise when an answer lacks fields they read (\"<service>'s answer for <what> has no <paths>\", or the service's own message); returns nil when every dotted path is present and not nil."
+    },
+    {
       "id": "builtin:api_endpoints",
       "kind": "builtin",
       "title": "api_endpoints",
@@ -739,6 +753,62 @@
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "api_endpoints api_endpoints() → record api returns a record mapping each database client (ncbi, ensembl, uniprot, kegg, gnomad, gtex, ...) to the base url it uses, after biolang_<service>_url or ~/.biolang/apis.yaml overrides."
+    },
+    {
+      "id": "builtin:api_get",
+      "kind": "builtin",
+      "title": "api_get",
+      "category": "api",
+      "collection": "Runtime builtins",
+      "summary": "Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: \"text\"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as (\"json\", \"text\", or \"fasta\": text that must be FASTA, so a web page sent in its place is an error and is not cached). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.",
+      "body": "# api_get\n\nSends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: \"text\"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as (\"json\", \"text\", or \"fasta\": text that must be FASTA, so a web page sent in its place is an error and is not cached). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.\n\n## Signature\n\n```biolang\napi_get(url, {query?, headers?, as?}) → Any\n```\n\n**Returns:** `Any`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "api_get(url, {query?, headers?, as?}) → Any",
+      "example": null,
+      "returnType": "Any",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "api_get api_get(url, {query?, headers?, as?}) → any api sends a get through the shared database client and returns the answer as data: json is parsed unless {as: \"text\"} is given. options: query (a record appended to the url, values percent-encoded, nil left out), headers (a record of text), as (\"json\", \"text\", or \"fasta\": text that must be fasta, so a web page sent in its place is an error and is not cached). requests to ncbi, ensembl, kegg and uniprot are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. the `apis` package is written with it."
+    },
+    {
+      "id": "builtin:api_key",
+      "kind": "builtin",
+      "title": "api_key",
+      "category": "api",
+      "collection": "Runtime builtins",
+      "summary": "The value of a key variable such as NCBI_API_KEY, or nil when it is not set or empty.",
+      "body": "# api_key\n\nThe value of a key variable such as NCBI_API_KEY, or nil when it is not set or empty.\n\n## Signature\n\n```biolang\napi_key(name) → Str?\n```\n\n**Returns:** `Str?`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "api_key(name) → Str?",
+      "example": null,
+      "returnType": "Str?",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "api_key api_key(name) → str? api the value of a key variable such as ncbi_api_key, or nil when it is not set or empty."
+    },
+    {
+      "id": "builtin:api_post",
+      "kind": "builtin",
+      "title": "api_post",
+      "category": "api",
+      "collection": "Runtime builtins",
+      "summary": "Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: \"text\"}). A busy service is retried; POST answers are not cached.",
+      "body": "# api_post\n\nSends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: \"text\"}). A busy service is retried; POST answers are not cached.\n\n## Signature\n\n```biolang\napi_post(url, body, {form?, as?}) → Any\n```\n\n**Returns:** `Any`\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "api_post(url, body, {form?, as?}) → Any",
+      "example": null,
+      "returnType": "Any",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "api_post api_post(url, body, {form?, as?}) → any api sends a post through the shared database client: the body record is sent as json, or as a form with {form: true}, and the answer is returned as data (json parsed unless {as: \"text\"}). a busy service is retried; post answers are not cached."
+    },
+    {
+      "id": "builtin:api_url",
+      "kind": "builtin",
+      "title": "api_url",
+      "category": "api",
+      "collection": "Runtime builtins",
+      "summary": "The base address of a web service: BIOLANG_<SERVICE>_URL if set, else the service's key in ~/.biolang/apis.yaml, else the default given.",
+      "body": "# api_url\n\nThe base address of a web service: BIOLANG_<SERVICE>_URL if set, else the service's key in ~/.biolang/apis.yaml, else the default given.\n\n## Signature\n\n```biolang\napi_url(service, default) → Str\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "signature": "api_url(service, default) → Str",
+      "example": null,
+      "returnType": "Str",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "api_url api_url(service, default) → str api the base address of a web service: biolang_<service>_url if set, else the service's key in ~/.biolang/apis.yaml, else the default given."
     },
     {
       "id": "builtin:append_text",

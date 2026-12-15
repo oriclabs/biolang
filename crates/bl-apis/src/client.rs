@@ -414,6 +414,22 @@ pub(crate) fn service_message(json: &serde_json::Value) -> Option<String> {
         .map(|said| said.chars().take(300).collect())
 }
 
+/// The value of a key variable such as NCBI_API_KEY, when it is set and not empty.
+pub fn api_key_variable(name: &str) -> Option<String> {
+    crate::variable::variable(name).filter(|value| !value.is_empty())
+}
+
+/// [`require`] for programs outside this crate, such as the `apis` package's
+/// `api_check` builtin: the same error, worded the same way.
+pub fn require_fields(
+    json: &serde_json::Value,
+    service: &str,
+    what: &str,
+    paths: &[&str],
+) -> Result<()> {
+    require(json, service, what, paths)
+}
+
 /// Fail loudly when an answer lacks the fields a client reads, instead of
 /// letting them become empty values. Paths are dotted (`esearchresult.idlist`);
 /// a null counts as missing, an empty list does not.

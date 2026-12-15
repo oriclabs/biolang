@@ -497,6 +497,26 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "api_check",
+      "signature": "api_check(answer, service, what, paths) → Nil",
+      "category": "api",
+      "summary": "Raises the error the database clients raise when an answer lacks fields they read (\"<service>'s answer for <what> has no <paths>\", or the service's own message); returns nil when every dotted path is present and not nil.",
+      "parameters": [
+        "answer",
+        "service",
+        "what",
+        "paths"
+      ],
+      "returnType": "Nil",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 4,
+        "maximum": 4
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "api_endpoints",
       "signature": "api_endpoints() → Record",
       "category": "api",
@@ -508,6 +528,78 @@
         "kind": "exact",
         "minimum": 0,
         "maximum": 0
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "api_get",
+      "signature": "api_get(url, {query?, headers?, as?}) → Any",
+      "category": "api",
+      "summary": "Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: \"text\"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as (\"json\", \"text\", or \"fasta\": text that must be FASTA, so a web page sent in its place is an error and is not cached). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.",
+      "parameters": [
+        "url",
+        "{query?, headers?, as?}"
+      ],
+      "returnType": "Any",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "api_key",
+      "signature": "api_key(name) → Str?",
+      "category": "api",
+      "summary": "The value of a key variable such as NCBI_API_KEY, or nil when it is not set or empty.",
+      "parameters": [
+        "name"
+      ],
+      "returnType": "Str?",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "api_post",
+      "signature": "api_post(url, body, {form?, as?}) → Any",
+      "category": "api",
+      "summary": "Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: \"text\"}). A busy service is retried; POST answers are not cached.",
+      "parameters": [
+        "url",
+        "body",
+        "{form?, as?}"
+      ],
+      "returnType": "Any",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "api_url",
+      "signature": "api_url(service, default) → Str",
+      "category": "api",
+      "summary": "The base address of a web service: BIOLANG_<SERVICE>_URL if set, else the service's key in ~/.biolang/apis.yaml, else the default given.",
+      "parameters": [
+        "service",
+        "default"
+      ],
+      "returnType": "Str",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 2,
+        "maximum": 2
       },
       "metadataQuality": "curated"
     },

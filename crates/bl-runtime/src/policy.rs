@@ -145,13 +145,13 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         | "azure_download" | "azure_list" => &[Subprocess, NetRead],
 
         // ── Environment ─────────────────────────────────────────────────────
-        "env" => &[Env],
+        "env" | "api_key" => &[Env],
 
         // ── Network, sending ────────────────────────────────────────────────
         // Separated from reading because this is the half that carries data off
         // the machine. A script that reads UniProt is ordinary; one that POSTs
         // is making a claim about where your data goes.
-        "http_post" => &[NetWrite],
+        "http_post" | "api_post" => &[NetWrite],
         // Messages to a webhook or mailbox the script names: the same
         // exfiltration channel as a POST, with a friendlier name.
         "slack" | "teams" | "telegram" | "discord" | "notify" | "email" => &[NetWrite],
@@ -160,7 +160,7 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         "upload" | "ftp_upload" => &[NetWrite, FsRead],
 
         // ── Network, fetching ───────────────────────────────────────────────
-        "http_get" => &[NetRead],
+        "http_get" | "api_get" => &[NetRead],
         // A prompt is data leaving the machine, sent with the user's key.
         "chat" | "chat_code" => &[NetWrite],
         "llm_models" => &[NetRead],

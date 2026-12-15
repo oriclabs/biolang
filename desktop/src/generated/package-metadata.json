@@ -57,6 +57,61 @@
       ]
     },
     {
+      "name": "apis",
+      "version": "1.10.0",
+      "description": "Clients for public biological databases: NCBI, Ensembl, UniProt and more",
+      "exports": [
+        {
+          "name": "ncbi_fetch",
+          "signature": "ncbi_fetch(ids, db, rettype = nil)",
+          "summary": "BioLang package function ncbi_fetch.",
+          "fields": [],
+          "sourcePath": "packages/apis/src/mod.bl",
+          "line": 17
+        },
+        {
+          "name": "ncbi_gene",
+          "signature": "ncbi_gene(term, max = 10)",
+          "summary": "BioLang package function ncbi_gene.",
+          "fields": [],
+          "sourcePath": "packages/apis/src/mod.bl",
+          "line": 19
+        },
+        {
+          "name": "ncbi_pubmed",
+          "signature": "ncbi_pubmed(term, max = 10)",
+          "summary": "BioLang package function ncbi_pubmed.",
+          "fields": [],
+          "sourcePath": "packages/apis/src/mod.bl",
+          "line": 20
+        },
+        {
+          "name": "ncbi_search",
+          "signature": "ncbi_search(db, term, max = 20)",
+          "summary": "BioLang package function ncbi_search.",
+          "fields": [],
+          "sourcePath": "packages/apis/src/mod.bl",
+          "line": 16
+        },
+        {
+          "name": "ncbi_sequence",
+          "signature": "ncbi_sequence(id)",
+          "summary": "BioLang package function ncbi_sequence.",
+          "fields": [],
+          "sourcePath": "packages/apis/src/mod.bl",
+          "line": 21
+        },
+        {
+          "name": "ncbi_summary",
+          "signature": "ncbi_summary(ids, db)",
+          "summary": "BioLang package function ncbi_summary.",
+          "fields": [],
+          "sourcePath": "packages/apis/src/mod.bl",
+          "line": 18
+        }
+      ]
+    },
+    {
       "name": "atac",
       "version": "0.1.0",
       "description": "Sparse scATAC-seq quantification, TF-IDF/LSI, Harmony integration, clustering inputs, and quality control",
