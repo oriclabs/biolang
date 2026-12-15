@@ -26,6 +26,9 @@ const option = (name, fallback) => {
 };
 
 const bl = path.resolve(option("--bl", "target/debug/bl"));
+// The clients are the `apis` package (packages/apis), and it is this
+// repository's copy that is checked, not one installed in a home folder.
+const packages = path.resolve(option("--packages", path.join(here, "..", "..", "packages")));
 const summaryPath = option("--summary", null);
 const only = option("--only", null);
 const retryPauseSeconds = Number(option("--retry-pause", "60"));
@@ -51,12 +54,13 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // contains that text: a service's refusal must reach the user as an error,
 // never as an empty result.
 function script(entry) {
+  const head = `import "apis"\n`;
   if (entry.expectError) {
-    return `let r = ${entry.call}\nprintln("api-health-unexpected-success")\n`;
+    return `${head}let r = ${entry.call}\nprintln("api-health-unexpected-success")\n`;
   }
   const check = entry.check ?? DEFAULT_CHECK;
   const expects = (entry.expects ?? "the call returns data").replaceAll('"', "'");
-  return `let r = ${entry.call}\nassert ${check}, "expected: ${expects}"\nprintln("api-health-ok")\n`;
+  return `${head}let r = ${entry.call}\nassert ${check}, "expected: ${expects}"\nprintln("api-health-ok")\n`;
 }
 
 function attempt(entry) {
@@ -75,6 +79,7 @@ function attempt(entry) {
       // back to an expired answer when the service cannot be reached.
       BIOLANG_API_CACHE: "0",
       BIOLANG_API_STALE: "0",
+      BIOLANG_PATH: packages,
     },
   });
   const seconds = (Date.now() - started) / 1000;
