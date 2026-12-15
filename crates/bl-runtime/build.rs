@@ -57,6 +57,7 @@ fn main() {
     out.push_str("];\n");
     let dest = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("option_keys.rs");
     fs::write(dest, out).unwrap();
+    apis_package();
 }
 
 fn collect(dir: &Path, files: &mut Vec<String>) {
@@ -533,4 +534,65 @@ fn option_keys(files: &[String]) -> BTreeMap<String, BTreeSet<String>> {
         table.insert(builtin.clone(), keys);
     }
     table
+}
+
+/// Compiles the `apis` package (packages/apis) into the runtime, with the
+/// names of the functions its entry defines, so a script that calls
+/// `ncbi_gene` without `import "apis"` still works: the interpreter imports
+/// the package the first time such a name is not otherwise defined (see
+/// `Interpreter::autoload`). The modules are fallbacks, so a copy installed
+/// on disk (`bl install apis`, a newer fix) is the one imported.
+///
+/// Only with the `apis` feature (the native builds): a build without network
+/// access has no use for it. A build from a copy of the crates alone, with no
+/// packages folder, carries nothing and cargo says so.
+fn apis_package() {
+    let root =
+        PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../packages/apis");
+    let mut modules: Vec<(String, PathBuf)> = Vec::new();
+    let mut exports: Vec<String> = Vec::new();
+    if std::env::var_os("CARGO_FEATURE_APIS").is_some() {
+        if root.join("src/mod.bl").is_file() {
+            println!("cargo:rerun-if-changed={}", root.display());
+            let entry = root.join("src/mod.bl");
+            modules.push(("apis".to_string(), entry.clone()));
+            let mut files: Vec<PathBuf> = fs::read_dir(root.join("src"))
+                .unwrap()
+                .filter_map(|e| Some(e.ok()?.path()))
+                .filter(|p| p.extension().is_some_and(|x| x == "bl"))
+                .collect();
+            files.sort();
+            for file in files {
+                let stem = file.file_stem().unwrap().to_string_lossy().into_owned();
+                modules.push((format!("apis/src/{stem}"), file));
+            }
+            let source = fs::read_to_string(&entry).unwrap();
+            let pattern = Regex::new(r"(?m)^fn\s+([A-Za-z_]\w*)\s*\(").unwrap();
+            for capture in pattern.captures_iter(&source) {
+                exports.push(capture[1].to_string());
+            }
+            exports.sort();
+            exports.dedup();
+        } else {
+            println!(
+                "cargo:warning=no packages/apis at {}: scripts must import a copy installed on disk",
+                root.display()
+            );
+        }
+    }
+    let mut code = String::from("/// The modules of the `apis` package, as fallback imports.\npub(crate) static APIS_PACKAGE: &[(&str, &str)] = &[\n");
+    for (key, file) in &modules {
+        let path = file.canonicalize().unwrap();
+        code.push_str(&format!(
+            "    ({key:?}, include_str!({:?})),\n",
+            path.to_string_lossy()
+        ));
+    }
+    code.push_str("];\n/// The functions `apis` defines, sorted: the names auto-loaded.\npub static APIS_EXPORTS: &[&str] = &[\n");
+    for name in &exports {
+        code.push_str(&format!("    {name:?},\n"));
+    }
+    code.push_str("];\n");
+    let dest = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("apis_package.rs");
+    fs::write(dest, code).unwrap();
 }

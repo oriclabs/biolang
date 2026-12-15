@@ -4,7 +4,8 @@ name: API health
 # the answers. It runs on a timer and on demand, never on push: a database
 # being down, or changing its schema, is something to hear about, not
 # something that should block a merge. The clients are the `apis` package
-# (packages/apis); every case imports this repository's copy of it. What
+# (packages/apis); every case calls them without an import, as 1.9 scripts
+# do, and runs this repository's copy (BIOLANG_PATH). What
 # each function sends and how it checks its arguments is covered offline by
 # the package's tests (packages/apis/tests) and by crates/bl-apis.
 #

@@ -9,6 +9,31 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed: the database clients are a package
+
+- The clients for public databases (NCBI, Ensembl, UniProt, GO, KEGG,
+  Reactome, STRING, PDB and the others) move out of the engine into the
+  `apis` package, written in BioLang and bundled with every release.
+  Nothing changes for a script: the package is imported the first time one
+  of its functions is called, so `ncbi_gene("TP53")` works without an
+  import and gives what it gave in 1.9. Each client was checked against
+  1.9.1's live answers before its builtin was removed. `import "apis"`
+  still works, and `import "apis" as db` keeps the names apart.
+- In the SDKs the typed methods keep their names (`bl.ncbi_gene("TP53")`,
+  `session.NcbiGene("TP53")`), and the package's methods are also grouped
+  under it: `bl.apis.ncbi_gene("TP53")` in Python,
+  `session.Apis.NcbiGene("TP53")` in .NET. In C, call `"ncbi_gene"` by name
+  as before.
+- When a service changes, a new version of the package fixes it without a
+  new BioLang: `bl install apis` puts it where the CLI and every SDK find
+  it first.
+- New builtins for writing clients, with the pacing, retries, disk cache
+  and cached-answer fallback the clients always had: `api_get`, `api_post`,
+  `api_url`, `api_key` and `api_check`, and `url_encode` and
+  `biolang_version`.
+- The daily live check of the clients runs against the package, and
+  reports a client only when it fails on two days in a row.
+
 ### Added
 
 - `nb_fit(counts, design, {gene_dispersions: ...})` starts from given gene-wise

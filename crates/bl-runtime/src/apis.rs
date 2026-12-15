@@ -3500,3 +3500,32 @@ mod api_request_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod apis_autoload_tests {
+    use crate::interpreter::{Interpreter, APIS_EXPORTS};
+    use bl_core::span::Span;
+    use bl_core::value::Value;
+
+    #[test]
+    fn the_package_is_compiled_in_with_its_function_names() {
+        assert!(APIS_EXPORTS.contains(&"ncbi_gene"));
+        assert!(APIS_EXPORTS.contains(&"uniprot_entry"));
+        assert!(
+            APIS_EXPORTS.windows(2).all(|pair| pair[0] < pair[1]),
+            "sorted"
+        );
+    }
+
+    #[test]
+    fn a_package_function_is_found_without_an_import() {
+        let mut interp = Interpreter::new();
+        // The package's own function, written in BioLang, not a builtin.
+        let found = interp.autoload("ncbi_gene", Span::default());
+        assert!(matches!(found, Some(Value::Function(_))), "{found:?}");
+        // A name the package does not define is left alone.
+        assert!(interp
+            .autoload("not_a_package_function", Span::default())
+            .is_none());
+    }
+}

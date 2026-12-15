@@ -64,8 +64,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // A case with `expectError` passes only when the call fails and the error
 // contains that text: a service's refusal must reach the user as an error,
 // never as an empty result.
+// No `import "apis"`: the cases call the clients as scripts written for 1.9
+// do, so the package's import on first use is checked too. BIOLANG_PATH
+// points at the repository's packages, so it is that copy that runs.
 function script(entry) {
-  const head = `import "apis"\n`;
+  const head = "";
   if (entry.expectError) {
     return `${head}let r = ${entry.call}\nprintln("api-health-unexpected-success")\n`;
   }

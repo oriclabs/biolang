@@ -274,6 +274,9 @@ pub struct Interpreter {
     /// Modules used only when the filesystem has none by that name: the
     /// packages an embedded engine carries in place of a `packages/` folder.
     fallback_modules: HashMap<String, String>,
+    /// The `apis` package's functions once it has been auto-loaded (`Some`),
+    /// or the failure to load it (`Some(None)`): see [`Interpreter::autoload`].
+    apis_autoload: Option<Option<RecordMap>>,
     /// Set of modules currently being loaded (for circular import detection)
     loading_modules: HashSet<PathBuf>,
     /// Path of the currently executing file (for relative import resolution)
@@ -377,6 +380,7 @@ impl Interpreter {
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
             fallback_modules: HashMap::new(),
+            apis_autoload: None,
             loading_modules: HashSet::new(),
             current_file: None,
             output_buffer: None,
@@ -403,6 +407,7 @@ impl Interpreter {
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
             fallback_modules: HashMap::new(),
+            apis_autoload: None,
             loading_modules: HashSet::new(),
             current_file: None,
             output_buffer: None,
@@ -432,9 +437,12 @@ impl Interpreter {
     /// a module imported with `import "x.bl" as module`, which is a record of
     /// its exports. A dotted name was looked up as one variable, so the SDKs
     /// could not call a function of a module imported under a name.
-    fn lookup_callable(&self, name: &str) -> Result<Value> {
+    fn lookup_callable(&mut self, name: &str) -> Result<Value> {
         if let Some(found) = self.env.lookup(name) {
             return Ok(found.clone());
+        }
+        if let Some(found) = self.autoload(name, bl_core::span::Span::default()) {
+            return Ok(found);
         }
         if let Some((module, field)) = name.split_once('.') {
             if let Some(Value::Record(fields) | Value::Map(fields)) = self.env.lookup(module) {
@@ -526,6 +534,36 @@ impl Interpreter {
             .insert(path.replace('\\', "/"), source.to_string());
     }
 
+    /// A function of the `apis` package (`ncbi_gene`, `uniprot_entry`, ...)
+    /// named by a script or a host that did not `import "apis"`: the package
+    /// is imported once, the first time one of its names is not otherwise
+    /// defined, and the function returned. The database clients were
+    /// builtins until 1.10, so scripts written for 1.9 call them without an
+    /// import. A variable, a builtin or an imported function of the same name
+    /// is found first, and a copy of the package installed on disk is
+    /// imported in place of the one compiled in.
+    pub fn autoload(&mut self, name: &str, span: bl_core::span::Span) -> Option<Value> {
+        if APIS_EXPORTS.binary_search(&name).is_err() {
+            return None;
+        }
+        if self.apis_autoload.is_none() {
+            self.apis_autoload = Some(self.import_exports("apis", span).ok());
+        }
+        self.apis_autoload.as_ref()?.as_ref()?.get(name).cloned()
+    }
+
+    /// The source of a fallback module: one the host registered, or a file
+    /// of the `apis` package compiled into the runtime.
+    fn fallback_source(&self, key: &str) -> Option<String> {
+        if let Some(source) = self.fallback_modules.get(key) {
+            return Some(source.clone());
+        }
+        APIS_PACKAGE
+            .iter()
+            .find(|(path, _)| *path == key)
+            .map(|(_, source)| source.to_string())
+    }
+
     /// Register a module to use only when an import finds nothing by that
     /// name on disk, so a package the user installed or checked out still
     /// wins. An embedded engine registers the packages a release ships
@@ -544,6 +582,7 @@ impl Interpreter {
         self.defers.clear();
         self.loaded_modules.clear();
         self.loading_modules.clear();
+        self.apis_autoload = None;
         self.current_file = None;
         self.call_stack.clear();
         self.yield_collector = None;
@@ -1429,11 +1468,11 @@ impl Interpreter {
             }
             match self.resolve_module_path(path, Some(span)) {
                 Ok(resolved) => self.load_module(&resolved, Some(span)),
-                Err(_) if self.fallback_modules.contains_key(&virtual_key) => {
+                Err(_) if self.fallback_source(&virtual_key).is_some() => {
                     // From here on the module is an ordinary virtual one, so
                     // `from ... import` and repeated imports find it the same
                     // way.
-                    let source = self.fallback_modules[&virtual_key].clone();
+                    let source = self.fallback_source(&virtual_key).expect("just checked");
                     self.virtual_modules.insert(virtual_key.clone(), source);
                     self.load_virtual_module(path, Some(span))
                 }
@@ -2011,7 +2050,10 @@ impl Interpreter {
                 let scores: Vec<u8> = s.bytes().map(|b| b.saturating_sub(33)).collect();
                 Ok(Value::Quality(scores))
             }
-            Expr::Ident(name) => self.env.get(name, Some(expr.span)).cloned(),
+            Expr::Ident(name) => match self.env.get(name, Some(expr.span)) {
+                Ok(value) => Ok(value.clone()),
+                Err(error) => self.autoload(name, expr.span).ok_or(error),
+            },
             Expr::Unary { op, expr: inner } => {
                 let val = self.eval_expr(inner)?;
                 match op {
@@ -7709,3 +7751,5 @@ fn flatten_into(result: &mut Vec<Value>, mapped: Value) {
         other => result.push(other),
     }
 }
+
+include!(concat!(env!("OUT_DIR"), "/apis_package.rs"));
