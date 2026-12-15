@@ -3028,13 +3028,13 @@
       "title": "cor_matrix",
       "category": "matrix",
       "collection": "Runtime builtins",
-      "summary": "Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix.",
-      "body": "# cor_matrix\n\nReturns the ncol x ncol Pearson correlation matrix between the columns of a Matrix.\n\n## Signature\n\n```biolang\ncor_matrix(matrix) → Matrix\n```\n\n**Returns:** `Matrix`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides.",
+      "body": "# cor_matrix\n\nReturns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides.\n\n## Signature\n\n```biolang\ncor_matrix(matrix) → Matrix\n```\n\n**Returns:** `Matrix`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "cor_matrix(matrix) → Matrix",
       "example": null,
       "returnType": "Matrix",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "cor_matrix cor_matrix(matrix) → matrix matrix returns the ncol x ncol pearson correlation matrix between the columns of a matrix."
+      "keywords": "cor_matrix cor_matrix(matrix) → matrix matrix returns the ncol x ncol pearson correlation matrix between the columns of a matrix, named after them on both sides."
     },
     {
       "id": "builtin:cor_test",
@@ -3168,13 +3168,13 @@
       "title": "cov_matrix",
       "category": "matrix",
       "collection": "Runtime builtins",
-      "summary": "Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix.",
-      "body": "# cov_matrix\n\nReturns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix.\n\n## Signature\n\n```biolang\ncov_matrix(matrix) → Matrix\n```\n\n**Returns:** `Matrix`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides.",
+      "body": "# cov_matrix\n\nReturns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides.\n\n## Signature\n\n```biolang\ncov_matrix(matrix) → Matrix\n```\n\n**Returns:** `Matrix`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "cov_matrix(matrix) → Matrix",
       "example": null,
       "returnType": "Matrix",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "cov_matrix cov_matrix(matrix) → matrix matrix returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a matrix."
+      "keywords": "cov_matrix cov_matrix(matrix) → matrix matrix returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a matrix, named after them on both sides."
     },
     {
       "id": "builtin:coverage",
@@ -8544,13 +8544,13 @@
       "title": "layered_plot",
       "category": "plot",
       "collection": "Runtime builtins",
-      "summary": "Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.",
-      "body": "# layered_plot\n\nTable-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.\n\n## Signature\n\n```biolang\nlayered_plot(table, opts?) -> Str (SVG) | Record\n```\n\n## Example\n\n```biolang\nlet t = table([{treatment: \"A\", response: 2.0}, {treatment: \"A\", response: 3.0}, {treatment: \"B\", response: 5.0}])\nlayered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})\n```\n\n**Returns:** `Str (SVG) | Record`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale \"log10\" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.",
+      "body": "# layered_plot\n\nTable-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale \"log10\" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.\n\n## Signature\n\n```biolang\nlayered_plot(table, opts?) -> Str (SVG) | Record\n```\n\n## Example\n\n```biolang\nlet t = table([{treatment: \"A\", response: 2.0}, {treatment: \"A\", response: 3.0}, {treatment: \"B\", response: 5.0}])\nlayered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})\n```\n\n**Returns:** `Str (SVG) | Record`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "layered_plot(table, opts?) -> Str (SVG) | Record",
       "example": "let t = table([{treatment: \"A\", response: 2.0}, {treatment: \"A\", response: 3.0}, {treatment: \"B\", response: 5.0}])\nlayered_plot(t, {x: \"treatment\", y: \"response\", color_by: \"treatment\", layers: [{geom: \"jitter\", alpha: 0.3}, {geom: \"boxplot\", fill: \"none\", outliers: false}]})",
       "returnType": "Str (SVG) | Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "layered_plot layered_plot(table, opts?) -> str (svg) | record plot table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis."
+      "keywords": "layered_plot layered_plot(table, opts?) -> str (svg) | record plot table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale \"log10\" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis."
     },
     {
       "id": "builtin:lcp_array",
@@ -10028,13 +10028,13 @@
       "title": "nb_fit",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones (nil for a gene without counts), replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().",
-      "body": "# nb_fit\n\nNegative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones (nil for a gene without counts), replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().\n\n## Signature\n\n```biolang\nnb_fit(counts, design, options?) → Record\n```\n\n## Example\n\n```biolang\nlet fit = nb_fit(counts, model_matrix(samples, \"~ batch + group\", {rows: \"sample\"}))\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as DESeq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().",
+      "body": "# nb_fit\n\nNegative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as DESeq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().\n\n## Signature\n\n```biolang\nnb_fit(counts, design, options?) → Record\n```\n\n## Example\n\n```biolang\nlet fit = nb_fit(counts, model_matrix(samples, \"~ batch + group\", {rows: \"sample\"}))\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "nb_fit(counts, design, options?) → Record",
       "example": "let fit = nb_fit(counts, model_matrix(samples, \"~ batch + group\", {rows: \"sample\"}))",
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "nb_fit nb_fit(counts, design, options?) → record bio negative binomial glm of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by cox-reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as love, huber & anders 2014 (deseq2's paper) describe. counts is a matrix or a table with one text column of gene names. options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones (nil for a gene without counts), replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). test the result with nb_test()."
+      "keywords": "nb_fit nb_fit(counts, design, options?) → record bio negative binomial glm of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by cox-reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as love, huber & anders 2014 (deseq2's paper) describe. counts is a matrix or a table with one text column of gene names. options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as deseq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). test the result with nb_test()."
     },
     {
       "id": "builtin:nb_shrink",
@@ -14704,13 +14704,13 @@
       "title": "select",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Keep the named columns, in the order given.",
-      "body": "# select\n\nKeep the named columns, in the order given.\n\n## Signature\n\n```biolang\nselect(table, cols...) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** atLeast, minimum 2",
+      "summary": "Keep the named columns, in the order given, named one by one or in one list.",
+      "body": "# select\n\nKeep the named columns, in the order given, named one by one or in one list.\n\n## Signature\n\n```biolang\nselect(table, cols...) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** atLeast, minimum 2",
       "signature": "select(table, cols...) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "select select(table, cols...) → table table keep the named columns, in the order given."
+      "keywords": "select select(table, cols...) → table table keep the named columns, in the order given, named one by one or in one list."
     },
     {
       "id": "builtin:select_cols",
@@ -16552,13 +16552,13 @@
       "title": "table",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.",
-      "body": "# table\n\nMake a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.\n\nAlso callable as `to_table`.\n\n## Signature\n\n```biolang\ntable(records) → Table\n```\n\n## Example\n\n```biolang\ntable([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.",
+      "body": "# table\n\nMake a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.\n\nAlso callable as `to_table`.\n\n## Signature\n\n```biolang\ntable(records) → Table\n```\n\n## Example\n\n```biolang\ntable([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "table(records) → Table",
       "example": "table([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table",
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "table table(records) → table table make a table from a list of records, or from a record of columns, or from a matrix (its row names, when it has them, become a first column, name). columns keep the order they were written in."
+      "keywords": "table table(records) → table table make a table from a list of records, or from a record of columns, or from a matrix (its row names, when it has them, become a first column, name); a table comes back as it is. columns keep the order they were written in."
     },
     {
       "id": "builtin:table1",
@@ -17084,13 +17084,13 @@
       "title": "to_table",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.",
-      "body": "# to_table\n\nAlias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.\n\n## Signature\n\n```biolang\nto_table(records) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.",
+      "body": "# to_table\n\nAlias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.\n\n## Signature\n\n```biolang\nto_table(records) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "to_table(records) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "to_table to_table(records) → table table alias of `table`. make a table from a list of records, or from a record of columns, or from a matrix (its row names, when it has them, become a first column, name). columns keep the order they were written in."
+      "keywords": "to_table to_table(records) → table table alias of `table`. make a table from a list of records, or from a record of columns, or from a matrix (its row names, when it has them, become a first column, name); a table comes back as it is. columns keep the order they were written in."
     },
     {
       "id": "builtin:tool",

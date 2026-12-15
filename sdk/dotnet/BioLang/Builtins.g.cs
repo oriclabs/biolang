@@ -2118,7 +2118,7 @@ public sealed partial class Session
     public double Cor(JsonNode? list1, JsonNode? list2) =>
         ReturnType.Float("cor", InvokeBuiltin("cor", 2, [list1, list2]));
 
-    /// <summary>Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix.</summary>
+    /// <summary>Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides.</summary>
     /// <remarks>
     /// <para>BioLang: <c>cor_matrix(matrix) → Matrix</c></para>
     /// </remarks>
@@ -2226,7 +2226,7 @@ public sealed partial class Session
     public long CountWhere(JsonNode? collection, JsonNode? field, JsonNode? op, JsonNode? value) =>
         ReturnType.Int("count_where", InvokeBuiltin("count_where", 4, [collection, field, op, value]));
 
-    /// <summary>Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix.</summary>
+    /// <summary>Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides.</summary>
     /// <remarks>
     /// <para>BioLang: <c>cov_matrix(matrix) → Matrix</c></para>
     /// </remarks>
@@ -6420,7 +6420,7 @@ public sealed partial class Session
     public JsonNode? Last(JsonNode? collection) =>
         InvokeBuiltin("last", 1, [collection]);
 
-    /// <summary>Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.</summary>
+    /// <summary>Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.</summary>
     /// <remarks>
     /// <para>BioLang: <c>layered_plot(table, opts?) -&gt; Str (SVG) | Record</c></para>
     /// <code>
@@ -7592,7 +7592,7 @@ public sealed partial class Session
     public long N50(JsonNode? lengths) =>
         ReturnType.Int("n50", InvokeBuiltin("n50", 1, [lengths]));
 
-    /// <summary>Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber &amp; Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().</summary>
+    /// <summary>Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber &amp; Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as DESeq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().</summary>
     /// <remarks>
     /// <para>BioLang: <c>nb_fit(counts, design, options?) → Record</c></para>
     /// <code>
@@ -11364,7 +11364,7 @@ public sealed partial class Session
     public Table SecondaryStructure(JsonNode? atoms) =>
         ReturnType.Table("secondary_structure", InvokeBuiltin("secondary_structure", 1, [atoms]));
 
-    /// <summary>Keep the named columns, in the order given.</summary>
+    /// <summary>Keep the named columns, in the order given, named one by one or in one list.</summary>
     /// <remarks>
     /// <para>BioLang: <c>select(table, cols...) → Table</c></para>
     /// </remarks>
@@ -12952,7 +12952,7 @@ public sealed partial class Session
     public JsonNode? SymmetricDifference(JsonNode? set1, JsonNode? set2) =>
         InvokeBuiltin("symmetric_difference", 2, [set1, set2]);
 
-    /// <summary>Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.</summary>
+    /// <summary>Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.</summary>
     /// <remarks>
     /// <para>BioLang: <c>table(records) → Table</c></para>
     /// <code>
@@ -13352,7 +13352,7 @@ public sealed partial class Session
     public string ToStringBuiltin(JsonNode? value) =>
         ReturnType.Str("to_string", InvokeBuiltin("to_string", 1, [value]));
 
-    /// <summary>Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.</summary>
+    /// <summary>Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.</summary>
     /// <remarks>
     /// <para>BioLang: <c>to_table(records) → Table</c></para>
     /// </remarks>

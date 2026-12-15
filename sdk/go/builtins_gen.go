@@ -1871,7 +1871,7 @@ func (s *Session) Cor(list1 any, list2 any) (float64, error) {
 	return asFloat("cor")(s.Call("cor", list1, list2))
 }
 
-// CorMatrix calls the BioLang builtin cor_matrix. Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix.
+// CorMatrix calls the BioLang builtin cor_matrix. Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides.
 //
 //	cor_matrix(matrix) → Matrix
 func (s *Session) CorMatrix(matrix any) (any, error) {
@@ -1959,7 +1959,7 @@ func (s *Session) CountWhere(collection any, field any, op any, value any) (int6
 	return asInt("count_where")(s.Call("count_where", collection, field, op, value))
 }
 
-// CovMatrix calls the BioLang builtin cov_matrix. Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix.
+// CovMatrix calls the BioLang builtin cov_matrix. Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides.
 //
 //	cov_matrix(matrix) → Matrix
 func (s *Session) CovMatrix(matrix any) (any, error) {
@@ -5655,7 +5655,7 @@ func (s *Session) Last(collection any) (any, error) {
 	return s.Call("last", collection)
 }
 
-// LayeredPlot calls the BioLang builtin layered_plot. Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
+// LayeredPlot calls the BioLang builtin layered_plot. Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
 //
 //	layered_plot(table, opts?) -> Str (SVG) | Record
 //
@@ -6682,7 +6682,7 @@ func (s *Session) N50(lengths any) (int64, error) {
 	return asInt("n50")(s.Call("n50", lengths))
 }
 
-// NbFit calls the BioLang builtin nb_fit. Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
+// NbFit calls the BioLang builtin nb_fit. Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as DESeq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
 //
 //	nb_fit(counts, design, options?) → Record
 //
@@ -10047,7 +10047,7 @@ func (s *Session) SecondaryStructure(atoms any) (Table, error) {
 	return asTable("secondary_structure")(s.Call("secondary_structure", atoms))
 }
 
-// Select calls the BioLang builtin select. Keep the named columns, in the order given.
+// Select calls the BioLang builtin select. Keep the named columns, in the order given, named one by one or in one list.
 //
 //	select(table, cols...) → Table
 //
@@ -11520,7 +11520,7 @@ func (s *Session) SymmetricDifference(set1 any, set2 any) (any, error) {
 	return s.Call("symmetric_difference", set1, set2)
 }
 
-// Table calls the BioLang builtin table. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
+// Table calls the BioLang builtin table. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.
 //
 //	table(records) → Table
 //
@@ -11873,7 +11873,7 @@ func (s *Session) ToString(value any) (string, error) {
 	return asStr("to_string")(s.Call("to_string", value))
 }
 
-// ToTable calls the BioLang builtin to_table. Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
+// ToTable calls the BioLang builtin to_table. Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.
 //
 //	to_table(records) → Table
 //

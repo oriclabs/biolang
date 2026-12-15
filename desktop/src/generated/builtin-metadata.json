@@ -3427,7 +3427,7 @@
       "name": "cor_matrix",
       "signature": "cor_matrix(matrix) → Matrix",
       "category": "matrix",
-      "summary": "Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix.",
+      "summary": "Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides.",
       "parameters": [
         "matrix"
       ],
@@ -3607,7 +3607,7 @@
       "name": "cov_matrix",
       "signature": "cov_matrix(matrix) → Matrix",
       "category": "matrix",
-      "summary": "Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix.",
+      "summary": "Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides.",
       "parameters": [
         "matrix"
       ],
@@ -10456,7 +10456,7 @@
       "name": "layered_plot",
       "signature": "layered_plot(table, opts?) -> Str (SVG) | Record",
       "category": "plot",
-      "summary": "Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.",
+      "summary": "Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale \"log10\" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.",
       "parameters": [
         "table",
         "opts?"
@@ -12357,7 +12357,7 @@
       "name": "nb_fit",
       "signature": "nb_fit(counts, design, options?) → Record",
       "category": "bio",
-      "summary": "Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones (nil for a gene without counts), replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().",
+      "summary": "Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend \"parametric\" or \"mean\", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as DESeq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().",
       "parameters": [
         "counts",
         "design",
@@ -18380,7 +18380,7 @@
       "name": "select",
       "signature": "select(table, cols...) → Table",
       "category": "table",
-      "summary": "Keep the named columns, in the order given.",
+      "summary": "Keep the named columns, in the order given, named one by one or in one list.",
       "parameters": [
         "table",
         "cols..."
@@ -20765,7 +20765,7 @@
       "name": "table",
       "signature": "table(records) → Table",
       "category": "table",
-      "summary": "Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.",
+      "summary": "Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.",
       "parameters": [
         "records"
       ],
@@ -21426,7 +21426,7 @@
       "name": "to_table",
       "signature": "to_table(records) → Table",
       "category": "table",
-      "summary": "Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.",
+      "summary": "Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.",
       "parameters": [
         "records"
       ],

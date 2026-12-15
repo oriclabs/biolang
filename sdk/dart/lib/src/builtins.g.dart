@@ -1905,7 +1905,7 @@ extension SessionBuiltins on Session {
   double cor(Object? list1, Object? list2) =>
       _float(this, 'cor', 2, [list1, list2]);
 
-  /// Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix.
+  /// Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides.
   ///
   /// BioLang: `cor_matrix(matrix) → Matrix`
   Object? corMatrix(Object? matrix) => _invoke(this, 'cor_matrix', 1, [matrix]);
@@ -1984,7 +1984,7 @@ extension SessionBuiltins on Session {
   ) =>
       _int(this, 'count_where', 4, [collection, field, op, value]);
 
-  /// Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix.
+  /// Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides.
   ///
   /// BioLang: `cov_matrix(matrix) → Matrix`
   Object? covMatrix(Object? matrix) => _invoke(this, 'cov_matrix', 1, [matrix]);
@@ -5419,7 +5419,7 @@ extension SessionBuiltins on Session {
   /// BioLang: `last(collection) → Value`
   Object? last(Object? collection) => _invoke(this, 'last', 1, [collection]);
 
-  /// Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by \`name_col\` or a column such as sample or gene, when there are up to 1000 (\`names\` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
+  /// Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by \`name_col\` or a column such as sample or gene, when there are up to 1000 (\`names\` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
   ///
   /// BioLang: `layered_plot(table, opts?) -> Str (SVG) | Record`
   ///
@@ -6390,7 +6390,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Int as `int`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   int n50(Object? lengths) => _int(this, 'n50', 1, [lengths]);
 
-  /// Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
+  /// Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as DESeq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
   ///
   /// BioLang: `nb_fit(counts, design, options?) → Record`
   ///
@@ -9579,7 +9579,7 @@ extension SessionBuiltins on Session {
   BlTable secondaryStructure(Object? atoms) =>
       _table(this, 'secondary_structure', 1, [atoms]);
 
-  /// Keep the named columns, in the order given.
+  /// Keep the named columns, in the order given, named one by one or in one list.
   ///
   /// BioLang: `select(table, cols...) → Table`
   ///
@@ -10995,7 +10995,7 @@ extension SessionBuiltins on Session {
   Object? symmetricDifference(Object? set1, Object? set2) =>
       _invoke(this, 'symmetric_difference', 2, [set1, set2]);
 
-  /// Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
+  /// Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.
   ///
   /// BioLang: `table(records) → Table`
   ///
@@ -11302,7 +11302,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String toStringBuiltin(Object? value) => _str(this, 'to_string', 1, [value]);
 
-  /// Alias of \`table\`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
+  /// Alias of \`table\`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.
   ///
   /// BioLang: `to_table(records) → Table`
   ///

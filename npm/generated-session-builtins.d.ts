@@ -1070,7 +1070,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "cor"(list1: unknown, list2: unknown): number;
   /**
-   * Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix.
+   * Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides.
    * BioLang: `cor_matrix(matrix) → Matrix`
    * @category matrix
    */
@@ -1130,7 +1130,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "countWhere"(collection: unknown, field: unknown, op: unknown, value: unknown): number | bigint;
   /**
-   * Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix.
+   * Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides.
    * BioLang: `cov_matrix(matrix) → Matrix`
    * @category matrix
    */
@@ -3332,7 +3332,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "last"(collection: unknown): BioJsValue;
   /**
-   * Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
+   * Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
    * BioLang: `layered_plot(table, opts?) -> Str (SVG) | Record`
    * @category plot
    * @example let t = table([{treatment: "A", response: 2.0}, {treatment: "A", response: 3.0}, {treatment: "B", response: 5.0}]) layered_plot(t, {x: "treatment", y: "response", color_by: "treatment", layers: [{geom: "jitter", alpha: 0.3}, {geom: "boxplot", fill: "none", outliers: false}]})
@@ -3961,7 +3961,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "n50"(lengths: unknown): number | bigint;
   /**
-   * Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
+   * Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as DESeq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
    * BioLang: `nb_fit(counts, design, options?) → Record`
    * @category bio
    * @example let fit = nb_fit(counts, model_matrix(samples, "~ batch + group", {rows: "sample"}))
@@ -5883,7 +5883,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "secondaryStructure"(atoms: unknown): BioTableValue | BioValueHandle;
   /**
-   * Keep the named columns, in the order given.
+   * Keep the named columns, in the order given, named one by one or in one list.
    * BioLang: `select(table, cols...) → Table`
    * @category table
    */
@@ -6646,7 +6646,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "symmetricDifference"(set1: unknown, set2: unknown): Set<BioJsValue> | BioValueHandle;
   /**
-   * Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
+   * Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.
    * BioLang: `table(records) → Table`
    * @category table
    * @example table([{a: 1, b: 2}, {a: 3, b: 4}])  # → Table
@@ -6848,7 +6848,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "toString"(value: unknown): string;
   /**
-   * Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
+   * Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.
    * BioLang: `to_table(records) → Table`
    * @category table
    */
