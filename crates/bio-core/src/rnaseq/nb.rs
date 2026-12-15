@@ -690,10 +690,28 @@ fn gene_dispersions(
         let dispersion = if let Some(given) = given {
             given[rows[at]].clamp(MIN_DISPERSION, highest)
         } else if varies {
-            problem
+            let found = problem
                 .climb(start, highest)
                 .exp()
-                .clamp(MIN_DISPERSION, highest)
+                .clamp(MIN_DISPERSION, highest);
+            // DESeq2 keeps its first estimate when the search raises the
+            // adjusted likelihood by less than a millionth of its size there,
+            // the size taken without the terms that do not involve the
+            // dispersion (sum of k log mu and of log k!). Seen in its results
+            // for 435 of 436 genes of GSE96870; for counts in the thousands
+            // that keeps estimates a few per cent from the peak.
+            let size = problem.adjusted(start.ln())
+                - k.iter()
+                    .zip(&mu)
+                    .filter(|(k, _)| **k > 0.0)
+                    .map(|(k, mu)| k * mu.ln())
+                    .sum::<f64>();
+            let gain = problem.adjusted(found.ln()) - problem.adjusted(start.ln());
+            if gain < size.abs() * 1e-6 {
+                start
+            } else {
+                found
+            }
         } else {
             MIN_DISPERSION
         };
@@ -2141,6 +2159,56 @@ mod tests {
             assert!((found - peak).abs() < 1e-11, "{found} {peak}");
             let slope = problem.slope(peak - 0.3);
             assert!((slope - slope_before).abs() < 1e-11, "{slope}");
+        }
+    }
+
+    /// DESeq2 1.50 on GSE96870 (~ sex + time, not one mean per group):
+    /// Xkr4's search gains less than a millionth, so its estimate stays at
+    /// the start, 2% from the peak; Asl's moves to the peak.
+    #[test]
+    fn a_search_that_gains_almost_nothing_keeps_its_start() {
+        let s = [
+            0.90943423278295288, 0.85661293213471712, 1.04231553255237253, 1.10654003480375818,
+            1.11850773992812891, 1.01604922404809250, 0.97923049726772304, 0.91496248071754505,
+            0.93106535521518397, 1.21708476146004552, 1.08336207285465380, 0.92911293542014739,
+            0.93508090347795636, 1.15448814920235687, 1.00028994216285860, 1.13436937621577805,
+            0.87557575895040862, 1.04345219708651360, 1.13368301343297762, 0.88496926427091327,
+            0.93412555204917758, 1.00793737315610210,
+        ];
+        let groups = [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5];
+        let x = groups
+            .iter()
+            .flat_map(|g| {
+                // sexMale, timeDay4, timeDay8 for Female/Male at Day0, 4, 8.
+                let (male, day) = (g % 2, g / 2);
+                [1.0, male as f64, (day == 1) as u8 as f64, (day == 2) as u8 as f64]
+            })
+            .collect();
+        let design = Design {
+            samples: 22,
+            coefficients: 4,
+            x,
+        };
+        let xkr4 = [
+            2410., 2159., 2275., 1910., 2235., 1881., 1771., 1980., 1779., 1890., 2315., 1977.,
+            1528., 2584., 1645., 1891., 1757., 1837., 1723., 1945., 1644., 1585.,
+        ];
+        let asl = [
+            361., 400., 494., 541., 535., 481., 473., 586., 586., 803., 748., 626., 597., 666.,
+            576., 1170., 836., 937., 1192., 988., 938., 1035.,
+        ];
+        let counts = Counts {
+            genes: 2,
+            samples: 22,
+            values: xkr4.iter().chain(&asl).copied().collect(),
+        };
+        let run = Run {
+            threads: 1,
+            stop: &|| false,
+        };
+        let (found, _) = gene_dispersions(&counts, &s, &design, &[0, 1], None, &run).unwrap();
+        for (found, r, close) in [(found[0], 0.023054345028920332, 1e-9), (found[1], 0.0033360157096566294, 1e-3)] {
+            assert!((found / r - 1.0).abs() < close, "{found} {r}");
         }
     }
 

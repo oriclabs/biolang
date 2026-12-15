@@ -172,6 +172,13 @@ them:
 
 ### Changed
 
+- `nb_fit()` keeps a gene's first dispersion estimate when the search for the
+  peak raises the adjusted likelihood by less than a millionth of its size, as
+  DESeq2 does. For counts in the thousands this leaves estimates a few per cent
+  from the peak. With a design that is not one mean per group (`~ sex + time`
+  on GSE96870), the test's counts of genes up, down and filtered are now
+  DESeq2's exactly; before, 4255 genes were filtered for low counts instead of
+  3723. `vst()` moves by the same small amount.
 - A linear axis of `layered_plot()` is marked where ggplot marks it: by the
   extended algorithm of Talbot, Lin and Hanrahan, so bars to 125 are marked at
   0, 40, 80 and 120. Tick labels are grey, as ggplot's.
