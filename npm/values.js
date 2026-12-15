@@ -125,6 +125,7 @@ export class BioEnumValue {
 export class BioValueHandle {
   #host;
   #disposed = false;
+  #copied = new Map();
 
   constructor(descriptor, host) {
     this.session = descriptor.session;
@@ -154,15 +155,23 @@ export class BioValueHandle {
   get rowNames() { return this.valueType === "Matrix" ? this.#whole("row_names") : this.field("rowNames"); }
   get columnNames() { return this.valueType === "Matrix" ? this.#whole("col_names") : this.field("columnNames"); }
 
-  /** A field copied whole, also when it is so long that it comes as a handle itself. */
+  /**
+   * A field copied whole, also when it is so long that it comes as a handle itself. It is copied once and the
+   * same array given after, as a small matrix gives its own: `m.rowNames[i]` in a loop stays cheap.
+   */
   #whole(name) {
+    if (this.#copied.has(name)) return this.#copied.get(name);
     const values = this.field(name);
-    if (!(values instanceof BioValueHandle)) return values;
-    try {
-      return values.page({ limit: values.length });
-    } finally {
-      values.dispose();
+    let whole = values;
+    if (values instanceof BioValueHandle) {
+      try {
+        whole = values.page({ limit: values.length });
+      } finally {
+        values.dispose();
+      }
     }
+    this.#copied.set(name, whole);
+    return whole;
   }
 
   /** The rows of a matrix as arrays of numbers, as `toArrays()` of a small matrix gives. */

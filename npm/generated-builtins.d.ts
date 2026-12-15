@@ -938,6 +938,8 @@ declare const intersection: BioBuiltin;
 export { intersection };
 declare const interval: BioBuiltin;
 export { interval };
+declare const interval_membership: BioBuiltin;
+export { interval_membership };
 declare const interval_overlap: BioBuiltin;
 export { interval_overlap };
 declare const interval_tree: BioBuiltin;

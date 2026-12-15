@@ -463,6 +463,8 @@ test("a matrix reads the same whether it is small or held as a handle", async (c
   const tall = bl.evalValue('matrix_from_table(range(0, 3000) |> map(|i| {x: float(i)}) |> to_table(), ["x"])', { maximumInlineBytes: 1 });
   assert.equal(tall.toArrays().length, 3000);
   assert.equal(tall.columnNames[0], "x");
+  // Copied once: a loop over the names does not copy them again each time.
+  assert.equal(tall.rowNames, tall.rowNames);
   const list = bl.evalValue("range(0, 2500)", { maximumInlineBytes: 1 });
   assert.throws(() => list.toArrays(), /needs a Matrix/);
 });

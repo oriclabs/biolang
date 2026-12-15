@@ -57,6 +57,18 @@ pub(crate) fn hue_palette(count: usize) -> Vec<String> {
         .collect()
 }
 
+/// Text in the order R's sort() and factor() give it in an English locale:
+/// letters regardless of case (cKO before WT), a lower-case letter before its
+/// capital when that is all that differs. ggplot's groups and pheatmap's
+/// annotations take their colours in this order.
+pub(crate) fn r_text_order(values: &mut [String]) {
+    values.sort_by(|a, b| {
+        a.to_lowercase()
+            .cmp(&b.to_lowercase())
+            .then_with(|| b.cmp(a))
+    });
+}
+
 /// CIE-LUV to sRGB, matching R's `hcl()` including its out-of-gamut clamp.
 fn luv_to_hex(lightness: f64, u_star: f64, v_star: f64) -> String {
     const WHITE_X: f64 = 95.047;

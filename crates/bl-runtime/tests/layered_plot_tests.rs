@@ -422,3 +422,408 @@ fn expand_widens_given_limits_as_ggplot_does() {
         "{wide:?}"
     );
 }
+
+fn samples() -> Value {
+    let rows = [
+        ("a", 2.0, "g1"),
+        ("a", 3.0, "g2"),
+        ("b", -1.0, "g1"),
+        ("c", 125.130950, "g2"),
+    ];
+    Value::Table(Table::new(
+        vec!["sample".into(), "reads".into(), "antibody".into()],
+        rows.iter()
+            .map(|(s, r, a)| vec![value(json!(s)), value(json!(r)), value(json!(a))])
+            .collect(),
+    ))
+}
+fn bars(o: Json) -> Result<Value, String> {
+    let mut all = json!({"x":"sample","y":"reads"});
+    all.as_object_mut()
+        .unwrap()
+        .extend(o.as_object().unwrap().clone());
+    call_plot_builtin("layered_plot", vec![samples(), value(all)]).map_err(|e| e.to_string())
+}
+fn bars_svg(o: Json) -> String {
+    match bars(o).unwrap() {
+        Value::Str(s) => s,
+        _ => panic!("expected SVG"),
+    }
+}
+
+#[test]
+fn col_bars_stack_from_zero_as_ggplot_does() {
+    let d = bars(json!({"format":"data","layers":[{"geom":"col","fill_by":"antibody"}]})).unwrap();
+    let layer = &items(field(&items(field(&d, "panels"))[0], "layers"))[0];
+    let got: Vec<(f64, f64, f64)> = items(field(layer, "bars"))
+        .iter()
+        .map(|b| {
+            let n = |k| field(b, k).as_float().unwrap();
+            (n("x"), n("ymin"), n("ymax"))
+        })
+        .collect();
+    // In a, the last group of the legend at the bottom: g2 from 0 to 3, then g1
+    // from 3 to 5. A negative value hangs down from zero.
+    assert_eq!(
+        got,
+        vec![
+            (0., 0., 3.),
+            (0., 3., 5.),
+            (1., 0., -1.),
+            (2., 0., 125.13095)
+        ]
+    );
+    // The scale reaches the stacks and zero, padded by 5% on each side.
+    let y: Vec<f64> = items(field(&d, "y_domain"))
+        .iter()
+        .map(|v| v.as_float().unwrap())
+        .collect();
+    let span = 125.13095 + 1.;
+    assert!(
+        (y[0] - (-1. - 0.05 * span)).abs() < 1e-9
+            && (y[1] - (125.13095 + 0.05 * span)).abs() < 1e-9,
+        "{y:?}"
+    );
+    // Bars need categories and a linear axis.
+    assert!(bars(json!({"layers":[{"geom":"col"}],"y_scale":"log10"})).is_err());
+    assert!(call_plot_builtin(
+        "layered_plot",
+        vec![
+            table(),
+            value(
+                json!({"x":"dose","y":"response","x_type":"continuous","layers":[{"geom":"col"}]})
+            )
+        ]
+    )
+    .is_err());
+}
+
+#[test]
+fn breaks_follow_ggplots_extended_algorithm() {
+    // ggplot puts 0, 40, 80, 120 under bars of 0 to 125, where evenly nice steps
+    // would give 0, 50, 100.
+    let svg = bars_svg(json!({"layers":[{"geom":"col"}]}));
+    for label in [">0<", ">40<", ">80<", ">120<"] {
+        assert!(svg.contains(label), "missing {label}");
+    }
+    assert!(!svg.contains(">50<") && !svg.contains(">100<"));
+}
+
+#[test]
+fn hline_and_vline_cross_the_panel_dashed_and_count_in_the_range() {
+    let d = bars(
+        json!({"format":"data","layers":[{"geom":"col"},{"geom":"hline","yintercept":[200]}]}),
+    )
+    .unwrap();
+    let top = items(field(&d, "y_domain"))[1].as_float().unwrap();
+    assert!(top > 200., "the line at 200 is inside the scale: {top}");
+    let svg = bars_svg(
+        json!({"layers":[{"geom":"col"},{"geom":"hline","yintercept":20,"linetype":"dashed","linewidth":1.5}]}),
+    );
+    assert!(
+        svg.contains("stroke-dasharray='6,6'"),
+        "dashes four line widths long"
+    );
+    assert!(svg.contains("data-layer='reference'"));
+    let vertical = call_plot_builtin(
+        "layered_plot",
+        vec![table(), value(json!({"x":"dose","y":"response","layers":[{"geom":"point"},{"geom":"vline","xintercept":30,"linetype":"dotted"}]}))],
+    )
+    .unwrap();
+    let Value::Str(vertical) = vertical else {
+        panic!("expected SVG")
+    };
+    assert!(
+        vertical.contains("stroke-dasharray='1.5,4.5'"),
+        "ggplot's 0.5 mm line, 1.5 px, by default"
+    );
+    // One fixed colour, a value to cross at, a known line type, numeric x for a vline.
+    assert!(
+        bars(json!({"layers":[{"geom":"hline","yintercept":1,"color_by":"antibody"}]})).is_err()
+    );
+    assert!(bars(json!({"layers":[{"geom":"hline"}]})).is_err());
+    assert!(bars(json!({"layers":[{"geom":"hline","yintercept":1,"linetype":"wavy"}]})).is_err());
+    assert!(bars(json!({"layers":[{"geom":"vline","xintercept":1}]})).is_err());
+}
+
+#[test]
+fn flip_lays_the_categories_up_the_left_side() {
+    let upright = bars_svg(json!({"layers":[{"geom":"col"}]}));
+    let flipped = bars_svg(json!({"flip":true,"layers":[{"geom":"col"}]}));
+    let label = |svg: &str| {
+        let at = svg.find(">a</text>").unwrap();
+        let start = svg[..at].rfind("<text").unwrap();
+        svg[start..at].to_string()
+    };
+    assert!(label(&upright).contains("text-anchor='middle'"));
+    assert!(label(&flipped).contains("text-anchor='end'"));
+    // The longest bar is wide when flipped and tall when not.
+    let biggest = |svg: &str| -> (f64, f64) {
+        svg.match_indices("<rect x=")
+            .filter_map(|(i, _)| {
+                let tag = &svg[i..i + svg[i..].find('>').unwrap()];
+                let n = |k: &str| -> f64 {
+                    let j = tag.find(&format!("{k}='")).unwrap() + k.len() + 2;
+                    tag[j..j + tag[j..].find('\'').unwrap()].parse().unwrap()
+                };
+                tag.contains("fill='#595959'")
+                    .then(|| (n("width"), n("height")))
+            })
+            .fold((0., 0.), |a, b| if b.0 * b.1 > a.0 * a.1 { b } else { a })
+    };
+    let (w, h) = biggest(&flipped);
+    assert!(w > h, "{w} x {h}");
+    let (w, h) = biggest(&upright);
+    assert!(h > w, "{w} x {h}");
+}
+
+#[test]
+fn titles_can_be_centred_and_legends_renamed() {
+    let svg = bars_svg(
+        json!({"title":"Total reads","title_align":"center","legend_title":"Antibody",
+        "legend_title_align":"center","layers":[{"geom":"col","fill_by":"antibody"}]}),
+    );
+    let title = svg.find(">Total reads<").unwrap();
+    assert!(svg[svg[..title].rfind("<text").unwrap()..title].contains("text-anchor='middle'"));
+    assert!(svg.contains(">Antibody<") && !svg.contains(">antibody<"));
+    let named = bars_svg(
+        json!({"legend_title":{"antibody":"Target"},"layers":[{"geom":"col","fill_by":"antibody"}]}),
+    );
+    assert!(named.contains(">Target<"));
+    assert!(bars(json!({"title":"t","title_align":"right"})).is_err());
+}
+
+#[test]
+fn tick_labels_share_their_decimals_as_rs_do() {
+    let t = Value::Table(Table::new(
+        vec!["sample".into(), "nsc".into()],
+        [("a", 1.46), ("b", 1.58), ("c", 1.39)]
+            .iter()
+            .map(|(s, v)| vec![value(json!(s)), value(json!(v))])
+            .collect(),
+    ));
+    let Value::Str(svg) = call_plot_builtin(
+        "layered_plot",
+        vec![
+            t,
+            value(json!({"x":"sample","y":"nsc","layers":[{"geom":"col"}]})),
+        ],
+    )
+    .unwrap() else {
+        panic!("expected SVG")
+    };
+    for label in [">0.0<", ">0.5<", ">1.0<", ">1.5<"] {
+        assert!(svg.contains(label), "missing {label}");
+    }
+    assert!(!svg.contains(">1<"));
+}
+
+fn peaks() -> Value {
+    // Enrichment of three replicates, as lesson 02b of the peak course plots it.
+    let mut rows = vec![];
+    for (rep, values) in [
+        ("rep1", vec![9.0_f64, 3.0, 6.0, 1.0]),
+        ("rep2", vec![8.0, 2.0, 5.0]),
+        ("rep3", vec![7.0, 4.0]),
+    ] {
+        let mut sorted = values.clone();
+        sorted.sort_by(|a, b| b.total_cmp(a));
+        for v in values {
+            let rank = sorted.iter().position(|s| *s == v).unwrap() + 1;
+            let genotype = if rep == "rep3" { "cKO" } else { "WT" };
+            rows.push(vec![
+                value(json!(rep)),
+                value(json!(rank)),
+                value(json!(v)),
+                value(json!(genotype)),
+            ]);
+        }
+    }
+    Value::Table(Table::new(
+        vec![
+            "reps".into(),
+            "rank".into(),
+            "enrichment".into(),
+            "genotype".into(),
+        ],
+        rows,
+    ))
+}
+fn peak_plot(o: Json) -> Result<Value, String> {
+    call_plot_builtin("layered_plot", vec![peaks(), value(o)]).map_err(|e| e.to_string())
+}
+fn peak_svg(o: Json) -> String {
+    match peak_plot(o).unwrap() {
+        Value::Str(s) => s,
+        _ => panic!("expected SVG"),
+    }
+}
+fn layer_bars(d: &Value, layer: usize) -> Vec<(f64, f64, f64, f64)> {
+    let panel = &items(field(d, "panels"))[0];
+    items(field(&items(field(panel, "layers"))[layer], "bars"))
+        .iter()
+        .map(|b| {
+            let n = |k| field(b, k).as_float().unwrap();
+            (n("xmin"), n("xmax"), n("ymin"), n("ymax"))
+        })
+        .collect()
+}
+
+#[test]
+fn line_layers_join_each_group_in_order_of_x() {
+    let svg =
+        peak_svg(json!({"x":"rank","y":"enrichment","color_by":"reps","layers":[{"geom":"line"}]}));
+    let lines: Vec<&str> = svg.split("<polyline points='").skip(1).collect();
+    assert_eq!(lines.len(), 3, "one line per replicate");
+    for line in lines {
+        let xs: Vec<f64> = line[..line.find('\'').unwrap()]
+            .split(' ')
+            .step_by(2)
+            .map(|v| v.parse().unwrap())
+            .collect();
+        assert!(
+            xs.windows(2).all(|w| w[0] < w[1]),
+            "drawn left to right: {xs:?}"
+        );
+    }
+    assert!(svg.contains("stroke-width='1.5'"), "ggplot's 0.5 mm line");
+    assert!(svg.contains("fill='none'"));
+}
+
+#[test]
+fn histograms_count_into_ggplots_bins_and_stack_the_groups() {
+    let d = peak_plot(
+        json!({"x":"enrichment","fill_by":"genotype","format":"data",
+        "layers":[{"geom":"histogram","bins":9},{"geom":"vline","xintercept":4}]}),
+    )
+    .unwrap();
+    let bars = layer_bars(&d, 0);
+    // Values 1 to 9 in nine bins of width 1, the first centred on the smallest.
+    assert_eq!(bars.len(), 9);
+    assert!((bars[0].0 - 0.5).abs() < 1e-12 && (bars[0].1 - 1.5).abs() < 1e-12);
+    // At 4 the cKO count stacks on the WT one... in level order cKO then WT,
+    // so WT, the last, sits at the bottom as ggplot stacks it.
+    let at_four: Vec<_> = bars.iter().filter(|b| b.0 < 4. && b.1 > 4.).collect();
+    assert_eq!(at_four.len(), 1);
+    assert_eq!((at_four[0].2, at_four[0].3), (0., 1.));
+    // Each value lands in one bin; values on an edge go to the bin on the left.
+    let total: f64 = bars.iter().map(|b| b.3 - b.2).sum();
+    assert_eq!(total, 9.);
+    let y_domain = items(field(&d, "y_domain"));
+    assert!(
+        y_domain[0].as_float().unwrap() < 0.,
+        "counts start at zero, padded"
+    );
+    let svg = peak_svg(json!({"x":"enrichment","layers":[{"geom":"histogram"}]}));
+    assert!(svg.contains(">count<"), "the y title is the count");
+    assert!(svg.contains("fill='#595959'"), "ggplot's grey35 bars");
+    // y is the count, not a column; a histogram needs numeric x.
+    assert!(
+        peak_plot(json!({"x":"enrichment","y":"rank","layers":[{"geom":"histogram"}]})).is_err()
+    );
+    assert!(peak_plot(json!({"x":"enrichment","layers":[{"geom":"point"}]})).is_err());
+    assert!(peak_plot(json!({"x":"reps","layers":[{"geom":"histogram"}]})).is_err());
+    assert!(peak_plot(json!({"x":"enrichment","layers":[{"geom":"histogram","bins":0}]})).is_err());
+}
+
+#[test]
+fn bins_of_a_given_width_start_on_its_multiples() {
+    let d = peak_plot(json!({"x":"enrichment","format":"data",
+        "layers":[{"geom":"histogram","binwidth":2}]}))
+    .unwrap();
+    let bars = layer_bars(&d, 0);
+    assert!((bars[0].0 - 1.).abs() < 1e-12, "first edge {:?}", bars[0]);
+    assert_eq!(bars.iter().map(|b| b.3 - b.2).sum::<f64>(), 9.);
+}
+
+#[test]
+fn repelled_labels_leave_their_points_and_each_other() {
+    let t = Value::Table(Table::new(
+        vec!["x".into(), "y".into(), "name".into()],
+        [
+            (0.0, 0.0, "first_sample"),
+            (0.01, 0.0, "second_sample"),
+            (5.0, 5.0, "far"),
+        ]
+        .iter()
+        .map(|(x, y, n)| vec![value(json!(x)), value(json!(y)), value(json!(n))])
+        .collect(),
+    ));
+    let o = json!({"x":"x","y":"y","layers":[{"geom":"point"},{"geom":"text","label":"name","repel":true}]});
+    let Value::Str(svg) = call_plot_builtin("layered_plot", vec![t, value(o)]).unwrap() else {
+        panic!("expected SVG")
+    };
+    let place = |name: &str| {
+        let end = svg.find(&format!(">{name}</text>")).unwrap();
+        let tag = &svg[svg[..end].rfind("<text").unwrap()..end];
+        let n = |k: &str| {
+            let at = tag.find(&format!("{k}='")).unwrap() + k.len() + 2;
+            tag[at..at + tag[at..].find('\'').unwrap()]
+                .parse::<f64>()
+                .unwrap()
+        };
+        (n("x"), n("y"))
+    };
+    let (a, b) = (place("first_sample"), place("second_sample"));
+    assert!(
+        (a.1 - b.1).abs() >= 15.3,
+        "the two labels do not overlap: {a:?} {b:?}"
+    );
+    let points: Vec<&str> = svg.split("<circle").skip(1).collect();
+    assert_eq!(points.len(), 3);
+    assert!(peak_plot(json!({"x":"rank","y":"enrichment","layers":[{"geom":"text"}]})).is_err());
+}
+
+#[test]
+fn each_axis_can_widen_by_a_share_and_an_amount() {
+    let d = peak_plot(json!({"x":"rank","y":"enrichment","x_expand":[0.3, 0.3],"format":"data"}))
+        .unwrap();
+    let x = items(field(&d, "x_domain"));
+    // Ranks 1 to 4: 0.3 of the range and 0.3 more on each side.
+    assert!((x[0].as_float().unwrap() - (1. - 0.9 - 0.3)).abs() < 1e-12);
+    assert!((x[1].as_float().unwrap() - (4. + 0.9 + 0.3)).abs() < 1e-12);
+    let y = items(field(&d, "y_domain"));
+    assert!(
+        (y[0].as_float().unwrap() - (1. - 0.4)).abs() < 1e-12,
+        "y keeps 0.05"
+    );
+    assert!(peak_plot(json!({"x":"rank","y":"enrichment","x_expand":[0.3]})).is_err());
+    let svg = peak_svg(json!({"x":"rank","y":"enrichment","tick_size":15}));
+    assert!(svg.contains("font-size='15' fill='#4D4D4D'"));
+}
+
+#[test]
+fn groups_come_in_rs_order_whatever_their_case() {
+    let d = peak_plot(json!({"x":"rank","y":"enrichment","color_by":"genotype","format":"data"}))
+        .unwrap();
+    let Value::Str(svg) =
+        peak_plot(json!({"x":"rank","y":"enrichment","color_by":"genotype"})).unwrap()
+    else {
+        panic!("expected SVG")
+    };
+    // cKO before WT, as R's factor() and so ggplot order them.
+    assert!(svg.find(">cKO<").unwrap() < svg.find(">WT<").unwrap());
+    assert!(matches!(d, Value::Record(_)));
+}
+
+#[test]
+fn a_line_coloured_by_a_number_is_drawn_in_pieces() {
+    let pieces = |o: Json| svg(o).matches("<line x1=").count();
+    let plain = pieces(json!({"x":"dose","y":"response","layers":[{"geom":"line"}]}));
+    let coloured =
+        pieces(json!({"x":"dose","y":"response","color_by":"dose","layers":[{"geom":"line"}]}));
+    // 21 rows make 20 pieces, each in the colour of its first row.
+    assert_eq!(coloured - plain, 20);
+}
+
+#[test]
+fn numbers_as_categories_come_in_numeric_order() {
+    let out = svg(json!({"x":"dose","y":"response","x_type":"categorical"}));
+    // The numbers are floats here, written 2 or 2.0.
+    let at = |label: &str| {
+        out.find(&format!(">{label}<"))
+            .or_else(|| out.find(&format!(">{label}.0<")))
+            .unwrap()
+    };
+    assert!(at("2") < at("10"), "1, 2, ..., 10 as factor() orders them");
+}

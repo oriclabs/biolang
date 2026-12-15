@@ -48,6 +48,7 @@ pub(crate) use grid::legend_group_open;
 use grid::*;
 
 mod layered;
+pub(crate) use layered::extended_breaks;
 
 /// Render an SVG figure as PNG bytes, drawn at `scale` times its size, with
 /// the renderer `save_png()` uses. Native builds only.

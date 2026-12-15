@@ -659,3 +659,28 @@ fn given_gene_wise_estimates_are_shrunk_as_found_ones_are() {
     ));
     assert!(format!("{:?}", both.unwrap_err()).contains("not both"));
 }
+
+/// With nsub the curve comes from that many rows spanning the means, as
+/// DESeq2's vst() fits it; the rest of the transformation is the same.
+#[test]
+fn vst_can_fit_its_curve_to_rows_spanning_the_means() {
+    let all = run(&with_data("vst(counts) |> matrix_at(4, 0)")).unwrap();
+    let some = run(&with_data("vst(counts, {nsub: 40}) |> matrix_at(4, 0)")).unwrap();
+    let (all, some) = (number(&all), number(&some));
+    assert!(
+        all.is_finite() && some.is_finite() && all != some,
+        "{all} {some}"
+    );
+    for (code, says) in [
+        ("vst(counts, {nsub: 100000})", "fewer than the 100000"),
+        ("vst(counts, {nsub: 1})", "nsub must be a whole number"),
+        ("vst(counts, {nsub: 2.5})", "nsub must be a whole number"),
+        (
+            "vst(nb_fit(counts, design), {nsub: 40})",
+            "a fit already has its curve",
+        ),
+    ] {
+        let error = run(&with_data(code)).unwrap_err();
+        assert!(error.contains(says), "{code}: {error}");
+    }
+}

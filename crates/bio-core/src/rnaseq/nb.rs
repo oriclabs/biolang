@@ -789,6 +789,53 @@ fn dispersion_trend(means: &[f64], dispersions: &[f64], flat: bool) -> Trend {
     })
 }
 
+/// `n` rows spanning the range of mean normalised counts, as DESeq2's vst
+/// chooses the genes it fits its curve to: of the rows whose mean normalised
+/// count is above 5, in order of that mean, those at round(seq(1, rows, length.out
+/// = n)). Fitting the curve to these is much faster than to every row.
+pub fn spanning_rows(
+    counts: &Counts,
+    size_factors: &[f64],
+    n: usize,
+) -> Result<Vec<usize>, String> {
+    let means: Vec<f64> = (0..counts.genes)
+        .map(|g| mean(&normalised(counts.row(g), size_factors)))
+        .collect();
+    let mut kept: Vec<usize> = (0..counts.genes).filter(|&g| means[g] > 5.0).collect();
+    if n < 2 || kept.len() < n {
+        return Err(format!(
+            "{} rows have a mean normalised count above 5, fewer than the {n} asked for (at least 2); fit the curve to every row instead",
+            kept.len()
+        ));
+    }
+    kept.sort_by(|&a, &b| means[a].total_cmp(&means[b]));
+    let step = (kept.len() - 1) as f64 / (n - 1) as f64;
+    Ok((0..n)
+        .map(|k| {
+            let at = if k + 1 == n {
+                kept.len() as f64
+            } else {
+                1.0 + k as f64 * step
+            };
+            kept[at.round_ties_even() as usize - 1]
+        })
+        .collect())
+}
+
+impl Counts {
+    /// These rows only, in this order.
+    pub fn rows(&self, rows: &[usize]) -> Counts {
+        Counts {
+            genes: rows.len(),
+            samples: self.samples,
+            values: rows
+                .iter()
+                .flat_map(|&g| self.row(g).iter().copied())
+                .collect(),
+        }
+    }
+}
+
 /// The dispersion trend of the counts and the size factors, without fitting
 /// anything else.
 pub fn trend_only(
@@ -1970,6 +2017,27 @@ pub fn variance_stabilised(counts: &Counts, size_factors: &[f64], trend: Trend) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spanning_rows_are_deseq2s_choice_for_its_vst() {
+        // Rows with means 100 down to 1, in no order; those of 5 and less are
+        // left out, and of the 95 others R's round(seq(1, 95, length.out = 10))
+        // picks the 1st, 11th, 22nd, ..., in order of mean: means 6, 16, 27, ...
+        let means: Vec<f64> = (1..=100).map(|k| ((k * 37) % 100 + 1) as f64).collect();
+        let counts = Counts {
+            genes: 100,
+            samples: 2,
+            values: means.iter().flat_map(|&m| [m, m]).collect(),
+        };
+        let rows = spanning_rows(&counts, &[1.0, 1.0], 10).unwrap();
+        let picked: Vec<f64> = rows.iter().map(|&g| means[g]).collect();
+        assert_eq!(picked, [6., 16., 27., 37., 48., 58., 69., 79., 90., 100.]);
+        assert!(
+            spanning_rows(&counts, &[1.0, 1.0], 96).is_err(),
+            "only 95 rows are above 5"
+        );
+        assert_eq!(counts.rows(&rows[..2]).values, [6., 6., 16., 16.]);
+    }
 
     /// Counts that vary more than Poisson counts do, with an outlier here
     /// and there, from a fixed recipe.

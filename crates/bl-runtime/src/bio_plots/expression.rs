@@ -528,10 +528,10 @@ fn heatmap_column_annotations(
                 levels.push(value.clone());
             }
         }
-        // With ggplot's palette the levels take its colours in sorted order,
-        // as a factor's levels do, and as pca_plot gives them.
+        // With ggplot's palette the levels take its colours in R's order, as
+        // a factor's levels do, and as pca_plot gives them.
         if get_opt_str(opts, "palette", "").eq_ignore_ascii_case("ggplot") {
-            levels.sort();
+            crate::plot::r_text_order(&mut levels);
         }
         let configured = colour_options
             .and_then(|root| root.get(&name))

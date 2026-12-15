@@ -218,9 +218,9 @@ export class BioValueHandle {
   readonly disposed: boolean;
   /** The shape as [rows, columns] for a table or matrix; else null. */
   readonly shape: [number, number] | null;
-  /** Of a matrix, its row names, copied (null when it has none), as a small matrix has them; else the field rowNames. */
+  /** Of a matrix, its row names, copied once and the same array after (null when it has none), as a small matrix has them; else the field rowNames. */
   readonly rowNames: any;
-  /** Of a matrix, its column names, copied (null when it has none), as a small matrix has them; else the field columnNames. */
+  /** Of a matrix, its column names, copied once and the same array after (null when it has none), as a small matrix has them; else the field columnNames. */
   readonly columnNames: any;
   /**
    * The rows of a matrix as arrays of numbers, copied, as `toArrays()` of a
