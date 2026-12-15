@@ -358,6 +358,38 @@ pub(super) fn hierarchical_heatmap_tree(
     Ok(HeatmapTree { merges, order })
 }
 
+/// Turn each merge so the branch of the smaller weight comes first, a
+/// branch's weight being the mean of its two parts' weights, as R's
+/// reorder(dendrogram, weights, mean) does. Weights closer than `tie` are
+/// equal and keep their order: the means of rows scaled to mean 0 differ
+/// only by rounding, which would otherwise decide the turn and could differ
+/// from one computer to another.
+pub(super) fn reorder_heatmap_tree(tree: &mut HeatmapTree, weights: &[f64], tie: f64) {
+    let n = tree.order.len();
+    if n < 2 || weights.len() != n {
+        return;
+    }
+    let mut weight = weights.to_vec();
+    weight.resize(2 * n - 1, 0.0);
+    for (index, merge) in tree.merges.iter_mut().enumerate() {
+        if weight[merge.left] > weight[merge.right] + tie {
+            std::mem::swap(&mut merge.left, &mut merge.right);
+        }
+        weight[n + index] = 0.5 * (weight[merge.left] + weight[merge.right]);
+    }
+    fn leaves(node: usize, n: usize, merges: &[HeatmapMerge], out: &mut Vec<usize>) {
+        if node < n {
+            out.push(node);
+        } else {
+            leaves(merges[node - n].left, n, merges, out);
+            leaves(merges[node - n].right, n, merges, out);
+        }
+    }
+    let mut order = Vec::with_capacity(n);
+    leaves(2 * n - 2, n, &tree.merges, &mut order);
+    tree.order = order;
+}
+
 pub(super) fn draw_row_dendrogram(
     canvas: &mut SvgCanvas,
     tree: &HeatmapTree,
@@ -1475,6 +1507,43 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
     } else {
         None
     };
+    // ComplexHeatmap turns the branches of a tree it clustered itself so the
+    // rows with the higher means come first: reorder(dend, -rowMeans, mean).
+    let reorder = match opts.get("reorder") {
+        Some(Value::Bool(on)) => *on,
+        Some(_) => {
+            return Err(BioLangError::type_error(
+                "clustered_heatmap() reorder must be true or false",
+                None,
+            ))
+        }
+        None => {
+            get_opt_str(&opts, "style", "pheatmap").eq_ignore_ascii_case("complexheatmap")
+                && !matches!(distance, HeatmapDistance::Given)
+        }
+    };
+    if reorder {
+        let less_mean = |rows: &[Vec<f64>]| -> Vec<f64> {
+            rows.iter()
+                .map(|r| {
+                    let finite: Vec<f64> = r.iter().copied().filter(|v| v.is_finite()).collect();
+                    -(finite.iter().sum::<f64>() / finite.len().max(1) as f64)
+                })
+                .collect()
+        };
+        let largest = data
+            .iter()
+            .flatten()
+            .filter(|v| v.is_finite())
+            .fold(0.0_f64, |m, v| m.max(v.abs()));
+        let tie = 1e-12 * largest.max(f64::MIN_POSITIVE);
+        if let (Some(tree), None) = (&mut row_tree, frozen_row_order.as_ref()) {
+            reorder_heatmap_tree(tree, &less_mean(&data), tie);
+        }
+        if let (Some(tree), None) = (&mut column_tree, frozen_col_order.as_ref()) {
+            reorder_heatmap_tree(tree, &less_mean(&col_data), tie);
+        }
+    }
     if let (Some(tree), Some(order)) = (&mut row_tree, frozen_row_order.as_deref()) {
         tree.order = order.to_vec();
     }

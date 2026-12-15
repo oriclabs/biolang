@@ -33,7 +33,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   hexagons as geom_hex does, with the same cells and counts as hexbin,
   coloured by count on a log scale with `fill_scale: "log"`, and a layer can
   take its own table as `data`, as meanSdPlot draws its running median.
-- `clustered_heatmap` with `distance: "given"` clusters a matrix of distances by its own values, and `style: "complexheatmap"` draws ComplexHeatmap's layout: smooth colours between the listed ones, its colour bar and legends, and column annotations below the body with `annotation_side: "bottom"`. `dist_matrix` keeps the row names on both sides, as R's dist() does.
+- `clustered_heatmap` with `distance: "given"` clusters a matrix of distances by its own values, and `style: "complexheatmap"` draws ComplexHeatmap's layout: smooth colours between the listed ones, its colour bar and legends, and column annotations below the body with `annotation_side: "bottom"`. Its branches turn by the rows' and columns' means, as ComplexHeatmap's do. `dist_matrix` keeps the row names on both sides, as R's dist() does.
 - `layered_plot` counts and estimates as ggplot does: `{geom: "bar"}` counts
   the rows of each category (geom_bar), stacked by fill or colour, and
   `{geom: "density"}` draws a Gaussian kernel density estimate for each group

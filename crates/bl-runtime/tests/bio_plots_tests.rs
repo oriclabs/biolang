@@ -806,6 +806,76 @@ fn clustered_heatmap_draws_complexheatmap_layout() {
     assert!(call_bio_plots_builtin("clustered_heatmap", vec![line_distances(), opts]).is_err());
 }
 
+/// R 4.5.2 and ComplexHeatmap 2.26: Heatmap(m) orders the rows d c e b a f
+/// and the columns 1 3 2; hclust alone gives f a b e c d and 1 2 3.
+#[test]
+fn complexheatmap_style_turns_branches_by_their_means() {
+    let rows = [
+        [1.0, 2.0, 3.0],
+        [1.1, 2.1, 3.2],
+        [9.0, 8.0, 7.0],
+        [9.5, 8.0, 7.2],
+        [5.0, 5.0, 5.5],
+        [0.2, 0.1, 0.4],
+    ];
+    let m = || {
+        Value::Matrix(
+            Matrix {
+                data: rows.iter().flatten().copied().collect(),
+                nrow: 6,
+                ncol: 3,
+                row_names: Some(
+                    ["a", "b", "c", "d", "e", "f"]
+                        .iter()
+                        .map(|s| s.to_string())
+                        .collect(),
+                ),
+                col_names: Some(["1", "2", "3"].iter().map(|s| s.to_string()).collect()),
+                levels: None,
+            }
+            .into(),
+        )
+    };
+    let order = |style: &str| {
+        let opts = make_opts(vec![
+            ("format", Value::Str("data".into())),
+            ("order", Value::Str("hierarchical".into())),
+            ("linkage", Value::Str("complete".into())),
+            ("style", Value::Str(style.into())),
+        ]);
+        let Value::Record(r) =
+            call_bio_plots_builtin("clustered_heatmap", vec![m(), opts]).unwrap()
+        else {
+            panic!("expected a record")
+        };
+        let labels = |key: &str, at: &str| {
+            let Some(Value::Table(t)) = r.get(key) else {
+                panic!("no {key}")
+            };
+            let place = t.columns.iter().position(|c| c == at).unwrap();
+            let label = t.columns.iter().position(|c| c == "label").unwrap();
+            let mut rows: Vec<_> = t.rows.iter().collect();
+            rows.sort_by_key(|row| row[place].as_int().unwrap());
+            rows.iter()
+                .map(|row| row[label].to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        (
+            labels("rows", "display_row"),
+            labels("columns", "display_col"),
+        )
+    };
+    assert_eq!(
+        order("complexheatmap"),
+        ("d c e b a f".to_string(), "1 3 2".to_string())
+    );
+    assert_eq!(
+        order("pheatmap"),
+        ("f a b e c d".to_string(), "1 2 3".to_string())
+    );
+}
+
 #[test]
 fn test_clustered_heatmap_wrong_type() {
     let r = call_bio_plots_builtin("clustered_heatmap", vec![Value::Int(0)]);
