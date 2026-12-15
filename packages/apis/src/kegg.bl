@@ -1,0 +1,55 @@
+# KEGG REST API (https://www.kegg.jp/kegg/rest/keggapi.html).
+#
+# KEGG asks for about 3 requests a second; api_get spaces them. The address
+# can be changed with BIOLANG_KEGG_URL or the `kegg` key in
+# ~/.biolang/apis.yaml. Entries and queries go into the address as written,
+# as they did in BioLang 1.9.
+
+import "apis/src/common" as c
+
+fn base() { api_url("kegg", "https://rest.kegg.jp") }
+
+# One of KEGG's tab-separated lines as {id, description}: the text before
+# the first tab, and the rest.
+fn tab_entry(line) {
+    let tab = index_of(line, "\t")
+    if tab < 0 { return {id: line, description: ""} }
+    {id: slice(line, 0, tab), description: slice(line, tab + 1)}
+}
+
+# KEGG's tab-separated lines as entries; blank lines are skipped.
+fn tab_entries(text) {
+    lines(text) |> map(|raw| trim(raw)) |> filter(|line| line != "") |> map(|line| tab_entry(line))
+}
+
+# KEGG's link lines as {source, target}: the first two tab-separated fields.
+fn link_entries(text) {
+    let links = []
+    for raw in lines(text) {
+        let line = trim(raw)
+        if line != "" {
+            let parts = split(line, "\t")
+            if len(parts) >= 2 {
+                links = push(links, {source: parts[0], target: parts[1]})
+            }
+        }
+    }
+    links
+}
+
+fn get(entry) {
+    let entry = c.text(entry, "kegg_get")
+    api_get(base() + "/get/" + entry, {as: "text"})
+}
+
+fn find(db, query) {
+    let db = c.text(db, "kegg_find")
+    let query = c.text(query, "kegg_find")
+    tab_entries(api_get(base() + "/find/" + db + "/" + query, {as: "text"}))
+}
+
+fn link(target, source) {
+    let target = c.text(target, "kegg_link")
+    let source = c.text(source, "kegg_link")
+    link_entries(api_get(base() + "/link/" + target + "/" + source, {as: "text"}))
+}

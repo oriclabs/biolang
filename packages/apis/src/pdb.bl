@@ -117,12 +117,6 @@ fn search_body(query) {
     }
 }
 
-# RCSB answers a search with no hits with 204 and no body. api_post reads an
-# empty body as a JSON error, so that error is taken as "no hits".
-fn is_empty_answer(message, url) {
-    contains(message, f"parse error in {url}: EOF while parsing a value at line 1 column 0")
-}
-
 fn entry(id) {
     let id = upper(c.text(id, "pdb_entry"))
     let json = get_entry(id)
@@ -143,10 +137,8 @@ fn entry(id) {
 fn search(query) {
     let query = c.text(query, "pdb_search")
     let url = search_base()
-    let answer = try { api_post(url, search_body(query)) } catch e {
-        if !is_empty_answer(str(e), url) { error(str(e)) }
-        nil
-    }
+    # RCSB answers a search with no hits with 204 and no body: nil.
+    let answer = api_post(url, search_body(query), {allow_empty: true})
     if answer == nil { return [] }
     api_check(answer, "RCSB PDB", "search results", ["result_set"])
     let hits = if type(answer.result_set) == "List" { answer.result_set } else { [] }

@@ -1,0 +1,89 @@
+# STRING protein interactions (https://string-db.org/cgi/help).
+#
+# The address can be changed with BIOLANG_STRING_DB_URL or the `string_db`
+# key in ~/.biolang/apis.yaml.
+
+import "apis/src/common" as c
+
+fn base() { api_url("string_db", "https://string-db.org/api") }
+
+fn at(value, key) {
+    if type(value) == "Record" && has_key(value, key) { value[key] } else { nil }
+}
+
+fn text_or_empty(value) {
+    if type(value) == "Str" { value } else { "" }
+}
+
+# A JSON number as a Float, or `fallback` when it is not a number.
+fn number_or(value, fallback) {
+    let t = type(value)
+    if t == "Int" || t == "Float" { float(value) } else { fallback }
+}
+
+# A list of text, checked as BioLang 1.9 checked it.
+fn text_list(value, func) {
+    if type(value) != "List" {
+        error(f"{func}() requires List, got {type(value)}")
+    }
+    value
+}
+
+fn check_items(ids, func) {
+    for id in ids {
+        if type(id) != "Str" {
+            error(f"{func}() list items must be Str, got {type(id)}")
+        }
+    }
+    ids
+}
+
+# The query as BioLang 1.9 sent it: the identifiers as written, separated by
+# %0d (a carriage return), which is how STRING takes several.
+fn query_url(endpoint, ids, species) {
+    base() + "/json/" + endpoint + "?identifiers=" + join(ids, "%0d") + "&species=" + str(species)
+}
+
+fn checked_args(ids, species, func) {
+    let ids = text_list(ids, func)
+    let species = c.count(species, func)
+    {ids: check_items(ids, func), species: species}
+}
+
+fn interaction_records(answer) {
+    if type(answer) != "List" {
+        error("parse error in STRING network: expected array")
+    }
+    answer |> map(|item| {
+            protein_a: text_or_empty(at(item, "preferredName_A")),
+            protein_b: text_or_empty(at(item, "preferredName_B")),
+            score: number_or(at(item, "score"), 0.0)
+    })
+}
+
+fn enrichment_records(answer) {
+    if type(answer) != "List" {
+        error("parse error in STRING enrichment: expected array")
+    }
+    answer |> map(|item| {
+            let genes = at(item, "number_of_genes")
+            {
+                category: text_or_empty(at(item, "category")),
+                term: text_or_empty(at(item, "term")),
+                description: text_or_empty(at(item, "description")),
+                gene_count: if type(genes) == "Int" && genes >= 0 { genes } else { 0 },
+                p_value: number_or(at(item, "p_value"), 1.0),
+                fdr: number_or(at(item, "fdr"), 1.0)
+            }
+    })
+}
+
+fn network(ids, species) {
+    let a = checked_args(ids, species, "string_network")
+    interaction_records(api_get(query_url("network", a.ids, a.species)))
+}
+
+fn enrichment(ids, species) {
+    let a = checked_args(ids, species, "string_enrichment")
+    enrichment_records(api_get(query_url("enrichment", a.ids, a.species)))
+}

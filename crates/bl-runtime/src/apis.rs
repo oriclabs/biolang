@@ -577,7 +577,7 @@ fn query_text(value: &Value, func: &str, key: &str) -> Result<String> {
 
 /// `url` with the `query` record appended (keys in the record's order; nil values left out).
 fn url_with_query(url: &str, query: Option<&Value>, func: &str) -> Result<String> {
-    let Some(query) = query else {
+    let Some(query) = query.filter(|q| !matches!(q, Value::Nil)) else {
         return Ok(url.to_string());
     };
     let Value::Record(fields) = query else {
@@ -713,7 +713,12 @@ fn request_client(opts: Option<&RecordMap>, func: &str) -> Result<bl_apis::BaseC
 
 fn builtin_api_get(args: Vec<Value>) -> Result<Value> {
     let url = require_str(&args[0], "api_get")?;
-    let opts = api_options(&args, 1, "api_get", &["query", "headers", "as", "timeout"])?;
+    let opts = api_options(
+        &args,
+        1,
+        "api_get",
+        &["query", "headers", "as", "timeout", "not_found"],
+    )?;
     let url = url_with_query(url, opts.and_then(|o| o.get("query")), "api_get")?;
     let headers = header_pairs(opts.and_then(|o| o.get("headers")), "api_get")?;
     let pairs: Vec<(&str, &str)> = headers
@@ -723,17 +728,22 @@ fn builtin_api_get(args: Vec<Value>) -> Result<Value> {
     let kind = answer_kind(opts, "api_get", true)?;
     let label = format!("Fetching from {}", url_host(&url));
     let client = request_client(opts, "api_get")?;
-    match kind {
-        Answer::Json => {
-            let value = api_call(&label, || client.get_json_with_headers(&url, &pairs))?;
-            Ok(json_to_value(&value))
-        }
-        Answer::Text => Ok(Value::Str(api_call(&label, || {
-            client.get_text_with_headers(&url, &pairs)
-        })?)),
-        Answer::Fasta => Ok(Value::Str(api_call(&label, || {
-            client.get_text_as(&url, &pairs, bl_apis::client::TextKind::Fasta)
-        })?)),
+    // {not_found: value}: a 404 (the service has no such record) answers
+    // with that value instead of an error.
+    let not_found = opts.and_then(|o| o.get("not_found")).cloned();
+    let fetched: std::result::Result<Value, bl_apis::ApiError> =
+        with_progress(&label, || match kind {
+            Answer::Json => client
+                .get_json_with_headers(&url, &pairs)
+                .map(|value| json_to_value(&value)),
+            Answer::Text => client.get_text_with_headers(&url, &pairs).map(Value::Str),
+            Answer::Fasta => client
+                .get_text_as(&url, &pairs, bl_apis::client::TextKind::Fasta)
+                .map(Value::Str),
+        });
+    match (fetched, not_found) {
+        (Err(bl_apis::ApiError::Http { status: 404, .. }), Some(value)) => Ok(value),
+        (fetched, _) => fetched.map_err(api_err),
     }
 }
 
@@ -3449,6 +3459,14 @@ mod api_request_tests {
                 .to_string()
                 .contains("timeout must be a positive number of seconds"),
             "{error}"
+        );
+    }
+
+    #[test]
+    fn a_nil_query_adds_nothing() {
+        assert_eq!(
+            url_with_query("https://x.org/a", Some(&Value::Nil), "api_get").unwrap(),
+            "https://x.org/a"
         );
     }
 

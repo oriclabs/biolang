@@ -18,15 +18,6 @@ fn test_the_query_is_xml_with_filters_before_attributes() {
     assert contains(xml, "<Dataset name=\"hsapiens_gene_ensembl\" interface=\"default\"><Filter name=\"external_gene_name\" value=\"TP53,BRCA1\"/><Attribute name=\"ensembl_gene_id\"/><Attribute name=\"external_gene_name\"/></Dataset></Query>")
 }
 
-fn test_the_query_is_safe_in_a_url() {
-    let encoded = ens.url_encode(bm.query_xml("hsapiens_gene_ensembl", ["external_gene_name"], [["external_gene_name", "TP53,BRCA1,KRAS"]]))
-    assert !contains(encoded, "<")
-    assert !contains(encoded, ">")
-    assert !contains(encoded, " ")
-    assert contains(encoded, "TP53%2CBRCA1%2CKRAS")
-    assert contains(encoded, "%3CQuery+virtualSchemaName")
-}
-
 fn test_filters_that_are_not_pairs_are_skipped() {
     assert bm.filter_pairs([["a", "1"], "junk", ["only"], 5, ["b", "2", "extra"]], "biomart_query") == [["a", "1"], ["b", "2"]]
 }

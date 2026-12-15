@@ -19,6 +19,11 @@ import "apis/src/ensembl" as ensembl
 import "apis/src/ucsc" as ucsc
 import "apis/src/biomart" as biomart
 import "apis/src/pdb" as pdb
+import "apis/src/uniprot" as uniprot
+import "apis/src/go" as go
+import "apis/src/reactome" as reactome
+import "apis/src/string_db" as string_db
+import "apis/src/kegg" as kegg
 
 # ── NCBI ────────────────────────────────────────────────────────────────────
 ## Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.
@@ -114,3 +119,67 @@ fn pdb_sequence(pdb_id, entity_id)      { pdb.sequence(pdb_id, entity_id) }
 ## Returns one record per polymer entity of a PDB entry, {entity_id, description, entity_type, polymer_type, chains, sequence}, where chains lists the author chain IDs that are copies of it.
 ## -> List[Record]
 fn pdb_chains(pdb_id)                   { pdb.chains(pdb_id) }
+
+# ── UniProt ─────────────────────────────────────────────────────────────────
+## Searches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to `limit` (default 10) records {accession, name, organism, sequence_length, gene_names, function}.
+## -> List[Record]
+fn uniprot_search(query, limit = 10)    { uniprot.search(query, limit) }
+## Fetches a UniProtKB entry by accession (e.g. P04637) and returns its protein name, organism, sequence length, gene names and function text.
+## -> Record
+fn uniprot_entry(accession)             { uniprot.entry(accession) }
+## Fetches a UniProtKB entry by accession and returns it as FASTA text.
+## -> Str
+fn uniprot_fasta(accession)             { uniprot.fasta(accession) }
+## Returns the sequence features (domains, sites, regions, ...) of a UniProtKB entry as records {type, location, description}, location being a 1-based start..end string.
+## -> List[Record]
+fn uniprot_features(accession)          { uniprot.features(accession) }
+## Returns the GO cross-references of a UniProtKB entry as records {id, term, aspect}.
+## -> List[Record]
+fn uniprot_go(accession)                { uniprot.go(accession) }
+
+# ── Gene Ontology (QuickGO) ─────────────────────────────────────────────────
+## Looks up a GO term by ID (e.g. GO:0008150) in QuickGO and returns its name, aspect, definition and whether it is obsolete.
+## -> Record
+fn go_term(go_id)                       { go.term(go_id) }
+## Returns up to `limit` (default 25) QuickGO annotations for a gene product (UniProt accession, or a human symbol resolved to its reviewed UniProt entry) as records {go_id, go_name, aspect, evidence, gene_product_id}.
+## -> List[Record]
+fn go_annotations(gene, limit = 25)     { go.annotations(gene, limit) }
+## Returns the direct children of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+## -> List[Record]
+fn go_children(go_id)                   { go.children(go_id) }
+## Returns the direct parents of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+## -> List[Record]
+fn go_parents(go_id)                    { go.parents(go_id) }
+## Returns every ancestor of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+## -> List[Record]
+fn go_ancestors(go_id)                  { go.ancestors(go_id) }
+## Returns every descendant of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+## -> List[Record]
+fn go_descendants(go_id)                { go.descendants(go_id) }
+
+# ── Reactome ────────────────────────────────────────────────────────────────
+## Searches Reactome by text and returns records {id, name, schema_class, species}, with the highlight markup stripped from names.
+## -> List[Record]
+fn reactome_search(query)               { reactome.search(query) }
+## Returns the lowest-level Reactome pathways a gene (symbol, UniProt accession or Ensembl gene ID) maps to in a species (default Homo sapiens) as records {id, name, species}.
+## -> List[Record]
+fn reactome_pathways(gene, species = "Homo sapiens") { reactome.pathways(gene, species) }
+
+# ── STRING ──────────────────────────────────────────────────────────────────
+## Returns the STRING interactions among a list of protein identifiers for an NCBI taxon ID (e.g. 9606) as records {protein_a, protein_b, score}, score being the combined score from 0 to 1.
+## -> List[Record]
+fn string_network(ids, species)         { string_db.network(ids, species) }
+## Runs STRING functional enrichment on a list of protein identifiers for an NCBI taxon ID (e.g. 9606) and returns records {category, term, description, gene_count, p_value, fdr}.
+## -> List[Record]
+fn string_enrichment(ids, species)      { string_db.enrichment(ids, species) }
+
+# ── KEGG ────────────────────────────────────────────────────────────────────
+## Fetches a KEGG entry (e.g. hsa:7157 or hsa05200) and returns its flat-file text.
+## -> Str
+fn kegg_get(entry)                      { kegg.get(entry) }
+## Searches a KEGG database (e.g. genes, pathway, compound) for a keyword and returns records {id, description}.
+## -> List[Record]
+fn kegg_find(db, query)                 { kegg.find(db, query) }
+## Returns KEGG cross-references from a source entry or database (e.g. hsa:7157) to a target database (e.g. pathway) as records {source, target}.
+## -> List[Record]
+fn kegg_link(target, source)            { kegg.link(target, source) }

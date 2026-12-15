@@ -99,35 +99,6 @@ fn vep_results(answer) {
     })
 }
 
-# ── Percent-encoding ────────────────────────────────────────────────────────
-# As the built-in clients encoded path and query text: letters, digits and
-# -_.~ kept, a space as +, other characters as %XX. Characters outside ASCII
-# are left for the HTTP client, which sends them as the same %XX bytes.
-
-fn printable_ascii() {
-    " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
-}
-
-fn hex_byte(n) {
-    let digits = "0123456789ABCDEF"
-    "%" + char_at(digits, idiv(n, 16)) + char_at(digits, n % 16)
-}
-
-fn encode_char(ch, table) {
-    if regex_match(ch, "^[A-Za-z0-9._~-]$") { return ch }
-    if ch == " " { return "+" }
-    if ch == "\t" { return "%09" }
-    if ch == "\n" { return "%0A" }
-    if ch == "\r" { return "%0D" }
-    let at = index_of(table, ch)
-    if at >= 0 { hex_byte(at + 32) } else { ch }
-}
-
-fn url_encode(text) {
-    let table = printable_ascii()
-    chars(text) |> map(|ch| encode_char(ch, table)) |> join("")
-}
-
 # ── liftover ────────────────────────────────────────────────────────────────
 
 fn whole(value, func) {

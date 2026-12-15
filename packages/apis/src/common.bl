@@ -10,7 +10,7 @@ fn text(value, func) {
 
 fn count(value, func) {
     if type(value) != "Int" {
-        error(f"{func}() requires Int, got {type(value)}")
+        error(f"{func}() requires Int, got {type(value)}" + float_hint(value))
     }
     if value < 0 || value > 4294967295 {
         error(f"{func}(): expected a whole number from 0 to 4294967295, got {value}")
@@ -39,4 +39,12 @@ fn text_field(record, key, fallback = "") {
     if record == nil || !has_key(record, key) { return fallback }
     let v = record[key]
     if type(v) == "Str" { v } else { fallback }
+}
+
+# The engine's hint after "requires Int, got Float".
+fn float_hint(value) {
+    if type(value) == "Float" {
+        return "; if it came from `/`, which always gives a Float (5 / 2 is 2.5), use idiv(a, b) for a whole-number quotient, otherwise int(x) or round(x)"
+    }
+    ""
 }

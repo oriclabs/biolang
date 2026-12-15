@@ -1,0 +1,173 @@
+# Gene Ontology through EBI QuickGO
+# (https://www.ebi.ac.uk/QuickGO/api/index.html).
+#
+# The address can be changed with BIOLANG_GO_URL or the `go` key in
+# ~/.biolang/apis.yaml. A gene symbol given to go_annotations is first looked
+# up in UniProt, whose address is changed the same way under `uniprot`.
+
+import "apis/src/common" as c
+import "apis/src/uniprot" as uniprot
+
+fn base() { api_url("go", "https://www.ebi.ac.uk/QuickGO/services") }
+
+# QuickGO answers in JSON when asked to.
+fn quickgo(url) {
+    api_get(url, {headers: {Accept: "application/json"}})
+}
+
+fn at(value, key) { uniprot.at(value, key) }
+
+fn text_or_empty(value) { uniprot.text_or_empty(value) }
+
+fn list_or_empty(value) { uniprot.list_or_empty(value) }
+
+# How many IDs go into one /terms request: they travel in the URL.
+fn terms_per_request() { 100 }
+
+# A term as go_term and the traversals return it.
+fn term_record(item) {
+    let obsolete = at(item, "isObsolete")
+    {
+        id: text_or_empty(at(item, "id")),
+        name: text_or_empty(at(item, "name")),
+        aspect: text_or_empty(at(item, "aspect")),
+        definition: text_or_empty(at(at(item, "definition"), "text")),
+        is_obsolete: if type(obsolete) == "Bool" { obsolete } else { false }
+    }
+}
+
+# A UniProt accession (P04637, A0A024R161, with or without an isoform suffix
+# such as -2), or any ID with its database prefix, which QuickGO takes as
+# written. Anything else is a gene symbol.
+fn is_gene_product_id(id) {
+    if contains(id, ":") { return true }
+    let dash = index_of(id, "-")
+    let accession = if dash >= 0 { slice(id, 0, dash) } else { id }
+    let swiss = regex_match(accession, "^[OPQ][0-9][A-Z0-9]{3}[0-9]$")
+    swiss || regex_match(accession, "^[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2}$")
+}
+
+# The UniProt search for the reviewed human entry with gene name `symbol`.
+fn symbol_lookup_query(symbol) {
+    {
+        query: f"gene_exact:{symbol} AND organism_id:9606 AND reviewed:true",
+        fields: "accession",
+        format: "json",
+        size: 1
+    }
+}
+
+fn accession_for_symbol(symbol) {
+    let found = api_get(uniprot.base() + "/uniprotkb/search", {query: symbol_lookup_query(symbol)})
+    let results = list_or_empty(at(found, "results"))
+    let accession = if len(results) > 0 { at(results[0], "primaryAccession") } else { nil }
+    if type(accession) != "Str" {
+        error(f"UniProt returned no entry for that gene: no reviewed human entry has the gene name '{symbol}'; give a UniProt accession such as P04637")
+    }
+    accession
+}
+
+# QuickGO leaves goName null unless it is asked for.
+fn annotations_url(gene, limit) {
+    base() + "/annotation/search?geneProductId=" + gene + "&limit=" + str(limit) + "&includeFields=goName"
+}
+
+# IDs listed under `key` ("ancestors" or "descendants") in a /terms/{id}/{key}
+# answer, without the term itself, which the list includes.
+fn related_ids(answer, key, go_id) {
+    let ids = []
+    for result in list_or_empty(at(answer, "results")) {
+        for id in list_or_empty(at(result, key)) {
+            if type(id) == "Str" && id != go_id && !contains(ids, id) {
+                ids = push(ids, id)
+            }
+        }
+    }
+    ids
+}
+
+# The terms `go_id` points at directly (is_a or part_of) in a /terms/graph
+# answer.
+fn direct_parent_ids(graph, go_id) {
+    let ids = []
+    for result in list_or_empty(at(graph, "results")) {
+        for edge in list_or_empty(at(result, "edges")) {
+            let predicate = at(edge, "predicate")
+            let parent = at(edge, "object")
+            if at(edge, "subject") == go_id && (predicate == "is_a" || predicate == "part_of") && type(parent) == "Str" && !contains(ids, parent) {
+                ids = push(ids, parent)
+            }
+        }
+    }
+    ids
+}
+
+# Several terms by ID, in requests of up to 100 IDs.
+fn terms(go_ids) {
+    let found = []
+    for batch in chunk(go_ids, terms_per_request()) {
+        let answer = quickgo(base() + "/ontology/go/terms/" + join(batch, ","))
+        let results = at(answer, "results")
+        if type(results) == "List" {
+            found = concat(found, results |> map(|t| term_record(t)))
+        }
+    }
+    found
+}
+
+fn term(go_id) {
+    let go_id = c.text(go_id, "go_term")
+    let answer = quickgo(base() + "/ontology/go/terms/" + go_id)
+    let results = at(answer, "results")
+    if type(results) != "List" {
+        error("parse error in GO term: missing results")
+    }
+    if len(results) == 0 {
+        error(f"parse error in GO term: no term found for {go_id}")
+    }
+    term_record(results[0])
+}
+
+fn annotations(gene, limit = 25) {
+    let gene = trim(c.text(gene, "go_annotations"))
+    let limit = c.count(limit, "go_annotations")
+    let id = if is_gene_product_id(gene) { gene } else { accession_for_symbol(gene) }
+    let answer = quickgo(annotations_url(id, limit))
+    list_or_empty(at(answer, "results")) |> map(|a| {
+            go_id: text_or_empty(at(a, "goId")),
+            go_name: text_or_empty(at(a, "goName")),
+            aspect: text_or_empty(at(a, "goAspect")),
+            evidence: text_or_empty(at(a, "goEvidence")),
+            gene_product_id: text_or_empty(at(a, "geneProductId"))
+    })
+}
+
+fn children(go_id) {
+    let go_id = c.text(go_id, "go_children")
+    let answer = quickgo(base() + "/ontology/go/terms/" + go_id + "/children")
+    list_or_empty(at(answer, "results"))
+        |> flat_map(|item| list_or_empty(at(item, "children")) |> map(|t| term_record(t)))
+}
+
+# QuickGO has no parents endpoint; the term's ancestor graph has the edges,
+# and the ones leaving the term itself are its parents.
+fn parents(go_id) {
+    let go_id = c.text(go_id, "go_parents")
+    let graph = quickgo(base() + "/ontology/go/terms/graph?startIds=" + go_id)
+    terms(direct_parent_ids(graph, go_id))
+}
+
+# The endpoint answers with the term and a list of related IDs, which still
+# need looking up.
+fn related(go_id, relation) {
+    let answer = quickgo(base() + "/ontology/go/terms/" + go_id + "/" + relation)
+    terms(related_ids(answer, relation, go_id))
+}
+
+fn ancestors(go_id) {
+    related(c.text(go_id, "go_ancestors"), "ancestors")
+}
+
+fn descendants(go_id) {
+    related(c.text(go_id, "go_descendants"), "descendants")
+}

@@ -1,0 +1,77 @@
+# Offline checks: how QuickGO answers are read, which IDs go to QuickGO as
+# written, and how the arguments are checked. The live answers are compared
+# with BioLang 1.9 by the daily api-health check.
+import "apis/src/go" as go
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn test_accessions_and_prefixed_ids_go_to_quickgo_as_they_are() {
+    for id in ["P04637", "A0A024R161", "P04637-2", "UniProtKB:P04637", "ComplexPortal:CPX-1", "Q9H9K5"] {
+        assert go.is_gene_product_id(id)
+    }
+}
+
+fn test_symbols_are_looked_up_in_uniprot() {
+    for symbol in ["TP53", "A1BG", "BRCA1", "MYC", "C9orf72", "Trp53", "p04637", "P0463", ""] {
+        assert !go.is_gene_product_id(symbol)
+    }
+    let q = go.symbol_lookup_query("TP53")
+    assert q.query == "gene_exact:TP53 AND organism_id:9606 AND reviewed:true"
+    assert q.fields == "accession"
+    assert q.format == "json"
+    assert q.size == 1
+}
+
+fn test_annotation_search_asks_for_the_term_name() {
+    assert ends_with(go.annotations_url("P04637", 5), "/annotation/search?geneProductId=P04637&limit=5&includeFields=goName")
+}
+
+fn test_a_term_becomes_the_term_record() {
+    let t = go.term_record({id: "GO:0008150", name: "biological_process", aspect: "biological_process", definition: {text: "A biological process"}, isObsolete: true})
+    assert t == {id: "GO:0008150", name: "biological_process", aspect: "biological_process", definition: "A biological process", is_obsolete: true}
+    let empty = go.term_record({definition: "plain text"})
+    assert empty == {id: "", name: "", aspect: "", definition: "", is_obsolete: false}
+}
+
+# /terms/GO:0006915/ancestors as QuickGO returns it: the term asked about,
+# carrying the related IDs, itself among them.
+fn test_related_ids_come_from_the_nested_list_without_the_term() {
+    let answer = {numberOfHits: 1, results: [{id: "GO:0006915", name: "apoptotic process", ancestors: ["GO:0008150", "GO:0008219", "GO:0006915", "GO:0012501", "GO:0008219"]}]}
+    assert go.related_ids(answer, "ancestors", "GO:0006915") == ["GO:0008150", "GO:0008219", "GO:0012501"]
+    assert go.related_ids(answer, "descendants", "GO:0006915") == []
+    assert go.related_ids({}, "ancestors", "GO:0006915") == []
+}
+
+# /terms/graph?startIds=GO:0005730: only the term's own is_a and part_of
+# edges name a direct parent.
+fn test_direct_parents_are_the_objects_of_the_terms_own_edges() {
+    let graph = {results: [{edges: [
+                    {subject: "GO:0005730", predicate: "part_of", object: "GO:0031981"},
+                    {subject: "GO:0005730", predicate: "is_a", object: "GO:0043232"},
+                    {subject: "GO:0005730", predicate: "is_a", object: "GO:0043232"},
+                    {subject: "GO:0005730", predicate: "regulates", object: "GO:0000001"},
+                    {subject: "GO:0043232", predicate: "is_a", object: "GO:0043229"}
+    ]}]}
+    assert go.direct_parent_ids(graph, "GO:0005730") == ["GO:0031981", "GO:0043232"]
+}
+
+fn test_terms_are_asked_for_a_hundred_at_a_time() {
+    assert go.terms_per_request() == 100
+    assert go.terms([]) == []
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| go.term(5), "go_term() requires Str, got Int")
+    assert fails_with(|| go.annotations(5), "go_annotations() requires Str, got Int")
+    assert fails_with(|| go.annotations("P04637", -2), "go_annotations(): expected a whole number from 0 to 4294967295, got -2")
+    assert fails_with(|| go.children(1), "go_children() requires Str, got Int")
+    assert fails_with(|| go.parents(nil), "go_parents() requires Str, got Nil")
+    assert fails_with(|| go.ancestors(1), "go_ancestors() requires Str, got Int")
+    assert fails_with(|| go.descendants([]), "go_descendants() requires Str, got List")
+}

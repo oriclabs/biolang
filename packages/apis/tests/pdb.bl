@@ -94,12 +94,6 @@ fn test_a_search_asks_for_25_experimental_entries() {
     assert body.request_options.results_content_type == ["experimental"]
 }
 
-fn test_an_empty_search_answer_is_recognised() {
-    let url = "https://search.rcsb.org/rcsbsearch/v2/query"
-    assert pdb.is_empty_answer(f"parse error in {url}: EOF while parsing a value at line 1 column 0", url)
-    assert !pdb.is_empty_answer(f"HTTP 400 from {url}: bad request", url)
-}
-
 fn test_arguments_are_checked_before_anything_is_sent() {
     assert fails_with(|| pdb.entry(5), "pdb_entry() requires Str, got Int")
     assert fails_with(|| pdb.search(nil), "pdb_search() requires Str, got Nil")

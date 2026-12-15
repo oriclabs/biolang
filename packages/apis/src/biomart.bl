@@ -5,13 +5,12 @@
 # the current archive host; the regional mirrors no longer answer.
 
 import "apis/src/common" as c
-import "apis/src/ensembl" as ensembl
 
 fn base() { api_url("biomart", "https://www.ensembl.org/biomart/martservice") }
 
 # The gateway rejects generic HTTP-client agents; this names BioLang and
 # marks the request as command-line data-client traffic, which it accepts.
-fn user_agent() { "BioLang/1.10.0 curl-compatible" }
+fn user_agent() { "BioLang/" + biolang_version() + " curl-compatible" }
 
 fn query_xml(dataset, attributes, filters) {
     let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><!DOCTYPE Query><Query virtualSchemaName=\"default\" formatter=\"TSV\" header=\"0\" uniqueRows=\"0\" count=\"\" datasetConfigVersion=\"0.6\">"
@@ -62,6 +61,11 @@ fn query(dataset, attributes, filters) {
     let pairs = filter_pairs(filters, func)
     # The XML goes as a form-encoded query parameter; raw XML is refused by
     # some hosts with HTTP 403.
-    let url = base() + "?query=" + ensembl.url_encode(query_xml(dataset, attributes, pairs))
-    rows(api_get(url, {headers: {"User-Agent": user_agent()}, as: "text"}))
+    # Large queries take a while: wait 90 s, as the built-in client did.
+    rows(api_get(base(), {
+                query: {query: query_xml(dataset, attributes, pairs)},
+                headers: {"User-Agent": user_agent()},
+                as: "text",
+                timeout: 90
+    }))
 }

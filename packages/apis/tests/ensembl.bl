@@ -84,14 +84,6 @@ fn test_a_vep_answer_that_is_not_a_list_is_an_error() {
     assert fails_with(|| ens.vep_results({error: "bad"}), "parse error in VEP response: expected array")
 }
 
-fn test_text_is_percent_encoded_as_the_built_in_clients_did() {
-    assert ens.url_encode("GRCh37") == "GRCh37"
-    assert ens.url_encode("chr 1:a/b+c") == "chr+1%3Aa%2Fb%2Bc"
-    assert ens.url_encode("<\"&=?#>") == "%3C%22%26%3D%3F%23%3E"
-    assert ens.url_encode("a-b_c.d~e") == "a-b_c.d~e"
-    assert ens.url_encode("\t\n") == "%09%0A"
-}
-
 fn test_liftover_asks_the_map_endpoint() {
     assert ens.liftover_path("17", 7565097, 7590856, "GRCh37", "GRCh38") == "/map/human/GRCh37/17:7565097..7590856:1/GRCh38?content-type=application/json"
 }
