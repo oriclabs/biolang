@@ -827,3 +827,108 @@ fn numbers_as_categories_come_in_numeric_order() {
     };
     assert!(at("2") < at("10"), "1, 2, ..., 10 as factor() orders them");
 }
+
+#[test]
+fn bar_layers_count_and_stack_their_rows() {
+    let d = run(json!({"x":"arm","fill_by":"batch","layers":[{"geom":"bar"}],"format":"data"}));
+    let panel = &items(field(&d, "panels"))[0];
+    let bars = items(field(&items(field(panel, "layers"))[0], "bars"));
+    // Each arm has 7 rows, one of each batch: 7 bars of 1 stacked to 7.
+    assert_eq!(bars.len(), 21);
+    let top = bars
+        .iter()
+        .map(|b| match field(b, "ymax") {
+            Value::Float(v) => *v,
+            _ => panic!("expected a number"),
+        })
+        .fold(0., f64::max);
+    assert_eq!(top, 7.);
+    assert!(svg(json!({"x":"arm","layers":[{"geom":"bar"}]})).contains(">count<"));
+}
+
+#[test]
+fn true_and_false_are_written_as_r_writes_them() {
+    let t = Value::Table(Table::new(
+        vec!["indel".into()],
+        (0..5).map(|i| vec![Value::Bool(i % 2 == 0)]).collect(),
+    ));
+    let out = match call_plot_builtin(
+        "layered_plot",
+        vec![t, value(json!({"x":"indel","layers":[{"geom":"bar"}]}))],
+    )
+    .unwrap()
+    {
+        Value::Str(s) => s,
+        _ => panic!("expected SVG"),
+    };
+    assert!(out.contains(">TRUE<") && out.contains(">FALSE<"));
+}
+
+#[test]
+fn density_layers_estimate_with_a_gaussian_kernel() {
+    let d = run(json!({"x":"dose","layers":[{"geom":"density","bandwidth":2}],"format":"data"}));
+    let panel = &items(field(&d, "panels"))[0];
+    let curves = items(field(&items(field(panel, "layers"))[0], "curves"));
+    assert_eq!(curves.len(), 1);
+    let Value::Table(t) = field(&curves[0], "data") else {
+        panic!("expected a table")
+    };
+    // 512 points from the smallest dose to the largest.
+    assert_eq!(t.rows.len(), 512);
+    let at = |i: usize, j: usize| match &t.rows[i][j] {
+        Value::Float(v) => *v,
+        _ => panic!("expected a number"),
+    };
+    assert_eq!((at(0, 0), at(511, 0)), (1., 21.));
+    let by_hand: f64 = (1..=21)
+        .map(|v| (-0.5 * ((1. - v as f64) / 2.).powi(2)).exp())
+        .sum::<f64>()
+        / (21. * 2. * (2. * std::f64::consts::PI).sqrt());
+    assert!((at(0, 1) - by_hand).abs() < 1e-12);
+    // Each group gets its own curve, and a filled one its area.
+    let out = svg(json!({"x":"dose","fill_by":"arm","layers":[{"geom":"density","alpha":0.5}]}));
+    assert_eq!(out.matches("<polygon").count(), 3);
+    assert!(out.contains(">density<"));
+}
+
+#[test]
+fn density_and_bar_layers_compute_their_own_y() {
+    for geom in ["density", "bar"] {
+        let e = call_plot_builtin(
+            "layered_plot",
+            vec![
+                table(),
+                value(json!({"x":"arm","y":"dose","layers":[{"geom":geom}]})),
+            ],
+        );
+        assert!(e.is_err(), "{geom} with a y column");
+    }
+}
+
+#[test]
+fn facet_layouts_set_panels_in_rows_or_columns() {
+    let rows = svg(json!({"x":"dose","y":"response","facet_by":"arm","facet_layout":"rows"}));
+    // Strips at the right, turned, and y labels on each of the three panels.
+    assert_eq!(rows.matches("rotate(90)").count(), 3);
+    let columns = svg(json!({"x":"dose","y":"response","facet_by":"arm","facet_layout":"columns"}));
+    assert_eq!(columns.matches("rotate(90)").count(), 0);
+    // facet_grid labels the y axis on the first column only.
+    let wrap = svg(json!({"x":"dose","y":"response","facet_by":"arm","facet_columns":3}));
+    assert!(columns.matches(">4<").count() < wrap.matches(">4<").count());
+    assert!(call_plot_builtin(
+        "layered_plot",
+        vec![
+            table(),
+            value(json!({"x":"dose","y":"response","facet_by":"arm","facet_layout":"grid"}))
+        ],
+    )
+    .is_err());
+}
+
+#[test]
+fn the_base_theme_and_a_font_family() {
+    let out = svg(json!({"x":"arm","theme":"base","layers":[{"geom":"bar"}]}));
+    assert!(out.contains("#BEBEBE") && !out.contains("#EBEBEB"));
+    let font = svg(json!({"x":"dose","y":"response","font_family":"Bookman"}));
+    assert!(font.contains("font-family='Bookman, Arial, sans-serif'"));
+}
