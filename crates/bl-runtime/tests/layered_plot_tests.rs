@@ -589,3 +589,28 @@ fn titles_can_be_centred_and_legends_renamed() {
     assert!(named.contains(">Target<"));
     assert!(bars(json!({"title":"t","title_align":"right"})).is_err());
 }
+
+#[test]
+fn tick_labels_share_their_decimals_as_rs_do() {
+    let t = Value::Table(Table::new(
+        vec!["sample".into(), "nsc".into()],
+        [("a", 1.46), ("b", 1.58), ("c", 1.39)]
+            .iter()
+            .map(|(s, v)| vec![value(json!(s)), value(json!(v))])
+            .collect(),
+    ));
+    let Value::Str(svg) = call_plot_builtin(
+        "layered_plot",
+        vec![
+            t,
+            value(json!({"x":"sample","y":"nsc","layers":[{"geom":"col"}]})),
+        ],
+    )
+    .unwrap() else {
+        panic!("expected SVG")
+    };
+    for label in [">0.0<", ">0.5<", ">1.0<", ">1.5<"] {
+        assert!(svg.contains(label), "missing {label}");
+    }
+    assert!(!svg.contains(">1<"));
+}

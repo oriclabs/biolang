@@ -1356,6 +1356,38 @@ fn legend_title(o: &Options, name: &str) -> Result<String> {
         )),
     }
 }
+/// The labels of an axis's ticks. On a linear axis all have as many decimals as
+/// the one that needs most, 0.0 0.5 1.0 1.5, as R formats a vector for ggplot.
+fn axis_labels(ticks: &[f64], log: bool, powers: bool) -> Vec<String> {
+    if log {
+        return ticks.iter().map(|v| tick_label(*v, powers)).collect();
+    }
+    let decimals = |v: f64| {
+        (0..=15)
+            .find(|d| {
+                let scaled = v * 10f64.powi(*d);
+                (scaled - scaled.round()).abs() < 1e-9 * scaled.abs().max(1.)
+            })
+            .unwrap_or(15)
+    };
+    let most = ticks.iter().map(|v| decimals(*v)).max().unwrap_or(0) as usize;
+    ticks
+        .iter()
+        .map(|v| {
+            let text = format!("{v:.most$}");
+            // No "-0.0" for a zero that rounding left negative.
+            if text
+                .trim_start_matches('-')
+                .chars()
+                .all(|c| c == '0' || c == '.')
+            {
+                text.trim_start_matches('-').to_string()
+            } else {
+                text
+            }
+        })
+        .collect()
+}
 fn wrap(value: &str, width: usize) -> Vec<String> {
     if width == 0 {
         return vec![value.into()];
@@ -1556,14 +1588,18 @@ impl Chart<'_> {
         let y_minor: Vec<f64> = y_minor.into_iter().filter(|v| inside(v, self.yd)).collect();
         let x_minor: Vec<f64> = x_minor.into_iter().filter(|v| inside(v, self.xd)).collect();
         // Each axis's marks: where, in data units after any log, and the lines of the label.
+        let y_text = axis_labels(&yt, self.y_log, y_powers);
         let y_marks: Vec<(f64, Vec<String>)> = yt
             .iter()
-            .map(|y| (into(*y, self.y_log), vec![tick_label(*y, y_powers)]))
+            .zip(y_text)
+            .map(|(y, label)| (into(*y, self.y_log), vec![label]))
             .filter(|(v, _)| inside(v, self.yd))
             .collect();
+        let x_text = axis_labels(&xt, self.x_log, x_powers);
         let x_marks: Vec<(f64, Vec<String>)> = if self.categories.is_empty() {
             xt.iter()
-                .map(|x| (into(*x, self.x_log), vec![tick_label(*x, x_powers)]))
+                .zip(x_text)
+                .map(|(x, label)| (into(*x, self.x_log), vec![label]))
                 .filter(|(v, _)| inside(v, self.xd))
                 .collect()
         } else {
