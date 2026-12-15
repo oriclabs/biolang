@@ -10,7 +10,8 @@
 //
 // A case fails only if it fails twice, the second time after a pause, so a
 // momentary upstream error is not reported. Exit status is 1 when any case
-// failed. --summary <file> writes a Markdown report.
+// failed. --summary <file> writes a Markdown report; --failures and
+// --previous carry the failing cases from one run to the next.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -30,6 +31,16 @@ const bl = path.resolve(option("--bl", "target/debug/bl"));
 // repository's copy that is checked, not one installed in a home folder.
 const packages = path.resolve(option("--packages", path.join(here, "..", "..", "packages")));
 const summaryPath = option("--summary", null);
+// --failures <file>: this run's failing cases, one name a line, for the next
+// run. --previous <file>: the last run's, so the report can say which failed
+// on both (the workflow reports only those: one bad run is often an outage).
+const failuresPath = option("--failures", null);
+const previousPath = option("--previous", null);
+const previous = new Set(
+  previousPath && fs.existsSync(previousPath)
+    ? fs.readFileSync(previousPath, "utf8").split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+    : [],
+);
 const only = option("--only", null);
 const retryPauseSeconds = Number(option("--retry-pause", "60"));
 const gapMilliseconds = Number(option("--gap", "500"));
@@ -172,7 +183,8 @@ if (failed.length > 0) {
   lines.push("", "| Client | Call | What went wrong |", "|---|---|---|");
   for (const { entry, result } of failed) {
     const cell = (text) => text.replaceAll("|", "\|");
-    lines.push(`| \`${entry.name}\` | \`${cell(entry.call)}\` | ${cell(result.reason)} |`);
+    const again = previous.has(entry.name) ? " (also on the previous run)" : "";
+    lines.push(`| \`${entry.name}\` | \`${cell(entry.call)}\` | ${cell(result.reason)}${again} |`);
   }
   lines.push(
     "",
@@ -189,6 +201,9 @@ if (skipped.length > 0) {
 const summary = `${lines.join("\n")}\n`;
 console.log(`\n${summary}`);
 if (summaryPath) fs.writeFileSync(summaryPath, summary);
+if (failuresPath) {
+  fs.writeFileSync(failuresPath, failed.map(({ entry }) => `${entry.name}\n`).join(""));
+}
 
 fs.rmSync(work, { recursive: true, force: true });
 process.exit(failed.length > 0 ? 1 : 0);
