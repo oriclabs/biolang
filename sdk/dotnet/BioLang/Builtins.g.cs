@@ -10102,7 +10102,7 @@ public sealed partial class Session
     public Table ReadGff(JsonNode? path, JsonNode? region = null) =>
         ReturnType.Table("read_gff", InvokeBuiltin("read_gff", 1, [path, region]));
 
-    /// <summary>Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column.</summary>
+    /// <summary>Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column. A file compressed as .gz is read too.</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_gmt(path) → Map</c></para>
     /// </remarks>
@@ -10110,6 +10110,16 @@ public sealed partial class Session
     /// <returns>The value (Map), in the wire format.</returns>
     public JsonNode? ReadGmt(JsonNode? path) =>
         InvokeBuiltin("read_gmt", 1, [path]);
+
+    /// <summary>Reads a GTF file, also one compressed as .gz, into a List of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a Record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a List. read_gff() gives a Table with the attributes as text.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>read_gtf(path) → List[Record]</c></para>
+    /// </remarks>
+    /// <param name="path">Required.</param>
+    /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ReadGtf(JsonNode? path) =>
+        ReturnType.List("read_gtf", InvokeBuiltin("read_gtf", 1, [path]));
 
     /// <summary>Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files anndata wrote before 0.7 (compound obs and var) read too.</summary>
     /// <remarks>
@@ -10158,7 +10168,7 @@ public sealed partial class Session
     public Table ReadLengthHist(JsonNode? lengths, JsonNode? bins = null) =>
         ReturnType.Table("read_length_hist", InvokeBuiltin("read_length_hist", 1, [lengths, bins]));
 
-    /// <summary>Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF).</summary>
+    /// <summary>Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF). A file compressed as .gz is read too.</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_lines(path) → List[Str]</c></para>
     /// </remarks>
@@ -10287,7 +10297,7 @@ public sealed partial class Session
     public Table ReadStructure(JsonNode? path, JsonNode? options = null) =>
         ReturnType.Table("read_structure", InvokeBuiltin("read_structure", 1, [path, options]));
 
-    /// <summary>Returns the whole contents of a text file as a string.</summary>
+    /// <summary>Returns the whole contents of a text file as a string, decompressed when its name ends in .gz.</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_text(path) → Str</c></para>
     /// </remarks>

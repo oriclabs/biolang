@@ -16353,11 +16353,28 @@
       "name": "read_gmt",
       "signature": "read_gmt(path) → Map",
       "category": "enrich",
-      "summary": "Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column.",
+      "summary": "Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column. A file compressed as .gz is read too.",
       "parameters": [
         "path"
       ],
       "returnType": "Map",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "read_gtf",
+      "signature": "read_gtf(path) → List[Record]",
+      "category": "bio",
+      "summary": "Reads a GTF file, also one compressed as .gz, into a List of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a Record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a List. read_gff() gives a Table with the attributes as text.",
+      "parameters": [
+        "path"
+      ],
+      "returnType": "List[Record]",
       "example": null,
       "arity": {
         "kind": "exact",
@@ -16440,7 +16457,7 @@
       "name": "read_lines",
       "signature": "read_lines(path) → List[Str]",
       "category": "fs",
-      "summary": "Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF).",
+      "summary": "Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF). A file compressed as .gz is read too.",
       "parameters": [
         "path"
       ],
@@ -16649,7 +16666,7 @@
       "name": "read_text",
       "signature": "read_text(path) → Str",
       "category": "fs",
-      "summary": "Returns the whole contents of a text file as a string.",
+      "summary": "Returns the whole contents of a text file as a string, decompressed when its name ends in .gz.",
       "parameters": [
         "path"
       ],

@@ -4948,7 +4948,12 @@ def read_gff(path: Any, region: Any = ..., /, **named: Any) -> Table:
 def read_gmt(path: Any, /, **named: Any) -> Any:
     """read_gmt(path) → Map
 
-    Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column."""
+    Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column. A file compressed as .gz is read too."""
+
+def read_gtf(path: Any, /, **named: Any) -> List[Dict[str, Any]]:
+    """read_gtf(path) → List[Record]
+
+    Reads a GTF file, also one compressed as .gz, into a List of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a Record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a List. read_gff() gives a Table with the attributes as text."""
 
 def read_h5ad(path: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """read_h5ad(path, options?) → Record (matrix, obs, var, layers, obsm, raw)
@@ -4981,7 +4986,7 @@ def read_length_hist(lengths: Any, bins: Any = ..., /, **named: Any) -> Table:
 def read_lines(path: Any, /, **named: Any) -> List[str]:
     """read_lines(path) → List[Str]
 
-    Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF)."""
+    Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF). A file compressed as .gz is read too."""
 
 def read_maf(path: Any, /, **named: Any) -> Table:
     """read_maf(path) → Table
@@ -5046,7 +5051,7 @@ def read_structure(path: Any, options: Any = ..., /, **named: Any) -> Table:
 def read_text(path: Any, /, **named: Any) -> str:
     """read_text(path) → Str
 
-    Returns the whole contents of a text file as a string."""
+    Returns the whole contents of a text file as a string, decompressed when its name ends in .gz."""
 
 def read_tsv(path: Any, options: Any = ..., /, **named: Any) -> Table:
     """read_tsv(path, options?) → Table

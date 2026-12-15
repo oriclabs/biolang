@@ -8923,11 +8923,20 @@ func (s *Session) ReadGff(path any, region ...any) (Table, error) {
 	return asTable("read_gff")(s.Call("read_gff", append([]any{path}, region...)...))
 }
 
-// ReadGmt calls the BioLang builtin read_gmt. Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column.
+// ReadGmt calls the BioLang builtin read_gmt. Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column. A file compressed as .gz is read too.
 //
 //	read_gmt(path) → Map
 func (s *Session) ReadGmt(path any) (any, error) {
 	return s.Call("read_gmt", path)
+}
+
+// ReadGtf calls the BioLang builtin read_gtf. Reads a GTF file, also one compressed as .gz, into a List of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a Record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a List. read_gff() gives a Table with the attributes as text.
+//
+//	read_gtf(path) → List[Record]
+//
+// Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadGtf(path any) ([]any, error) {
+	return asList("read_gtf")(s.Call("read_gtf", path))
 }
 
 // ReadH5ad calls the BioLang builtin read_h5ad. Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files anndata wrote before 0.7 (compound obs and var) read too.
@@ -8976,7 +8985,7 @@ func (s *Session) ReadLengthHist(lengths any, bins ...any) (Table, error) {
 	return asTable("read_length_hist")(s.Call("read_length_hist", append([]any{lengths}, bins...)...))
 }
 
-// ReadLines calls the BioLang builtin read_lines. Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF).
+// ReadLines calls the BioLang builtin read_lines. Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF). A file compressed as .gz is read too.
 //
 //	read_lines(path) → List[Str]
 //
@@ -9097,7 +9106,7 @@ func (s *Session) ReadStructure(path any, options ...any) (Table, error) {
 	return asTable("read_structure")(s.Call("read_structure", append([]any{path}, options...)...))
 }
 
-// ReadText calls the BioLang builtin read_text. Returns the whole contents of a text file as a string.
+// ReadText calls the BioLang builtin read_text. Returns the whole contents of a text file as a string, decompressed when its name ends in .gz.
 //
 //	read_text(path) → Str
 //

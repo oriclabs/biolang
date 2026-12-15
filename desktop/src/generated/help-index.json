@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "counts": {
     "language": 31,
-    "builtin": 1316,
+    "builtin": 1317,
     "tutorial": 0,
     "example": 114
   },
@@ -13136,13 +13136,27 @@
       "title": "read_gmt",
       "category": "enrich",
       "collection": "Runtime builtins",
-      "summary": "Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column.",
-      "body": "# read_gmt\n\nReads a GMT file into a Map from gene set name to its list of genes, skipping the description column.\n\n## Signature\n\n```biolang\nread_gmt(path) → Map\n```\n\n**Returns:** `Map`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column. A file compressed as .gz is read too.",
+      "body": "# read_gmt\n\nReads a GMT file into a Map from gene set name to its list of genes, skipping the description column. A file compressed as .gz is read too.\n\n## Signature\n\n```biolang\nread_gmt(path) → Map\n```\n\n**Returns:** `Map`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "read_gmt(path) → Map",
       "example": null,
       "returnType": "Map",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_gmt read_gmt(path) → map enrich reads a gmt file into a map from gene set name to its list of genes, skipping the description column."
+      "keywords": "read_gmt read_gmt(path) → map enrich reads a gmt file into a map from gene set name to its list of genes, skipping the description column. a file compressed as .gz is read too."
+    },
+    {
+      "id": "builtin:read_gtf",
+      "kind": "builtin",
+      "title": "read_gtf",
+      "category": "bio",
+      "collection": "Runtime builtins",
+      "summary": "Reads a GTF file, also one compressed as .gz, into a List of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a Record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a List. read_gff() gives a Table with the attributes as text.",
+      "body": "# read_gtf\n\nReads a GTF file, also one compressed as .gz, into a List of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a Record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a List. read_gff() gives a Table with the attributes as text.\n\n## Signature\n\n```biolang\nread_gtf(path) → List[Record]\n```\n\n**Returns:** `List[Record]`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "read_gtf(path) → List[Record]",
+      "example": null,
+      "returnType": "List[Record]",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "read_gtf read_gtf(path) → list[record] bio reads a gtf file, also one compressed as .gz, into a list of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a list. read_gff() gives a table with the attributes as text."
     },
     {
       "id": "builtin:read_h5ad",
@@ -13206,13 +13220,13 @@
       "title": "read_lines",
       "category": "fs",
       "collection": "Runtime builtins",
-      "summary": "Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF).",
-      "body": "# read_lines\n\nReads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF).\n\n## Signature\n\n```biolang\nread_lines(path) → List[Str]\n```\n\n**Returns:** `List[Str]`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF). A file compressed as .gz is read too.",
+      "body": "# read_lines\n\nReads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF). A file compressed as .gz is read too.\n\n## Signature\n\n```biolang\nread_lines(path) → List[Str]\n```\n\n**Returns:** `List[Str]`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "read_lines(path) → List[Str]",
       "example": null,
       "returnType": "List[Str]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_lines read_lines(path) → list[str] fs reads a text file and returns its lines as a list of strings, without line endings (handles both lf and crlf)."
+      "keywords": "read_lines read_lines(path) → list[str] fs reads a text file and returns its lines as a list of strings, without line endings (handles both lf and crlf). a file compressed as .gz is read too."
     },
     {
       "id": "builtin:read_maf",
@@ -13374,13 +13388,13 @@
       "title": "read_text",
       "category": "fs",
       "collection": "Runtime builtins",
-      "summary": "Returns the whole contents of a text file as a string.",
-      "body": "# read_text\n\nReturns the whole contents of a text file as a string.\n\n## Signature\n\n```biolang\nread_text(path) → Str\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns the whole contents of a text file as a string, decompressed when its name ends in .gz.",
+      "body": "# read_text\n\nReturns the whole contents of a text file as a string, decompressed when its name ends in .gz.\n\n## Signature\n\n```biolang\nread_text(path) → Str\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "read_text(path) → Str",
       "example": null,
       "returnType": "Str",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_text read_text(path) → str fs returns the whole contents of a text file as a string."
+      "keywords": "read_text read_text(path) → str fs returns the whole contents of a text file as a string, decompressed when its name ends in .gz."
     },
     {
       "id": "builtin:read_tsv",

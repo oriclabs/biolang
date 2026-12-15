@@ -6234,11 +6234,17 @@ export interface BioLangBuiltins {
    */
   readGff(path: unknown, region?: unknown): BioJsValue;
   /**
-   * Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column.
+   * Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column. A file compressed as .gz is read too.
    *
    * BioLang: `read_gmt(path) → Map`
    */
   readGmt(path: unknown): BioJsValue;
+  /**
+   * Reads a GTF file, also one compressed as .gz, into a List of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a Record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a List. read_gff() gives a Table with the attributes as text.
+   *
+   * BioLang: `read_gtf(path) → List[Record]`
+   */
+  readGtf(path: unknown): BioJsValue;
   /**
    * Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files anndata wrote before 0.7 (compound obs and var) read too.
    *
@@ -6274,7 +6280,7 @@ export interface BioLangBuiltins {
    */
   readLengthHist(lengths: unknown, bins?: unknown): BioJsValue;
   /**
-   * Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF).
+   * Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF). A file compressed as .gz is read too.
    *
    * BioLang: `read_lines(path) → List[Str]`
    */
@@ -6356,7 +6362,7 @@ export interface BioLangBuiltins {
    */
   readStructure(path: unknown, options?: unknown): BioJsValue;
   /**
-   * Returns the whole contents of a text file as a string.
+   * Returns the whole contents of a text file as a string, decompressed when its name ends in .gz.
    *
    * BioLang: `read_text(path) → Str`
    */
@@ -10132,6 +10138,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["readGenbank", "read_genbank", 1, 1],
   ["readGff", "read_gff", 1, 2],
   ["readGmt", "read_gmt", 1, 1],
+  ["readGtf", "read_gtf", 1, 1],
   ["readH5ad", "read_h5ad", 1, 2],
   ["readHmmer", "read_hmmer", 1, 1],
   ["readJson", "read_json", 1, 1],

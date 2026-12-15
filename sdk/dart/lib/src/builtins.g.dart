@@ -8501,10 +8501,17 @@ extension SessionBuiltins on Session {
   BlTable readGff(Object? path, [Object? region]) =>
       _table(this, 'read_gff', 1, [path, region]);
 
-  /// Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column.
+  /// Reads a GMT file into a Map from gene set name to its list of genes, skipping the description column. A file compressed as .gz is read too.
   ///
   /// BioLang: `read_gmt(path) → Map`
   Object? readGmt(Object? path) => _invoke(this, 'read_gmt', 1, [path]);
+
+  /// Reads a GTF file, also one compressed as .gz, into a List of records with seqid, source, type, start, end (1-based inclusive), score, strand, phase and attributes, a Record such as {gene_id, gene_name}; a name that a line gives twice, as tag, has a List. read_gff() gives a Table with the attributes as text.
+  ///
+  /// BioLang: `read_gtf(path) → List[Record]`
+  ///
+  /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> readGtf(Object? path) => _list(this, 'read_gtf', 1, [path]);
 
   /// Read an AnnData .h5ad file, as Scanpy and CELLxGENE write it: matrix (X, sparse or dense), genes, barcodes, obs and var tables with every column (categories as their labels, missing values as nil), layers, obsm and raw. {layers: false}, {raw: false} and {obsm: false} leave those out. Files anndata wrote before 0.7 (compound obs and var) read too.
   ///
@@ -8546,7 +8553,7 @@ extension SessionBuiltins on Session {
   BlTable readLengthHist(Object? lengths, [Object? bins]) =>
       _table(this, 'read_length_hist', 1, [lengths, bins]);
 
-  /// Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF).
+  /// Reads a text file and returns its lines as a list of strings, without line endings (handles both LF and CRLF). A file compressed as .gz is read too.
   ///
   /// BioLang: `read_lines(path) → List[Str]`
   ///
@@ -8650,7 +8657,7 @@ extension SessionBuiltins on Session {
   BlTable readStructure(Object? path, [Object? options]) =>
       _table(this, 'read_structure', 1, [path, options]);
 
-  /// Returns the whole contents of a text file as a string.
+  /// Returns the whole contents of a text file as a string, decompressed when its name ends in .gz.
   ///
   /// BioLang: `read_text(path) → Str`
   ///
