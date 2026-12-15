@@ -206,6 +206,39 @@ struct Layer {
     intercept: f64,
     slope: f64,
     line_width: f64,
+    /// Where an hline or vline layer crosses its axis, in data units.
+    intercepts: Vec<f64>,
+    /// An SVG stroke-dasharray for the line layers, empty for solid.
+    dashes: String,
+}
+
+/// ggplot's line types as dash patterns: the digits of R's lty strings, each a
+/// length in units of the line width, as R's graphics devices draw them.
+fn dash_pattern(linetype: &str, width: f64) -> Result<String> {
+    let lty = match linetype {
+        "solid" => return Ok(String::new()),
+        "dashed" => "44",
+        "dotted" => "13",
+        "dotdash" => "1343",
+        "longdash" => "73",
+        "twodash" => "2262",
+        _ => {
+            return Err(err(
+                "linetype must be solid, dashed, dotted, dotdash, longdash, or twodash",
+            ))
+        }
+    };
+    let unit = width.max(1.);
+    Ok(lty
+        .chars()
+        .map(|c| format!("{}", f64::from(c.to_digit(16).unwrap_or(1)) * unit))
+        .collect::<Vec<_>>()
+        .join(","))
+}
+
+/// Whether a geom draws a fixed line rather than marks from the rows.
+fn reference_line(geom: &str) -> bool {
+    ["abline", "hline", "vline"].contains(&geom)
 }
 impl Layer {
     fn new(t: &Table, global: &Options, local: &Options, missing: &str) -> Result<Self> {
@@ -221,27 +254,32 @@ impl Layer {
             }
         }
         let geom = string(local, "geom", "point")?.to_string();
-        if !["point", "jitter", "boxplot", "violin", "abline"].contains(&geom.as_str()) {
+        if ![
+            "point", "jitter", "boxplot", "violin", "col", "abline", "hline", "vline",
+        ]
+        .contains(&geom.as_str())
+        {
             return Err(err(format!("unsupported geom '{geom}'")));
         }
         // A straight line y = intercept + slope * x on the scales as drawn,
-        // so on log axes, as ggplot's geom_abline: one fixed colour, no data.
-        if geom == "abline"
+        // so on log axes, as ggplot's geom_abline; or a line across the panel
+        // at given values, as geom_hline and geom_vline: one fixed colour, no data.
+        if reference_line(&geom)
             && ["color_by", "fill_by", "shape_by"]
                 .iter()
                 .any(|k| local.contains_key(*k))
         {
-            return Err(err(
-                "an abline layer takes a fixed color, not color_by, fill_by or shape_by",
-            ));
+            return Err(err(format!(
+                "an {geom} layer takes a fixed color, not color_by, fill_by or shape_by"
+            )));
         }
         let alpha = number(&o, "alpha", 1.)?;
         let size = number(&o, "size", 2.7)?;
-        let width = number(&o, "width", if geom == "violin" { 0.9 } else { 0.75 })?;
         // Canvas width is global; geometry width is deliberately layer-local.
+        // Bars and violins take ggplot's 0.9 of a category, boxes 0.75.
         let width = if local.contains_key("width") {
-            width
-        } else if geom == "violin" {
+            number(local, "width", 0.75)?
+        } else if ["violin", "col"].contains(&geom.as_str()) {
             0.9
         } else {
             0.75
@@ -284,11 +322,47 @@ impl Layer {
         if !(line_width > 0.) {
             return Err(err("linewidth must be positive"));
         }
-        let abline = geom == "abline";
+        let dashes = dash_pattern(string(local, "linetype", "solid")?, line_width)?;
+        let crossing = match geom.as_str() {
+            "hline" => Some("yintercept"),
+            "vline" => Some("xintercept"),
+            _ => None,
+        };
+        let intercepts = if let Some(key) = crossing {
+            let values = match local.get(key) {
+                Some(Value::List(_)) => numbers(local, key)?.unwrap_or_default(),
+                Some(_) => vec![number(local, key, 0.)?],
+                None => return Err(err(format!("an {geom} layer needs {key}"))),
+            };
+            if values.is_empty() || values.iter().any(|v| !v.is_finite()) {
+                return Err(err(format!("{key} must be finite numbers")));
+            }
+            values
+        } else {
+            vec![]
+        };
+        let abline = reference_line(&geom);
+        // A bar has no outline unless one is asked for, as ggplot's geom_col.
+        let outline = if geom == "col" && !local.contains_key("color") {
+            "none"
+        } else if dark {
+            "#e6e8eb"
+        } else {
+            "black"
+        };
+        let filling = if geom == "col" {
+            "#595959"
+        } else if dark {
+            "#262a32"
+        } else {
+            "white"
+        };
         Ok(Self {
             intercept,
             slope,
             line_width,
+            intercepts,
+            dashes,
             color_by: if abline {
                 None
             } else {
@@ -305,8 +379,8 @@ impl Layer {
                 Mapping::new(t, &o, "shape_by", missing, true)?
             },
             geom,
-            color: paint(string(&o, "color", if dark { "#e6e8eb" } else { "black" })?)?,
-            fill: paint(string(&o, "fill", if dark { "#262a32" } else { "white" })?)?,
+            color: paint(string(&o, "color", outline)?)?,
+            fill: paint(string(&o, "fill", filling)?)?,
             shape,
             alpha,
             size,
@@ -336,7 +410,16 @@ struct Group {
     bandwidth: f64,
     density: Vec<(f64, f64)>,
 }
+/// One bar of a col layer, stacked: from `low` to `high` at category `x`.
+#[derive(Clone)]
+struct Bar {
+    row: usize,
+    x: f64,
+    low: f64,
+    high: f64,
+}
 struct Geometry {
+    bars: Vec<Bar>,
     points: Vec<Point>,
     groups: Vec<Group>,
     dropped: usize,
@@ -366,7 +449,14 @@ struct Chart<'a> {
     names: Option<Vec<MarkName>>,
 }
 
-fn domain(t: &Table, col: usize, o: &Options, key: &str, log: bool) -> Result<(f64, f64)> {
+fn domain(
+    t: &Table,
+    col: usize,
+    o: &Options,
+    key: &str,
+    log: bool,
+    extra: &[f64],
+) -> Result<(f64, f64)> {
     let transform = |v: f64| if log { v.log10() } else { v };
     let mut d = if let Some(v) = numbers(o, key)? {
         if v.len() != 2 || v[0] >= v[1] || (log && v[0] <= 0.) {
@@ -395,6 +485,7 @@ fn domain(t: &Table, col: usize, o: &Options, key: &str, log: bool) -> Result<(f
             .filter_map(|r| finite(&r[col]))
             .filter(|v| !log || *v > 0.)
             .map(transform)
+            .chain(extra.iter().copied().filter(|v| v.is_finite()))
             .collect();
         let (mut lo, mut hi) = col_range(&vals);
         if lo == hi {
@@ -416,6 +507,50 @@ fn domain(t: &Table, col: usize, o: &Options, key: &str, log: bool) -> Result<(f
         d.1 += 1.;
     }
     Ok(d)
+}
+/// The bars of a col layer, stacked as ggplot's position_stack: within a
+/// category, positive values upward and negative ones downward from zero, the
+/// last group of the fill (or colour) at the bottom so the stack reads as the
+/// legend. Rows without a category or a finite value are counted as dropped.
+fn stack(
+    t: &Table,
+    rows: &[(usize, &Vec<Value>)],
+    layer: &Layer,
+    categories: &[String],
+    xc: usize,
+    yc: usize,
+    missing: &str,
+) -> (Vec<Bar>, usize) {
+    let group = layer.fill_by.as_ref().or(layer.color_by.as_ref());
+    let mut kept = vec![];
+    let mut dropped = 0;
+    for &(i, r) in rows {
+        let x = categories.iter().position(|v| v == &label(&r[xc], missing));
+        match (x, finite(&r[yc])) {
+            (Some(x), Some(y)) => {
+                let level = group.map_or(0, |m| m.index(&t.rows[i][m.column], missing));
+                kept.push((x, level, i, y));
+            }
+            _ => dropped += 1,
+        }
+    }
+    kept.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
+    let mut bars = vec![];
+    let (mut up, mut down, mut at) = (0., 0., usize::MAX);
+    for (x, _, row, y) in kept {
+        if x != at {
+            (up, down, at) = (0., 0., x);
+        }
+        let base = if y >= 0. { &mut up } else { &mut down };
+        bars.push(Bar {
+            row,
+            x: x as f64,
+            low: *base,
+            high: *base + y,
+        });
+        *base += y;
+    }
+    (bars, dropped)
 }
 fn jitter(id: f64, salt: f64, amount: f64) -> f64 {
     let v = (id * 12.9898 + salt * 78.233).sin() * 43758.5453;
@@ -452,23 +587,11 @@ impl<'a> Chart<'a> {
             return Err(err("x_scale must be linear, or log10 with numeric x"));
         }
         let x_log = x_scale == "log10";
-        let xd = if categorical {
-            (-0.6, categories.len() as f64 - 0.4)
-        } else if axes {
-            domain(t, xc, &o, "x_limits", x_log)?
-        } else {
-            (0., 1.)
-        };
         let y_scale = string(&o, "y_scale", "linear")?;
         if !["linear", "log10"].contains(&y_scale) {
             return Err(err("y_scale must be linear or log10"));
         }
         let y_log = y_scale == "log10";
-        let yd = if axes {
-            domain(t, yc, &o, "y_limits", y_log)?
-        } else {
-            (0., 1.)
-        };
         // Values beyond the limits are cut off, or with "squish" drawn at the
         // edge, as ggplot's scales::squish and DESeq2's plotMA do.
         let squish = match string(&o, "oob", "clip")? {
@@ -510,9 +633,17 @@ impl<'a> Chart<'a> {
         if !categorical
             && layers
                 .iter()
-                .any(|l| ["boxplot", "violin"].contains(&l.geom.as_str()))
+                .any(|l| ["boxplot", "violin", "col"].contains(&l.geom.as_str()))
         {
-            return Err(err("boxplot and violin layers require categorical x (set x_type for numeric group codes)"));
+            return Err(err("boxplot, violin and col layers require categorical x (set x_type for numeric group codes)"));
+        }
+        if y_log && layers.iter().any(|l| l.geom == "col") {
+            return Err(err(
+                "a col layer needs a linear y scale: a bar's length starts at zero",
+            ));
+        }
+        if categorical && layers.iter().any(|l| l.geom == "vline") {
+            return Err(err("a vline layer needs a numeric x"));
         }
         let fc = optional_column(t, &o, "facet_by")?;
         let facet_levels = if let Some(c) = fc {
@@ -520,13 +651,72 @@ impl<'a> Chart<'a> {
         } else {
             vec!["all".into()]
         };
+        // Bars are stacked before the scales are set, as ggplot stacks them
+        // before training its scales: the stacks and zero are part of the range.
+        let mut bars = vec![];
+        for name in &facet_levels {
+            let rows: Vec<_> = t
+                .rows
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| fc.is_none_or(|c| &label(&r[c], &missing) == name))
+                .collect();
+            bars.push(
+                layers
+                    .iter()
+                    .map(|l| {
+                        if l.geom == "col" {
+                            stack(t, &rows, l, &categories, xc, yc, &missing)
+                        } else {
+                            (vec![], 0)
+                        }
+                    })
+                    .collect::<Vec<_>>(),
+            );
+        }
+        let positive = |v: f64, axis: &str| {
+            if v > 0. {
+                Ok(v.log10())
+            } else {
+                Err(err(format!(
+                    "a line on a log {axis} axis must be at a positive value"
+                )))
+            }
+        };
+        let mut x_extra = vec![];
+        let mut y_extra = vec![];
+        for l in &layers {
+            for &v in &l.intercepts {
+                match (l.geom.as_str(), x_log, y_log) {
+                    ("vline", true, _) => x_extra.push(positive(v, "x")?),
+                    ("vline", false, _) => x_extra.push(v),
+                    ("hline", _, true) => y_extra.push(positive(v, "y")?),
+                    (_, _, _) => y_extra.push(v),
+                }
+            }
+        }
+        for b in bars.iter().flatten().flat_map(|(b, _)| b) {
+            y_extra.extend([b.low, b.high]);
+        }
+        let xd = if categorical {
+            (-0.6, categories.len() as f64 - 0.4)
+        } else if axes {
+            domain(t, xc, &o, "x_limits", x_log, &x_extra)?
+        } else {
+            (0., 1.)
+        };
+        let yd = if axes {
+            domain(t, yc, &o, "y_limits", y_log, &y_extra)?
+        } else {
+            (0., 1.)
+        };
         let columns = number(&o, "facet_columns", 1.)?;
         if columns < 1. || columns > 100. || columns.fract() != 0. {
             return Err(err("facet_columns must be an integer from 1 to 100"));
         }
         let columns = (columns as usize).min(facet_levels.len().max(1));
         let mut panels = vec![];
-        for name in facet_levels {
+        for (pi, name) in facet_levels.into_iter().enumerate() {
             let rows: Vec<_> = t
                 .rows
                 .iter()
@@ -534,14 +724,18 @@ impl<'a> Chart<'a> {
                 .filter(|(_, r)| fc.is_none_or(|c| label(&r[c], &missing) == name))
                 .collect();
             let mut geometries = vec![];
-            for layer in &layers {
+            for (li, layer) in layers.iter().enumerate() {
                 let mut g = Geometry {
+                    bars: bars[pi][li].0.clone(),
                     points: vec![],
                     groups: vec![],
-                    dropped: 0,
+                    dropped: bars[pi][li].1,
                 };
                 let mut groups: Vec<Vec<(usize, f64)>> = vec![vec![]; categories.len()];
-                for &(i, r) in rows.iter().filter(|_| layer.geom != "abline") {
+                for &(i, r) in rows
+                    .iter()
+                    .filter(|_| !reference_line(&layer.geom) && layer.geom != "col")
+                {
                     let x = if categorical {
                         categories
                             .iter()
@@ -694,7 +888,7 @@ impl<'a> Chart<'a> {
                 } else {
                     0
                 };
-                geometry.points.len() + outliers
+                geometry.points.len() + geometry.bars.len() + outliers
             })
             .sum();
         // Nothing ranks the points, so past the limit none is named.
@@ -799,6 +993,17 @@ impl<'a> Chart<'a> {
                                     ("geom", s(&l.geom)),
                                     ("dropped", Value::Int(g.dropped as i64)),
                                     (
+                                        "bars",
+                                        list(g.bars.iter().map(|b| {
+                                            rec([
+                                                ("source_row", Value::Int(b.row as i64)),
+                                                ("x", num(b.x)),
+                                                ("ymin", num(b.low)),
+                                                ("ymax", num(b.high)),
+                                            ])
+                                        })),
+                                    ),
+                                    (
                                         "points",
                                         list(g.points.iter().map(|p| {
                                             rec([
@@ -888,6 +1093,14 @@ fn blue(t: f64) -> String {
 fn text(out: &mut String, x: f64, y: f64, label: &str, size: f64, anchor: &str, bold: bool) {
     let _=write!(out,"<text x='{x}' y='{y}' text-anchor='{anchor}' font-size='{size}' font-weight='{}'>{}</text>",if bold {"bold"} else {"normal"},xml(label));
 }
+fn tick_text(out: &mut String, x: f64, y: f64, label: &str, anchor: &str, color: &str) {
+    let _ = write!(
+        out,
+        "<text x='{x}' y='{y}' text-anchor='{anchor}' font-size='12' fill='{}'>{}</text>",
+        xml(color),
+        xml(label)
+    );
+}
 fn line(out: &mut String, x: f64, y: f64, x2: f64, y2: f64, color: &str, width: f64) {
     let _ = write!(
         out,
@@ -941,14 +1154,19 @@ fn ticks(o: &Options, key: &str, d: (f64, f64), log: bool) -> Result<Vec<f64>> {
         }
         return Ok(v);
     }
+    if !log {
+        // ggplot's breaks: the extended algorithm on the axis as drawn, padding
+        // included, keeping those inside it.
+        return Ok(extended_breaks(d.0, d.1, 5)
+            .into_iter()
+            .filter(|v| *v >= d.0 - 1e-10 * (d.1 - d.0) && *v <= d.1 + 1e-10 * (d.1 - d.0))
+            .collect());
+    }
     let nice = Scale {
         domain: d,
         range: (0., 1.),
     }
     .nice_ticks(5);
-    if !log {
-        return Ok(nice);
-    }
     // On a log axis, whole powers of ten where the axis spans two or more:
     // every one, or every second or third when there are many, keeping 1.
     let powers: Vec<i32> = (d.0.ceil() as i32..=d.1.floor() as i32).collect();
@@ -975,6 +1193,108 @@ fn ticks(o: &Options, key: &str, d: (f64, f64), log: bool) -> Result<Vec<f64>> {
     Ok(exponents.into_iter().map(power).collect())
 }
 
+/// Axis breaks by the extended algorithm of Talbot, Lin and Hanrahan (2010),
+/// "An extension of Wilkinson's algorithm for positioning tick labels on axes",
+/// with its default weights and nice numbers, as ggplot uses for a continuous
+/// scale: about `m` breaks, scored for simplicity, coverage of the data range,
+/// and density. The searches stop once no candidate can score higher.
+fn extended_breaks(dmin: f64, dmax: f64, m: usize) -> Vec<f64> {
+    const Q: [f64; 6] = [1., 5., 2., 2.5, 4., 3.];
+    const W: [f64; 4] = [0.25, 0.2, 0.5, 0.05];
+    const EPS: f64 = 1e-10;
+    if !(dmax - dmin >= EPS) || !dmin.is_finite() || !dmax.is_finite() {
+        return vec![dmin];
+    }
+    let m = m.max(2) as f64;
+    let n = Q.len() as f64;
+    let range = dmax - dmin;
+    let coverage = |lmin: f64, lmax: f64| {
+        1. - 0.5 * ((dmax - lmax).powi(2) + (dmin - lmin).powi(2)) / (0.1 * range).powi(2)
+    };
+    let coverage_max = |span: f64| {
+        if span > range {
+            let half = (span - range) / 2.;
+            1. - 0.5 * (2. * half * half) / (0.1 * range).powi(2)
+        } else {
+            1.
+        }
+    };
+    let density = |k: f64, lmin: f64, lmax: f64| {
+        let r = (k - 1.) / (lmax - lmin);
+        let rt = (m - 1.) / (lmax.max(dmax) - lmin.min(dmin));
+        2. - (r / rt).max(rt / r)
+    };
+    let density_max = |k: f64| if k >= m { 2. - (k - 1.) / (m - 1.) } else { 1. };
+    let mut best = -2.;
+    let mut found: Option<(f64, f64, f64)> = None;
+    'outer: for j in 1..1000u32 {
+        let j = f64::from(j);
+        for (i, q) in Q.iter().enumerate() {
+            let simplicity_max = 1. - i as f64 / (n - 1.) - j + 1.;
+            if W[0] * simplicity_max + W[1] + W[2] + W[3] < best {
+                break 'outer;
+            }
+            for k in 2..1000u32 {
+                let k = f64::from(k);
+                let dm = density_max(k);
+                if W[0] * simplicity_max + W[1] + W[2] * dm + W[3] < best {
+                    break;
+                }
+                let delta = range / (k + 1.) / j / q;
+                let mut z = delta.log10().ceil() as i32;
+                while z < 400 {
+                    let step = j * q * 10f64.powi(z);
+                    if W[0] * simplicity_max
+                        + W[1] * coverage_max(step * (k - 1.))
+                        + W[2] * dm
+                        + W[3]
+                        < best
+                    {
+                        break;
+                    }
+                    let min_start = (dmax / step).floor() * j - (k - 1.) * j;
+                    let max_start = (dmin / step).ceil() * j;
+                    let mut start = min_start;
+                    while start <= max_start {
+                        let lmin = start * (step / j);
+                        let lmax = lmin + step * (k - 1.);
+                        let rest = lmin.rem_euclid(step);
+                        let zero = (rest < EPS || step - rest < EPS) && lmin <= 0. && lmax >= 0.;
+                        let simplicity = 1. - i as f64 / (n - 1.) - j + if zero { 1. } else { 0. };
+                        let score = W[0] * simplicity
+                            + W[1] * coverage(lmin, lmax)
+                            + W[2] * density(k, lmin, lmax)
+                            + W[3];
+                        if score > best {
+                            best = score;
+                            found = Some((lmin, lmax, step));
+                        }
+                        start += 1.;
+                    }
+                    z += 1;
+                }
+            }
+        }
+    }
+    let Some((lmin, lmax, step)) = found else {
+        return vec![dmin, dmax];
+    };
+    // Rounded to the step's own decimals, so 0.76 is not 0.7600000000000001.
+    let decimals = (0..16)
+        .find(|d| {
+            let scaled = step * 10f64.powi(*d);
+            (scaled - scaled.round()).abs() < 1e-9 * scaled.abs().max(1.)
+        })
+        .unwrap_or(15) as usize;
+    let count = ((lmax - lmin) / step).round() as usize;
+    (0..=count)
+        .map(|t| {
+            let v = lmin + step * t as f64;
+            format!("{v:.decimals$}").parse().unwrap_or(v)
+        })
+        .collect()
+}
+
 /// Whether the ticks of a log axis are written as powers, 1e-8: when any is
 /// very small or large, all are, so that 0.01 and 1e-8 do not stand together.
 fn powers_form(ticks: &[f64], log: bool) -> bool {
@@ -993,6 +1313,48 @@ fn tick_label(v: f64, powers: bool) -> String {
         return format!("{v:e}");
     }
     v.to_string()
+}
+/// ggplot's minor breaks: halfway between major ones, and half a step beyond each end.
+fn halfway(major: &[f64]) -> Vec<f64> {
+    let n = major.len();
+    if n < 2 {
+        return vec![];
+    }
+    let mut minor = vec![major[0] - (major[1] - major[0]) / 2.];
+    minor.extend(major.windows(2).map(|w| (w[0] + w[1]) / 2.));
+    minor.push(major[n - 1] + (major[n - 1] - major[n - 2]) / 2.);
+    minor
+}
+/// A line from `a` to `z`, dashed when `dashes` is a dash array.
+fn dashed(out: &mut String, a: (f64, f64), z: (f64, f64), color: &str, width: f64, dashes: &str) {
+    if dashes.is_empty() {
+        line(out, a.0, a.1, z.0, z.1, color, width);
+    } else {
+        let _ = write!(
+            out,
+            "<line x1='{}' y1='{}' x2='{}' y2='{}' stroke='{}' stroke-width='{width}' stroke-dasharray='{dashes}'/>",
+            a.0,
+            a.1,
+            z.0,
+            z.1,
+            xml(color)
+        );
+    }
+}
+/// A legend's heading: the column's name, or the title given for it.
+fn legend_title(o: &Options, name: &str) -> Result<String> {
+    match o.get("legend_title") {
+        None => Ok(name.into()),
+        Some(Value::Str(v)) => Ok(v.clone()),
+        Some(Value::Record(titles)) => match titles.get(name) {
+            None => Ok(name.into()),
+            Some(Value::Str(v)) => Ok(v.clone()),
+            Some(_) => Err(err("each legend_title must be a Str")),
+        },
+        _ => Err(err(
+            "legend_title must be a Str, or a Record of a title for each mapped column",
+        )),
+    }
 }
 fn wrap(value: &str, width: usize) -> Vec<String> {
     if width == 0 {
@@ -1048,6 +1410,8 @@ impl Chart<'_> {
             ),
             _ => return Err(err("theme must be grey, bw, or dark")),
         };
+        // ggplot writes tick labels in grey30, a little lighter than titles.
+        let tick_ink = if theme == "dark" { ink } else { "#4D4D4D" };
         let mut legends: Vec<(&Mapping, &str)> = vec![];
         for l in &self.layers {
             for (m, kind) in [
@@ -1087,7 +1451,43 @@ impl Chart<'_> {
             Some(Value::Record(v)) => v.as_ref().clone(),
             _ => return Err(err("margin must be {left, right, top, bottom}")),
         };
-        let left = number(&margin, "left", if axis_size > 15. { 51.3333 } else { 47. })?;
+        let flip = boolean(o, "flip", false)?;
+        let x_title = string(o, "xlabel", &self.x_name)?;
+        let y_title = string(o, "ylabel", &self.y_name)?;
+        let (bottom_title, left_title) = if flip {
+            (y_title, x_title)
+        } else {
+            (x_title, y_title)
+        };
+        // With flip the x labels stand on the left: room for the longest, and
+        // for the title beside them.
+        let left_default = if flip {
+            let widest = if self.categories.is_empty() {
+                let powers = powers_form(&ticks(o, "x_breaks", self.xd, self.x_log)?, self.x_log);
+                ticks(o, "x_breaks", self.xd, self.x_log)?
+                    .iter()
+                    .map(|v| estimate_text_width(&tick_label(*v, powers), 12.))
+                    .fold(0., f64::max)
+            } else {
+                self.categories
+                    .iter()
+                    .flat_map(|c| wrap(c, wrap_width as usize))
+                    .map(|l| estimate_text_width(&l, 12.))
+                    .fold(0., f64::max)
+            };
+            widest
+                + 11.
+                + if left_title.is_empty() {
+                    7.
+                } else {
+                    axis_size + 12.
+                }
+        } else if axis_size > 15. {
+            51.3333
+        } else {
+            47.
+        };
+        let left = number(&margin, "left", left_default)?;
         let right = w - number(&margin, "right", 7. + legend_width)?;
         let top = number(
             &margin,
@@ -1103,7 +1503,7 @@ impl Chart<'_> {
         let bottom = h - number(
             &margin,
             "bottom",
-            if wrap_width > 0. {
+            if wrap_width > 0. && !flip {
                 83.
             } else if axis_size > 15. {
                 50.
@@ -1139,6 +1539,46 @@ impl Chart<'_> {
         {
             return Err(err("logarithmic minor breaks must be positive"));
         }
+        let into = |v: f64, log: bool| if log { v.log10() } else { v };
+        // With minor_grid, ggplot's thinner lines halfway between the major ones.
+        let minor_grid = boolean(o, "minor_grid", false)?;
+        let y_minor: Vec<f64> = if !ym.is_empty() || !minor_grid {
+            ym.iter().map(|v| into(*v, self.y_log)).collect()
+        } else {
+            halfway(&yt.iter().map(|v| into(*v, self.y_log)).collect::<Vec<_>>())
+        };
+        let x_minor: Vec<f64> = if !xm.is_empty() || !minor_grid || !self.categories.is_empty() {
+            xm.iter().map(|v| into(*v, self.x_log)).collect()
+        } else {
+            halfway(&xt.iter().map(|v| into(*v, self.x_log)).collect::<Vec<_>>())
+        };
+        let inside = |v: &f64, d: (f64, f64)| *v >= d.0 && *v <= d.1;
+        let y_minor: Vec<f64> = y_minor.into_iter().filter(|v| inside(v, self.yd)).collect();
+        let x_minor: Vec<f64> = x_minor.into_iter().filter(|v| inside(v, self.xd)).collect();
+        // Each axis's marks: where, in data units after any log, and the lines of the label.
+        let y_marks: Vec<(f64, Vec<String>)> = yt
+            .iter()
+            .map(|y| (into(*y, self.y_log), vec![tick_label(*y, y_powers)]))
+            .filter(|(v, _)| inside(v, self.yd))
+            .collect();
+        let x_marks: Vec<(f64, Vec<String>)> = if self.categories.is_empty() {
+            xt.iter()
+                .map(|x| (into(*x, self.x_log), vec![tick_label(*x, x_powers)]))
+                .filter(|(v, _)| inside(v, self.xd))
+                .collect()
+        } else {
+            self.categories
+                .iter()
+                .enumerate()
+                .map(|(i, c)| (i as f64, wrap(c, wrap_width as usize)))
+                .collect()
+        };
+        // With flip, x runs up the left side and y along the bottom, as ggplot's coord_flip.
+        let (bottom_marks, left_marks, bottom_minor, left_minor) = if flip {
+            (&y_marks, &x_marks, &y_minor, &x_minor)
+        } else {
+            (&x_marks, &y_marks, &x_minor, &y_minor)
+        };
         let vertical = boolean(o, "vertical_grid", true)?;
         let horizontal = boolean(o, "horizontal_grid", true)?;
         for (pi, panel) in self.panels.iter().enumerate() {
@@ -1146,83 +1586,64 @@ impl Chart<'_> {
             let pt = top + (pi / self.columns) as f64 * (ph + gap);
             let pb = pt + ph;
             let pr = pl + pw;
-            let sx = |x: f64| pl + (x - self.xd.0) / (self.xd.1 - self.xd.0) * pw;
-            let sy = |y: f64| pb - (y - self.yd.0) / (self.yd.1 - self.yd.0) * ph;
+            let fx = |x: f64| (x - self.xd.0) / (self.xd.1 - self.xd.0);
+            let fy = |y: f64| (y - self.yd.0) / (self.yd.1 - self.yd.0);
+            // A data point's place on the page.
+            let at = |x: f64, y: f64| {
+                if flip {
+                    (pl + fy(y) * pw, pb - fx(x) * ph)
+                } else {
+                    (pl + fx(x) * pw, pb - fy(y) * ph)
+                }
+            };
+            let across = |v: f64| pl + v * pw;
+            let up = |v: f64| pb - v * ph;
+            let (bottom_at, left_at): (&dyn Fn(f64) -> f64, &dyn Fn(f64) -> f64) = if flip {
+                (&|v| across(fy(v)), &|v| up(fx(v)))
+            } else {
+                (&|v| across(fx(v)), &|v| up(fy(v)))
+            };
             rect(&mut out, pl, pt, pw, ph, bg, "none");
-            for y in &yt {
-                let v = if self.y_log { y.log10() } else { *y };
-                if v < self.yd.0 || v > self.yd.1 {
-                    continue;
-                }
-                if horizontal {
-                    line(&mut out, pl, sy(v), pr, sy(v), grid, 1.);
-                }
-                text(
-                    &mut out,
-                    pl - 7.,
-                    sy(v) + 4.,
-                    &tick_label(*y, y_powers),
-                    12.,
-                    "end",
-                    false,
-                );
-                line(&mut out, pl - 4., sy(v), pl, sy(v), edge, 1.);
-            }
             if horizontal {
-                for y in &ym {
-                    let v = if self.y_log { y.log10() } else { *y };
-                    if v >= self.yd.0 && v <= self.yd.1 {
-                        line(&mut out, pl, sy(v), pr, sy(v), grid, 0.5);
-                    }
-                }
-            }
-            let bottom_panel = pi + self.columns >= self.panels.len();
-            for x in &xt {
-                let v = if self.x_log { x.log10() } else { *x };
-                if v < self.xd.0 || v > self.xd.1 {
-                    continue;
-                }
-                if vertical {
-                    line(&mut out, sx(v), pt, sx(v), pb, grid, 1.);
-                }
-                if bottom_panel {
-                    text(
-                        &mut out,
-                        sx(v),
-                        pb + 16.,
-                        &tick_label(*x, x_powers),
-                        12.,
-                        "middle",
-                        false,
-                    );
-                    line(&mut out, sx(v), pb, sx(v), pb + 4., edge, 1.);
+                for v in left_minor {
+                    line(&mut out, pl, left_at(*v), pr, left_at(*v), grid, 0.5);
                 }
             }
             if vertical {
-                for x in &xm {
-                    let v = if self.x_log { x.log10() } else { *x };
-                    if v >= self.xd.0 && v <= self.xd.1 {
-                        line(&mut out, sx(v), pt, sx(v), pb, grid, 0.5);
-                    }
+                for v in bottom_minor {
+                    line(&mut out, bottom_at(*v), pt, bottom_at(*v), pb, grid, 0.5);
                 }
             }
-            for (i, label) in self.categories.iter().enumerate() {
+            for (v, labels) in left_marks {
+                let y = left_at(*v);
+                if horizontal {
+                    line(&mut out, pl, y, pr, y, grid, 1.);
+                }
+                let middle = (labels.len() as f64 - 1.) / 2.;
+                for (j, label) in labels.iter().enumerate() {
+                    let shift = (j as f64 - middle) * 14.;
+                    tick_text(&mut out, pl - 7., y + 4. + shift, label, "end", tick_ink);
+                }
+                line(&mut out, pl - 4., y, pl, y, edge, 1.);
+            }
+            let bottom_panel = pi + self.columns >= self.panels.len();
+            for (v, labels) in bottom_marks {
+                let x = bottom_at(*v);
                 if vertical {
-                    line(&mut out, sx(i as f64), pt, sx(i as f64), pb, grid, 1.);
+                    line(&mut out, x, pt, x, pb, grid, 1.);
                 }
                 if bottom_panel {
-                    line(&mut out, sx(i as f64), pb, sx(i as f64), pb + 4., edge, 1.);
-                    for (j, label) in wrap(label, wrap_width as usize).iter().enumerate() {
-                        text(
+                    for (j, label) in labels.iter().enumerate() {
+                        tick_text(
                             &mut out,
-                            sx(i as f64),
+                            x,
                             pb + 16. + j as f64 * 14.,
                             label,
-                            12.,
                             "middle",
-                            false,
+                            tick_ink,
                         );
                     }
+                    line(&mut out, x, pb, x, pb + 4., edge, 1.);
                 }
             }
             // Nested SVG clips geometry to the panel without document-global clip IDs.
@@ -1231,31 +1652,76 @@ impl Chart<'_> {
                 let _ = write!(
                     out,
                     "<g data-layer='{}' data-panel='{}'>",
-                    if ["point", "jitter"].contains(&layer.geom.as_str()) {
+                    if ["point", "jitter", "col"].contains(&layer.geom.as_str()) {
                         "observations"
+                    } else if reference_line(&layer.geom) {
+                        "reference"
                     } else {
                         "summary"
                     },
                     xml(&panel.name)
                 );
-                if layer.geom == "abline" {
-                    let (x0, x1) = self.xd;
-                    line(
+                let ends = match layer.geom.as_str() {
+                    "abline" => {
+                        let (x0, x1) = self.xd;
+                        vec![(
+                            at(x0, layer.intercept + layer.slope * x0),
+                            at(x1, layer.intercept + layer.slope * x1),
+                        )]
+                    }
+                    "hline" => layer
+                        .intercepts
+                        .iter()
+                        .map(|v| {
+                            let v = into(*v, self.y_log);
+                            (at(self.xd.0, v), at(self.xd.1, v))
+                        })
+                        .collect(),
+                    "vline" => layer
+                        .intercepts
+                        .iter()
+                        .map(|v| {
+                            let v = into(*v, self.x_log);
+                            (at(v, self.yd.0), at(v, self.yd.1))
+                        })
+                        .collect(),
+                    _ => vec![],
+                };
+                for (a, b) in ends {
+                    dashed(
                         &mut out,
-                        sx(x0),
-                        sy(layer.intercept + layer.slope * x0),
-                        sx(x1),
-                        sy(layer.intercept + layer.slope * x1),
+                        a,
+                        b,
                         &layer.color,
                         layer.line_width,
+                        &layer.dashes,
                     );
+                }
+                let half = layer.width / 2.;
+                for b in &geometry.bars {
+                    let start = out.len();
+                    let (x0, y0) = at(b.x - half, b.low);
+                    let (x1, y1) = at(b.x + half, b.high);
+                    let _ = write!(
+                        out,
+                        "<rect x='{}' y='{}' width='{}' height='{}' fill='{}' stroke='{}' opacity='{}'/>",
+                        x0.min(x1),
+                        y0.min(y1),
+                        (x1 - x0).abs(),
+                        (y1 - y0).abs(),
+                        xml(&self.color(&layer.fill_by, &layer.fill, b.row)),
+                        xml(&self.color(&layer.color_by, &layer.color, b.row)),
+                        layer.alpha
+                    );
+                    self.name_mark(&mut out, start, b.row);
                 }
                 for p in &geometry.points {
                     let start = out.len();
+                    let (x, y) = at(p.x, p.y);
                     point(
                         &mut out,
-                        sx(p.x),
-                        sy(p.y),
+                        x,
+                        y,
                         &self.color(&layer.color_by, &layer.color, p.row),
                         layer.alpha,
                         self.shape(layer, p.row),
@@ -1272,8 +1738,6 @@ impl Chart<'_> {
                 for g in &geometry.groups {
                     let color = self.color(&layer.color_by, &layer.color, g.row);
                     let fill = self.color(&layer.fill_by, &layer.fill, g.row);
-                    let half = pw / (self.xd.1 - self.xd.0) * layer.width / 2.;
-                    let cx = sx(g.x);
                     let b = &g.b;
                     if layer.geom == "violin" {
                         let norm = if layer.density_scale == "width" {
@@ -1287,10 +1751,12 @@ impl Chart<'_> {
                         };
                         out.push_str("<polygon points='");
                         for (y, d) in &g.density {
-                            let _ = write!(out, "{},{} ", cx - half * d / norm, sy(*y));
+                            let (px, py) = at(g.x - half * d / norm, *y);
+                            let _ = write!(out, "{px},{py} ");
                         }
                         for (y, d) in g.density.iter().rev() {
-                            let _ = write!(out, "{},{} ", cx + half * d / norm, sy(*y));
+                            let (px, py) = at(g.x + half * d / norm, *y);
+                            let _ = write!(out, "{px},{py} ");
                         }
                         let _ = write!(
                             out,
@@ -1301,30 +1767,33 @@ impl Chart<'_> {
                         );
                     } else {
                         let _ = write!(out, "<g opacity='{}'>", layer.alpha);
-                        line(&mut out, cx, sy(b.whisker_low), cx, sy(b.q1), &color, 1.4);
-                        line(&mut out, cx, sy(b.q3), cx, sy(b.whisker_high), &color, 1.4);
+                        let segment = |out: &mut String, a: (f64, f64), z: (f64, f64), w: f64| {
+                            line(out, a.0, a.1, z.0, z.1, &color, w)
+                        };
+                        segment(&mut out, at(g.x, b.whisker_low), at(g.x, b.q1), 1.4);
+                        segment(&mut out, at(g.x, b.q3), at(g.x, b.whisker_high), 1.4);
+                        let (x0, y0) = at(g.x - half, b.q1);
+                        let (x1, y1) = at(g.x + half, b.q3);
                         rect(
                             &mut out,
-                            cx - half,
-                            sy(b.q3),
-                            half * 2.,
-                            sy(b.q1) - sy(b.q3),
+                            x0.min(x1),
+                            y0.min(y1),
+                            (x1 - x0).abs(),
+                            (y1 - y0).abs(),
                             &fill,
                             &color,
                         );
-                        line(
+                        segment(
                             &mut out,
-                            cx - half,
-                            sy(b.median),
-                            cx + half,
-                            sy(b.median),
-                            &color,
+                            at(g.x - half, b.median),
+                            at(g.x + half, b.median),
                             2.8,
                         );
                         if layer.outliers {
                             for (row, v) in &b.outliers {
                                 let start = out.len();
-                                point(&mut out, cx, sy(*v), &color, 1., "circle", layer.size);
+                                let (px, py) = at(g.x, *v);
+                                point(&mut out, px, py, &color, 1., "circle", layer.size);
                                 self.name_mark(&mut out, start, *row);
                             }
                         }
@@ -1354,23 +1823,28 @@ impl Chart<'_> {
             &mut out,
             (left + right) / 2.,
             h - 9.,
-            string(o, "xlabel", &self.x_name)?,
+            bottom_title,
             axis_size,
             "middle",
             false,
         );
-        let _=write!(out,"<text transform='translate(17,{}) rotate(-90)' text-anchor='middle' font-size='{axis_size}'>{}</text>",(top+bottom)/2.,xml(string(o,"ylabel",&self.y_name)?));
+        let _=write!(out,"<text transform='translate(17,{}) rotate(-90)' text-anchor='middle' font-size='{axis_size}'>{}</text>",(top+bottom)/2.,xml(left_title));
         if !title.is_empty() {
+            let (tx, anchor) = match string(o, "title_align", "left")? {
+                "left" => (left, "start"),
+                "center" => ((left + right) / 2., "middle"),
+                _ => return Err(err("title_align must be left or center")),
+            };
             text(
                 &mut out,
-                left,
+                tx,
                 if title_size > 20. { 29. } else { 21. },
                 title,
                 title_size,
-                "start",
+                anchor,
                 boolean(o, "title_bold", false)?,
             );
-            text(&mut out, left, 50., subtitle, 15., "start", false);
+            text(&mut out, tx, 50., subtitle, 15., anchor, false);
         }
         let mut legend_y = number(o, "legend_y", (h - 154.) / 2.)?;
         // plot_grid() can take one legend of colours from its panels.
@@ -1380,7 +1854,7 @@ impl Chart<'_> {
         };
         if let Some(mapping) = shareable {
             out.push_str(&legend_group_open(
-                &mapping.name,
+                &legend_title(o, &mapping.name)?,
                 mapping
                     .levels
                     .iter()
@@ -1391,7 +1865,32 @@ impl Chart<'_> {
         }
         for (mapping, kind) in legends {
             let lx = right + 23.;
-            text(&mut out, lx, legend_y, &mapping.name, 15., "start", false);
+            let heading = legend_title(o, &mapping.name)?;
+            match string(o, "legend_title_align", "left")? {
+                "left" => text(&mut out, lx, legend_y, &heading, 15., "start", false),
+                "center" => {
+                    // Over the keys and their labels, as wide as the wider of the two.
+                    let keys = 31.
+                        + mapping
+                            .levels
+                            .iter()
+                            .map(|v| v.chars().count())
+                            .max()
+                            .unwrap_or(1) as f64
+                            * 6.6;
+                    let wide = (heading.chars().count() as f64 * 8.25).max(keys);
+                    text(
+                        &mut out,
+                        lx + wide / 2.,
+                        legend_y,
+                        &heading,
+                        15.,
+                        "middle",
+                        false,
+                    )
+                }
+                _ => return Err(err("legend_title_align must be left or center")),
+            }
             if mapping.numeric && kind != "shape" {
                 for i in 0..100 {
                     rect(
@@ -1457,6 +1956,8 @@ impl Chart<'_> {
                             );
                         } else if l.geom == "violin" {
                             rect(&mut out, lx, ly, 22., 24., fill, color);
+                        } else if l.geom == "col" {
+                            rect(&mut out, lx + 1., ly + 1., 20., 22., fill, color);
                         } else {
                             line(&mut out, lx + 11., ly + 2., lx + 11., ly + 22., color, 1.);
                             rect(&mut out, lx + 3., ly + 7., 16., 10., fill, color);

@@ -21,6 +21,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `clustered_heatmap` takes pheatmap's colours with `colors: "rdylbu"`, the same 100 as R's, and `column_label_angle: 90` for upright column names; with `row_labels_side: "right"` it is laid out as pheatmap's.
 - `pca_plot(t, {palette: "ggplot"})` gives the groups ggplot's colours in sorted order, as ggplot and DESeq2's `plotPCA` do.
 - `dispersion_plot(fit)` draws the dispersions of what `nb_fit` returns as DESeq2's `plotDispEsts` does: each gene's own estimate in black, the curve in red, the final values in blue, and circled the genes that kept their own.
+- `layered_plot` draws bars and reference lines as ggplot does:
+  `{geom: "col", fill_by: "antibody"}` stacks bars from zero (geom_col), and
+  `{geom: "hline", yintercept: 20, linetype: "dashed"}` and `vline` cross the
+  panel (geom_hline, geom_vline); both count in the axis range. `flip: true`
+  lays x up the left side (coord_flip), for every kind of layer. `minor_grid`,
+  `title_align: "center"`, `legend_title` and `legend_title_align` give
+  ggplot's minor grid lines, centred title and legend headings.
 - `layered_plot` layers take `{geom: "abline", intercept, slope, color}`, a straight line on the axes as drawn, so on log axes, as ggplot's `geom_abline`. With `expand` given, `x_limits` and `y_limits` widen as ggplot's do; without it they stay exact.
 - `clustered_heatmap` takes `colors` as a list, each colour an equal share of the range as pheatmap's `color` gives it, with a key of as many blocks; `border: false` leaves the cell borders off and `border: "#999999"` colours them. With `palette: "ggplot"` the groups of `column_annotations` are listed in sorted order.
 - `layered_plot(t, {y_limits: [-2, 2], oob: "squish"})` draws values beyond the
@@ -143,6 +150,9 @@ them:
 
 ### Changed
 
+- A linear axis of `layered_plot()` is marked where ggplot marks it: by the
+  extended algorithm of Talbot, Lin and Hanrahan, so bars to 125 are marked at
+  0, 40, 80 and 120. Tick labels are grey, as ggplot's.
 - A log axis of `layered_plot()` is marked at whole powers of ten, every second
   or third when it spans many, and writes them all as `1e-8` once one needs it.
 - `par_map()` and `par_filter()` hand each thread the next item when it is
