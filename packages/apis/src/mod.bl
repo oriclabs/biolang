@@ -40,7 +40,7 @@ import "apis/src/galaxy" as galaxy
 # ── NCBI ────────────────────────────────────────────────────────────────────
 ## Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.
 ## -> List[Str]
-fn ncbi_search(db, term, max = 20)      { ncbi.search(db, term, max) }
+fn ncbi_search(db, query, max = 20)      { ncbi.search(db, query, max) }
 ## Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.
 ## -> Str
 fn ncbi_fetch(ids, db, rettype = nil)   { ncbi.fetch(ids, db, rettype) }
@@ -49,13 +49,13 @@ fn ncbi_fetch(ids, db, rettype = nil)   { ncbi.fetch(ids, db, rettype) }
 fn ncbi_summary(ids, db)                { ncbi.summary(ids, db) }
 ## Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs.
 ## -> Record|List[Str]
-fn ncbi_gene(term, max = 10)            { ncbi.gene(term, max) }
+fn ncbi_gene(query, max = 10)            { ncbi.gene(query, max) }
 ## Searches PubMed and returns up to `max` (default 10) matching PMIDs as strings.
 ## -> List[Str]
-fn ncbi_pubmed(term, max = 10)          { ncbi.pubmed(term, max) }
+fn ncbi_pubmed(query, max = 10)          { ncbi.pubmed(query, max) }
 ## Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text.
 ## -> Str
-fn ncbi_sequence(id)                    { ncbi.sequence(id) }
+fn ncbi_sequence(accession)                    { ncbi.sequence(accession) }
 
 # ── PubMed ──────────────────────────────────────────────────────────────────
 ## Searches PubMed and returns {count, ids}: the total number of hits and up to `max` (default 10) PMIDs as strings.
@@ -89,7 +89,7 @@ fn ensembl_gene(id)                             { ensembl.gene(id) }
 fn ensembl_symbol(species, symbol)              { ensembl.symbol(species, symbol) }
 ## Fetches the sequence of an Ensembl ID; type is genomic (default), cdna, cds or protein (cds and protein need a transcript ID), returned as {id, seq, molecule} with seq a Str.
 ## -> Record{id, seq, molecule}
-fn ensembl_sequence(id, seq_type = "genomic")   { ensembl.sequence(id, seq_type) }
+fn ensembl_sequence(id, type = "genomic")   { ensembl.sequence(id, type) }
 ## Runs the Ensembl Variant Effect Predictor on a human HGVS notation and returns records {allele_string, most_severe_consequence, transcript_consequences}, each consequence {gene_id, transcript_id, impact, consequences}.
 ## -> List[Record]
 fn ensembl_vep(hgvs)                            { ensembl.vep(hgvs) }
@@ -118,7 +118,7 @@ fn biomart_query(dataset, attributes, filters)  { biomart.query(dataset, attribu
 # ── PDB ─────────────────────────────────────────────────────────────────────
 ## Fetches an RCSB PDB entry (e.g. 4HHB) and returns its title, experimental method, resolution in angstroms (nil if none), release date and source organism.
 ## -> Record
-fn pdb_entry(id)                        { pdb.entry(id) }
+fn pdb_entry(pdb_id)                        { pdb.entry(pdb_id) }
 ## Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches.
 ## -> List[Str]
 fn pdb_search(query)                    { pdb.search(query) }
@@ -180,10 +180,10 @@ fn reactome_pathways(gene, species = "Homo sapiens") { reactome.pathways(gene, s
 # ── STRING ──────────────────────────────────────────────────────────────────
 ## Returns the STRING interactions among a list of protein identifiers for an NCBI taxon ID (e.g. 9606) as records {protein_a, protein_b, score}, score being the combined score from 0 to 1.
 ## -> List[Record]
-fn string_network(ids, species)         { string_db.network(ids, species) }
+fn string_network(identifiers, species)         { string_db.network(identifiers, species) }
 ## Runs STRING functional enrichment on a list of protein identifiers for an NCBI taxon ID (e.g. 9606) and returns records {category, term, description, gene_count, p_value, fdr}.
 ## -> List[Record]
-fn string_enrichment(ids, species)      { string_db.enrichment(ids, species) }
+fn string_enrichment(identifiers, species)      { string_db.enrichment(identifiers, species) }
 
 # ── KEGG ────────────────────────────────────────────────────────────────────
 ## Fetches a KEGG entry (e.g. hsa:7157 or hsa05200) and returns its flat-file text.
@@ -194,7 +194,7 @@ fn kegg_get(entry)                      { kegg.get(entry) }
 fn kegg_find(db, query)                 { kegg.find(db, query) }
 ## Returns KEGG cross-references from a source entry or database (e.g. hsa:7157) to a target database (e.g. pathway) as records {source, target}.
 ## -> List[Record]
-fn kegg_link(target, source)            { kegg.link(target, source) }
+fn kegg_link(target_db, source)            { kegg.link(target_db, source) }
 
 # ── ClinVar ─────────────────────────────────────────────────────────────────
 ## Searches ClinVar with an Entrez query and returns up to `max` (default 20) variants as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.
@@ -222,7 +222,7 @@ fn geo_search(query, max = 20)          { geo.search(query, max) }
 fn geo_series(accession)                { geo.series(accession) }
 ## Lists up to `max` (default 50) samples of a GEO series as records {accession, title, source, organism, characteristics}.
 ## -> List[Record]
-fn geo_samples(accession, max = 50)     { geo.samples(accession, max) }
+fn geo_samples(series, max = 50)     { geo.samples(series, max) }
 ## Lists up to `max` (default 20) GEO platforms for an organism as records {accession, title, organism, technology, n_samples}.
 ## -> List[Record]
 fn geo_platforms(organism, max = 20)    { geo.platforms(organism, max) }
@@ -238,7 +238,7 @@ fn cite(doi, style = "all")             { crossref.cite(doi, style) }
 # ── Identifiers ─────────────────────────────────────────────────────────────
 ## Says what a gene or protein identifier stands for: Ensembl IDs are looked up in Ensembl, UniProt accessions in UniProt, symbols, Gene IDs and RefSeq accessions in NCBI Gene; `db` (ncbi, ensembl or uniprot) picks the database. Returns a record that starts {input, type, ...}.
 ## -> Record
-fn resolve(identifier, db = nil)        { resolver.resolve(identifier, db) }
+fn resolve(id, database = nil)        { resolver.resolve(id, database) }
 
 # ── gnomAD ──────────────────────────────────────────────────────────────────
 ## Fetches a gnomAD variant by chrom-pos-ref-alt ID (e.g. 1-55516888-G-GA) and returns its allele frequency, counts, homozygote count, consequence and LoF call; dataset defaults to gnomad_r4.
