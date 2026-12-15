@@ -17,6 +17,11 @@
 // JsonArray, Table, JsonObject) and throws BioLangException of kind
 // ReturnTypeError for a value of another type; an Int is widened to a
 // double. Otherwise it returns the JsonNode? as Call does.
+// Also, for compatibility, the functions of the apis package that were
+// builtins before 1.10, under their plain names (NcbiGene calls "ncbi_gene"
+// by name; the engine loads the package on first use), unless a builtin of
+// that name is still here. The documented form is session.Apis.NcbiGene
+// (Packages.g.cs).
 // </auto-generated>
 
 #nullable enable
@@ -360,12 +365,12 @@ public sealed partial class Session
     public JsonObject ApiEndpoints() =>
         ReturnType.Record("api_endpoints", InvokeBuiltin("api_endpoints", 0, []));
 
-    /// <summary>Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.</summary>
+    /// <summary>Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached), timeout (seconds; the default is 30, or BIOLANG_API_TIMEOUT_SECS), not_found (the value to answer with when the service says 404, such as [] or nil; without it a 404 is an error). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>api_get(url, {query?, headers?, as?}) → Any</c></para>
+    /// <para>BioLang: <c>api_get(url, {query?, headers?, as?, timeout?, not_found?}) → Any</c></para>
     /// </remarks>
     /// <param name="url">Required.</param>
-    /// <param name="options">Optional: a record of options, {query?, headers?, as?}.</param>
+    /// <param name="options">Optional: a record of options, {query?, headers?, as?, timeout?, not_found?}.</param>
     /// <returns>The value (Any), in the wire format.</returns>
     public JsonNode? ApiGet(JsonNode? url, JsonNode? options = null) =>
         InvokeBuiltin("api_get", 1, [url, options]);
@@ -379,13 +384,13 @@ public sealed partial class Session
     public JsonNode? ApiKey(JsonNode? name) =>
         InvokeBuiltin("api_key", 1, [name]);
 
-    /// <summary>Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}). A busy service is retried; POST answers are not cached.</summary>
+    /// <summary>Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}); with {allow_empty: true} an empty answer (such as a search's 204 for no hits) is nil. timeout sets the seconds to wait. A busy service is retried; POST answers are not cached.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>api_post(url, body, {form?, as?}) → Any</c></para>
+    /// <para>BioLang: <c>api_post(url, body, {form?, as?, allow_empty?, timeout?}) → Any</c></para>
     /// </remarks>
     /// <param name="url">Required.</param>
     /// <param name="body">Required.</param>
-    /// <param name="options">Optional: a record of options, {form?, as?}.</param>
+    /// <param name="options">Optional: a record of options, {form?, as?, allow_empty?, timeout?}.</param>
     /// <returns>The value (Any), in the wire format.</returns>
     public JsonNode? ApiPost(JsonNode? url, JsonNode? body, JsonNode? options = null) =>
         InvokeBuiltin("api_post", 2, [url, body, options]);
@@ -1090,6 +1095,15 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray BiocontainersVersions(JsonNode? name) =>
         ReturnType.List("biocontainers_versions", InvokeBuiltin("biocontainers_versions", 1, [name]));
+
+    /// <summary>The version of the running BioLang engine, such as "1.10.0".</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>biolang_version() → Str</c></para>
+    /// </remarks>
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string BiolangVersion() =>
+        ReturnType.Str("biolang_version", InvokeBuiltin("biolang_version", 0, []));
 
     /// <summary>Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of [filter, value] pairs, returning each result row as a list of strings.</summary>
     /// <remarks>
@@ -14154,6 +14168,16 @@ public sealed partial class Session
     /// <returns>The value (Str (SVG) | Nil), in the wire format.</returns>
     public JsonNode? UpsetPlot(JsonNode? sets, JsonNode? options = null) =>
         InvokeBuiltin("upset_plot", 1, [sets, options]);
+
+    /// <summary>Percent-encodes text for a URL: letters, digits and - _ . ~ stay, every other byte of its UTF-8 becomes %XX (a space is %20).</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>url_encode(text) → Str</c></para>
+    /// </remarks>
+    /// <param name="text">Required.</param>
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string UrlEncode(JsonNode? text) =>
+        ReturnType.Str("url_encode", InvokeBuiltin("url_encode", 1, [text]));
 
     /// <summary>Converts a variant allele frequency to cancer cell fraction as vaf x (2(1 - purity) + purity x cn_total) / (purity x multiplicity), clamped to 0-1 (cn_total default 2, multiplicity default 1); returns 0 when purity is 0 or less.</summary>
     /// <remarks>

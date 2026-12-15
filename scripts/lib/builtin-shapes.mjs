@@ -1,6 +1,8 @@
 /**
  * What a builtin's entry in builtin-metadata.json says of its parameters and
  * its result, for the generators of the SDK methods and of the Python stubs.
+ * Also the functions of the bundled packages (PACKAGES), in the same shape,
+ * so the same generators write a typed method for each.
  */
 
 export const isIdentifier = (name) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
@@ -9,7 +11,7 @@ export const isIdentifier = (name) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
 // Parameters, from the signature, reconciled with the runtime's arity
 
 /** The text between the signature's outer parentheses, split at top-level commas. */
-function signatureParameters(signature) {
+export function signatureParameters(signature) {
   const open = signature.indexOf("(");
   if (open < 0) return [];
   const parts = [];
@@ -201,4 +203,102 @@ export function returnTypeOf(builtin) {
   const arrow = builtin.signature.match(/(?:→|->)\s*(.*)$/);
   if (!declared || !arrow || returnTypeName(arrow[1]) !== declared) return null;
   return declared;
+}
+
+// ---------------------------------------------------------------------------
+// Bundled packages
+
+/**
+ * The packages whose functions get typed methods in the SDKs: `apis` (the
+ * database clients). Each is bundled into every engine build
+ * (crates/bl-embed/build.rs), so an SDK session can import it without
+ * `bl install`. Add one here to give another bundled package methods.
+ *
+ * `flat: true` also keeps a method under the function's plain name beside
+ * the builtins (session.NcbiGene, bl.ncbi_gene), for the package's functions
+ * that were builtins before 1.10: it calls "ncbi_gene" by name, which the
+ * engine resolves by loading the package on first use. The accessor
+ * (session.Apis.NcbiGene) is the documented form; the flat names stay for
+ * compatibility. A builtin of the same name still in builtin-metadata.json
+ * keeps its own method, and no flat one is written for it (flatFunctions).
+ */
+export const PACKAGES = [{ name: "apis", flat: true }];
+
+/** The names of the PACKAGES. */
+export const PACKAGE_NAMES = PACKAGES.map((p) => p.name);
+
+/** The private name an SDK imports a package under: `import "apis" as __bl_apis`. */
+export const packageAlias = (name) => `__bl_${name}`;
+
+/**
+ * Each exported function of the PACKAGES in desktop's package-metadata.json,
+ * shaped like a builtin of builtin-metadata.json, sorted by package, then
+ * name. `name` is "<package>.<function>", what help and errors show; `call`
+ * is the name an SDK calls once it has imported the package under its
+ * private alias ("__bl_apis.ncbi_gene"); `function` is the bare name the
+ * method is named from. A parameter with a default is optional (`max = 10`
+ * is `max?`), so the arity runs from the parameters without one to all of
+ * them, and a `...rest` parameter takes any number more. A type annotation
+ * (`x: Str`) is left out of the signature: the function checks its own
+ * arguments.
+ */
+export function packageFunctions(packageMetadata, packages = PACKAGE_NAMES) {
+  const entries = [];
+  for (const packageName of packages) {
+    const found = packageMetadata.packages.find((p) => p.name === packageName);
+    if (!found) throw new Error(`package '${packageName}' is not in package-metadata.json`);
+    if (!isIdentifier(packageName)) throw new Error(`package '${packageName}' has no identifier name`);
+    for (const exported of [...found.exports].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+      const parameters = signatureParameters(exported.signature).map((text) => {
+        const rest = text.startsWith("...");
+        const body = text.replace(/^\.\.\./, "");
+        const equals = body.indexOf("=");
+        const name = (equals >= 0 ? body.slice(0, equals) : body).split(":")[0].trim();
+        const fallback = equals >= 0 ? body.slice(equals + 1).trim() : null;
+        return { rest, name, fallback };
+      });
+      const fixed = parameters.filter((p) => !p.rest);
+      const firstOptional = fixed.findIndex((p) => p.fallback !== null);
+      if (firstOptional >= 0 && fixed.slice(firstOptional).some((p) => p.fallback === null)) {
+        throw new Error(`${packageName}.${exported.name}: a parameter without a default follows one with a default`);
+      }
+      const minimum = fixed.filter((p) => p.fallback === null).length;
+      const rest = parameters.some((p) => p.rest);
+      const shown = parameters.map((p) => (p.rest ? `...${p.name}` : p.fallback === null ? p.name : `${p.name} = ${p.fallback}`));
+      const returns = exported.signature.match(/\)\s*((?:->|→)\s*.*)$/)?.[1] ?? "";
+      entries.push({
+        name: `${packageName}.${exported.name}`,
+        call: `${packageAlias(packageName)}.${exported.name}`,
+        function: exported.name,
+        package: packageName,
+        signature: `${exported.name}(${shown.join(", ")})${returns ? ` ${returns}` : ""}`,
+        summary: exported.summary,
+        returnType: exported.returnType ?? null,
+        example: null,
+        arity: rest
+          ? { kind: "atLeast", minimum, maximum: null }
+          : { kind: minimum === fixed.length ? "exact" : "range", minimum, maximum: fixed.length },
+      });
+    }
+  }
+  return entries;
+}
+
+/**
+ * The flat methods of the `flat` PACKAGES: each function, shaped like a
+ * builtin of its plain name ("ncbi_gene", called by that name), for each
+ * function no builtin in `builtins` has the name of (that builtin keeps its
+ * own method). The summary says the accessor is the documented form.
+ */
+export function flatFunctions(packageMetadata, builtins) {
+  const taken = new Set(builtins.map((b) => b.name));
+  const flat = PACKAGES.filter((p) => p.flat).map((p) => p.name);
+  return packageFunctions(packageMetadata, flat)
+    .filter((f) => !taken.has(f.function))
+    .map(({ call: _call, function: plain, package: from, name, summary, ...rest }) => ({
+      ...rest,
+      name: plain,
+      flatOf: from,
+      summary: `${summary ? `${summary} ` : ""}Kept for compatibility; the documented form is ${name}.`,
+    }));
 }

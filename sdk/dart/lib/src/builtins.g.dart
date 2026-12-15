@@ -17,6 +17,11 @@
 // List<Object?>, BlTable, Map<String, Object?>) and throws a
 // BioLangException of kind ReturnTypeError for a value of another type; an
 // int is widened to a double. Otherwise it returns Object?, as call does.
+// Also, for compatibility, the functions of the apis package that were
+// builtins before 1.10, under their plain names (ncbiGene calls
+// 'ncbi_gene' by name; the engine loads the package on first use), unless a
+// builtin of that name is still here. The documented form is
+// session.apis.ncbiGene (packages.g.dart).
 
 import 'session.dart';
 import 'values.dart';
@@ -418,11 +423,11 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> apiEndpoints() => _record(this, 'api_endpoints', 0, []);
 
-  /// Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The \`apis\` package is written with it.
+  /// Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached), timeout (seconds; the default is 30, or BIOLANG_API_TIMEOUT_SECS), not_found (the value to answer with when the service says 404, such as \[\] or nil; without it a 404 is an error). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The \`apis\` package is written with it.
   ///
-  /// BioLang: `api_get(url, {query?, headers?, as?}) → Any`
+  /// BioLang: `api_get(url, {query?, headers?, as?, timeout?, not_found?}) → Any`
   ///
-  /// - `options`: Optional: a record of options, {query?, headers?, as?}.
+  /// - `options`: Optional: a record of options, {query?, headers?, as?, timeout?, not_found?}.
   Object? apiGet(Object? url, [Object? options]) =>
       _invoke(this, 'api_get', 1, [url, options]);
 
@@ -431,11 +436,11 @@ extension SessionBuiltins on Session {
   /// BioLang: `api_key(name) → Str?`
   Object? apiKey(Object? name) => _invoke(this, 'api_key', 1, [name]);
 
-  /// Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}). A busy service is retried; POST answers are not cached.
+  /// Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}); with {allow_empty: true} an empty answer (such as a search's 204 for no hits) is nil. timeout sets the seconds to wait. A busy service is retried; POST answers are not cached.
   ///
-  /// BioLang: `api_post(url, body, {form?, as?}) → Any`
+  /// BioLang: `api_post(url, body, {form?, as?, allow_empty?, timeout?}) → Any`
   ///
-  /// - `options`: Optional: a record of options, {form?, as?}.
+  /// - `options`: Optional: a record of options, {form?, as?, allow_empty?, timeout?}.
   Object? apiPost(Object? url, Object? body, [Object? options]) =>
       _invoke(this, 'api_post', 2, [url, body, options]);
 
@@ -1056,6 +1061,13 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> biocontainersVersions(Object? name) =>
       _list(this, 'biocontainers_versions', 1, [name]);
+
+  /// The version of the running BioLang engine, such as "1.10.0".
+  ///
+  /// BioLang: `biolang_version() → Str`
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String biolangVersion() => _str(this, 'biolang_version', 0, []);
 
   /// Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of \[filter, value\] pairs, returning each result row as a list of strings.
   ///
@@ -11983,6 +11995,13 @@ extension SessionBuiltins on Session {
   /// - `options`: Optional: a record of options, {sets, order_by, min_size, text_scale, max_intersections, title, width, height, format}.
   Object? upsetPlot(Object? sets, [Object? options]) =>
       _invoke(this, 'upset_plot', 1, [sets, options]);
+
+  /// Percent-encodes text for a URL: letters, digits and - _ . ~ stay, every other byte of its UTF-8 becomes %XX (a space is %20).
+  ///
+  /// BioLang: `url_encode(text) → Str`
+  ///
+  /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  String urlEncode(Object? text) => _str(this, 'url_encode', 1, [text]);
 
   /// Converts a variant allele frequency to cancer cell fraction as vaf x (2(1 - purity) + purity x cn_total) / (purity x multiplicity), clamped to 0-1 (cn_total default 2, multiplicity default 1); returns 0 when purity is 0 or less.
   ///

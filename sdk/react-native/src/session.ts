@@ -4,6 +4,7 @@
 // speaks the same spec.
 
 import { BUILTIN_METHODS, type BioLangBuiltins } from './builtins.g';
+import { PACKAGE_METHODS, type BioLangPackages } from './packages.g';
 import { BioOpaqueValue, BioTableValue, type BioJsValue } from './values';
 import { decodeResult, encode, type WireResult } from './wire';
 
@@ -80,7 +81,9 @@ export class BioLangError extends Error {
 /**
  * A BioLang session: variables and functions persist across calls. Every
  * builtin is also a method (src/builtins.g.ts): `bl.gcContent(dna('ATGC'))`
- * is `bl.callValue('gc_content', [dna('ATGC')])`.
+ * is `bl.callValue('gc_content', [dna('ATGC')])`. The functions of the
+ * bundled apis package are methods of `bl.apis` (src/packages.g.ts):
+ * `bl.apis.ncbiGene('TP53')`.
  *
  * evalValue, callValue, run and the builtin methods run on the JavaScript
  * thread and return when the engine does. Their Async forms run on a thread
@@ -233,7 +236,7 @@ export class BioLang {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unsafe-declaration-merging
-export interface BioLang extends BioLangBuiltins {}
+export interface BioLang extends BioLangBuiltins, BioLangPackages {}
 
 // console.log, found at run time (the package compiles without DOM or Node types).
 function printToConsole(text: string): void {
@@ -256,6 +259,45 @@ for (const [method, builtin, required, most] of BUILTIN_METHODS) {
       let count = most < 0 ? args.length : Math.min(args.length, most);
       while (count > required && args[count - 1] === undefined) count--;
       return this.callValue(builtin, args.slice(0, count));
+    },
+  });
+}
+
+// The bundled packages' methods, on a property of the prototype per package
+// (bl.apis). The first call in a session imports the package under a private
+// name, __bl_apis, which keeps the session's own variables apart; then each
+// method calls '__bl_apis.ncbi_gene' by name, as the builtin methods do.
+const importedPackages = new WeakMap<BioLang, Set<string>>();
+const packageObjects = new WeakMap<BioLang, Map<string, object>>();
+
+function callPackage(bl: BioLang, pkg: string, name: string, args: unknown[], required: number, most: number): BioJsValue {
+  let imported = importedPackages.get(bl);
+  if (!imported) importedPackages.set(bl, (imported = new Set()));
+  if (!imported.has(pkg)) {
+    bl.evalValue(`import "${pkg}" as __bl_${pkg}`);
+    imported.add(pkg);
+  }
+  let count = most < 0 ? args.length : Math.min(args.length, most);
+  while (count > required && args[count - 1] === undefined) count--;
+  return bl.callValue(`__bl_${pkg}.${name}`, args.slice(0, count));
+}
+
+for (const [property, pkg, functions] of PACKAGE_METHODS) {
+  Object.defineProperty(BioLang.prototype, property, {
+    configurable: true,
+    enumerable: false,
+    get(this: BioLang): object {
+      let objects = packageObjects.get(this);
+      if (!objects) packageObjects.set(this, (objects = new Map()));
+      let methods = objects.get(pkg);
+      if (!methods) {
+        const created: Record<string, (...args: unknown[]) => BioJsValue> = {};
+        for (const [method, name, required, most] of functions) {
+          created[method] = (...args: unknown[]) => callPackage(this, pkg, name, args, required, most);
+        }
+        objects.set(pkg, (methods = Object.freeze(created)));
+      }
+      return methods;
     },
   });
 }

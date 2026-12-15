@@ -149,6 +149,26 @@ run_step <- function(session, step) {
   outcome
 }
 
+# A bundled package's function, called in a case by its private name
+# (__bl_apis.ncbi_gene), as bl$apis$ncbi_gene, or NULL.
+package_function <- function(name) {
+  parts <- regmatches(name, regexec("^__bl_([A-Za-z_][A-Za-z0-9_]*)\\.(.+)$", name))[[1]]
+  if (length(parts) != 3) return(NULL)
+  tryCatch(`$`(`$`(bl, parts[2]), parts[3]), error = function(e) NULL)
+}
+
+check <- function(got, expect) {
+  wrong <- character()
+  if (!identical(got$ok, expect$ok)) wrong <- c(wrong, "ok")
+  if ("value" %in% names(expect) && !same(to_wire(got$value), expect$value)) wrong <- c(wrong, "value")
+  if (!is.null(expect$output) && !is.null(got$output) && !identical(got$output, expect$output)) wrong <- c(wrong, "output")
+  if (!is.null(expect$error_kind) && !identical(got$kind, expect$error_kind)) wrong <- c(wrong, "error_kind")
+  if (!is.null(expect$error_contains) && !grepl(expect$error_contains, got$message %||% "", fixed = TRUE)) {
+    wrong <- c(wrong, "error_contains")
+  }
+  wrong
+}
+
 document <- jsonlite::fromJSON(cases_path, simplifyVector = FALSE)
 failures <- character()
 steps <- 0
@@ -175,6 +195,24 @@ for (case in document$cases) {
         paste(deparse(to_wire(got$value)), collapse = ""), deparse(got$output),
         got$kind %||% "", got$message %||% ""
       ))
+    }
+    # The same call through bl$apis$ncbi_gene, in the shared session, which
+    # imports the package itself.
+    method <- if (!is.null(step$call)) package_function(step$call)
+    if (!is.null(method)) {
+      steps <- steps + 1
+      got <- tryCatch(
+        list(ok = TRUE, value = do.call(method, lapply(step$args, from_wire))),
+        biolang_error = function(e) list(ok = FALSE, kind = e$kind, message = conditionMessage(e))
+      )
+      wrong <- check(got, expect)
+      if (length(wrong) > 0) {
+        failures <- c(failures, sprintf(
+          "%s, step %d, through bl$%s: %s wrong (value=%s, error=%s: %s)",
+          case$name, index - 1, sub("^__bl_", "", step$call), paste(wrong, collapse = ", "),
+          paste(deparse(to_wire(got$value)), collapse = ""), got$kind %||% "", got$message %||% ""
+        ))
+      }
     }
   }
   bl_close(session)

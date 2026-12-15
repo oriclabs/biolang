@@ -13,7 +13,10 @@
 //
 // Every builtin is a method of [Session] (builtins_gen.go): required
 // parameters first, then the optional ones, or the rest of a builtin that
-// takes any number, as a final ...any.
+// takes any number, as a final ...any. The functions of the bundled apis
+// package are methods of [Session.Apis] (packages_gen.go), in the same way:
+//
+//	gene, err := s.Apis().NcbiGene("TP53")
 package biolang
 
 import (
@@ -79,6 +82,10 @@ type Session struct {
 	calls sync.Mutex
 	// Output receives what the session prints; nil discards it.
 	Output io.Writer
+	// The bundled packages imported for the package methods
+	// (packages_gen.go), each under a private name, __bl_apis.
+	imports  sync.Mutex
+	imported map[string]bool
 }
 
 func (s *Session) checked(texts ...string) error {
@@ -207,6 +214,26 @@ func (s *Session) Call(function string, args ...any) (any, error) {
 	s.calls.Lock()
 	defer s.calls.Unlock()
 	return s.result(s.lib.n.call(s.id, function, encoded))
+}
+
+// callPackage calls a function of a bundled package (packages_gen.go) by
+// name, after importing the package under a private name, __bl_apis, the
+// first time this session needs it; the private name keeps the session's own
+// variables apart.
+func (s *Session) callPackage(pkg, function string, args ...any) (any, error) {
+	s.imports.Lock()
+	if !s.imported[pkg] {
+		if _, err := s.Eval(`import "` + pkg + `" as __bl_` + pkg); err != nil {
+			s.imports.Unlock()
+			return nil, err
+		}
+		if s.imported == nil {
+			s.imported = map[string]bool{}
+		}
+		s.imported[pkg] = true
+	}
+	s.imports.Unlock()
+	return s.Call("__bl_"+pkg+"."+function, args...)
 }
 
 // Get returns a session variable.

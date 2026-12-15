@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "counts": {
     "language": 31,
-    "builtin": 1324,
+    "builtin": 1326,
     "tutorial": 0,
     "example": 114
   },
@@ -760,13 +760,13 @@
       "title": "api_get",
       "category": "api",
       "collection": "Runtime builtins",
-      "summary": "Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: \"text\"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as (\"json\", \"text\", or \"fasta\": text that must be FASTA, so a web page sent in its place is an error and is not cached). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.",
-      "body": "# api_get\n\nSends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: \"text\"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as (\"json\", \"text\", or \"fasta\": text that must be FASTA, so a web page sent in its place is an error and is not cached). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.\n\n## Signature\n\n```biolang\napi_get(url, {query?, headers?, as?}) → Any\n```\n\n**Returns:** `Any`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "api_get(url, {query?, headers?, as?}) → Any",
+      "summary": "Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: \"text\"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as (\"json\", \"text\", or \"fasta\": text that must be FASTA, so a web page sent in its place is an error and is not cached), timeout (seconds; the default is 30, or BIOLANG_API_TIMEOUT_SECS), not_found (the value to answer with when the service says 404, such as [] or nil; without it a 404 is an error). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.",
+      "body": "# api_get\n\nSends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: \"text\"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as (\"json\", \"text\", or \"fasta\": text that must be FASTA, so a web page sent in its place is an error and is not cached), timeout (seconds; the default is 30, or BIOLANG_API_TIMEOUT_SECS), not_found (the value to answer with when the service says 404, such as [] or nil; without it a 404 is an error). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.\n\n## Signature\n\n```biolang\napi_get(url, {query?, headers?, as?, timeout?, not_found?}) → Any\n```\n\n**Returns:** `Any`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "api_get(url, {query?, headers?, as?, timeout?, not_found?}) → Any",
       "example": null,
       "returnType": "Any",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "api_get api_get(url, {query?, headers?, as?}) → any api sends a get through the shared database client and returns the answer as data: json is parsed unless {as: \"text\"} is given. options: query (a record appended to the url, values percent-encoded, nil left out), headers (a record of text), as (\"json\", \"text\", or \"fasta\": text that must be fasta, so a web page sent in its place is an error and is not cached). requests to ncbi, ensembl, kegg and uniprot are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. the `apis` package is written with it."
+      "keywords": "api_get api_get(url, {query?, headers?, as?, timeout?, not_found?}) → any api sends a get through the shared database client and returns the answer as data: json is parsed unless {as: \"text\"} is given. options: query (a record appended to the url, values percent-encoded, nil left out), headers (a record of text), as (\"json\", \"text\", or \"fasta\": text that must be fasta, so a web page sent in its place is an error and is not cached), timeout (seconds; the default is 30, or biolang_api_timeout_secs), not_found (the value to answer with when the service says 404, such as [] or nil; without it a 404 is an error). requests to ncbi, ensembl, kegg and uniprot are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. the `apis` package is written with it."
     },
     {
       "id": "builtin:api_key",
@@ -788,13 +788,13 @@
       "title": "api_post",
       "category": "api",
       "collection": "Runtime builtins",
-      "summary": "Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: \"text\"}). A busy service is retried; POST answers are not cached.",
-      "body": "# api_post\n\nSends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: \"text\"}). A busy service is retried; POST answers are not cached.\n\n## Signature\n\n```biolang\napi_post(url, body, {form?, as?}) → Any\n```\n\n**Returns:** `Any`\n\n**Arity:** range, minimum 2, maximum 3",
-      "signature": "api_post(url, body, {form?, as?}) → Any",
+      "summary": "Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: \"text\"}); with {allow_empty: true} an empty answer (such as a search's 204 for no hits) is nil. timeout sets the seconds to wait. A busy service is retried; POST answers are not cached.",
+      "body": "# api_post\n\nSends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: \"text\"}); with {allow_empty: true} an empty answer (such as a search's 204 for no hits) is nil. timeout sets the seconds to wait. A busy service is retried; POST answers are not cached.\n\n## Signature\n\n```biolang\napi_post(url, body, {form?, as?, allow_empty?, timeout?}) → Any\n```\n\n**Returns:** `Any`\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "api_post(url, body, {form?, as?, allow_empty?, timeout?}) → Any",
       "example": null,
       "returnType": "Any",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "api_post api_post(url, body, {form?, as?}) → any api sends a post through the shared database client: the body record is sent as json, or as a form with {form: true}, and the answer is returned as data (json parsed unless {as: \"text\"}). a busy service is retried; post answers are not cached."
+      "keywords": "api_post api_post(url, body, {form?, as?, allow_empty?, timeout?}) → any api sends a post through the shared database client: the body record is sent as json, or as a form with {form: true}, and the answer is returned as data (json parsed unless {as: \"text\"}); with {allow_empty: true} an empty answer (such as a search's 204 for no hits) is nil. timeout sets the seconds to wait. a busy service is retried; post answers are not cached."
     },
     {
       "id": "builtin:api_url",
@@ -1691,6 +1691,20 @@
       "returnType": "List[Record]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "biocontainers_versions biocontainers_versions(name) → list[record] container returns every image tag of a biocontainers tool, highest version first, as records {version, images} where images lists full uris such as quay.io/biocontainers/samtools:1.19."
+    },
+    {
+      "id": "builtin:biolang_version",
+      "kind": "builtin",
+      "title": "biolang_version",
+      "category": "core",
+      "collection": "Runtime builtins",
+      "summary": "The version of the running BioLang engine, such as \"1.10.0\".",
+      "body": "# biolang_version\n\nThe version of the running BioLang engine, such as \"1.10.0\".\n\n## Signature\n\n```biolang\nbiolang_version() → Str\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 0, maximum 0",
+      "signature": "biolang_version() → Str",
+      "example": null,
+      "returnType": "Str",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "biolang_version biolang_version() → str core the version of the running biolang engine, such as \"1.10.0\"."
     },
     {
       "id": "builtin:biomart_query",
@@ -18071,6 +18085,20 @@
       "returnType": "Str (SVG) | Nil",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "upset_plot upset_plot(sets, {sets, order_by, min_size, text_scale, max_intersections, title, width, height, format}?) → str (svg) | nil plot draws an upset plot as upsetr does: intersection sizes over a matrix of the sets, smallest set at the top, with set-size bars. the sets are a record of named lists or sets, a record of counts by region as fromexpression takes them ({a: 10, \"a&b\": 4}), or a table of true/false columns such as interval_membership gives (sets names them). order_by freq (default) or degree; min_size hides smaller intersections; text_scale enlarges the text. returns svg text."
+    },
+    {
+      "id": "builtin:url_encode",
+      "kind": "builtin",
+      "title": "url_encode",
+      "category": "string",
+      "collection": "Runtime builtins",
+      "summary": "Percent-encodes text for a URL: letters, digits and - _ . ~ stay, every other byte of its UTF-8 becomes %XX (a space is %20).",
+      "body": "# url_encode\n\nPercent-encodes text for a URL: letters, digits and - _ . ~ stay, every other byte of its UTF-8 becomes %XX (a space is %20).\n\n## Signature\n\n```biolang\nurl_encode(text) → Str\n```\n\n**Returns:** `Str`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "url_encode(text) → Str",
+      "example": null,
+      "returnType": "Str",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "url_encode url_encode(text) → str string percent-encodes text for a url: letters, digits and - _ . ~ stay, every other byte of its utf-8 becomes %xx (a space is %20)."
     },
     {
       "id": "builtin:vaf_to_ccf",

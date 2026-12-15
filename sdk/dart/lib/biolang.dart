@@ -12,9 +12,12 @@
 ///
 /// Every builtin is a method of [Session], through the [SessionBuiltins]
 /// extension; [Session.call] calls one, or a function the session defined,
-/// by name.
+/// by name. The functions of the bundled `apis` package are methods of
+/// `session.apis`, through the [SessionPackages] extension:
+/// `session.apis.ncbiGene('TP53')`.
 library;
 
 export 'src/builtins.g.dart' show SessionBuiltins;
+export 'src/packages.g.dart';
 export 'src/session.dart' show BioLang, Session;
 export 'src/values.dart';

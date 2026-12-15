@@ -234,19 +234,35 @@ bl_help <- function(name) {
   invisible(entry)
 }
 
+# The help of the builtins and of the bundled packages' functions (named
+# "apis.ncbi_gene"), from inst/builtins.tsv and inst/packages.tsv.
 .bl_help_table <- function() {
   if (is.null(.bl_state$help)) {
-    lines <- readLines(system.file("builtins.tsv", package = "biolang", mustWork = TRUE), encoding = "UTF-8")
-    cells <- strsplit(lines, "\t", fixed = TRUE)
-    cells <- vapply(cells, function(row) c(row, rep("", 4 - length(row))), character(4))
-    # \\, \n and \t in a cell are a backslash, a line break and a tab.
-    cells[] <- gsub("\001", "\\", gsub("\\t", "\t", gsub("\\n", "\n",
-      gsub("\\\\", "\001", cells, fixed = TRUE), fixed = TRUE), fixed = TRUE), fixed = TRUE)
-    table <- as.data.frame(t(cells[, -1]), stringsAsFactors = FALSE)
-    names(table) <- cells[, 1]
-    .bl_state$help <- table
+    builtins <- .bl_tsv("builtins.tsv", 4)
+    .bl_state$help <- rbind(builtins, .bl_package_table()[names(builtins)])
   }
   .bl_state$help
+}
+
+# A table written by scripts/generate-r-help.mjs: a header line, then one
+# line a row, `width` cells each.
+.bl_tsv <- function(file, width) {
+  lines <- readLines(system.file(file, package = "biolang", mustWork = TRUE), encoding = "UTF-8")
+  cells <- strsplit(lines, "\t", fixed = TRUE)
+  cells <- vapply(cells, function(row) c(row, rep("", width - length(row))), character(width))
+  # \\, \n and \t in a cell are a backslash, a line break and a tab.
+  cells[] <- gsub("\001", "\\", gsub("\\t", "\t", gsub("\\n", "\n",
+    gsub("\\\\", "\001", cells, fixed = TRUE), fixed = TRUE), fixed = TRUE), fixed = TRUE)
+  table <- as.data.frame(t(cells[, -1, drop = FALSE]), stringsAsFactors = FALSE)
+  names(table) <- cells[, 1]
+  table
+}
+
+# The bundled packages' functions (inst/packages.tsv): name, signature,
+# summary, example, package, function, parameters, required, most, flat.
+.bl_package_table <- function() {
+  if (is.null(.bl_state$packages)) .bl_state$packages <- .bl_tsv("packages.tsv", 10)
+  .bl_state$packages
 }
 
 #' Every BioLang builtin as an R function
@@ -254,10 +270,17 @@ bl_help <- function(name) {
 #' `bl$name` is the builtin `name` as a function, called with R values in
 #' the shared session: `bl$gc_content(x)` is `bl_call("gc_content", x)`.
 #' Typing `bl$` completes the names, and `bl_help("gc_content")` says what one does.
+#'
+#' The functions of the bundled `apis` package (database clients) are
+#' `bl$apis$name`: `bl$apis$ncbi_gene("TP53")` is `ncbi_gene("TP53")` after
+#' `import "apis"`, and `bl_help("apis.ncbi_gene")` says what one does.
 #' @format An empty list of class `bl_builtins`.
 #' @examples
 #' bl$gc_content(bl_dna("ATGC"))      # 0.5
 #' bl$mean(c(1, 2, 4.5))              # 2.5
+#' \dontrun{
+#' bl$apis$ncbi_gene("TP53")          # needs the network
+#' }
 #' @export
 bl <- structure(list(), class = "bl_builtins")
 
@@ -270,6 +293,9 @@ bl <- structure(list(), class = "bl_builtins")
 #'   shared session.
 #' @export
 `$.bl_builtins` <- function(x, name) {
+  if (name %in% .bl_package_table()$package) {
+    return(structure(list(), class = "bl_package", package = name))
+  }
   if (!name %in% .bl_builtin_set()) {
     stop(sprintf("BioLang has no builtin named '%s'", name), call. = FALSE)
   }
@@ -285,8 +311,14 @@ bl <- structure(list(), class = "bl_builtins")
   grep(pattern, .bl_builtin_set(), value = TRUE)
 }
 
+# The builtins, and the apis functions that were builtins before 1.10, which
+# keep their plain names (bl$ncbi_gene) for compatibility: the engine loads
+# the package when one is called by name. bl$apis$ncbi_gene is the documented form.
 .bl_builtin_set <- function() {
-  if (is.null(.bl_state$builtins)) .bl_state$builtins <- builtin_names()
+  if (is.null(.bl_state$builtins)) {
+    table <- .bl_package_table()
+    .bl_state$builtins <- union(builtin_names(), table[["function"]][table$flat == "1"])
+  }
   .bl_state$builtins
 }
 
@@ -297,6 +329,82 @@ bl <- structure(list(), class = "bl_builtins")
 #' @export
 print.bl_builtins <- function(x, ...) {
   cat(sprintf("BioLang's %d builtins: bl$name(...) calls one.\n", length(.bl_builtin_set())))
+  invisible(x)
+}
+
+#' A bundled package's function as an R function: `bl$apis$ncbi_gene`
+#'
+#' The function takes the package function's parameters by place or by
+#' name, then `session`: the shared one when NULL. One with a default may be
+#' left out, and NULL leaves it to the default. The first call in a session
+#' imports the package there as `__bl_apis`, a name of its own that keeps
+#' the session's variables apart. An unknown name is an error.
+#' @param x `bl$apis`.
+#' @param name The function's name.
+#' @return A function that calls the package's function with R values.
+#' @export
+`$.bl_package` <- function(x, name) {
+  package <- attr(x, "package")
+  table <- .bl_package_table()
+  row <- which(table$package == package & table[["function"]] == name)
+  if (length(row) != 1) {
+    stop(sprintf("the BioLang package '%s' has no function named '%s'", package, name), call. = FALSE)
+  }
+  .bl_package_function(package, name,
+    strsplit(table$parameters[row], ",", fixed = TRUE)[[1]],
+    as.integer(table$required[row]), as.integer(table$most[row]) < 0)
+}
+
+.bl_package_function <- function(package, name, parameters, required, rest) {
+  call_name <- sprintf("__bl_%s.%s", package, name)
+  run <- function() {
+    here <- environment()
+    arguments <- lapply(parameters, function(p) get(p, envir = here, inherits = FALSE))
+    count <- length(arguments)
+    while (count > required && is.null(arguments[[count]])) count <- count - 1
+    arguments <- arguments[seq_len(count)]
+    if (rest) arguments <- c(arguments, eval(quote(list(...)), here))
+    session <- .bl_package_session(here$session, package)
+    .bl_result(session_call(session$pointer, call_name, arguments))
+  }
+  formal <- rep(alist(x = ), length(parameters))
+  for (i in seq_along(parameters)) if (i > required) formal[i] <- list(NULL)
+  names(formal) <- parameters
+  if (rest) formal <- c(formal, alist(... = ))
+  formals(run) <- c(formal, list(session = NULL))
+  run
+}
+
+# The session, once it has imported the package as __bl_<package>.
+.bl_package_session <- function(session, package) {
+  if (is.null(session)) session <- bl_default_session()
+  pointer <- .bl_pointer(session)
+  if (!package %in% session$imported) {
+    .bl_result(session_eval(pointer, sprintf('import "%s" as __bl_%s', package, package)))
+    session$imported <- c(session$imported, package)
+  }
+  session
+}
+
+#' Completes `bl$apis$` to the package's function names
+#' @param x `bl$apis`.
+#' @param pattern The text typed so far, as a regular expression.
+#' @return The function names that match.
+#' @export
+.DollarNames.bl_package <- function(x, pattern = "") {
+  table <- .bl_package_table()
+  grep(pattern, table[["function"]][table$package == attr(x, "package")], value = TRUE)
+}
+
+#' Prints how many functions a bundled package has, and how to call one
+#' @param x `bl$apis`.
+#' @param ... Not used.
+#' @return `x`, invisibly.
+#' @export
+print.bl_package <- function(x, ...) {
+  package <- attr(x, "package")
+  cat(sprintf("The BioLang package %s's %d functions: bl$%s$name(...) calls one.\n",
+    package, sum(.bl_package_table()$package == package), package))
   invisible(x)
 }
 

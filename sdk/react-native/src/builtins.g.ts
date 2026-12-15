@@ -11,6 +11,11 @@
 // ({ambiguous}?) is "options". Required parameters come first; an optional
 // one left undefined is not given (trailing ones are left off the call); an
 // unbounded builtin takes the rest as more arguments.
+// Also, for compatibility, the functions of the apis package that were
+// builtins before 1.10, under their plain names (ncbiGene calls 'ncbi_gene'
+// by name; the engine loads the package on first use), unless a builtin of
+// that name is still here. The documented form is bl.apis.ncbiGene
+// (packages.g.ts).
 
 import type { BioJsValue } from './values';
 
@@ -227,10 +232,10 @@ export interface BioLangBuiltins {
    */
   apiEndpoints(): BioJsValue;
   /**
-   * Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.
+   * Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached), timeout (seconds; the default is 30, or BIOLANG_API_TIMEOUT_SECS), not_found (the value to answer with when the service says 404, such as [] or nil; without it a 404 is an error). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.
    *
-   * BioLang: `api_get(url, {query?, headers?, as?}) → Any`
-   * @param options Optional: a record of options, {query?, headers?, as?}.
+   * BioLang: `api_get(url, {query?, headers?, as?, timeout?, not_found?}) → Any`
+   * @param options Optional: a record of options, {query?, headers?, as?, timeout?, not_found?}.
    */
   apiGet(url: unknown, options?: unknown): BioJsValue;
   /**
@@ -240,10 +245,10 @@ export interface BioLangBuiltins {
    */
   apiKey(name: unknown): BioJsValue;
   /**
-   * Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}). A busy service is retried; POST answers are not cached.
+   * Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}); with {allow_empty: true} an empty answer (such as a search's 204 for no hits) is nil. timeout sets the seconds to wait. A busy service is retried; POST answers are not cached.
    *
-   * BioLang: `api_post(url, body, {form?, as?}) → Any`
-   * @param options Optional: a record of options, {form?, as?}.
+   * BioLang: `api_post(url, body, {form?, as?, allow_empty?, timeout?}) → Any`
+   * @param options Optional: a record of options, {form?, as?, allow_empty?, timeout?}.
    */
   apiPost(url: unknown, body: unknown, options?: unknown): BioJsValue;
   /**
@@ -666,6 +671,12 @@ export interface BioLangBuiltins {
    * BioLang: `biocontainers_versions(name) → List[Record]`
    */
   biocontainersVersions(name: unknown): BioJsValue;
+  /**
+   * The version of the running BioLang engine, such as "1.10.0".
+   *
+   * BioLang: `biolang_version() → Str`
+   */
+  biolangVersion(): BioJsValue;
   /**
    * Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of [filter, value] pairs, returning each result row as a list of strings.
    *
@@ -8859,6 +8870,12 @@ export interface BioLangBuiltins {
    */
   upsetPlot(sets: unknown, options?: unknown): BioJsValue;
   /**
+   * Percent-encodes text for a URL: letters, digits and - _ . ~ stay, every other byte of its UTF-8 becomes %XX (a space is %20).
+   *
+   * BioLang: `url_encode(text) → Str`
+   */
+  urlEncode(text: unknown): BioJsValue;
+  /**
    * Converts a variant allele frequency to cancer cell fraction as vaf x (2(1 - purity) + purity x cn_total) / (purity x multiplicity), clamped to 0-1 (cn_total default 2, multiplicity default 1); returns 0 when purity is 0 or less.
    *
    * BioLang: `vaf_to_ccf(vaf, purity, cn_total?, multiplicity?) → Float`
@@ -9367,6 +9384,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["biocontainersPopular", "biocontainers_popular", 0, 1],
   ["biocontainersSearch", "biocontainers_search", 1, 2],
   ["biocontainersVersions", "biocontainers_versions", 1, 1],
+  ["biolangVersion", "biolang_version", 0, 0],
   ["biomartQuery", "biomart_query", 3, 3],
   ["blandAltman", "bland_altman", 2, 3],
   ["blast", "blast", 1, 2],
@@ -10537,6 +10555,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["upper", "upper", 1, 1],
   ["upset", "upset", 1, 2],
   ["upsetPlot", "upset_plot", 1, 2],
+  ["urlEncode", "url_encode", 1, 1],
   ["vafToCcf", "vaf_to_ccf", 2, 4],
   ["validate", "validate", 1, 1],
   ["validateSeq", "validate_seq", 1, 1],

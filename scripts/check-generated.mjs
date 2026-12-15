@@ -29,6 +29,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { versionProblems } from "./check-versions.mjs";
+import { PACKAGE_NAMES } from "./lib/builtin-shapes.mjs";
 import { COPIES } from "./copy-notices.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -39,10 +40,15 @@ const cli = process.env.BIOLANG_CLI
 const run = (command, args, cwd = repositoryRoot) =>
   execFileAsync(command, args, { cwd, maxBuffer: 32 * 1024 * 1024 });
 
-/** Paths that differ from HEAD, staged or not. */
+/**
+ * Paths that differ from HEAD, staged or not, and those not in git at all: a
+ * generated file that is new (a package's first methods) is as out of date
+ * as a changed one until it is committed.
+ */
 async function dirtyPaths(paths) {
   const { stdout } = await run("git", ["diff", "HEAD", "--name-only", "--", ...paths]);
-  return stdout.split("\n").map((line) => line.trim()).filter(Boolean);
+  const { stdout: untracked } = await run("git", ["ls-files", "--others", "--exclude-standard", "--", ...paths]);
+  return `${stdout}\n${untracked}`.split("\n").map((line) => line.trim()).filter(Boolean);
 }
 
 /**
@@ -92,10 +98,13 @@ if (!versionOnly) {
 }
 
 // 1b. Python stubs (crates/bl-py/python/biolang/__init__.pyi), built from the
-// same metadata as the help index, so editors list every builtin. Regenerated
-// after the index, from what it just wrote. Skipped under --version-only.
+// same metadata as the help index, so editors list every builtin, and the
+// bundled packages' modules (apis.py, _packages.py), built from the package
+// metadata the index step also writes. Regenerated after the index, from what
+// it just wrote. Skipped under --version-only.
 if (!versionOnly) {
-  const stubs = ["crates/bl-py/python/biolang/__init__.pyi"];
+  const stubs = ["crates/bl-py/python/biolang/__init__.pyi", "crates/bl-py/python/biolang/_packages.py",
+    ...PACKAGE_NAMES.map((name) => `crates/bl-py/python/biolang/${name}.py`)];
   const dirtyBefore = await dirtyPaths(stubs);
   await run("node", ["scripts/generate-python-stubs.mjs"], repositoryRoot);
   const dirty = await dirtyPaths(stubs);
@@ -112,9 +121,10 @@ if (!versionOnly) {
   }
 }
 
-// 1b2. What bl_help() shows in R (crates/bl-r/inst/builtins.tsv), likewise.
+// 1b2. What bl_help() shows in R (crates/bl-r/inst/builtins.tsv), likewise,
+// and the bundled packages' functions bl$apis$ calls (inst/packages.tsv).
 if (!versionOnly) {
-  const help = ["crates/bl-r/inst/builtins.tsv"];
+  const help = ["crates/bl-r/inst/builtins.tsv", "crates/bl-r/inst/packages.tsv"];
   const dirtyBefore = await dirtyPaths(help);
   await run("node", ["scripts/generate-r-help.mjs"], repositoryRoot);
   const dirty = await dirtyPaths(help);
@@ -131,19 +141,27 @@ if (!versionOnly) {
   }
 }
 
-// 1c. The .NET, Go and Dart SDKs' builtin methods, built from the same
-// metadata, and their conformance tables from sdk/conformance/cases.json.
-// Regenerated from the committed metadata without the CLI, so this runs under
-// --version-only too: a push that edits only an SDK or the cases is caught.
+// 1c. The .NET, Go, Dart and React Native SDKs' builtin methods, built from
+// the same metadata; their methods for the bundled packages' functions
+// (session.Apis.NcbiGene), built from the package metadata; and their
+// conformance tables from sdk/conformance/cases.json. Regenerated from the
+// committed metadata without the CLI, so this runs under --version-only too:
+// a push that edits only an SDK or the cases is caught. (Under
+// --version-only the package metadata is not regenerated; the pre-push hook
+// runs the full check when packages/ changes.)
 {
   const methods = [
     "sdk/dotnet/BioLang/Builtins.g.cs",
+    "sdk/dotnet/BioLang/Packages.g.cs",
     "sdk/dotnet/BioLang.Conformance/Methods.g.cs",
     "sdk/go/builtins_gen.go",
+    "sdk/go/packages_gen.go",
     "sdk/go/methods_gen_test.go",
     "sdk/dart/lib/src/builtins.g.dart",
+    "sdk/dart/lib/src/packages.g.dart",
     "sdk/dart/test/methods.g.dart",
     "sdk/react-native/src/builtins.g.ts",
+    "sdk/react-native/src/packages.g.ts",
   ];
   const dirtyBefore = await dirtyPaths(methods);
   await run("node", ["scripts/generate-sdk-methods.mjs"], repositoryRoot);
@@ -349,6 +367,6 @@ if (failures.length) {
 // was skipped would be the same kind of false pass this script exists to catch.
 console.log(
   versionOnly
-    ? "SDK builtin methods and licence copies are current, npm and SDK versions match the workspace, and every one-liner case has a matching recorded run. Help index and Python stubs not checked: this push touches none of their sources."
-    : "Generated files are current: workbench help index, Python stubs, SDK builtin methods, licence copies, npm and SDK versions, one-liner results and guide block results.",
+    ? "SDK builtin and package methods and licence copies are current, npm and SDK versions match the workspace, and every one-liner case has a matching recorded run. Help index and Python stubs not checked: this push touches none of their sources."
+    : "Generated files are current: workbench help index, Python stubs and package modules, R help, SDK builtin and package methods, licence copies, npm and SDK versions, one-liner results and guide block results.",
 );

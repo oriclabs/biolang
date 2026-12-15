@@ -171,6 +171,25 @@ public sealed partial class Session : IDisposable
     private JsonNode? InvokeVariadic(string function, JsonNode?[] fixedArguments, JsonNode?[]? rest) =>
         Returned(Call(function, [.. fixedArguments, .. rest ?? [null]]));
 
+    // The bundled packages this session has imported for the package methods
+    // (Packages.g.cs), each under a private name, __bl_apis, so the session's
+    // own variables cannot clash with it.
+    private readonly HashSet<string> _importedPackages = [];
+
+    // This session, once it has imported the package; the first call imports it.
+    private Session Imported(string package)
+    {
+        lock (_importedPackages)
+        {
+            if (!_importedPackages.Contains(package))
+            {
+                Returned(Eval($"import \"{package}\" as __bl_{package}"));
+                _importedPackages.Add(package);
+            }
+        }
+        return this;
+    }
+
     // A method returns only the value, so what the call printed goes to the
     // console, as it does from the Go and Dart packages; with OnOutput set,
     // the handler has had it already and there is nothing here.

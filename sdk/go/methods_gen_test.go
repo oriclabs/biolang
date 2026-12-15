@@ -2,7 +2,9 @@
 
 // Regenerate with: node scripts/generate-sdk-methods.mjs
 // The generated methods for the builtins sdk/conformance/cases.json calls,
-// so TestConformance can run each call step through them as well as Call.
+// so TestConformance can run each call step through them as well as Call;
+// a bundled package's function under the name the case calls it by
+// (__bl_apis.ncbi_gene), through its package's method (s.Apis().NcbiGene).
 
 package biolang
 
@@ -76,5 +78,10 @@ var methodCases = map[string]methodCase{
 		1,
 		2,
 		func(s *Session, a []any) (any, error) { return s.Tm(a[0], a[1:]...) },
+	},
+	"__bl_apis.ncbi_gene": {
+		1,
+		2,
+		func(s *Session, a []any) (any, error) { return s.Apis().NcbiGene(a[0], a[1:]...) },
 	},
 }

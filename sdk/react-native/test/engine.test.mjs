@@ -7,6 +7,7 @@ import { test } from 'node:test';
 
 // lib/index.js needs React Native; its parts do not.
 import { BUILTIN_METHODS } from '../lib/builtins.g.js';
+import { PACKAGE_METHODS } from '../lib/packages.g.js';
 import { BioLang, BioLangError } from '../lib/session.js';
 import { BioOpaqueValue, dna } from '../lib/values.js';
 import { decode, parseJson } from '../lib/wire.js';
@@ -14,7 +15,12 @@ import { loadNative } from './native-library.mjs';
 
 const { native, why } = loadNative();
 const cases = JSON.parse(readFileSync(new URL('../../conformance/cases.json', import.meta.url), 'utf8'));
-const methods = new Map(BUILTIN_METHODS.map(([method, builtin]) => [builtin, method]));
+const methods = new Map(BUILTIN_METHODS.map(([method, builtin]) => [builtin, (bl, args) => bl[method](...args)]));
+// A bundled package's function, called by its private name in a case
+// (__bl_apis.ncbi_gene), also goes through its method (bl.apis.ncbiGene).
+for (const [property, pkg, functions] of PACKAGE_METHODS) {
+  for (const [method, name] of functions) methods.set(`__bl_${pkg}.${name}`, (bl, args) => bl[property][method](...args));
+}
 const wire = (json) => decode(parseJson(JSON.stringify(json)));
 
 // Values compared as JavaScript values, sets without regard to order.
@@ -52,7 +58,7 @@ for (const testCase of cases.cases) {
             const args = (step.args ?? []).map(wire);
             outcomes.push(attempt(() => bl.callValue(step.call, args)));
             const method = methods.get(step.call);
-            if (method) outcomes.push(attempt(() => bl[method](...args)));
+            if (method) outcomes.push(attempt(() => method(bl, args)));
           } else if (step.set !== undefined) {
             outcomes.push(attempt(() => (bl.setValue(step.set, wire(step.value)), null)));
           } else if (step.release !== undefined) {

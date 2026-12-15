@@ -17,6 +17,11 @@
 // Table, map[string]any), and a value of another type is an *Error of kind
 // ReturnTypeError; an Int is widened to a float64. Otherwise it returns any,
 // as Call does.
+// Also, for compatibility, the functions of the apis package that were
+// builtins before 1.10, under their plain names (NcbiGene calls "ncbi_gene"
+// by name; the engine loads the package on first use), unless a builtin of
+// that name is still here. The documented form is s.Apis().NcbiGene
+// (packages_gen.go).
 
 package biolang
 
@@ -310,11 +315,11 @@ func (s *Session) ApiEndpoints() (map[string]any, error) {
 	return asRecord("api_endpoints")(s.Call("api_endpoints"))
 }
 
-// ApiGet calls the BioLang builtin api_get. Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.
+// ApiGet calls the BioLang builtin api_get. Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached), timeout (seconds; the default is 30, or BIOLANG_API_TIMEOUT_SECS), not_found (the value to answer with when the service says 404, such as [] or nil; without it a 404 is an error). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.
 //
-//	api_get(url, {query?, headers?, as?}) → Any
+//	api_get(url, {query?, headers?, as?, timeout?, not_found?}) → Any
 //
-// options is optional (a record of options, {query?, headers?, as?}): pass one value or none.
+// options is optional (a record of options, {query?, headers?, as?, timeout?, not_found?}): pass one value or none.
 func (s *Session) ApiGet(url any, options ...any) (any, error) {
 	return s.Call("api_get", append([]any{url}, options...)...)
 }
@@ -326,11 +331,11 @@ func (s *Session) ApiKey(name any) (any, error) {
 	return s.Call("api_key", name)
 }
 
-// ApiPost calls the BioLang builtin api_post. Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}). A busy service is retried; POST answers are not cached.
+// ApiPost calls the BioLang builtin api_post. Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}); with {allow_empty: true} an empty answer (such as a search's 204 for no hits) is nil. timeout sets the seconds to wait. A busy service is retried; POST answers are not cached.
 //
-//	api_post(url, body, {form?, as?}) → Any
+//	api_post(url, body, {form?, as?, allow_empty?, timeout?}) → Any
 //
-// options is optional (a record of options, {form?, as?}): pass one value or none.
+// options is optional (a record of options, {form?, as?, allow_empty?, timeout?}): pass one value or none.
 func (s *Session) ApiPost(url any, body any, options ...any) (any, error) {
 	return s.Call("api_post", append([]any{url, body}, options...)...)
 }
@@ -949,6 +954,15 @@ func (s *Session) BiocontainersSearch(query any, limit ...any) ([]any, error) {
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) BiocontainersVersions(name any) ([]any, error) {
 	return asList("biocontainers_versions")(s.Call("biocontainers_versions", name))
+}
+
+// BiolangVersion calls the BioLang builtin biolang_version. The version of the running BioLang engine, such as "1.10.0".
+//
+//	biolang_version() → Str
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) BiolangVersion() (string, error) {
+	return asStr("biolang_version")(s.Call("biolang_version"))
 }
 
 // BiomartQuery calls the BioLang builtin biomart_query. Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of [filter, value] pairs, returning each result row as a list of strings.
@@ -12603,6 +12617,15 @@ func (s *Session) Upset(sets any, options ...any) (any, error) {
 // options is optional (a record of options, {sets, order_by, min_size, text_scale, max_intersections, title, width, height, format}): pass one value or none.
 func (s *Session) UpsetPlot(sets any, options ...any) (any, error) {
 	return s.Call("upset_plot", append([]any{sets}, options...)...)
+}
+
+// UrlEncode calls the BioLang builtin url_encode. Percent-encodes text for a URL: letters, digits and - _ . ~ stay, every other byte of its UTF-8 becomes %XX (a space is %20).
+//
+//	url_encode(text) → Str
+//
+// Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) UrlEncode(text any) (string, error) {
+	return asStr("url_encode")(s.Call("url_encode", text))
 }
 
 // VafToCcf calls the BioLang builtin vaf_to_ccf. Converts a variant allele frequency to cancer cell fraction as vaf x (2(1 - purity) + purity x cn_total) / (purity x multiplicity), clamped to 0-1 (cn_total default 2, multiplicity default 1); returns 0 when purity is 0 or less.

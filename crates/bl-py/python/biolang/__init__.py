@@ -9,6 +9,11 @@ values::
     bl.DNA("ATGC").reverse_complement()        # DNA("GCAT"), a builtin as a method
     bl.mean([1.0, 2.0, 4.5])                   # 2.5
 
+The functions of the bundled ``apis`` package (database clients) are
+functions of ``bl.apis``, in the same shared session::
+
+    bl.apis.ncbi_gene("TP53")                  # {"id": "7157", "symbol": "TP53", ...}
+
 Those calls share one session. For your own variables and functions, open a
 ``Session``::
 
@@ -28,12 +33,15 @@ from __future__ import annotations
 
 import ast
 import functools
+import importlib
 import pathlib
 import re
 import threading
-from typing import Any, Callable, Optional
+from types import ModuleType
+from typing import Any, Callable, Optional, Union
 
 from ._native import Session, Value, builtins as _builtin_names, version
+from ._packages import FLAT as _FLAT, PACKAGES as _PACKAGES
 from ._values import DNA, RNA, BioLangError, BioLangWarning, Matrix, Protein, Table
 
 __all__ = [
@@ -43,7 +51,10 @@ __all__ = [
 __version__ = version()
 """The engine's version, as ``"1.9.0"``: the same as ``version()``."""
 
-_BUILTINS = frozenset(_builtin_names())
+# The builtins, and the apis functions that were builtins before 1.10, which
+# keep their plain names (bl.ncbi_gene) for compatibility: the engine loads
+# the package when one is called by name. bl.apis.ncbi_gene is the documented form.
+_BUILTINS = frozenset(_builtin_names()) | _FLAT
 _default: Optional[Session] = None
 _default_lock = threading.Lock()
 _DOCSTRING = re.compile(r'"""(?:[^"\\]|\\.|"(?!""))*"""', re.DOTALL)
@@ -67,6 +78,28 @@ def call(function: str, /, *args: Any, **options: Any) -> Any:
     """Calls a builtin by name in the shared session, for names this module
     uses itself (``eval``, ``call``, ``session``, ``version``)."""
     return session().call(function, *args, **options)
+
+
+# The bundled packages (bl.apis, generated into apis.py) and the session
+# each was last imported into, under a private name (__bl_apis) that keeps
+# the session's own variables apart. A new shared session imports again.
+_imported: dict = {}
+_imported_lock = threading.Lock()
+
+
+def _package_call(package: str, function: str, required: int, *arguments: Any) -> Any:
+    """Calls a function of a bundled package in the shared session, after
+    importing the package there once; trailing ``None`` arguments past the
+    required ones are left off, so the package's defaults hold."""
+    current = session()
+    with _imported_lock:
+        if _imported.get(package) is not current:
+            current.eval(f'import "{package}" as __bl_{package}')
+            _imported[package] = current
+    count = len(arguments)
+    while count > required and arguments[count - 1] is None:
+        count -= 1
+    return current.call(f"__bl_{package}.{function}", *arguments[:count])
 
 
 @functools.lru_cache(maxsize=None)
@@ -117,7 +150,9 @@ def unload_ipython_extension(ipython: Any) -> None:
     unload(ipython)
 
 
-def __getattr__(name: str) -> Callable[..., Any]:
+def __getattr__(name: str) -> Union[Callable[..., Any], ModuleType]:
+    if name in _PACKAGES:
+        return importlib.import_module(f".{name}", __name__)
     function = _builtin(name)
     if function is None:
         raise AttributeError(f"module 'biolang' has no attribute {name!r}, and BioLang has no builtin of that name")
@@ -125,4 +160,4 @@ def __getattr__(name: str) -> Callable[..., Any]:
 
 
 def __dir__():
-    return sorted(set(globals()) | _BUILTINS)
+    return sorted(set(globals()) | _BUILTINS | set(_PACKAGES))
