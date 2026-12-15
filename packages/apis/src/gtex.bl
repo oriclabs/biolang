@@ -1,0 +1,228 @@
+# GTEx Portal API v2 (https://gtexportal.org/api/v2/redoc).
+#
+# Every call queries the GTEx v8 release. The address can be changed with
+# BIOLANG_GTEX_URL or the `gtex` key in ~/.biolang/apis.yaml.
+
+import "apis/src/common" as c
+
+fn base() { api_url("gtex", "https://gtexportal.org/api/v2") }
+
+# The GTEx release every call queries.
+fn dataset_id() { "gtex_v8" }
+
+fn get(path, query) {
+    api_get(base() + path, {query: query})
+}
+
+# value[key] when value is a record that has the key, otherwise nil.
+fn at(value, key) {
+    if type(value) == "Record" && has_key(value, key) { value[key] } else { nil }
+}
+
+fn list_or_empty(value) {
+    if type(value) == "List" { value } else { [] }
+}
+
+# The result list out of whichever envelope GTEx returns: v2 wraps every list
+# in {data: [...], paging_info: {...}}; v1 keyed it by endpoint name.
+fn envelope(answer, legacy_key) {
+    let data = at(answer, "data")
+    if type(data) == "List" { data } else { at(answer, legacy_key) }
+}
+
+# ── Reading rows ────────────────────────────────────────────────────────────
+# The built-in client read a row field by field, each as one type, and left
+# out a row with a field of the wrong type (a null counts as wrong, except for
+# p and q values). A field may go by two names; a row with both is left out.
+# A field is [names, kind, default]; kind is "str", "u64", "f64" or "f64?".
+
+fn field_value(value, kind) {
+    let t = type(value)
+    if kind == "str" { return if t == "Str" { {ok: value} } else { nil } }
+    if kind == "u64" { return if t == "Int" && value >= 0 { {ok: value} } else { nil } }
+    if kind == "f64?" && value == nil { return {ok: nil} }
+    if t == "Float" { return {ok: value} }
+    if t == "Int" { return {ok: float(value)} }
+    nil
+}
+
+# The row's fields in the given order, or nil when the row cannot be read.
+fn read_row(row, fields) {
+    if type(row) != "Record" { return nil }
+    let out = {}
+    for f in fields {
+        let names = f[0]
+        let present = names |> filter(|n| has_key(row, n))
+        if len(present) > 1 { return nil }
+        if len(present) == 0 {
+            out[names[0]] = f[2]
+        } else {
+            let read = field_value(row[present[0]], f[1])
+            if read == nil { return nil }
+            out[names[0]] = read.ok
+        }
+    }
+    out
+}
+
+fn rows(answer, legacy_key, fields) {
+    list_or_empty(envelope(answer, legacy_key)) |> map(|row| read_row(row, fields)) |> filter(|r| r != nil)
+}
+
+fn tissue_fields() {
+    [
+        [["tissueSiteDetailId"], "str", ""],
+        [["tissueSiteDetail"], "str", ""],
+        [["tissueSite"], "str", ""],
+        [["rnaSeqAndGenotypeSampleCount"], "u64", 0],
+        [["colorHex"], "str", ""]
+    ]
+}
+
+fn expression_fields() {
+    [
+        [["gencodeId"], "str", ""],
+        [["geneSymbol"], "str", ""],
+        [["tissueSiteDetailId"], "str", ""],
+        [["median"], "f64", 0.0],
+        [["unit"], "str", ""],
+        [["datasetId"], "str", ""]
+    ]
+}
+
+fn eqtl_fields() {
+    [
+        [["gencodeId"], "str", ""],
+        [["geneSymbol"], "str", ""],
+        [["tissueSiteDetailId"], "str", ""],
+        [["variantId"], "str", ""],
+        [["snpId", "rs_id"], "str", ""],
+        [["pos"], "u64", 0],
+        [["chromosome", "chr"], "str", ""],
+        [["ref_allele"], "str", ""],
+        [["alt_allele"], "str", ""],
+        [["nes"], "f64", 0.0],
+        [["pValue", "p_value"], "f64?", nil],
+        [["qValue", "q_value"], "f64?", nil],
+        [["pValueThreshold"], "f64", 0.05]
+    ]
+}
+
+# ── Tissues ─────────────────────────────────────────────────────────────────
+
+# A whole number that is not negative, otherwise nil.
+fn whole_or_nil(value) {
+    if type(value) == "Int" && value >= 0 { value } else { nil }
+}
+
+# The flat count was replaced by per-assay summaries. Samples with both
+# RNA-seq and a genotype are the eQTL ones.
+fn sample_count(raw, read) {
+    let eqtl = whole_or_nil(at(at(raw, "eqtlSampleSummary"), "totalCount"))
+    if eqtl != nil { return eqtl }
+    let rnaseq = whole_or_nil(at(at(raw, "rnaSeqSampleSummary"), "totalCount"))
+    if rnaseq != nil { return rnaseq }
+    read.rnaSeqAndGenotypeSampleCount
+}
+
+fn tissue_records(answer) {
+    let out = []
+    for raw in list_or_empty(envelope(answer, "tissueSiteDetail")) {
+        let t = read_row(raw, tissue_fields())
+        if t != nil {
+            out = push(out, {
+                    tissue_id: t.tissueSiteDetailId,
+                    tissue_name: t.tissueSiteDetail,
+                    tissue_site: t.tissueSite,
+                    sample_count: sample_count(raw, t),
+                    color_hex: t.colorHex
+            })
+        }
+    }
+    out
+}
+
+fn tissues() {
+    tissue_records(get("/dataset/tissueSiteDetail", {datasetId: dataset_id()}))
+}
+
+# ── Expression ──────────────────────────────────────────────────────────────
+
+fn expression_records(answer) {
+    rows(answer, "medianGeneExpression", expression_fields()) |> map(|e| {
+            gencode_id: e.gencodeId,
+            gene_symbol: e.geneSymbol,
+            tissue_id: e.tissueSiteDetailId,
+            median: e.median,
+            unit: e.unit,
+            dataset_id: e.datasetId
+    })
+}
+
+fn median_expression(gencode_id) {
+    expression_records(get("/expression/medianGeneExpression", {gencodeId: gencode_id, datasetId: dataset_id()}))
+}
+
+# Whether `id` already has the form GTEx indexes by: an Ensembl gene ID with
+# a version.
+fn is_versioned_gencode_id(id) {
+    starts_with(id, "ENSG") && contains(id, ".")
+}
+
+# The GENCODE ID of the first gene in a /reference/gene answer, or nil.
+fn first_gencode_id(answer) {
+    let genes = envelope(answer, "gene")
+    if type(genes) != "List" || len(genes) == 0 { return nil }
+    let id = at(genes[0], "gencodeId")
+    if type(id) == "Str" && id != "" { id } else { nil }
+}
+
+# GTEx indexes expression by versioned GENCODE ID ("ENSG00000141510.16") and
+# answers anything else with an empty list. A gene symbol or an unversioned
+# Ensembl ID is looked up first, and a name GTEx does not know is an error.
+fn expression_of(gene_id) {
+    let items = median_expression(gene_id)
+    if len(items) > 0 || is_versioned_gencode_id(gene_id) { return items }
+    let versioned = first_gencode_id(get("/reference/gene", {geneId: gene_id}))
+    if versioned != nil && versioned != gene_id { return median_expression(versioned) }
+    error(f"parse error in GTEx expression: GTEx has no gene '{gene_id}'; give a gene symbol or a GENCODE ID such as ENSG00000141510.16")
+}
+
+fn expression(gene_id) {
+    expression_of(c.text(gene_id, "gtex_expression"))
+}
+
+# The `n` tissues with the highest median, highest first; ties keep GTEx's order.
+fn top_of(records, n) {
+    take(sort_by(records, |e| -e.median), n)
+}
+
+fn top_tissues(gene_id, n = 10) {
+    let gene_id = c.text(gene_id, "gtex_top_tissues")
+    let n = c.count(n, "gtex_top_tissues")
+    top_of(expression_of(gene_id), n)
+}
+
+# ── eQTLs ───────────────────────────────────────────────────────────────────
+
+# p_value and q_value are nil, not a made-up number, when GTEx reports none.
+fn eqtl_records(answer) {
+    rows(answer, "singleTissueEqtl", eqtl_fields()) |> map(|e| {
+            gencode_id: e.gencodeId,
+            gene_symbol: e.geneSymbol,
+            tissue_id: e.tissueSiteDetailId,
+            variant_id: e.variantId,
+            rs_id: e.snpId,
+            chr: e.chromosome,
+            pos: e.pos,
+            nes: e.nes,
+            p_value: e.pValue,
+            q_value: e.qValue
+    })
+}
+
+fn eqtls(gene_id, tissue) {
+    let gene_id = c.text(gene_id, "gtex_eqtls")
+    let tissue = c.text(tissue, "gtex_eqtls")
+    eqtl_records(get("/association/singleTissueEqtl", {gencodeId: gene_id, tissueSiteDetailId: tissue, datasetId: dataset_id()}))
+}

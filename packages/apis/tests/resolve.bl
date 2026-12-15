@@ -1,0 +1,76 @@
+# Offline checks for resolve: how an identifier's kind is recognised, which
+# database it goes to, and how answers become records. Nothing here goes
+# online.
+import "apis/src/resolve" as resolver
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn field_names(record) {
+    let names = []
+    for kv in record { names = names + [kv.key] }
+    names
+}
+
+fn test_the_kind_of_identifier_is_recognised_from_its_form() {
+    assert resolver.detect_id_type("ENSG00000141510") == "ensembl_gene"
+    assert resolver.detect_id_type("enst00000269305") == "ensembl_transcript"
+    assert resolver.detect_id_type("ENSP00000269305") == "ensembl_protein"
+    assert resolver.detect_id_type("NM_000546") == "refseq_mrna"
+    assert resolver.detect_id_type("NR_024540") == "refseq_mrna"
+    assert resolver.detect_id_type("NP_000537") == "refseq_protein"
+    assert resolver.detect_id_type("NC_000017") == "refseq_chromosome"
+    assert resolver.detect_id_type("P04637") == "uniprot"
+    assert resolver.detect_id_type("A0A024R161") == "uniprot"
+    assert resolver.detect_id_type("7157") == "ncbi_gene_id"
+    assert resolver.detect_id_type("TP53") == "gene_symbol"
+    assert resolver.detect_id_type("p04637") == "gene_symbol"
+    assert resolver.detect_id_type("") == "gene_symbol"
+}
+
+fn test_each_kind_goes_to_its_database() {
+    assert resolver.database_for("ensembl_gene") == "ensembl"
+    assert resolver.database_for("ensembl_protein") == "ensembl"
+    assert resolver.database_for("uniprot") == "uniprot"
+    assert resolver.database_for("refseq_mrna") == "ncbi"
+    assert resolver.database_for("gene_symbol") == "ncbi"
+}
+
+fn test_aliases_are_split_and_trimmed() {
+    assert resolver.aliases("BCC7, LFS1, TRP53") == ["BCC7", "LFS1", "TRP53"]
+    assert resolver.aliases("") == []
+    assert resolver.aliases(nil) == []
+}
+
+fn test_a_uniprot_entry_keeps_its_cross_references_in_order() {
+    let entry = {
+        primaryAccession: "P04637",
+        proteinDescription: {recommendedName: {fullName: {value: "Cellular tumor antigen p53"}}},
+        genes: [{geneName: {value: "TP53"}}],
+        organism: {scientificName: "Homo sapiens"},
+        uniProtKBCrossReferences: [
+            {database: "GeneID", id: "7157"},
+            {database: "Ensembl", id: "ENST00000269305.9", properties: [{key: "ProteinId", value: "ENSP00000269305.4"}, {key: "GeneId", value: "ENSG00000141510.20"}]},
+            {database: "Ensembl", id: "ENST00000359597.8", properties: [{key: "GeneId", value: "ENSG_other"}]}
+        ]
+    }
+    let x = resolver.cross_references(entry)
+    assert field_names(x) == ["ncbi_gene_id", "ensembl_id"]
+    assert x.ensembl_id == "ENSG00000141510.20"
+    assert x.ncbi_gene_id == "7157"
+    assert resolver.ensembl_gene_of({id: "ENST1", properties: []}) == "ENST1"
+    let none = resolver.cross_references({})
+    assert field_names(none) == ["ensembl_id", "ncbi_gene_id"]
+    assert none.ensembl_id == nil
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| resolver.resolve(1.5), "resolve() requires Str or Int identifier, got Float")
+    assert fails_with(|| resolver.resolve("TP53", "foo"), "resolve(): unknown database 'foo', use 'ncbi', 'ensembl', or 'uniprot'")
+    assert fails_with(|| resolver.resolve("TP53", "PDB"), "unknown database 'pdb'")
+}

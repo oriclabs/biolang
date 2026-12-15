@@ -1,0 +1,74 @@
+# Offline checks for cite: how a Crossref record is written out in each
+# style. Nothing here goes online.
+import "apis/src/crossref" as crossref
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn field_names(record) {
+    let names = []
+    for kv in record { names = names + [kv.key] }
+    names
+}
+
+# A trimmed copy of Crossref's `message` for 10.1093/bioinformatics/btp324.
+fn bwa() {
+    {
+        DOI: "10.1093/bioinformatics/btp324",
+        title: ["Fast and accurate short read alignment with Burrows–Wheeler transform"],
+        author: [{given: "H.", family: "Li"}, {given: "R.", family: "Durbin"}],
+        "container-title": ["Bioinformatics"],
+        volume: "25",
+        page: "1754-1760",
+        "published-print": {"date-parts": [[2009, 7, 15]]},
+        created: {"date-parts": [[2009, 5, 18]]}
+    }
+}
+
+fn test_every_style_is_written_as_before() {
+    let c = crossref.citation(bwa(), "x")
+    assert field_names(c) == ["title", "authors", "year", "journal", "doi", "apa", "vancouver", "harvard", "bibtex", "ris"]
+    assert c.authors == "Li, H. and Durbin, R."
+    assert c.apa == "Li, H., Durbin, R. (2009). Fast and accurate short read alignment with Burrows–Wheeler transform. Bioinformatics, 25, 1754-1760. https://doi.org/10.1093/bioinformatics/btp324"
+    assert c.vancouver == "Li, H., Durbin, R.. Fast and accurate short read alignment with Burrows–Wheeler transform. Bioinformatics. 2009;25:1754-1760.  doi:10.1093/bioinformatics/btp324"
+    assert c.harvard == "Li, H., Durbin, R. (2009) 'Fast and accurate short read alignment with Burrows–Wheeler transform', Bioinformatics, 25, pp. 1754-1760.  https://doi.org/10.1093/bioinformatics/btp324"
+    assert c.bibtex == "@article{10_1093_bioinformatics_btp324,\n  author = {Li, H. and Durbin, R.},\n  title = {{Fast and accurate short read alignment with Burrows–Wheeler transform}},\n  journal = {Bioinformatics},\n  year = {2009},\n  volume = {25},\n  pages = {1754-1760},\n  doi = {10.1093/bioinformatics/btp324}\n}"
+    assert c.ris == "TY  - JOUR\nAU  - Li, H.\nAU  - Durbin, R.\nTI  - Fast and accurate short read alignment with Burrows–Wheeler transform\nJO  - Bioinformatics\nVL  - 25\nSP  - 1754-1760\nPY  - 2009\nDO  - 10.1093/bioinformatics/btp324\nER  -"
+}
+
+fn test_a_style_name_picks_one_text_and_any_other_gives_the_record() {
+    let c = crossref.citation(bwa(), "x")
+    assert crossref.styled(c, "bib") == c.bibtex
+    assert crossref.styled(c, "ris") == c.ris
+    assert type(crossref.styled(c, "chicago")) == "Record"
+}
+
+fn test_missing_fields_have_stand_ins() {
+    let c = crossref.citation({}, "10.1/x")
+    assert c.title == "Untitled"
+    assert c.year == "n.d."
+    assert c.doi == "10.1/x"
+    assert c.apa == "Unknown (n.d.). Untitled. . https://doi.org/10.1/x"
+}
+
+fn test_more_than_three_authors_are_shortened() {
+    let many = [{family: "A", given: "Ann"}, {family: "B"}, {family: "C", given: "Émile"}, {family: "D", given: "D"}]
+    let c = crossref.citation({author: many}, "d")
+    assert crossref.author_names({author: many}) == ["A, A.", "B", "C, É.", "D, D."]
+    assert starts_with(c.apa, "A, A. et al. (n.d.)")
+}
+
+fn test_the_first_date_that_is_given_decides_the_year() {
+    assert crossref.year_of({"published-online": {"date-parts": [[2020]]}, created: {"date-parts": [[2019]]}}) == "2020"
+    assert crossref.year_of({"published-print": {"date-parts": [[]]}, created: {"date-parts": [[2019]]}}) == "n.d."
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| crossref.cite(5), "cite() requires Str, got Int")
+    assert fails_with(|| crossref.cite("10.1/x", 5), "cite() requires Str, got Int")
+}

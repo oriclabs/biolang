@@ -1,0 +1,168 @@
+# Offline checks: how the gnomAD functions read answers, build addresses and
+# check their arguments. The live answers are compared with BioLang 1.9 by
+# the daily api-health check.
+import "apis/src/gnomad" as gnomad
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn keys_in_order(record) {
+    let order = []
+    for kv in record { order = order + [kv.key] }
+    order
+}
+
+# 1-55051215-G-GA in gnomad_r4, as the live API returns it.
+fn live_variant() {
+    {
+        variantId: "1-55051215-G-GA",
+        chrom: "1",
+        pos: 55051215,
+        ref: "G",
+        alt: "GA",
+        exome: {ac: 192, an: 303936, af: 0.0006317119393556538, homozygote_count: 2},
+        genome: {ac: 727, an: 152324, af: 0.004772721304587589, homozygote_count: 9},
+        transcript_consequences: [
+            {major_consequence: "intron_variant", lof: nil, gene_symbol: "PCSK9", canonical: true},
+            {major_consequence: "non_coding_transcript_exon_variant", lof: nil, gene_symbol: "PCSK9", canonical: nil}
+        ]
+    }
+}
+
+fn test_a_variant_becomes_a_record_in_the_built_in_order() {
+    let v = gnomad.variant_record(live_variant(), "", "gnomad_r4")
+    assert keys_in_order(v) == ["variant_id", "chrom", "pos", "ref", "alt", "af", "ac", "an", "n_homozygotes", "consequence", "lof", "gene", "dataset"]
+    assert v.ac == 192
+    assert v.an == 303936
+    assert v.n_homozygotes == 2
+    assert v.consequence == "intron_variant"
+    assert v.lof == ""
+    assert v.gene == "PCSK9"
+    assert v.dataset == "gnomad_r4"
+}
+
+fn test_the_canonical_transcript_gives_consequence_lof_and_gene() {
+    let v = gnomad.variant_record({
+            variantId: "1-55039974-G-T",
+            exome: {ac: 3, an: 1400000, af: 0.000002, homozygote_count: 0},
+            genome: nil,
+            transcript_consequences: [
+                {major_consequence: "non_coding_transcript_exon_variant", lof: nil, gene_symbol: "OTHER", canonical: nil},
+                {major_consequence: "stop_gained", lof: "HC", gene_symbol: "PCSK9", canonical: true}
+            ]
+    }, "", "gnomad_r4")
+    assert v.consequence == "stop_gained"
+    assert v.lof == "HC"
+    assert v.gene == "PCSK9"
+}
+
+fn test_a_variant_fetched_through_a_gene_keeps_that_gene_and_its_own_fields() {
+    let v = gnomad.variant_record({variantId: "1-1-A-T", consequence: "frameshift_variant", lof: "HC"}, "ASKED", "gnomad_r3")
+    assert v.gene == "ASKED"
+    assert v.consequence == "frameshift_variant"
+    assert v.lof == "HC"
+    assert v.dataset == "gnomad_r3"
+}
+
+fn test_exome_counts_unless_the_exome_saw_no_carrier() {
+    let genome = {ac: 4, an: 152000, af: 0.000026, homozygote_count: 0}
+    let v = gnomad.variant_record({exome: {ac: 0, an: 1000, af: 0.0, homozygote_count: 0}, genome: genome}, "G", "d")
+    assert v.ac == 4
+    assert v.an == 152000
+    # Exome only, no carriers: the exome's allele number is kept.
+    let w = gnomad.variant_record({exome: {ac: 0, an: 1461870, af: 0.0, homozygote_count: 0}, genome: nil}, "G", "d")
+    assert w.ac == 0
+    assert w.an == 1461870
+}
+
+fn test_missing_fields_read_as_empty_and_af_is_always_a_float() {
+    let v = gnomad.variant_record({variantId: "2-100-A-T", exome: nil, genome: {ac: 1, an: 2, af: 0}}, "", "d")
+    assert v.chrom == ""
+    assert v.pos == 0
+    assert type(v.af) == "Float"
+    assert v.af == 0.0
+    assert v.ac == 1
+    assert v.consequence == ""
+    assert v.gene == ""
+    let none = gnomad.variant_record({}, "", "d")
+    assert none.ac == 0
+    assert none.an == 0
+    assert none.af == 0.0
+}
+
+fn test_gnomad_s_own_message_is_quoted_when_there_is_no_answer() {
+    let answer = {errors: [{message: "Unknown dataset: gnomad_r9"}], data: {variant: nil}}
+    assert gnomad.not_found(answer, "variant X not found") == "variant X not found; gnomAD said: Unknown dataset: gnomad_r9"
+    assert gnomad.not_found({data: {variant: nil}}, "not found") == "not found"
+    assert gnomad.service_message({data: {detail: " deep "}}) == "deep"
+    assert gnomad.service_message({errors: [{message: "a"}, {message: "b"}]}) == "a; b"
+    assert len(gnomad.service_message({error: "x" * 400})) == 300
+}
+
+fn test_an_unknown_gene_is_an_error_and_a_known_one_a_record() {
+    assert fails_with(|| gnomad.gene_result({data: {gene: nil}, errors: [{message: "Gene not found"}]}, "NOPE", "gnomad_r4"),
+    "parse error in gnomAD gene: gene NOPE not found; gnomAD said: Gene not found")
+    let g = gnomad.gene_result({data: {gene: {gene_id: "ENSG00000169174", symbol: "PCSK9", variants: [{variantId: "1-2-A-T"}]}}}, "pcsk9", "gnomad_r4")
+    assert keys_in_order(g) == ["gene_id", "gene_name", "variants"]
+    assert g.gene_name == "PCSK9"
+    assert g.variants[0].gene == "PCSK9"
+    let h = gnomad.gene_result({data: {gene: {}}}, "ASKED", "gnomad_r4")
+    assert h.gene_id == ""
+    assert h.gene_name == "ASKED"
+    assert h.variants == []
+}
+
+fn test_populations_prefer_the_genome_and_derive_af() {
+    let answer = {data: {variant: {
+                genome: {populations: [{id: "afr", ac: 8, an: 32, homozygote_count: 1}, {id: "sas", ac: 0, an: 0}]},
+                exome: {populations: [{id: "eur", ac: 1, an: 2}]}
+    }}}
+    let pops = gnomad.population_records(answer)
+    assert len(pops) == 2
+    assert pops[0] == {population: "afr", af: 0.25, ac: 8, an: 32, n_homozygotes: 1}
+    assert pops[1].af == 0.0
+    assert keys_in_order(pops[0]) == ["population", "af", "ac", "an", "n_homozygotes"]
+    let exome = gnomad.population_records({data: {variant: {genome: nil, exome: {populations: [{id: "eur", ac: 1, an: 2}]}}}})
+    assert exome[0].population == "eur"
+    assert gnomad.population_records({data: {variant: nil}}) == []
+}
+
+fn test_freq_sends_the_id_form_encoded() {
+    assert gnomad.freq_url("rs7412") == "https://myvariant.info/v1/query?q=rs7412&fields=gnomad_genome.af,gnomad_exome.af,dbsnp.gene,dbsnp.ref,dbsnp.alt"
+    assert starts_with(gnomad.freq_url("rs 1+2"), "https://myvariant.info/v1/query?q=rs+1%2B2&")
+}
+
+fn test_freq_reads_the_first_hit() {
+    let r = gnomad.freq_record("rs7412", {hits: [
+                {dbsnp: {gene: {symbol: "APOE"}, ref: "C", alt: "T"}, gnomad_genome: {af: {af: 0.08}}, gnomad_exome: {af: 1}},
+                {dbsnp: {gene: {symbol: "OTHER"}}}
+    ]})
+    assert r == {rsid: "rs7412", gene: "APOE", ref: "C", alt: "T", genome_af: 0.08, exome_af: 1.0}
+    assert type(r.exome_af) == "Float"
+    let list_gene = gnomad.freq_record("rs1", {hits: [{dbsnp: {gene: [{symbol: "A"}, {symbol: "B"}]}}]})
+    assert list_gene.gene == "A"
+    assert list_gene.genome_af == nil
+}
+
+fn test_freq_without_a_hit_has_nil_fields() {
+    let none = {rsid: "rs0", gene: nil, ref: nil, alt: nil, genome_af: nil, exome_af: nil}
+    assert gnomad.freq_record("rs0", {hits: []}) == none
+    assert gnomad.freq_record("rs0", {total: 0}) == none
+    assert gnomad.freq_record("rs0", []) == none
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| gnomad.variant(1), "gnomad_variant() requires Str, got Int")
+    assert fails_with(|| gnomad.variant("1-1-A-T", 4), "gnomad_variant() requires Str, got Int")
+    assert fails_with(|| gnomad.variant("1-1-A-T", nil), "gnomad_variant() requires Str, got Nil")
+    assert fails_with(|| gnomad.gene(["PCSK9"]), "gnomad_gene() requires Str, got List")
+    assert fails_with(|| gnomad.gene("PCSK9", 1.5), "gnomad_gene() requires Str, got Float")
+    assert fails_with(|| gnomad.populations(nil), "gnomad_populations() requires Str, got Nil")
+    assert fails_with(|| gnomad.populations("1-1-A-T", true), "gnomad_populations() requires Str, got Bool")
+    assert fails_with(|| gnomad.freq(7412), "gnomad_freq() requires Str, got Int")
+}

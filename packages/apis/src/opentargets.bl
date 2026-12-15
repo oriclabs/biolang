@@ -1,0 +1,219 @@
+# Open Targets Platform GraphQL API
+# (https://api.platform.opentargets.org/api/v4/graphql).
+#
+# The address can be changed with BIOLANG_OPENTARGETS_URL or the
+# `opentargets` key in ~/.biolang/apis.yaml. Queries are POSTs, so they are
+# not cached.
+
+import "apis/src/common" as c
+
+fn base() { api_url("opentargets", "https://api.platform.opentargets.org/api/v4/graphql") }
+
+# value[key] when value is a record that has the key, otherwise nil.
+fn at(value, key) {
+    if type(value) == "Record" && has_key(value, key) { value[key] } else { nil }
+}
+
+fn text_or_empty(value) {
+    if type(value) == "Str" { value } else { "" }
+}
+
+# Any number as a Float, otherwise 0.0.
+fn float_or_zero(value) {
+    let t = type(value)
+    if t == "Float" { return value }
+    if t == "Int" { return float(value) }
+    0.0
+}
+
+# The value at `path` in an answer. Each step must be a record with that key
+# (its value may be null only at the last step).
+fn follow(answer, path) {
+    let cur = answer
+    for key in path {
+        if type(cur) != "Record" || !has_key(cur, key) {
+            error(f"parse error in OpenTargets GraphQL: missing key '{key}' in response")
+        }
+        cur = cur[key]
+    }
+    cur
+}
+
+fn gql(q, variables, path) {
+    follow(api_post(base(), {query: q, variables: variables}), path)
+}
+
+# ── Queries ─────────────────────────────────────────────────────────────────
+# One field the schema does not have fails the whole request with HTTP 400.
+
+fn target_query() {
+    "query Target($id: String!) {\n" +
+    "  target(ensemblId: $id) {\n" +
+    "    id approvedSymbol approvedName biotype\n" +
+    "    genomicLocation { chromosome }\n" +
+    "    functionDescriptions\n" +
+    "  }\n" +
+    "}\n"
+}
+
+fn associations_query() {
+    "query Associations($id: String!, $size: Int!) {\n" +
+    "  target(ensemblId: $id) {\n" +
+    "    associatedDiseases(orderByScore: \"score\", page: { size: $size, index: 0 }) {\n" +
+    "      rows { disease { id name } score datatypeScores { id score } }\n" +
+    "    }\n" +
+    "  }\n" +
+    "}\n"
+}
+
+fn drugs_query() {
+    "query Drugs($id: String!) {\n" +
+    "  target(ensemblId: $id) {\n" +
+    "    drugAndClinicalCandidates {\n" +
+    "      rows {\n" +
+    "        maxClinicalStage\n" +
+    "        drug { id name drugType }\n" +
+    "        diseases { diseaseFromSource disease { name } }\n" +
+    "      }\n" +
+    "    }\n" +
+    "  }\n" +
+    "}\n"
+}
+
+# `datasource` is a plain string, so it takes no sub-selection.
+fn safety_query() {
+    "query Safety($id: String!) {\n" +
+    "  target(ensemblId: $id) {\n" +
+    "    safetyLiabilities { event effects { direction dosing } datasource }\n" +
+    "  }\n" +
+    "}\n"
+}
+
+# ── Target ──────────────────────────────────────────────────────────────────
+
+# For an ID it does not know the API answers `null` without an error.
+fn is_a_target(target) {
+    let id = at(target, "id")
+    type(id) == "Str" && id != ""
+}
+
+fn target_record(t, gene_id) {
+    if !is_a_target(t) {
+        error(f"parse error in Open Targets target: no target has the ID '{gene_id}'; ot_target takes an Ensembl gene ID such as ENSG00000141510")
+    }
+    let descriptions = at(t, "functionDescriptions")
+    let description = if type(descriptions) == "List" && len(descriptions) > 0 { text_or_empty(descriptions[0]) } else { "" }
+    {
+        id: text_or_empty(at(t, "id")),
+        approved_symbol: text_or_empty(at(t, "approvedSymbol")),
+        approved_name: text_or_empty(at(t, "approvedName")),
+        biotype: text_or_empty(at(t, "biotype")),
+        chromosome: text_or_empty(at(at(t, "genomicLocation"), "chromosome")),
+        description: description
+    }
+}
+
+fn target(gene_id) {
+    let gene_id = c.text(gene_id, "ot_target")
+    target_record(gql(target_query(), {id: gene_id}, ["data", "target"]), gene_id)
+}
+
+# ── Associations ────────────────────────────────────────────────────────────
+
+fn association_records(rows) {
+    if type(rows) != "List" { error("parse error in OpenTargets associations: expected array") }
+    rows |> map(|row| {
+            disease_id: text_or_empty(at(at(row, "disease"), "id")),
+            disease_name: text_or_empty(at(at(row, "disease"), "name")),
+            score: float_or_zero(at(row, "score")),
+            datatypes_score: first_score(at(row, "datatypeScores"))
+    })
+}
+
+fn first_score(scores) {
+    if type(scores) != "List" || len(scores) == 0 { return 0.0 }
+    float_or_zero(at(scores[0], "score"))
+}
+
+fn associations(gene_id, max = 20) {
+    let gene_id = c.text(gene_id, "ot_associations")
+    let max = c.count(max, "ot_associations")
+    let rows = gql(associations_query(), {id: gene_id, size: max}, ["data", "target", "associatedDiseases", "rows"])
+    association_records(rows)
+}
+
+# ── Drugs ───────────────────────────────────────────────────────────────────
+
+# The numeric phase the API used to report, from the stage name it reports
+# now. A combined stage counts as its later phase; stages that are not a
+# phase at all ("WITHDRAWAL", "UNKNOWN") are 0.
+fn stage_to_phase(stage_name) {
+    if stage_name == "APPROVAL" || stage_name == "PHASE_4" { return 4 }
+    if stage_name == "PHASE_3" || stage_name == "PHASE_2_3" { return 3 }
+    if stage_name == "PHASE_2" || stage_name == "PHASE_1_2" { return 2 }
+    if stage_name == "PHASE_1" { return 1 }
+    0
+}
+
+# The diseases a drug was tried in, each once; the same disease is often
+# listed under several source spellings. [""] when none is named.
+fn indications(row) {
+    let names = []
+    let diseases = at(row, "diseases")
+    let listed = if type(diseases) == "List" { diseases } else { [] }
+    for d in listed {
+        let mapped = at(at(d, "disease"), "name")
+        let name = if type(mapped) == "Str" { mapped } else { text_or_empty(at(d, "diseaseFromSource")) }
+        if name != "" && !contains(names, name) { names = push(names, name) }
+    }
+    if len(names) == 0 { [""] } else { names }
+}
+
+# One record per drug and indication.
+fn drug_records(rows) {
+    if type(rows) != "List" { error("parse error in OpenTargets drugs: expected array") }
+    let out = []
+    for row in rows {
+        let stage_name = text_or_empty(at(row, "maxClinicalStage"))
+        let drug = at(row, "drug")
+        for indication in indications(row) {
+            out = push(out, {
+                    id: text_or_empty(at(drug, "id")),
+                    name: text_or_empty(at(drug, "name")),
+                    molecule_type: text_or_empty(at(drug, "drugType")),
+                    max_phase: stage_to_phase(stage_name),
+                    max_stage: stage_name,
+                    indication: indication
+            })
+        }
+    }
+    out
+}
+
+fn drugs(gene_id) {
+    let gene_id = c.text(gene_id, "ot_drugs")
+    drug_records(gql(drugs_query(), {id: gene_id}, ["data", "target", "drugAndClinicalCandidates", "rows"]))
+}
+
+# ── Safety ──────────────────────────────────────────────────────────────────
+
+# "direction (dosing)", or the direction alone when no dosing is named.
+fn effect_text(e) {
+    let direction = text_or_empty(at(e, "direction"))
+    let dosing = at(e, "dosing")
+    if type(dosing) == "Str" && dosing != "" { f"{direction} ({dosing})" } else { direction }
+}
+
+fn safety_records(items) {
+    if type(items) != "List" { error("parse error in OpenTargets safety: expected array") }
+    items |> map(|item| {
+            event: text_or_empty(at(item, "event")),
+            effects: if type(at(item, "effects")) == "List" { item.effects |> map(|e| effect_text(e)) } else { [] },
+            sources: if text_or_empty(at(item, "datasource")) != "" { [item.datasource] } else { [] }
+    })
+}
+
+fn safety(gene_id) {
+    let gene_id = c.text(gene_id, "ot_safety")
+    safety_records(gql(safety_query(), {id: gene_id}, ["data", "target", "safetyLiabilities"]))
+}

@@ -1,0 +1,148 @@
+# Offline checks for the GEO functions: how esearch and esummary answers are
+# read, the search terms sent, and how arguments are checked. Nothing here
+# goes online.
+import "apis/src/geo" as geo
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn field_names(record) {
+    let names = []
+    for kv in record { names = names + [kv.key] }
+    names
+}
+
+# Trimmed copies of what esummary.fcgi?db=gds&retmode=json returns.
+fn live() {
+    {
+        result: {
+            uids: ["200002553", "300048757", "100000570"],
+            "200002553": {
+                uid: "200002553",
+                accession: "GSE2553",
+                title: "NHGRI_Sarcoma_Baird",
+                summary: "Sarcomas are a biologically complex group of tumors of mesenchymal origin.",
+                gpl: "1977",
+                taxon: "Homo sapiens",
+                entrytype: "GSE",
+                n_samples: 181,
+                pubmedids: ["16230383"]
+            },
+            "300048757": {
+                uid: "300048757",
+                accession: "GSM48757",
+                title: "Patient sample ST390, Malignant Fibrous Histiocytoma",
+                summary: "Malignant Fibrous Histiocytoma (channel 1) Pooled sarcoma cell lines (channel 2)",
+                taxon: "Homo sapiens",
+                entrytype: "GSM",
+                n_samples: "",
+                pubmedids: []
+            },
+            "100000570": {
+                uid: "100000570",
+                accession: "GPL570",
+                title: "[HG-U133_Plus_2] Affymetrix Human Genome U133 Plus 2.0 Array",
+                gpl: "570",
+                taxon: "Homo sapiens",
+                entrytype: "GPL",
+                ptechtype: "in situ oligonucleotide",
+                n_samples: 177699
+            }
+        }
+    }
+}
+
+fn test_a_series_becomes_a_record_in_the_built_in_order() {
+    let s = geo.entries(live(), "GEO esummary") |> map(geo.series_record)
+    let gse = s[0]
+    assert field_names(gse) == ["accession", "title", "summary", "organism", "n_samples", "platform", "pubmed_ids"]
+    assert gse.accession == "GSE2553"
+    assert gse.organism == "Homo sapiens"
+    assert gse.n_samples == 181
+    assert gse.platform == "GPL1977"
+    assert gse.pubmed_ids == ["16230383"]
+    assert s[1].n_samples == 0
+}
+
+fn test_a_sample_reads_its_source_from_the_summary() {
+    let gsm = geo.sample_record(live().result["300048757"])
+    assert field_names(gsm) == ["accession", "title", "source", "organism", "characteristics"]
+    assert gsm.source == "Malignant Fibrous Histiocytoma (channel 1) Pooled sarcoma cell lines (channel 2)"
+    assert gsm.organism == "Homo sapiens"
+    assert gsm.characteristics == []
+}
+
+fn test_the_older_per_channel_sample_fields_come_first() {
+    let gsm = geo.sample_record({
+            Accession: "GSM300001",
+            title: "HeLa rep1",
+            source_name_ch1: "HeLa",
+            organism_ch1: "Homo sapiens",
+            characteristics_ch1: ["treatment: none", "passage: 10"]
+    })
+    assert gsm.accession == "GSM300001"
+    assert gsm.source == "HeLa"
+    assert gsm.characteristics == ["treatment: none", "passage: 10"]
+    assert geo.characteristics({characteristics_ch1: "one"}) == ["one"]
+}
+
+fn test_a_platform_becomes_a_record_in_the_built_in_order() {
+    let gpl = geo.platform_record(live().result["100000570"])
+    assert field_names(gpl) == ["accession", "title", "organism", "technology", "n_samples"]
+    assert gpl.technology == "in situ oligonucleotide"
+    assert gpl.n_samples == 177699
+}
+
+fn test_older_capitalised_keys_are_read() {
+    let s = geo.series_record({Accession: "GSE12345", organism: "Homo sapiens", n_samples: 30, GPL: "570", PubMedIds: ["12345678", 42]})
+    assert s.accession == "GSE12345"
+    assert s.organism == "Homo sapiens"
+    assert s.platform == "GPL570"
+    assert s.pubmed_ids == ["12345678", "42"]
+}
+
+fn test_a_series_on_several_platforms_lists_each() {
+    assert geo.platform_ids("570;96") == "GPL570;GPL96"
+    assert geo.platform_ids("") == ""
+}
+
+fn test_counts_are_whole_numbers_or_text_holding_one() {
+    assert geo.count_field({n: 5}, "n") == 5
+    assert geo.count_field({n: "12"}, "n") == 12
+    assert geo.count_field({n: ""}, "n") == 0
+    assert geo.count_field({n: -3}, "n") == 0
+    assert geo.count_field({n: 2.5}, "n") == 0
+}
+
+fn test_samples_and_platforms_are_gds_entry_types() {
+    assert geo.samples_term("GSE2553") == "GSE2553[Accession] AND gsm[Entry Type]"
+    assert geo.platforms_term("Homo sapiens") == "Homo sapiens[Organism] AND gpl[Entry Type]"
+}
+
+fn test_a_rejected_search_is_reported_as_ncbi_worded_it() {
+    assert fails_with(|| geo.parse_esearch_ids({esearchresult: {ERROR: "Invalid db name specified: gsm"}}), "parse error in GEO esearch: Invalid db name specified: gsm")
+    assert fails_with(|| geo.parse_esearch_ids({}), "parse error in GEO esearch: missing idlist")
+    assert geo.parse_esearch_ids({esearchresult: {idlist: ["1", "2"]}}) == ["1", "2"]
+}
+
+fn test_an_answer_without_a_result_is_an_error() {
+    assert fails_with(|| geo.entries({x: 1}, "GEO gsm esummary"), "parse error in GEO gsm esummary: missing 'result' field")
+    assert geo.entries({result: {uids: []}}, "GEO esummary") == []
+}
+
+fn test_the_address_loses_trailing_slashes() {
+    assert geo.trim_end_slashes("http://x/eutils//") == "http://x/eutils"
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| geo.search(1), "geo_search() requires Str, got Int")
+    assert fails_with(|| geo.search("x", -2), "geo_search(): expected a whole number from 0 to 4294967295, got -2")
+    assert fails_with(|| geo.series(nil), "geo_series() requires Str, got Nil")
+    assert fails_with(|| geo.samples("GSE2553", 2.0), "geo_samples() requires Int, got Float")
+    assert fails_with(|| geo.platforms(["Homo sapiens"]), "geo_platforms() requires Str, got List")
+}

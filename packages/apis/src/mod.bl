@@ -24,6 +24,14 @@ import "apis/src/go" as go
 import "apis/src/reactome" as reactome
 import "apis/src/string_db" as string_db
 import "apis/src/kegg" as kegg
+import "apis/src/clinvar" as clinvar
+import "apis/src/geo" as geo
+import "apis/src/paper_score" as papers
+import "apis/src/resolve" as resolver
+import "apis/src/crossref" as crossref
+import "apis/src/gnomad" as gnomad
+import "apis/src/gtex" as gtex
+import "apis/src/opentargets" as opentargets
 
 # ── NCBI ────────────────────────────────────────────────────────────────────
 ## Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.
@@ -183,3 +191,89 @@ fn kegg_find(db, query)                 { kegg.find(db, query) }
 ## Returns KEGG cross-references from a source entry or database (e.g. hsa:7157) to a target database (e.g. pathway) as records {source, target}.
 ## -> List[Record]
 fn kegg_link(target, source)            { kegg.link(target, source) }
+
+# ── ClinVar ─────────────────────────────────────────────────────────────────
+## Searches ClinVar with an Entrez query and returns up to `max` (default 20) variants as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.
+## -> List[Record]
+fn clinvar_search(query, max = 20)      { clinvar.search(query, max) }
+## Fetches one ClinVar variant by variation ID and returns {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}; errors if ClinVar has no such record.
+## -> Record
+fn clinvar_variant(variation_id)        { clinvar.variant(variation_id) }
+## Returns up to `max` (default 20) ClinVar variants in a gene (symbol) as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.
+## -> List[Record]
+fn clinvar_gene(gene, max = 20)         { clinvar.gene(gene, max) }
+## Returns up to `max` (default 20) pathogenic or likely pathogenic ClinVar variants in a gene (symbol), as records like clinvar_search's.
+## -> List[Record]
+fn clinvar_pathogenic(gene, max = 20)   { clinvar.pathogenic(gene, max) }
+## Searches ClinVar and returns the first hit as {id, title, clinical_significance, review_status, gene, conditions, variation_type}, or an error field when nothing matches.
+## -> Record
+fn clinvar_lookup(query)                { clinvar.lookup(query) }
+
+# ── GEO ─────────────────────────────────────────────────────────────────────
+## Searches GEO DataSets with a text query and returns up to `max` (default 20) records {accession, title, summary, organism, n_samples, platform, pubmed_ids}.
+## -> List[Record]
+fn geo_search(query, max = 20)          { geo.search(query, max) }
+## Fetches a GEO series by accession (e.g. GSE2553) and returns {accession, title, summary, organism, n_samples, platform, pubmed_ids}; platform lists GPL IDs separated by ";".
+## -> Record
+fn geo_series(accession)                { geo.series(accession) }
+## Lists up to `max` (default 50) samples of a GEO series as records {accession, title, source, organism, characteristics}.
+## -> List[Record]
+fn geo_samples(accession, max = 50)     { geo.samples(accession, max) }
+## Lists up to `max` (default 20) GEO platforms for an organism as records {accession, title, organism, technology, n_samples}.
+## -> List[Record]
+fn geo_platforms(organism, max = 20)    { geo.platforms(organism, max) }
+
+# ── Papers ──────────────────────────────────────────────────────────────────
+## Looks up a paper by PMID (Int or digits) or by the top hit of a search in `db` (default pubmed) and returns {pmid, title, journal, pub_date, doi, authors, pub_types, quality_indicators}, the last listing study-design words found in the title and publication types.
+## -> Record
+fn paper_score(query, db = "pubmed")    { papers.paper_score(query, db) }
+## Fetches a DOI's metadata from Crossref and returns the citation in one style (apa, vancouver, harvard, bibtex or bib, ris) as a Str, or with no style a record {title, authors, year, journal, doi, apa, vancouver, harvard, bibtex, ris}.
+## -> Str|Record
+fn cite(doi, style = "all")             { crossref.cite(doi, style) }
+
+# ── Identifiers ─────────────────────────────────────────────────────────────
+## Says what a gene or protein identifier stands for: Ensembl IDs are looked up in Ensembl, UniProt accessions in UniProt, symbols, Gene IDs and RefSeq accessions in NCBI Gene; `db` (ncbi, ensembl or uniprot) picks the database. Returns a record that starts {input, type, ...}.
+## -> Record
+fn resolve(identifier, db = nil)        { resolver.resolve(identifier, db) }
+
+# ── gnomAD ──────────────────────────────────────────────────────────────────
+## Fetches a gnomAD variant by chrom-pos-ref-alt ID (e.g. 1-55516888-G-GA) and returns its allele frequency, counts, homozygote count, consequence and LoF call; dataset defaults to gnomad_r4.
+## -> Record{variant_id, chrom, pos, ref, alt, af, ac, an, n_homozygotes, consequence, lof, gene, dataset}
+fn gnomad_variant(variant_id, dataset = "gnomad_r4")     { gnomad.variant(variant_id, dataset) }
+## Returns every gnomAD variant in a gene symbol (GRCh38) for a dataset (default gnomad_r4) as {gene_id, gene_name, variants}, each variant the record gnomad_variant returns.
+## -> Record{gene_id, gene_name, variants}
+fn gnomad_gene(gene, dataset = "gnomad_r4")              { gnomad.gene(gene, dataset) }
+## Returns per-population allele frequencies of a gnomAD variant (chrom-pos-ref-alt, e.g. 1-55516888-G-GA) as records {population, af, ac, an, n_homozygotes}; dataset defaults to gnomad_r4.
+## -> List[Record]
+fn gnomad_populations(variant_id, dataset = "gnomad_r4") { gnomad.populations(variant_id, dataset) }
+## Queries myvariant.info for a variant ID and returns its gene, ref and alt alleles and gnomAD genome and exome allele frequencies; fields are nil when there is no hit.
+## -> Record{rsid, gene, ref, alt, genome_af, exome_af}
+fn gnomad_freq(rsid)                                     { gnomad.freq(rsid) }
+
+# ── GTEx ────────────────────────────────────────────────────────────────────
+## Lists the GTEx tissues as records {tissue_id, tissue_name, tissue_site, sample_count, color_hex}.
+## -> List[Record]
+fn gtex_tissues()                       { gtex.tissues() }
+## Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first.
+## -> List[Record]
+fn gtex_expression(gene)                { gtex.expression(gene) }
+## Returns the `n` (default 10) GTEx tissues with the highest median TPM for a gene, highest first, as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}.
+## -> List[Record]
+fn gtex_top_tissues(gene, n = 10)       { gtex.top_tissues(gene, n) }
+## Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.
+## -> List[Record]
+fn gtex_eqtls(gencode_id, tissue)       { gtex.eqtls(gencode_id, tissue) }
+
+# ── Open Targets ────────────────────────────────────────────────────────────
+## Fetches an Open Targets target by Ensembl gene ID (e.g. ENSG00000141510) and returns its approved symbol and name, biotype, chromosome and description.
+## -> Record{id, approved_symbol, approved_name, biotype, chromosome, description}
+fn ot_target(ensembl_id)                 { opentargets.target(ensembl_id) }
+## Returns up to `max` (default 20) Open Targets disease associations for a target (Ensembl gene ID), highest score first, as records {disease_id, disease_name, score, datatypes_score}.
+## -> List[Record]
+fn ot_associations(ensembl_id, max = 20) { opentargets.associations(ensembl_id, max) }
+## Returns known drugs for an Open Targets target (Ensembl gene ID) as records {id, name, molecule_type, max_phase, max_stage, indication}; max_phase is 0-4 with approval counted as 4.
+## -> List[Record]
+fn ot_drugs(ensembl_id)                  { opentargets.drugs(ensembl_id) }
+## Returns the Open Targets safety liabilities of a target (Ensembl gene ID) as records {event, effects, sources}.
+## -> List[Record]
+fn ot_safety(ensembl_id)                 { opentargets.safety(ensembl_id) }

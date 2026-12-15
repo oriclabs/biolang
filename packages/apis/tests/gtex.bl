@@ -1,0 +1,112 @@
+# Offline checks: how the GTEx functions read answers and check their
+# arguments. The live answers are compared with BioLang 1.9 by the daily
+# api-health check.
+import "apis/src/gtex" as gtex
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn keys_in_order(record) {
+    let order = []
+    for kv in record { order = order + [kv.key] }
+    order
+}
+
+fn test_the_v2_envelope_and_the_old_key_are_both_read() {
+    assert gtex.envelope({data: [1, 2], paging_info: {}}, "gene") == [1, 2]
+    assert gtex.envelope({gene: [3]}, "gene") == [3]
+    assert gtex.envelope({data: "x", gene: [4]}, "gene") == [4]
+    assert gtex.envelope("not a record", "gene") == nil
+}
+
+# First row of /dataset/tissueSiteDetail as the live API returns it.
+fn test_tissues_take_the_eqtl_sample_count() {
+    let answer = {data: [{
+                tissueSiteDetailId: "Adipose_Subcutaneous",
+                colorHex: "FF6600",
+                eqtlSampleSummary: {totalCount: 581},
+                rnaSeqSampleSummary: {totalCount: 663},
+                tissueSite: "Adipose Tissue",
+                tissueSiteDetail: "Adipose - Subcutaneous"
+    }]}
+    let tissues = gtex.tissue_records(answer)
+    assert tissues == [{tissue_id: "Adipose_Subcutaneous", tissue_name: "Adipose - Subcutaneous", tissue_site: "Adipose Tissue", sample_count: 581, color_hex: "FF6600"}]
+    assert keys_in_order(tissues[0]) == ["tissue_id", "tissue_name", "tissue_site", "sample_count", "color_hex"]
+    let rnaseq = gtex.tissue_records({data: [{tissueSiteDetailId: "Liver", rnaSeqSampleSummary: {totalCount: 226}}]})
+    assert rnaseq[0].sample_count == 226
+    let flat = gtex.tissue_records({tissueSiteDetail: [{tissueSiteDetailId: "Liver", rnaSeqAndGenotypeSampleCount: 208}]})
+    assert flat[0].sample_count == 208
+    assert flat[0].color_hex == ""
+}
+
+fn test_a_row_with_a_field_of_the_wrong_type_is_left_out() {
+    let answer = {data: [
+            {gencodeId: "ENSG1.1", geneSymbol: "A", tissueSiteDetailId: "Liver", median: 5, unit: "TPM", datasetId: "gtex_v8"},
+            {gencodeId: nil, geneSymbol: "B", median: 1.0},
+            {gencodeId: "ENSG1.1", median: "high"},
+            "not a row"
+    ]}
+    let rows = gtex.expression_records(answer)
+    assert len(rows) == 1
+    assert rows[0] == {gencode_id: "ENSG1.1", gene_symbol: "A", tissue_id: "Liver", median: 5.0, unit: "TPM", dataset_id: "gtex_v8"}
+    assert type(rows[0].median) == "Float"
+}
+
+# Rows of /association/singleTissueEqtl as the live API returns them.
+fn test_eqtls_keep_a_missing_p_value_missing() {
+    let answer = {data: [
+            {snpId: "rs1846418", pos: 96488647, variantId: "chr5_96488647_T_G_b38", geneSymbol: "ERAP2", pValue: 0.0000901069, datasetId: "gtex_v8", tissueSiteDetailId: "Whole_Blood", chromosome: "chr5", gencodeId: "ENSG00000164308.16", nes: -0.182006},
+            {snpId: "rs143515166", pos: 96506318, variantId: "chr5_96506318_T_TGTTTTA_b38", geneSymbol: "ERAP2", tissueSiteDetailId: "Whole_Blood", chromosome: "chr5", gencodeId: "ENSG00000164308.16", nes: -0.2}
+    ]}
+    let eqtls = gtex.eqtl_records(answer)
+    assert len(eqtls) == 2
+    assert keys_in_order(eqtls[0]) == ["gencode_id", "gene_symbol", "tissue_id", "variant_id", "rs_id", "chr", "pos", "nes", "p_value", "q_value"]
+    assert eqtls[0].rs_id == "rs1846418"
+    assert eqtls[0].chr == "chr5"
+    assert eqtls[0].p_value == 0.0000901069
+    assert eqtls[0].q_value == nil
+    assert eqtls[1].p_value == nil
+}
+
+fn test_eqtl_fields_go_by_their_old_names_too_but_not_both() {
+    let old = gtex.eqtl_records({singleTissueEqtl: [{rs_id: "rs1", chr: "chr17", p_value: 1, q_value: 0.001}]})
+    assert old[0].rs_id == "rs1"
+    assert old[0].chr == "chr17"
+    assert old[0].p_value == 1.0
+    assert gtex.eqtl_records({data: [{snpId: "rs1", rs_id: "rs1"}]}) == []
+    assert gtex.eqtl_records({data: [{pos: -1}]}) == []
+    assert gtex.eqtl_records({data: [{pos: 1.0}]}) == []
+}
+
+fn test_only_a_versioned_ensembl_id_is_used_as_given() {
+    assert gtex.is_versioned_gencode_id("ENSG00000141510.16")
+    assert !gtex.is_versioned_gencode_id("ENSG00000141510")
+    assert !gtex.is_versioned_gencode_id("TP53")
+}
+
+fn test_the_lookup_returns_the_versioned_id() {
+    assert gtex.first_gencode_id({data: [{geneSymbol: "TP53", gencodeId: "ENSG00000141510.16"}]}) == "ENSG00000141510.16"
+    assert gtex.first_gencode_id({data: []}) == nil
+    assert gtex.first_gencode_id({data: [{gencodeId: ""}]}) == nil
+}
+
+fn test_top_tissues_are_highest_first_and_ties_keep_their_order() {
+    let rows = [{tissue_id: "Liver", median: 5.0}, {tissue_id: "Brain", median: 22.1}, {tissue_id: "Blood", median: 1.2}, {tissue_id: "Lung", median: 22.1}]
+    assert gtex.top_of(rows, 3) |> map(|r| r.tissue_id) == ["Brain", "Lung", "Liver"]
+    assert gtex.top_of(rows, 0) == []
+    assert len(gtex.top_of(rows, 10)) == 4
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| gtex.expression(5), "gtex_expression() requires Str, got Int")
+    assert fails_with(|| gtex.top_tissues(nil), "gtex_top_tissues() requires Str, got Nil")
+    assert fails_with(|| gtex.top_tissues("TP53", -1), "gtex_top_tissues(): expected a whole number from 0 to 4294967295, got -1")
+    assert fails_with(|| gtex.top_tissues("TP53", 2.0), "gtex_top_tissues() requires Int, got Float; if it came from `/`")
+    assert fails_with(|| gtex.eqtls(1, "Whole_Blood"), "gtex_eqtls() requires Str, got Int")
+    assert fails_with(|| gtex.eqtls("ENSG00000164308.16", 2), "gtex_eqtls() requires Str, got Int")
+}
