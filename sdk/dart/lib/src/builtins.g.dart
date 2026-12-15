@@ -1515,11 +1515,11 @@ extension SessionBuiltins on Session {
   BlTable clump(Object? sumstats, [Object? pThreshold, Object? windowKb]) =>
       _table(this, 'clump', 1, [sumstats, pThreshold, windowKb]);
 
-  /// Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or \`order: "hierarchical"\` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same \`names\` option. Returns SVG text; format "spec" returns a Record.
+  /// Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or \`order: "hierarchical"\` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same \`names\` option. \`colors: "rdylbu"\` takes pheatmap's red-yellow-blue colours; \`row_labels_side: "right"\` and \`column_label_angle: 90\` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.
   ///
-  /// BioLang: `clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil`
+  /// BioLang: `clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil`
   ///
-  /// - `options`: Optional: a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, center, title, theme, palette, names, format}.
+  /// - `options`: Optional: a record of options, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, column_label_angle, row_labels_side, center, title, theme, palette, names, format}.
   Object? clusteredHeatmap(Object? data, [Object? options]) =>
       _invoke(this, 'clustered_heatmap', 1, [data, options]);
 
@@ -7249,7 +7249,7 @@ extension SessionBuiltins on Session {
   Map<String, Object?> pca(Object? data, [Object? nComponents]) =>
       _record(this, 'pca', 1, [data, nComponents]);
 
-  /// Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by \`color\`; \`precomputed: true\` plots existing PC1/PC2 columns, with their shares of the variance on the axes when \`pc1_variance_percent\` and \`pc2_variance_percent\` give them. Points carry their name, taken from \`name_col\` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
+  /// Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by \`color\`; \`precomputed: true\` plots existing PC1/PC2 columns, with their shares of the variance on the axes when \`pc1_variance_percent\` and \`pc2_variance_percent\` give them. With \`palette: "ggplot"\` the groups take ggplot's colours in sorted order, as ggplot and DESeq2's plotPCA give them. Points carry their name, taken from \`name_col\` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and \`names\` sets another number, true for all or false for none. Returns SVG text; format "spec" returns a Record.
   ///
   /// BioLang: `pca_plot(data, {color, group_col, labels, precomputed, pc1_col, pc2_col, pc1_variance_percent, pc2_variance_percent, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record | Nil`
   ///

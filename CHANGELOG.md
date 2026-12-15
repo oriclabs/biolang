@@ -16,6 +16,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Given DESeq2's estimates, the curve is DESeq2's to six digits.
 - `select(t, ["a", "b"])` takes the names in one list as well as one by one,
   and `to_table()` of a table gives it back.
+- `pca(data, n, {sign: "loading"})` turns each component as scikit-learn 1.5 and later do (and so PyDESeq2), `{sign: "score"}` as scikit-learn before 1.5. BioLang's own rule stays the default.
+- `clustered_heatmap` takes pheatmap's colours with `colors: "rdylbu"`, the same 100 as R's, and `column_label_angle: 90` for upright column names; with `row_labels_side: "right"` it is laid out as pheatmap's.
+- `pca_plot(t, {palette: "ggplot"})` gives the groups ggplot's colours in sorted order, as ggplot and DESeq2's `plotPCA` do.
 - `layered_plot(t, {y_limits: [-2, 2], oob: "squish"})` draws values beyond the
   limits at the edge instead of cutting them off, as DESeq2's `plotMA` does.
 - `layered_plot(t, {y_scale: "log10"})` draws a log y axis, as `x_scale` does
@@ -150,6 +153,7 @@ them:
   was ignored without a word.
 
 ### Fixed
+- A heatmap's colour key over a narrow range wrote the same label twice ("1.00, 1.00, 0.99"); it now has as many decimals as keep them apart.
 
 - `pca_plot(t, {precomputed: true})` no longer labels its axes "PC1 (0.0%)":
   without `pc1_variance_percent` and `pc2_variance_percent`, which it now

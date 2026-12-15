@@ -241,3 +241,107 @@ fn precomputed_scores_do_not_claim_a_share_of_nothing() {
     .to_string();
     assert_eq!(spec, plain);
 }
+
+#[test]
+fn ggplot_colours_go_to_the_groups_in_sorted_order() {
+    let svg = eval_str(
+        r#"pca_plot(table({PC1: [1.0, 2.0, 3.0], PC2: [1.0, 0.0, 2.0], group: ["knockdown", "control", "overexpression"]}),
+            {precomputed: true, color: "group", palette: "ggplot"})"#,
+    );
+    // ggplot's three hues, #f8766d, #00ba38 and #619cff, go to control, knockdown
+    // and overexpression, whatever order the samples come in.
+    let at = |text: &str| svg.find(text).unwrap_or_else(|| panic!("{text} missing"));
+    assert!(at(">control<") < at(">knockdown<") && at(">knockdown<") < at(">overexpression<"));
+    let point = |colour: &str| svg.matches(&format!("fill=\"{colour}\"")).count();
+    assert!(
+        point("#f8766d") >= 2 && point("#00ba38") >= 2 && point("#619cff") >= 2,
+        "{svg}"
+    );
+}
+
+#[test]
+fn pheatmap_colours_are_r_own() {
+    // R: colorRampPalette(rev(RColorBrewer::brewer.pal(7, "RdYlBu")))(100), at
+    // the lowest, the middle bins and the highest value.
+    let svg = eval_str(
+        r#"clustered_heatmap(table({gene: ["a", "b"], x: [0.0, 0.335], y: [0.66, 1.0]}), {colors: "rdylbu"})"#,
+    );
+    for colour in ["#4575b4", "#e0f3f7", "#fedf8f", "#d73027"] {
+        assert!(
+            svg.contains(&format!("fill=\"{colour}\"")),
+            "{colour} missing"
+        );
+    }
+}
+
+#[test]
+fn heatmap_column_names_can_stand_upright() {
+    let svg = eval_str(
+        r#"clustered_heatmap(table({gene: ["a", "b"], x: [0.0, 1.0], y: [1.0, 0.0]}), {theme: "ggplot", column_label_angle: 90})"#,
+    );
+    assert!(svg.contains("rotate(90,"), "{svg}");
+    let err =
+        eval_err(r#"clustered_heatmap(table({gene: ["a"], x: [1.0]}), {column_label_angle: 30})"#);
+    assert!(err.contains("45 or 90"), "{err}");
+}
+
+#[test]
+fn a_colour_key_over_a_narrow_range_keeps_its_labels_apart() {
+    let svg = eval_str(
+        r#"clustered_heatmap(table({gene: ["a", "b"], x: [0.991, 1.0], y: [1.0, 0.993]}), {theme: "ggplot"})"#,
+    );
+    for label in [">0.991<", ">0.996<", ">1.000<"] {
+        assert!(svg.contains(label), "{label} missing");
+    }
+}
+
+#[test]
+fn pca_signs_follow_scikit_learn_when_asked() {
+    // scikit-learn 1.10, PCA(2).fit_transform of these rows.
+    let data = "[[2.0, 0.0, 1.0], [0.0, 3.0, 1.0], [1.0, 1.0, 4.0], [5.0, 1.0, 0.0]]";
+    let theirs = [
+        [0.52904953, 0.409343039],
+        [-1.803193643, -2.010500601],
+        [-2.041512772, 1.708135886],
+        [3.315656885, -0.106978324],
+    ];
+    let scores = |sign: &str| {
+        floats(&format!(
+            "pca({data}, 2, {{sign: \"{sign}\"}}).scores |> flatten()"
+        ))
+    };
+    let flat = theirs.iter().flatten().copied().collect::<Vec<_>>();
+    assert_close(&scores("loading"), &flat);
+    // The largest score of PC2 is -2.01, so the older rule turns PC2.
+    let older = theirs
+        .iter()
+        .flat_map(|r| [r[0], -r[1]])
+        .collect::<Vec<_>>();
+    assert_close(&scores("score"), &older);
+    // Options may follow the data alone, and a matrix takes them too.
+    assert_close(
+        &floats(&format!(
+            "pca({data}, {{sign: \"loading\"}}).scores |> map(|r| r[0])"
+        )),
+        &theirs.map(|r| r[0]),
+    );
+    assert_close(
+        &floats(&format!(
+            "pca(matrix({data}), 2, {{sign: \"loading\"}}).scores |> flatten()"
+        )),
+        &flat,
+    );
+    assert!(eval_err(&format!("pca({data}, 2, {{sign: \"r\"}})"))
+        .contains("\"sum\", \"loading\" or \"score\""));
+}
+
+fn eval_str(code: &str) -> String {
+    match run(code) {
+        Value::Str(text) => text.to_string(),
+        other => panic!("not text: {other:?}"),
+    }
+}
+
+fn eval_err(code: &str) -> String {
+    try_run(code).expect_err("should fail")
+}

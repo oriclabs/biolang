@@ -19,6 +19,32 @@ fn green_black_red_color(t: f64) -> String {
     }
 }
 
+/// pheatmap's default colours, `colorRampPalette(rev(brewer.pal(7, "RdYlBu")))(100)`:
+/// 100 colours in equal steps along ColorBrewer's seven, each value in one
+/// of 100 equal bins. The arithmetic is R's, so the colours are R's to the bit.
+fn red_yellow_blue_color(t: f64) -> String {
+    const STOPS: [[f64; 3]; 7] = [
+        [69.0, 117.0, 180.0],
+        [145.0, 191.0, 219.0],
+        [224.0, 243.0, 248.0],
+        [255.0, 255.0, 191.0],
+        [254.0, 224.0, 144.0],
+        [252.0, 141.0, 89.0],
+        [215.0, 48.0, 39.0],
+    ];
+    let bin = ((t.clamp(0.0, 1.0) * 100.0).floor() as usize).min(99);
+    let x = if bin == 99 {
+        1.0
+    } else {
+        bin as f64 * (1.0 / 99.0)
+    };
+    let at = |k: usize| if k == 6 { 1.0 } else { k as f64 * (1.0 / 6.0) };
+    let k = (0..6).rev().find(|&k| at(k) <= x).unwrap_or(0).min(5);
+    let f = (x - at(k)) / (at(k + 1) - at(k));
+    let [r, g, b] = [0, 1, 2].map(|c| (STOPS[k][c] + (STOPS[k + 1][c] - STOPS[k][c]) * f) as u8);
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) enum HeatmapLinkage {
     Complete,
@@ -1497,15 +1523,35 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
         }
         return render_clustered_heatmap_spec_value(&spec, &opts);
     }
+    let colours_named = get_opt_str(&opts, "colors", "").to_ascii_lowercase();
     let green_black_red = matches!(
-        get_opt_str(&opts, "colors", "")
-            .to_ascii_lowercase()
-            .as_str(),
+        colours_named.as_str(),
         "green-black-red" | "green_black_red" | "nmf"
     );
+    let red_yellow_blue = matches!(colours_named.as_str(), "rdylbu" | "pheatmap");
+    let column_label_angle = get_opt_f64(&opts, "column_label_angle", 45.0);
+    if column_label_angle != 45.0 && column_label_angle != 90.0 {
+        return Err(BioLangError::type_error(
+            "clustered_heatmap() column_label_angle must be 45 or 90",
+            None,
+        ));
+    }
+    // The colour key's three labels, with as many decimals as keep them apart:
+    // values from 0.991 to 1 need three, not two.
+    let key_decimals = {
+        let half = (scale_max - scale_min).abs() / 2.0;
+        if half > 0.0 && half.is_finite() {
+            ((-half.log10()).ceil().max(0.0) as usize).clamp(2, 8)
+        } else {
+            2
+        }
+    };
+    let key_label = |value: f64| format!("{value:.key_decimals$}");
     let colour = |t: f64| {
         if green_black_red {
             green_black_red_color(t)
+        } else if red_yellow_blue {
+            red_yellow_blue_color(t)
         } else if let Some(colour) = theme.ramp(t) {
             colour
         } else if publication_theme {
@@ -1569,7 +1615,7 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
                 .fold(0.0, f64::max);
             let legend_label = [scale_min, 0.5 * (scale_min + scale_max), scale_max]
                 .iter()
-                .map(|value| estimate_text_width(&format!("{value:.2}"), theme.legend_size))
+                .map(|value| estimate_text_width(&key_label(*value), theme.legend_size))
                 .fold(0.0, f64::max);
             c.margin.left = if row_labels_right {
                 (20.0 + row_dendrogram_width + if draw_row_tree { 8.0 } else { 0.0 }).min(w * 0.34)
@@ -1613,7 +1659,12 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
                 + column_dendrogram_height
                 + dendrogram_gap;
             c.margin.top += annotation_height + annotation_gap;
-            c.margin.bottom = (widest_col * 0.72 + 18.0).clamp(48.0, h * 0.28)
+            let upright = if column_label_angle == 90.0 {
+                1.0
+            } else {
+                0.72
+            };
+            c.margin.bottom = (widest_col * upright + 18.0).clamp(48.0, h * 0.28)
                 + if caption.is_empty() { 0.0 } else { 18.0 };
         } else {
             c.margin.left = 80.0 + row_dendrogram_width + if draw_row_tree { 8.0 } else { 0.0 };
@@ -1789,11 +1840,17 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
             let col_step = (10.0 / cw.max(1.0)).ceil().max(1.0) as usize;
             let label_y = c.margin.top + c.plot_height() + 10.0;
             for (ci, &col_i) in col_order.iter().enumerate().step_by(col_step) {
+                // Upright names are centred on their column, as pheatmap's are.
+                let shift = if column_label_angle == 90.0 {
+                    theme.tick_size * 0.35
+                } else {
+                    0.0
+                };
                 c.add_text_rotated(
-                    c.margin.left + (ci as f64 + 0.5) * cw,
+                    c.margin.left + (ci as f64 + 0.5) * cw - shift,
                     label_y,
                     &col_names[col_i],
-                    45.0,
+                    column_label_angle,
                     "start",
                     theme.tick_size,
                 );
@@ -1836,7 +1893,7 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
                 c.add_text(
                     legend_x + 17.0,
                     y,
-                    &format!("{value:.2}"),
+                    &key_label(value),
                     "start",
                     theme.legend_size,
                 );

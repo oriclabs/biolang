@@ -83,16 +83,26 @@ pub(super) fn render_pca_scores_svg(
     let finite_rows = (0..pc1.len().min(pc2.len()))
         .filter(|&index| pc1[index].is_finite() && pc2[index].is_finite())
         .collect::<Vec<_>>();
-    let mut colour_map: HashMap<String, usize> = HashMap::new();
-    let mut next_colour = 0;
+    // Groups take colours in the order they first appear; with ggplot's
+    // palette, in sorted order, as ggplot gives a factor's levels theirs.
+    let ggplot_order = get_opt_str(opts, "palette", "").eq_ignore_ascii_case("ggplot");
+    let mut groups: Vec<String> = Vec::new();
     if let Some(values) = labels {
         for &index in &finite_rows {
-            if !colour_map.contains_key(&values[index]) {
-                colour_map.insert(values[index].clone(), next_colour);
-                next_colour += 1;
+            if !groups.contains(&values[index]) {
+                groups.push(values[index].clone());
             }
         }
     }
+    if ggplot_order {
+        groups.sort();
+    }
+    let colour_map: HashMap<String, usize> = groups
+        .iter()
+        .enumerate()
+        .map(|(at, group)| (group.clone(), at))
+        .collect();
+    let next_colour = groups.len();
     let count = next_colour.max(1);
     let colours = if canvas.theme.palette.is_some() {
         canvas.theme.group_colours(count)
@@ -103,13 +113,8 @@ pub(super) fn render_pca_scores_svg(
             .map(|index| PALETTE[index % PALETTE.len()].to_string())
             .collect::<Vec<_>>()
     };
-    let mut legend_entries = Vec::new();
-    if let Some(values) = labels {
-        for &index in &finite_rows {
-            if !legend_entries.contains(&values[index]) {
-                legend_entries.push(values[index].clone());
-            }
-        }
+    let legend_entries = groups.clone();
+    if labels.is_some() {
         let legend_title = get_opt_str(opts, "legend_title", "group");
         let widest = legend_entries
             .iter()
