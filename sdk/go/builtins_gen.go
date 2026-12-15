@@ -4890,6 +4890,17 @@ func (s *Session) Interval(chrom any, start any, end any, strand ...any) (any, e
 	return s.Call("interval", append([]any{chrom, start, end}, strand...)...)
 }
 
+// IntervalMembership calls the BioLang builtin interval_membership. Merges the intervals of several tables, given as a Record of tables, into regions and says which tables have an interval in each: chrom, start, end, one true/false column per table, n_sets and n_intervals. Intervals that overlap or touch join, as GRanges' reduce() does ({touching: false} joins only overlapping ones), and a cluster of connected intervals is one region, as ChIPpeakAnno's findOverlapsOfPeaks counts with connectedPeaks = "merge".
+//
+//	interval_membership(sets, {touching}?) → Table
+//
+// options is optional (a record of options, {touching}): pass one value or none.
+//
+// Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) IntervalMembership(sets any, options ...any) (Table, error) {
+	return asTable("interval_membership")(s.Call("interval_membership", append([]any{sets}, options...)...))
+}
+
 // IntervalOverlap calls the BioLang builtin interval_overlap. Joins two tables with chrom, start and end columns on overlapping intervals (start < other end on both sides), returning one row per overlapping pair with the subject columns suffixed _subject.
 //
 //	interval_overlap(query, subject) → Table
@@ -5666,7 +5677,7 @@ func (s *Session) Last(collection any) (any, error) {
 	return s.Call("last", collection)
 }
 
-// LayeredPlot calls the BioLang builtin layered_plot. Table-based ordered point, jitter, boxplot, violin and abline layers (`{geom: "abline", intercept, slope, color, linewidth}` draws y = intercept + slope * x on the axes as drawn, so on log axes, as ggplot's geom_abline) with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis; oob "squish" draws values beyond x_limits and y_limits at the edge; limits are kept exact unless `expand` is given, which widens them as ggplot does), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
+// LayeredPlot calls the BioLang builtin layered_plot. Table-based ordered point, jitter, boxplot, violin, col, abline, hline and vline layers, drawn as ggplot draws them. `{geom: "col", fill_by}` draws bars from zero, stacked within a category with the last legend group at the bottom (geom_col); `{geom: "abline", intercept, slope}` draws y = intercept + slope * x on the axes as drawn, so on log axes (geom_abline); `{geom: "hline", yintercept}` and `{geom: "vline", xintercept}` cross the panel at a value or a list of them (geom_hline, geom_vline) and, as bars, count in the axis range; line layers take color, linewidth and linetype (solid, dashed, dotted, dotdash, longdash, twodash). `flip: true` lays x up the left side and y along the bottom (coord_flip). Colour/fill/shape mappings are inherited by the layers; shared scales (x_scale and y_scale "log10" for a log axis; oob "squish" draws values beyond x_limits and y_limits at the edge; limits are kept exact unless `expand` is given, which widens them as ggplot does) with ggplot's breaks (the extended algorithm) and, with `minor_grid: true`, its minor grid lines; themes (grey, bw, dark), title_align (left, center), legends (legend_title, a Str or a Record of a title for each mapped column; legend_title_align left or center) and facets; points and bars carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
 //
 //	layered_plot(table, opts?) -> Str (SVG) | Record
 //
@@ -12535,20 +12546,20 @@ func (s *Session) Upper(str any) (string, error) {
 	return asStr("upper")(s.Call("upper", str))
 }
 
-// Upset calls the BioLang builtin upset. Draws an UpSet plot of exclusive intersection sizes, largest first, from a Record of named Lists or Sets (at least 2). Returns SVG text.
+// Upset calls the BioLang builtin upset. Draws an UpSet plot of exclusive intersection sizes, largest first, from at least 2 sets: a Record of named Lists or Sets, a Record of counts by region such as {a: 10, "a&b": 4}, or a Table of true/false columns (sets names them). Returns SVG text.
 //
-//	upset(sets, {title, width, height, format}?) → Str (SVG) | Nil
+//	upset(sets, {sets, title, width, height, format}?) → Str (SVG) | Nil
 //
-// options is optional (a record of options, {title, width, height, format}): pass one value or none.
+// options is optional (a record of options, {sets, title, width, height, format}): pass one value or none.
 func (s *Session) Upset(sets any, options ...any) (any, error) {
 	return s.Call("upset", append([]any{sets}, options...)...)
 }
 
-// UpsetPlot calls the BioLang builtin upset_plot. Draws an UpSet plot with set-size bars and exclusive intersection sizes, largest first, from a Record of named Lists; `min_size` (default 1) hides smaller intersections. Returns SVG text.
+// UpsetPlot calls the BioLang builtin upset_plot. Draws an UpSet plot as UpSetR does: intersection sizes over a matrix of the sets, smallest set at the top, with set-size bars. The sets are a Record of named Lists or Sets, a Record of counts by region as fromExpression takes them ({a: 10, "a&b": 4}), or a Table of true/false columns such as interval_membership gives (sets names them). order_by freq (default) or degree; min_size hides smaller intersections; text_scale enlarges the text. Returns SVG text.
 //
-//	upset_plot(sets, {title, min_size, width, height, format}?) → Str (SVG) | Nil
+//	upset_plot(sets, {sets, order_by, min_size, text_scale, max_intersections, title, width, height, format}?) → Str (SVG) | Nil
 //
-// options is optional (a record of options, {title, min_size, width, height, format}): pass one value or none.
+// options is optional (a record of options, {sets, order_by, min_size, text_scale, max_intersections, title, width, height, format}): pass one value or none.
 func (s *Session) UpsetPlot(sets any, options ...any) (any, error) {
 	return s.Call("upset_plot", append([]any{sets}, options...)...)
 }
@@ -12708,11 +12719,11 @@ func (s *Session) VelocityEstimate(spliced any, unspliced any) ([]any, error) {
 	return asList("velocity_estimate")(s.Call("velocity_estimate", spliced, unspliced))
 }
 
-// Venn calls the BioLang builtin venn. Draws a Venn diagram of 2 to 4 named sets given as a Record of Lists or Sets, with region counts. Returns SVG text.
+// Venn calls the BioLang builtin venn. Draws a Venn diagram of 2 to 4 sets with the count of each region: a Record of Lists or Sets, a Record of counts by region ({a: 10, "a&b": 4}), or a Table of true/false columns (sets names and orders them). fill, border and name_colors take a colour or a List with one per set, as VennDiagram's fill, col and cat.col; opacity, line_width, name_size and count_size. Returns SVG text.
 //
-//	venn(sets, {title, width, height, format}?) → Str (SVG) | Nil
+//	venn(sets, {sets, fill, border, name_colors, opacity, line_width, name_size, count_size, title, width, height, format}?) → Str (SVG) | Nil
 //
-// options is optional (a record of options, {title, width, height, format}): pass one value or none.
+// options is optional (a record of options, {sets, fill, border, name_colors, opacity, line_width, name_size, count_size, title, width, height, format}): pass one value or none.
 func (s *Session) Venn(sets any, options ...any) (any, error) {
 	return s.Call("venn", append([]any{sets}, options...)...)
 }
