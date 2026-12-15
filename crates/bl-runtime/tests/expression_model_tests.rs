@@ -639,3 +639,23 @@ vst(counts, {size_factors: [1.0, 1.0, 1.0], trend: {asymptotic: 0.05, extra: 1.5
         .unwrap_err();
     assert!(error.contains("trend needs extra"), "{error}");
 }
+
+#[test]
+fn given_gene_wise_estimates_are_shrunk_as_found_ones_are() {
+    let fit = run(&with_data(
+        "let found = nb_fit(counts, design)\nlet again = nb_fit(counts, design, {gene_dispersions: found.genes.gene_dispersion})\n{found: found, again: again}",
+    ))
+    .unwrap();
+    for what in ["gene_dispersion", "trend_dispersion", "dispersion"] {
+        let a = column(&field(&fit, "found.genes"), what);
+        let b = column(&field(&fit, "again.genes"), what);
+        assert_eq!(a.len(), b.len());
+        for (x, y) in a.iter().zip(&b) {
+            assert!(x == y || (x.is_nan() && y.is_nan()), "{what}: {x} and {y}");
+        }
+    }
+    let both = run(&with_data(
+        "let d = nb_fit(counts, design).genes.gene_dispersion\nnb_fit(counts, design, {dispersions: d, gene_dispersions: d})",
+    ));
+    assert!(format!("{:?}", both.unwrap_err()).contains("not both"));
+}

@@ -316,6 +316,7 @@ struct Chart<'a> {
     x_name: String,
     y_name: String,
     x_log: bool,
+    y_log: bool,
     xd: (f64, f64),
     yd: (f64, f64),
     missing: String,
@@ -408,8 +409,13 @@ impl<'a> Chart<'a> {
         } else {
             (0., 1.)
         };
+        let y_scale = string(&o, "y_scale", "linear")?;
+        if !["linear", "log10"].contains(&y_scale) {
+            return Err(err("y_scale must be linear or log10"));
+        }
+        let y_log = y_scale == "log10";
         let yd = if axes {
-            domain(t, yc, &o, "y_limits", false)?
+            domain(t, yc, &o, "y_limits", y_log)?
         } else {
             (0., 1.)
         };
@@ -437,6 +443,13 @@ impl<'a> Chart<'a> {
             .iter()
             .map(|l| Layer::new(t, &o, l, &missing))
             .collect::<Result<Vec<_>>>()?;
+        if y_log
+            && layers
+                .iter()
+                .any(|l| ["boxplot", "violin"].contains(&l.geom.as_str()))
+        {
+            return Err(err("y_scale log10 draws point and jitter layers only"));
+        }
         if !categorical
             && layers
                 .iter()
@@ -486,7 +499,14 @@ impl<'a> Chart<'a> {
                             }
                         })
                     };
-                    if let (Some(mut x), Some(mut y)) = (x, finite(&r[yc])) {
+                    let y = finite(&r[yc]).filter(|v| !y_log || *v > 0.).map(|v| {
+                        if y_log {
+                            v.log10()
+                        } else {
+                            v
+                        }
+                    });
+                    if let (Some(mut x), Some(mut y)) = (x, y) {
                         if ["boxplot", "violin"].contains(&layer.geom.as_str()) {
                             groups[x as usize].push((i, y));
                         } else {
@@ -660,6 +680,7 @@ impl<'a> Chart<'a> {
             x_name,
             y_name,
             x_log,
+            y_log,
             xd,
             yd,
             missing,
@@ -855,17 +876,60 @@ fn ticks(o: &Options, key: &str, d: (f64, f64), log: bool) -> Result<Vec<f64>> {
         if log && v.iter().any(|v| *v <= 0.) {
             return Err(err("logarithmic breaks must be positive"));
         }
-        Ok(v)
-    } else {
-        Ok(Scale {
-            domain: d,
-            range: (0., 1.),
-        }
-        .nice_ticks(5)
-        .into_iter()
-        .map(|v| if log { 10f64.powf(v) } else { v })
-        .collect())
+        return Ok(v);
     }
+    let nice = Scale {
+        domain: d,
+        range: (0., 1.),
+    }
+    .nice_ticks(5);
+    if !log {
+        return Ok(nice);
+    }
+    // On a log axis, whole powers of ten where the axis spans two or more:
+    // every one, or every second or third when there are many, keeping 1.
+    let powers: Vec<i32> = (d.0.ceil() as i32..=d.1.floor() as i32).collect();
+    let exponents: Vec<f64> = if powers.len() >= 2 {
+        let step = powers.len().div_ceil(6).max(1) as i32;
+        powers
+            .into_iter()
+            .filter(|e| e.rem_euclid(step) == 0)
+            .map(f64::from)
+            .collect()
+    } else {
+        nice
+    };
+    // A whole power of ten parsed from its text is exact, as 10^-2 by powf is not.
+    let power = |v: f64| {
+        if v.fract() == 0. {
+            format!("1e{}", v as i32)
+                .parse()
+                .unwrap_or_else(|_| 10f64.powf(v))
+        } else {
+            10f64.powf(v)
+        }
+    };
+    Ok(exponents.into_iter().map(power).collect())
+}
+
+/// Whether the ticks of a log axis are written as powers, 1e-8: when any is
+/// very small or large, all are, so that 0.01 and 1e-8 do not stand together.
+fn powers_form(ticks: &[f64], log: bool) -> bool {
+    log && ticks
+        .iter()
+        .any(|v| *v != 0. && !(1e-3..1e6).contains(&v.abs()))
+}
+
+/// A tick's text; with `powers`, a power of ten other than 1 is written as 1e-8.
+fn tick_label(v: f64, powers: bool) -> String {
+    if powers && v != 1. && v > 0. {
+        let exponent = v.log10();
+        if (exponent - exponent.round()).abs() < 1e-9 {
+            return format!("1e{}", exponent.round() as i32);
+        }
+        return format!("{v:e}");
+    }
+    v.to_string()
 }
 fn wrap(value: &str, width: usize) -> Vec<String> {
     if width == 0 {
@@ -997,15 +1061,19 @@ impl Chart<'_> {
             out.push_str("</g></svg>");
             return Ok(out);
         }
-        let yt = ticks(o, "y_breaks", self.yd, false)?;
+        let yt = ticks(o, "y_breaks", self.yd, self.y_log)?;
+        let y_powers = powers_form(&yt, self.y_log);
         let xt = if self.categories.is_empty() {
             ticks(o, "x_breaks", self.xd, self.x_log)?
         } else {
             vec![]
         };
+        let x_powers = powers_form(&xt, self.x_log);
         let ym = numbers(o, "y_minor_breaks")?.unwrap_or_default();
         let xm = numbers(o, "x_minor_breaks")?.unwrap_or_default();
-        if self.x_log && xm.iter().any(|v| *v <= 0.) {
+        if (self.x_log && xm.iter().any(|v| *v <= 0.))
+            || (self.y_log && ym.iter().any(|v| *v <= 0.))
+        {
             return Err(err("logarithmic minor breaks must be positive"));
         }
         let vertical = boolean(o, "vertical_grid", true)?;
@@ -1019,27 +1087,29 @@ impl Chart<'_> {
             let sy = |y: f64| pb - (y - self.yd.0) / (self.yd.1 - self.yd.0) * ph;
             rect(&mut out, pl, pt, pw, ph, bg, "none");
             for y in &yt {
-                if *y < self.yd.0 || *y > self.yd.1 {
+                let v = if self.y_log { y.log10() } else { *y };
+                if v < self.yd.0 || v > self.yd.1 {
                     continue;
                 }
                 if horizontal {
-                    line(&mut out, pl, sy(*y), pr, sy(*y), grid, 1.);
+                    line(&mut out, pl, sy(v), pr, sy(v), grid, 1.);
                 }
                 text(
                     &mut out,
                     pl - 7.,
-                    sy(*y) + 4.,
-                    &y.to_string(),
+                    sy(v) + 4.,
+                    &tick_label(*y, y_powers),
                     12.,
                     "end",
                     false,
                 );
-                line(&mut out, pl - 4., sy(*y), pl, sy(*y), edge, 1.);
+                line(&mut out, pl - 4., sy(v), pl, sy(v), edge, 1.);
             }
             if horizontal {
                 for y in &ym {
-                    if *y >= self.yd.0 && *y <= self.yd.1 {
-                        line(&mut out, pl, sy(*y), pr, sy(*y), grid, 0.5);
+                    let v = if self.y_log { y.log10() } else { *y };
+                    if v >= self.yd.0 && v <= self.yd.1 {
+                        line(&mut out, pl, sy(v), pr, sy(v), grid, 0.5);
                     }
                 }
             }
@@ -1057,7 +1127,7 @@ impl Chart<'_> {
                         &mut out,
                         sx(v),
                         pb + 16.,
-                        &x.to_string(),
+                        &tick_label(*x, x_powers),
                         12.,
                         "middle",
                         false,

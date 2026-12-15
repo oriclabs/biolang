@@ -194,3 +194,50 @@ fn correlation_keeps_the_names_of_the_columns() {
         run(&format!("matrix_at(cor_matrix({m}), 0, 1)")).to_string()
     );
 }
+
+#[test]
+fn select_takes_its_names_in_a_list_too() {
+    let t = "table({a: [1, 2], b: [3, 4], c: [5, 6]})";
+    let one_by_one = run(&format!("str(select({t}, \"c\", \"a\"))"));
+    let listed = run(&format!("str(select({t}, [\"c\", \"a\"]))"));
+    assert_eq!(one_by_one.to_string(), listed.to_string());
+    assert_eq!(
+        run(&format!("columns(select({t}, [\"c\", \"a\"]))")).to_string(),
+        run("[\"c\", \"a\"]").to_string()
+    );
+    assert!(try_run(&format!("select({t}, [\"c\", 1])")).is_err());
+}
+
+#[test]
+fn a_table_is_already_a_table() {
+    let t = "table({a: [1, 2], b: [3, 4]})";
+    assert_eq!(
+        run(&format!("str(to_table({t}))")).to_string(),
+        run(&format!("str({t})")).to_string()
+    );
+}
+
+#[test]
+fn precomputed_scores_do_not_claim_a_share_of_nothing() {
+    let t = "table({sample: [\"a\", \"b\", \"c\"], PC1: [1.0, -2.0, 1.0], PC2: [0.5, 0.0, -0.5]})";
+    let plain = run(&format!("pca_plot({t}, {{precomputed: true}})")).to_string();
+    assert!(!plain.contains("0.0%"), "{plain}");
+    assert!(
+        plain.contains(">PC1<") && plain.contains(">PC2<"),
+        "{plain}"
+    );
+    let given = run(&format!(
+        "pca_plot({t}, {{precomputed: true, pc1_variance_percent: 72.1, pc2_variance_percent: 23.8}})"
+    ))
+    .to_string();
+    assert!(
+        given.contains("PC1 (72.1%)") && given.contains("PC2 (23.8%)"),
+        "{given}"
+    );
+    // A spec keeps an unknown share as nil, and draws the same as the plot.
+    let spec = run(&format!(
+        "render_plot(pca_plot({t}, {{precomputed: true, format: \"spec\"}}))"
+    ))
+    .to_string();
+    assert_eq!(spec, plain);
+}

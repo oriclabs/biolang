@@ -11,6 +11,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `nb_fit(counts, design, {gene_dispersions: ...})` starts from given gene-wise
+  estimates, such as DESeq2's, and still fits the curve and shrinks towards it.
+  Given DESeq2's estimates, the curve is DESeq2's to six digits.
+- `select(t, ["a", "b"])` takes the names in one list as well as one by one,
+  and `to_table()` of a table gives it back.
+- `layered_plot(t, {y_scale: "log10"})` draws a log y axis, as `x_scale` does
+  for x: for a dispersion plot, say. Values of 0 or below are left out and
+  counted, and very small or large powers of ten are written as `1e-8`.
 - JavaScript: a matrix reads the same whether it is small or held in
   BioLang's memory as a handle: both have `rowNames`, `columnNames`, `shape`,
   `toFloat64Array()` and `toArrays()` (its rows as arrays of numbers).
@@ -126,6 +134,8 @@ them:
 
 ### Changed
 
+- A log axis of `layered_plot()` is marked at whole powers of ten, every second
+  or third when it spans many, and writes them all as `1e-8` once one needs it.
 - `par_map()` and `par_filter()` hand each thread the next item when it is
   done with one, so items that take long no longer hold up a whole share of the
   list. When several items fail, the error is that of the first in the list.
@@ -139,6 +149,9 @@ them:
 
 ### Fixed
 
+- `pca_plot(t, {precomputed: true})` no longer labels its axes "PC1 (0.0%)":
+  without `pc1_variance_percent` and `pc2_variance_percent`, which it now
+  documents, an axis says only "PC1".
 - `cor_matrix()` and `cov_matrix()` keep the names of the columns, on both
   the rows and the columns, so a table of a correlation says which sample
   is which. They came back as V1, V2, ...

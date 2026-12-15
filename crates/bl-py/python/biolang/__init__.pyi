@@ -1034,7 +1034,7 @@ def cor(list1: Any, list2: Any, /, **named: Any) -> float:
 def cor_matrix(matrix: Any, /, **named: Any) -> Any:
     """cor_matrix(matrix) → Matrix
 
-    Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix."""
+    Returns the ncol x ncol Pearson correlation matrix between the columns of a Matrix, named after them on both sides."""
 
 def cor_test(x: Any, y: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """cor_test(x, y, options?) → Record
@@ -1084,7 +1084,7 @@ def count_where(collection: Any, field: Any, op: Any, value: Any, /, **named: An
 def cov_matrix(matrix: Any, /, **named: Any) -> Any:
     """cov_matrix(matrix) → Matrix
 
-    Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix."""
+    Returns the ncol x ncol sample covariance matrix (n - 1 denominator) between the columns of a Matrix, named after them on both sides."""
 
 def coverage(tree_or_intervals: Any, chrom: Any = ..., start: Any = ..., end: Any = ..., /, **named: Any) -> Any:
     """coverage(tree_or_intervals, chrom?, start?, end?) → Table|Nil
@@ -3134,7 +3134,7 @@ def last(collection: Any, /, **named: Any) -> Any:
 def layered_plot(table: Any, opts: Any = ..., /, **named: Any) -> Any:
     """layered_plot(table, opts?) -> Str (SVG) | Record
 
-    Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales, themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
+    Table-based ordered point, jitter, boxplot and violin layers with inherited colour/fill/shape mappings, shared scales (x_scale and y_scale "log10" for a log axis), themes (grey, bw, dark), legends and facets; points carry the row they come from, named by `name_col` or a column such as sample or gene, when there are up to 1000 (`names` sets another number, true or false); palette is a list of colours or okabe_ito, viridis or cividis.
 
     Example (BioLang):
 
@@ -3709,7 +3709,7 @@ def n50(lengths: Any, /, **named: Any) -> int:
 def nb_fit(counts: Any, design: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """nb_fit(counts, design, options?) → Record
 
-    Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
+    Negative binomial GLM of raw counts, gene by gene, for a design matrix from model_matrix(): gene-wise dispersions by Cox-Reid adjusted likelihood, a trend over the mean, and shrinkage towards it, as Love, Huber & Anders 2014 (DESeq2's paper) describe. counts is a Matrix or a Table with one text column of gene names. Options: size_factors (default median of ratios), trend "parametric" or "mean", dispersions to use given ones (nil for a gene without counts), gene_dispersions to start from given gene-wise estimates, such as DESeq2's, and still fit the trend and shrink towards it, replace_outliers (default from 7 replicates), gene_col (the column of genes when it holds numbers). Test the result with nb_test().
 
     Example (BioLang):
 
@@ -5562,7 +5562,7 @@ def secondary_structure(atoms: Any, /, **named: Any) -> Table:
 def select(table: Any, cols: Any, /, *more: Any, **named: Any) -> Table:
     """select(table, cols...) → Table
 
-    Keep the named columns, in the order given."""
+    Keep the named columns, in the order given, named one by one or in one list."""
 
 def select_cols(matrix: Any, indices: Any, /, **named: Any) -> Any:
     """select_cols(matrix, indices) → Matrix|SparseMatrix|List
@@ -6423,7 +6423,7 @@ def symmetric_difference(set1: Any, set2: Any, /, **named: Any) -> Any:
 def table(records: Any, /, **named: Any) -> Table:
     """table(records) → Table
 
-    Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in.
+    Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in.
 
     Example (BioLang):
 
@@ -6630,7 +6630,7 @@ def to_string(value: Any, /, **named: Any) -> str:
 def to_table(records: Any, /, **named: Any) -> Table:
     """to_table(records) → Table
 
-    Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name). Columns keep the order they were written in."""
+    Alias of `table`. Make a table from a list of records, or from a record of columns, or from a Matrix (its row names, when it has them, become a first column, name); a table comes back as it is. Columns keep the order they were written in."""
 
 def tool(name: Any, cmd: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """tool(name, cmd, {mount, workdir, env}?) → Record{stdout, stderr, exit_code}

@@ -271,3 +271,50 @@ fn native_exports_render_specs() {
         assert!(std::fs::metadata(path).unwrap().len() > 100);
     }
 }
+#[test]
+fn a_log_y_axis_places_points_by_their_power_of_ten() {
+    let t = Value::Table(Table::new(
+        vec!["mean".into(), "dispersion".into()],
+        vec![
+            vec![value(json!(10)), value(json!(1e-8))],
+            vec![value(json!(1000)), value(json!(0.01))],
+            vec![value(json!(100)), value(json!(0))],
+        ],
+    ));
+    let o =
+        json!({"x":"mean","y":"dispersion","x_scale":"log10","y_scale":"log10","format":"data"});
+    let d = call_plot_builtin("layered_plot", vec![t.clone(), value(o)]).unwrap();
+    let layer = &items(field(&items(field(&d, "panels"))[0], "layers"))[0];
+    // A dispersion of 0 has no place on a log axis: it is left out and counted.
+    assert_eq!(field(layer, "dropped"), &Value::Int(1));
+    let ys: Vec<f64> = items(field(layer, "points"))
+        .iter()
+        .map(|p| field(p, "y").as_float().unwrap())
+        .collect();
+    assert_eq!(ys, vec![-8.0, -2.0]);
+    let svg = call_plot_builtin(
+        "layered_plot",
+        vec![
+            t.clone(),
+            value(json!({"x":"mean","y":"dispersion","x_scale":"log10","y_scale":"log10"})),
+        ],
+    )
+    .unwrap();
+    let text = svg.as_str().unwrap();
+    // Ticks at whole powers of ten, all written short once one must be.
+    assert!(
+        text.contains(">1e-8<") && text.contains(">1e-2<") && text.contains(">1e-6<"),
+        "{text}"
+    );
+    assert!(!text.contains(">0.01<"), "{text}");
+    assert!(!text.contains("0.010000000000000002"));
+    for o in [
+        json!({"x":"mean","y":"dispersion","y_scale":"ln"}),
+        json!({"x":"mean","y":"dispersion","y_scale":"log10","layers":[{"geom":"boxplot"}],"x_type":"categorical"}),
+    ] {
+        assert!(
+            call_plot_builtin("layered_plot", vec![t.clone(), value(o.clone())]).is_err(),
+            "{o}"
+        );
+    }
+}

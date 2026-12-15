@@ -559,6 +559,9 @@ pub struct Options {
     pub mean_trend: bool,
     /// Dispersions to use as they are, one for each gene.
     pub dispersions: Option<Vec<f64>>,
+    /// Gene-wise estimates to use instead of searching for them, one for each
+    /// gene; the trend and the shrinkage towards it still follow.
+    pub gene_dispersions: Option<Vec<f64>>,
     /// Replace outlying counts in groups of this many samples or more.
     pub replace_from: Option<usize>,
 }
@@ -569,6 +572,7 @@ impl Default for Options {
             size_factors: None,
             mean_trend: false,
             dispersions: None,
+            gene_dispersions: None,
             replace_from: Some(7),
         }
     }
@@ -623,6 +627,7 @@ fn gene_dispersions(
     s: &[f64],
     design: &Design,
     rows: &[usize],
+    given: Option<&[f64]>,
     run: &Run,
 ) -> Result<(Vec<f64>, Vec<Vec<f64>>), String> {
     let (m, p) = (counts.samples, design.coefficients);
@@ -682,7 +687,9 @@ fn gene_dispersions(
         };
         let mu: Vec<f64> = mu.iter().map(|mu| mu.max(MIN_MEAN)).collect();
         let problem = DispersionProblem { k, mu: &mu, design };
-        let dispersion = if varies {
+        let dispersion = if let Some(given) = given {
+            given[rows[at]].clamp(MIN_DISPERSION, highest)
+        } else if varies {
             problem
                 .climb(start, highest)
                 .exp()
@@ -802,7 +809,7 @@ pub fn trend_only(
         .map(|g| mean(&normalised(counts.row(g), &s)))
         .collect();
     let rows: Vec<usize> = (0..counts.genes).filter(|&g| means[g] > 0.0).collect();
-    let (gene_wise, _) = gene_dispersions(counts, &s, design, &rows, run)?;
+    let (gene_wise, _) = gene_dispersions(counts, &s, design, &rows, None, run)?;
     let (x, d): (Vec<f64>, Vec<f64>) = rows
         .iter()
         .zip(&gene_wise)
@@ -945,7 +952,8 @@ pub fn fit(counts: &Counts, design: &Design, options: &Options, run: &Run) -> Re
         if m <= p {
             return Err(format!("{m} samples and {p} coefficients leave nothing to estimate dispersions from; give dispersions or a smaller design"));
         }
-        let (gene_wise, means) = gene_dispersions(counts, &s, design, &rows, run)?;
+        let given = options.gene_dispersions.as_deref();
+        let (gene_wise, means) = gene_dispersions(counts, &s, design, &rows, given, run)?;
         // An estimate at the lower bound says only that the gene varies no
         // more than Poisson counts do, not where its dispersion lies.
         let usable: Vec<usize> = (0..rows.len())
@@ -1223,7 +1231,8 @@ fn replace_outliers(
         }
     }
     if options.dispersions.is_none() {
-        let (gene_wise, means) = gene_dispersions(&counts, &fit.size_factors, design, &alive, run)?;
+        let (gene_wise, means) =
+            gene_dispersions(&counts, &fit.size_factors, design, &alive, None, run)?;
         for (i, &g) in alive.iter().enumerate() {
             fit.gene_dispersion[g] = gene_wise[i];
             (fit.dispersion[g], fit.dispersion_outlier[g]) = match fit.trend {

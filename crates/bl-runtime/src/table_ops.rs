@@ -265,9 +265,17 @@ fn require_str(val: &Value, func: &str) -> Result<String> {
 
 fn builtin_select(args: Vec<Value>) -> Result<Value> {
     let table = require_table(&args[0], "select")?;
+    // The names one by one, or as a list: select(t, "a", "b") or select(t, ["a", "b"]).
     let mut col_names = Vec::new();
     for arg in &args[1..] {
-        col_names.push(require_str(arg, "select")?);
+        match arg {
+            Value::List(names) => {
+                for name in names.iter() {
+                    col_names.push(require_str(name, "select")?);
+                }
+            }
+            other => col_names.push(require_str(other, "select")?),
+        }
     }
 
     let mut indices = Vec::new();

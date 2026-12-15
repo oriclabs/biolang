@@ -301,11 +301,16 @@ fn positive_list(
     }
 }
 
-/// The `dispersions` option. A gene without counts has none, so its place
-/// may hold nil, as it does in the `genes` of a fit.
-fn given_dispersions(opts: &RecordMap, data: &Expression, func: &str) -> Result<Option<Vec<f64>>> {
-    let Some(Value::List(items)) = opts.get("dispersions") else {
-        return positive_list(opts, "dispersions", data.genes.len(), "gene", func);
+/// The `dispersions` or `gene_dispersions` option. A gene without counts has
+/// none, so its place may hold nil, as it does in the `genes` of a fit.
+fn given_dispersions(
+    opts: &RecordMap,
+    key: &str,
+    data: &Expression,
+    func: &str,
+) -> Result<Option<Vec<f64>>> {
+    let Some(Value::List(items)) = opts.get(key) else {
+        return positive_list(opts, key, data.genes.len(), "gene", func);
     };
     let filled = items
         .iter()
@@ -318,8 +323,8 @@ fn given_dispersions(opts: &RecordMap, data: &Expression, func: &str) -> Result<
         })
         .collect::<Vec<_>>();
     let mut opts = opts.clone();
-    opts.insert("dispersions".into(), list(filled.into_iter()));
-    positive_list(&opts, "dispersions", data.genes.len(), "gene", func)
+    opts.insert(key.into(), list(filled.into_iter()));
+    positive_list(&opts, key, data.genes.len(), "gene", func)
 }
 
 fn strings(names: &[String]) -> Value {
@@ -658,6 +663,7 @@ fn nb_fit(args: &[Value]) -> Result<Value> {
             "size_factors",
             "trend",
             "dispersions",
+            "gene_dispersions",
             "replace_outliers",
             "gene_col",
         ],
@@ -679,11 +685,19 @@ fn nb_fit(args: &[Value]) -> Result<Value> {
             return Err(type_error(func, format!("replace_outliers must be true, false or the smallest number of replicates (3 or more) to replace in, got {other}")))
         }
     };
-    let dispersions = given_dispersions(&opts, &data, func)?;
+    let dispersions = given_dispersions(&opts, "dispersions", &data, func)?;
+    let gene_dispersions = given_dispersions(&opts, "gene_dispersions", &data, func)?;
+    if dispersions.is_some() && gene_dispersions.is_some() {
+        return Err(type_error(
+            func,
+            "give dispersions (used as they are) or gene_dispersions (shrunk to the trend), not both",
+        ));
+    }
     let options = nb::Options {
         size_factors: positive_list(&opts, "size_factors", data.samples.len(), "sample", func)?,
         mean_trend: trend == "mean",
         dispersions: dispersions.clone(),
+        gene_dispersions,
         replace_from: replace,
     };
     let given = options.size_factors.is_some();
