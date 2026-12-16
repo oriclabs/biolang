@@ -294,7 +294,7 @@ fn nothing_to_draw_is_an_error_or_an_empty_plot() {
 #[test]
 fn letters_of_several_bytes_are_text_like_any_other() {
     assert_eq!(shown("normalize_chrom(\"é日本\")"), "chré日本");
-    refused("six_frame_translate(\"é日本\")", "requires a DNA sequence");
+    refused("six_frame_translate(\"é日本\")", "is not a sequence letter");
 }
 
 /// k = 300 was cut to a byte, 44, and the k-mers of 32 bases were turned round

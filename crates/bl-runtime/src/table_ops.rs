@@ -1609,10 +1609,24 @@ fn builtin_describe(args: Vec<Value>) -> Result<Value> {
             "mixed"
         };
         // Numeric columns only, as the summary says: a text column's row was
-        // all nil statistics.
-        if dtype != "int" && dtype != "float" {
+        // all nil statistics. Judged from the values as given, before declared
+        // missing codes are left out, so a numeric column whose every value is
+        // a missing code stays, with nil statistics.
+        let present: Vec<&&Value> = vals.iter().filter(|v| !matches!(v, Value::Nil)).collect();
+        let numeric = !present.is_empty()
+            && present
+                .iter()
+                .all(|v| matches!(v, Value::Int(_) | Value::Float(_)));
+        if !numeric {
             continue;
         }
+        let dtype = if dtype == "int" || dtype == "float" {
+            dtype
+        } else if present.iter().all(|v| matches!(v, Value::Int(_))) {
+            "int"
+        } else {
+            "float"
+        };
         bl_core::memory::room(&mut out_rows, "the result")?;
         out_rows.push(vec![
             Value::Str(col.clone()),

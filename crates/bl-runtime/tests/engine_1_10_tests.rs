@@ -269,6 +269,20 @@ fn describe_lists_only_numeric_columns() {
     assert_eq!(columns, ["id", "x"]);
 }
 
+#[test]
+fn describe_keeps_a_numeric_column_whose_values_are_all_missing_codes() {
+    let Ok(Value::Table(t)) = run(r#"table({x: [99, 99]}) |> set_missing("x", [99]) |> describe()"#)
+    else {
+        panic!("describe did not give a Table")
+    };
+    assert_eq!(t.rows.len(), 1);
+    let row = &t.rows[0];
+    assert_eq!(row[0], Value::Str("x".into()));
+    assert_eq!(row[1], Value::Str("int".into()));
+    assert_eq!(row[3], Value::Int(2), "null_count");
+    assert_eq!(row[4], Value::Nil, "mean");
+}
+
 // ── 14. Small floats in a table ──────────────────────────────────────
 
 #[test]
