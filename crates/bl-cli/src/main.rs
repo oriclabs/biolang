@@ -2239,6 +2239,29 @@ fn cmd_install(source: Option<&str>, git: Option<&str>, branch: Option<&str>) {
     } else if let Some(path) = source {
         let src = PathBuf::from(path);
         if !src.exists() {
+            // A name: the registry first, which checks every file against
+            // its SHA-256 and needs no git. `bl install apis` updates the
+            // database clients this way, ahead of the next BioLang.
+            match data_registry::install_package(
+                path,
+                &bl_runtime::package::packages_dir(),
+                None,
+                false,
+            ) {
+                Ok((dir, version, true)) => {
+                    println!("Installed {path} {version} to {}", dir.display());
+                    return;
+                }
+                Ok((dir, version, false)) => {
+                    println!("{path} {version} is already installed at {}", dir.display());
+                    return;
+                }
+                Err(error) if !error.contains("was not found in the registry") => {
+                    eprintln!("Error: {error}");
+                    process::exit(1);
+                }
+                Err(_) => {}
+            }
             if let Some(url) = bl_runtime::package::registry_git_url(path) {
                 match bl_runtime::package::install_git_dep(path, url, branch) {
                     Ok(p) => println!("Installed {path} to {}", p.display()),

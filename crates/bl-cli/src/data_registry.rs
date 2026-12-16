@@ -331,7 +331,9 @@ fn validate_entry(entry: &RegistryEntry) -> Result<(), String> {
         || !valid_piece(&entry.name)
         || !valid_version(&entry.version)
         || entry.id != format!("{}/{}", entry.publisher, entry.name)
-        || !entry.manifest.starts_with("https://")
+        || !(entry.manifest.starts_with("https://")
+            // The tests serve their registry from this machine.
+            || (cfg!(test) && entry.manifest.starts_with("http://127.0.0.1:")))
         || !valid_sha256(&entry.manifest_sha256)
         || entry.compatibility.runtimes.is_empty()
         || entry.categories.is_empty()
@@ -1468,5 +1470,350 @@ mod tests {
             .path()
             .join(format!("matrix.csv.part-{}", std::process::id()))
             .exists());
+    }
+}
+
+// ── Packages ────────────────────────────────────────────────────────────────
+//
+// `bl install apis` installs a BioLang package from the registry: the entry
+// names a manifest (checked against the entry's SHA-256), and the manifest
+// lists every file of the package with its URL and SHA-256. Nothing is
+// written until every file has been downloaded and checked; then the new copy
+// replaces the old one in ~/.biolang/packages/<name> as a whole. The engine
+// and every SDK import a package from there before the copy they carry, so
+// this is how a fix to a package reaches them without a new BioLang.
+
+/// A package manifest: what `bl install` downloads.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageManifest {
+    pub schema: u8,
+    pub kind: String,
+    pub id: String,
+    pub version: String,
+    pub title: String,
+    pub files: Vec<PackageFile>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct PackageFile {
+    pub path: String,
+    pub url: String,
+    pub bytes: u64,
+    pub sha256: String,
+}
+
+/// What an installed package records about where it came from.
+const INSTALLED_RECORD: &str = ".biolang-install.json";
+
+/// `apis` is short for `oriclabs/apis`, the publisher of the packages that
+/// ship with BioLang.
+fn package_spec(spec: &str) -> String {
+    let (id, version) = spec
+        .rsplit_once('@')
+        .map(|(id, v)| (id, Some(v)))
+        .unwrap_or((spec, None));
+    let id = if id.contains('/') {
+        id.to_string()
+    } else {
+        format!("oriclabs/{id}")
+    };
+    match version {
+        Some(v) => format!("{id}@{v}"),
+        None => id,
+    }
+}
+
+/// Whether this BioLang meets an entry's `compatibility.biolang`, written as
+/// `>=1.10.0` (the only form the registry uses).
+fn engine_is_compatible(requirement: Option<&str>) -> Result<(), String> {
+    let Some(requirement) = requirement else {
+        return Ok(());
+    };
+    let Some(minimum) = requirement.trim().strip_prefix(">=") else {
+        return Ok(());
+    };
+    let running = env!("CARGO_PKG_VERSION");
+    if version_key(running) < version_key(minimum.trim()) {
+        return Err(format!(
+            "this package needs BioLang {requirement}, and this is {running}; run `bl upgrade` first"
+        ));
+    }
+    Ok(())
+}
+
+fn validate_package_manifest(
+    entry: &RegistryEntry,
+    manifest: &PackageManifest,
+) -> Result<(), String> {
+    if manifest.schema != 1
+        || manifest.kind != "package"
+        || manifest.id != entry.id
+        || manifest.version != entry.version
+    {
+        return Err(format!(
+            "the package manifest does not match its registry entry ({}@{})",
+            entry.id, entry.version
+        ));
+    }
+    if manifest.files.is_empty() {
+        return Err(format!(
+            "{} lists no files to install; it is not an installable package",
+            entry.id
+        ));
+    }
+    for file in &manifest.files {
+        if !safe_relative_path(&file.path) || !valid_sha256(&file.sha256) {
+            return Err(format!(
+                "the package manifest has an unsafe or unchecked file: {}",
+                file.path
+            ));
+        }
+    }
+    if !manifest
+        .files
+        .iter()
+        .any(|file| file.path == "biolang.toml")
+    {
+        return Err(format!("{} has no biolang.toml", entry.id));
+    }
+    Ok(())
+}
+
+/// Install `spec` (`apis`, `oriclabs/apis` or `oriclabs/apis@1.10.1`) into
+/// `packages_dir`. Returns the folder, the version, and whether anything was
+/// downloaded (false when that exact version is already installed).
+pub fn install_package(
+    spec: &str,
+    packages_dir: &Path,
+    override_url: Option<&str>,
+    force: bool,
+) -> Result<(PathBuf, String, bool), String> {
+    let spec = package_spec(spec);
+    let index = fetch_index(override_url)?;
+    let entry = select_entry(&index, &spec, "package")?;
+    engine_is_compatible(entry.compatibility.biolang.as_deref())?;
+    let destination = packages_dir.join(&entry.name);
+    if !valid_piece(&entry.name) {
+        return Err(format!("invalid package name '{}'", entry.name));
+    }
+
+    if !force {
+        if let Ok(text) = fs::read_to_string(destination.join(INSTALLED_RECORD)) {
+            if let Ok(record) = serde_json::from_str::<serde_json::Value>(&text) {
+                if record["version"] == entry.version.as_str()
+                    && record["manifestSha256"] == entry.manifest_sha256.as_str()
+                {
+                    return Ok((destination, entry.version.clone(), false));
+                }
+            }
+        }
+    }
+
+    let bytes = response_bytes(http_get(&entry.manifest)?, 8 * 1024 * 1024)?;
+    let actual = sha256(&bytes);
+    if actual != entry.manifest_sha256 {
+        return Err(format!(
+            "package manifest failed SHA-256 verification: expected {}, received {actual}",
+            entry.manifest_sha256
+        ));
+    }
+    let manifest: PackageManifest = serde_json::from_slice(&bytes)
+        .map_err(|error| format!("invalid package manifest JSON: {error}"))?;
+    validate_package_manifest(entry, &manifest)?;
+
+    fs::create_dir_all(packages_dir)
+        .map_err(|error| format!("cannot create {}: {error}", packages_dir.display()))?;
+    let staging = temporary_path(&destination)?;
+    let _ = fs::remove_dir_all(&staging);
+    let result = (|| {
+        for file in &manifest.files {
+            let content = response_bytes(http_get(&file.url)?, 16 * 1024 * 1024)?;
+            let digest = sha256(&content);
+            if digest != file.sha256 || content.len() as u64 != file.bytes {
+                return Err(format!(
+                    "{} failed verification: expected {} bytes with SHA-256 {}, received {} bytes with {digest}",
+                    file.path,
+                    file.bytes,
+                    file.sha256,
+                    content.len()
+                ));
+            }
+            let target = staging.join(&file.path);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
+            }
+            fs::write(&target, content)
+                .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
+        }
+        let record = serde_json::json!({
+            "id": entry.id,
+            "version": entry.version,
+            "manifest": entry.manifest,
+            "manifestSha256": entry.manifest_sha256,
+        });
+        fs::write(
+            staging.join(INSTALLED_RECORD),
+            serde_json::to_string_pretty(&record).unwrap_or_default(),
+        )
+        .map_err(|error| format!("cannot record the install: {error}"))
+    })();
+    if let Err(error) = result {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(error);
+    }
+    if destination.exists() {
+        fs::remove_dir_all(&destination).map_err(|error| {
+            let _ = fs::remove_dir_all(&staging);
+            format!("cannot replace {}: {error}", destination.display())
+        })?;
+    }
+    fs::rename(&staging, &destination).map_err(|error| {
+        format!(
+            "cannot move the package into {}: {error}",
+            destination.display()
+        )
+    })?;
+    Ok((destination, entry.version.clone(), true))
+}
+
+#[cfg(test)]
+mod package_install_tests {
+    use super::{install_package, package_spec, sha256};
+    use std::collections::HashMap;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+    use std::thread;
+
+    /// Serves `files` by path until the test ends; returns the base URL.
+    fn serve(files: Arc<Mutex<HashMap<String, Vec<u8>>>>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut request = [0u8; 2048];
+                let count = stream.read(&mut request).unwrap_or(0);
+                let text = String::from_utf8_lossy(&request[..count]);
+                let path = text.split_whitespace().nth(1).unwrap_or("/").to_string();
+                let body = files.lock().unwrap().get(&path).cloned();
+                let _ = match body {
+                    Some(body) => write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    )
+                    .and_then(|_| stream.write_all(&body)),
+                    None => write!(
+                        stream,
+                        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    ),
+                };
+            }
+        });
+        base
+    }
+
+    /// A registry with one package, version `version`, needing `needs`.
+    fn publish(
+        files: &Arc<Mutex<HashMap<String, Vec<u8>>>>,
+        base: &str,
+        version: &str,
+        needs: &str,
+        source: &str,
+    ) {
+        let toml = format!("[package]\nname = \"apis\"\nversion = \"{version}\"\n").into_bytes();
+        let module = source.as_bytes().to_vec();
+        let mut map = files.lock().unwrap();
+        map.insert(format!("/{version}/biolang.toml"), toml.clone());
+        map.insert(format!("/{version}/src/mod.bl"), module.clone());
+        let manifest = serde_json::json!({
+            "schema": 1, "kind": "package", "id": "oriclabs/apis", "version": version,
+            "title": "Database clients",
+            "files": [
+                {"path": "biolang.toml", "url": format!("{base}/{version}/biolang.toml"),
+                 "bytes": toml.len(), "sha256": sha256(&toml)},
+                {"path": "src/mod.bl", "url": format!("{base}/{version}/src/mod.bl"),
+                 "bytes": module.len(), "sha256": sha256(&module)}
+            ]
+        });
+        let manifest = serde_json::to_vec(&manifest).unwrap();
+        let entry = serde_json::json!({
+            "schema": 1, "kind": "package", "id": "oriclabs/apis", "name": "apis",
+            "title": "Database clients", "summary": "Clients for public databases.",
+            "publisher": "oriclabs", "version": version, "status": "stable", "verified": true,
+            "manifest": format!("{base}/{version}/manifest.json"),
+            "manifestSha256": sha256(&manifest), "publishedAt": "2026-12-16",
+            "compatibility": {"biolang": needs, "studio": null, "runtimes": ["cli"]},
+            "categories": ["api"], "tags": [], "discoverability": null,
+            "sourceRepository": "https://github.com/oriclabs/biolang", "licence": "MIT",
+            "validation": "package tests", "dataset": null, "provider": null
+        });
+        map.insert(format!("/{version}/manifest.json"), manifest);
+        let index = serde_json::json!({"schema": 1, "entries": [entry]});
+        map.insert("/index.json".into(), serde_json::to_vec(&index).unwrap());
+    }
+
+    #[test]
+    fn a_bare_name_is_an_oriclabs_package() {
+        assert_eq!(package_spec("apis"), "oriclabs/apis");
+        assert_eq!(package_spec("apis@1.10.1"), "oriclabs/apis@1.10.1");
+        assert_eq!(package_spec("someone/tool"), "someone/tool");
+    }
+
+    #[test]
+    fn a_package_is_installed_checked_and_replaced_whole() {
+        let files = Arc::new(Mutex::new(HashMap::new()));
+        let base = serve(files.clone());
+        let index = format!("{base}/index.json");
+        let home = tempfile::tempdir().unwrap();
+        let packages = home.path().join("packages");
+
+        publish(&files, &base, "1.10.0", ">=1.0.0", "fn one() { 1 }\n");
+        let (dir, version, downloaded) =
+            install_package("apis", &packages, Some(&index), false).unwrap();
+        assert_eq!((version.as_str(), downloaded), ("1.10.0", true));
+        assert_eq!(
+            std::fs::read_to_string(dir.join("src/mod.bl")).unwrap(),
+            "fn one() { 1 }\n"
+        );
+
+        // The same version again downloads nothing.
+        let (_, _, downloaded) = install_package("apis", &packages, Some(&index), false).unwrap();
+        assert!(!downloaded);
+
+        // A file that does not match its checksum: nothing is replaced.
+        publish(&files, &base, "1.10.1", ">=1.0.0", "fn one() { 2 }\n");
+        files
+            .lock()
+            .unwrap()
+            .insert("/1.10.1/src/mod.bl".into(), b"tampered".to_vec());
+        let error = install_package("apis", &packages, Some(&index), false).unwrap_err();
+        assert!(error.contains("failed verification"), "{error}");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("src/mod.bl")).unwrap(),
+            "fn one() { 1 }\n"
+        );
+        assert_eq!(
+            std::fs::read_dir(&packages).unwrap().count(),
+            1,
+            "no staging left behind"
+        );
+
+        // A good newer version replaces the old one.
+        publish(&files, &base, "1.10.2", ">=1.0.0", "fn one() { 3 }\n");
+        let (_, version, _) = install_package("apis", &packages, Some(&index), false).unwrap();
+        assert_eq!(version, "1.10.2");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("src/mod.bl")).unwrap(),
+            "fn one() { 3 }\n"
+        );
+
+        // A version that needs a newer BioLang is refused.
+        publish(&files, &base, "9.0.0", ">=99.0.0", "fn one() { 4 }\n");
+        let error = install_package("apis", &packages, Some(&index), false).unwrap_err();
+        assert!(error.contains("bl upgrade"), "{error}");
     }
 }
