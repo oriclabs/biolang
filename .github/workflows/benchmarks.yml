@@ -47,6 +47,9 @@ env:
   R_VERSION: "4.6.2"
   BIOC_VERSION: "3.24"
   PYTHONUTF8: "1"
+  # `bl run` starts a background update check when its cache is older than a
+  # day: on a fresh runner, a network request inside the first timed run.
+  BIOLANG_NO_UPDATE_CHECK: "1"
 
 jobs:
   suite:
@@ -222,7 +225,7 @@ jobs:
           docker build -f bench/Dockerfile --build-arg BL_VERSION="$BL_VERSION" -t biolang-bench .
           out="benchmarks/results/per-operation"
           mkdir -p "$out"
-          docker run --rm -v "$PWD/$out:/out" biolang-bench \
+          docker run --rm -e BIOLANG_NO_UPDATE_CHECK=1 -v "$PWD/$out:/out" biolang-bench \
             python3 bench/harness.py --repeats 10 --json /out/results-container.json 2>&1 | tee "$out/harness-console.log"
           docker run --rm biolang-bench sh -c './target/release/bl --version; python3 -c "import sys, Bio, numpy; print(\"Python\", sys.version.split()[0], \"Biopython\", Bio.__version__, \"NumPy\", numpy.__version__)"; Rscript -e "cat(\"R\", as.character(getRversion()), \"Bioconductor\", as.character(BiocManager::version()), \"Biostrings\", as.character(packageVersion(\"Biostrings\")), \"\n\")"' | tee "$out/versions-container.txt"
           docker image inspect bioconductor/bioconductor_docker:RELEASE_3_24-R-4.6.2 --format '{{index .RepoDigests 0}}' | tee -a "$out/versions-container.txt"
