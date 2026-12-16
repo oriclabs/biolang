@@ -70,21 +70,46 @@ fn not_found(accession) {
     }
 }
 
+# A whole number of bases read from text, or nil.
+fn bases_of(text) {
+    if text != nil && regex_match(text, "^\\+?[0-9]{1,18}$") {
+        let n = int(text)
+        if n > 0 { return n }
+    }
+    nil
+}
+
+# The bases of the run `accession` names when it is one of `runs`; for any
+# other accession (an experiment, study or sample) the whole experiment's,
+# from expxml's <Statistics>; nil when neither says.
+fn total_bases(expxml, runs, accession) {
+    let wanted = upper(accession)
+    let pieces = split(runs, "<Run")
+    for piece in slice(pieces, 1, len(pieces)) {
+        let acc = xml_attr("<Run" + piece, "Run", "acc")
+        if acc != nil && upper(acc) == wanted {
+            return bases_of(xml_attr("<Run" + piece, "Run", "total_bases"))
+        }
+    }
+    bases_of(xml_attr(expxml, "Statistics", "total_bases"))
+}
+
 # The record for one esummary document (a record; {} when NCBI gave none).
+# The title, library strategy and source are in expxml (<Title>,
+# <LIBRARY_STRATEGY>, <LIBRARY_SOURCE>); a `title` field, if NCBI ever sends
+# one, is used when expxml has none.
 fn describe(accession, data) {
     let expxml = c.text_field(data, "expxml")
     let runs = c.text_field(data, "runs")
-    let bases_text = xml_attr(runs, "Run", "total_bases")
-    let bases = if bases_text != nil && regex_match(bases_text, "^\\+?[0-9]{1,18}$") { int(bases_text) } else { 0 }
     {
         accession: accession,
-        title: text_or_number(data, "title"),
+        title: or_nil(first_some(xml_tag(expxml, "Title"), text_or_number(data, "title"))),
         platform: or_nil(first_some(xml_attr(expxml, "Platform", "instrument_model"), xml_tag(expxml, "Platform"))),
-        strategy: or_nil(xml_tag(expxml, "Library_Strategy")),
-        source: or_nil(xml_tag(expxml, "Library_Source")),
+        strategy: or_nil(xml_tag(expxml, "LIBRARY_STRATEGY")),
+        source: or_nil(xml_tag(expxml, "LIBRARY_SOURCE")),
         organism: or_nil(first_some(xml_attr(expxml, "Organism", "ScientificName"), xml_tag(expxml, "Organism"))),
         total_runs: count_text(runs, "<Run"),
-        total_bases: if bases > 0 { bases } else { nil },
+        total_bases: total_bases(expxml, runs, accession),
         download_cmd: f"fasterq-dump {accession} --split-3 -e 8"
     }
 }
