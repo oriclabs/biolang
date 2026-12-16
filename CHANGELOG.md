@@ -25,8 +25,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `session.Apis.NcbiGene("TP53")` in .NET. In C, call `"ncbi_gene"` by name
   as before.
 - When a service changes, a new version of the package fixes it without a
-  new BioLang: `bl install apis` puts it where the CLI and every SDK find
-  it first.
+  new BioLang: `bl install apis` fetches it from the BioLang Registry,
+  checks every file against its SHA-256, and puts it where the CLI and
+  every SDK find it first. An installed copy older than the one a newer
+  BioLang carries is passed over, with a note.
 - New builtins for writing clients, with the pacing, retries, disk cache
   and cached-answer fallback the clients always had: `api_get`, `api_post`,
   `api_url`, `api_key` and `api_check`, and `url_encode` and
@@ -35,6 +37,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   reports a client only when it fails on two days in a row.
 
 ### Added
+
+- `get(value, "a.b.0", default)` reads a path through records, maps and lists
+  and gives the default when a step is missing or holds another kind of
+  value; `pluck(list, path, default)` reads it from every item. For JSON and
+  web answers whose fields may be absent, without a helper per field.
+- `bl install <name>` installs a package from the BioLang Registry, every
+  file checked against its SHA-256 before the installed copy is replaced.
 
 - `nb_fit(counts, design, {gene_dispersions: ...})` starts from given gene-wise
   estimates, such as DESeq2's, and still fits the curve and shrinks towards it.
@@ -204,6 +213,9 @@ them:
   was ignored without a word.
 
 ### Fixed
+
+- `xs = xs + [item]` in a loop copied the whole list each time: 20,000 items
+  took 3.5 s, now as fast as `push`. A copy taken earlier is unaffected.
 - The shrunken changes of `nb_shrink` no longer depend on the last bit of the arithmetic: near the peak the search went on or stopped as rounding fell, so the packages for other languages could differ from BioLang in the seventh digit. It now goes on to where the slope is zero.
 - A heatmap's colour key over a narrow range wrote the same label twice ("1.00, 1.00, 0.99"); it now has as many decimals as keep them apart.
 
