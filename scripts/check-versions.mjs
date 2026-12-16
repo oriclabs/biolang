@@ -29,6 +29,8 @@ const readWorkspace = (text) =>
 /** [file, how to read the version it declares]. */
 export const DECLARED = [
   ["npm/package.json", json((m) => m.version)],
+  // The engine the bundled apis package is released with is its floor.
+  ["packages/apis/biolang.toml", match(/^biolang\s*=\s*">=([^"]+)"/m)],
   ["npm/version.js", match(/export const version\s*=\s*"([^"]+)"/)],
   ["sdk/react-native/package.json", json((m) => m.version)],
   ["sdk/react-native/package-lock.json", json((m) => m.packages?.[""]?.version)],

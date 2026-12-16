@@ -552,6 +552,7 @@ fn apis_package() {
     let mut modules: Vec<(String, PathBuf)> = Vec::new();
     let mut exports: Vec<String> = Vec::new();
     let mut version = String::new();
+    let mut capabilities: Option<Vec<String>> = None;
     if std::env::var_os("CARGO_FEATURE_APIS").is_some() {
         if root.join("src/mod.bl").is_file() {
             println!("cargo:rerun-if-changed={}", root.display());
@@ -573,6 +574,16 @@ fn apis_package() {
                 .captures(&manifest)
                 .map(|c| c[1].to_string())
                 .unwrap_or_default();
+            capabilities = Regex::new(r#"(?m)^capabilities\s*=\s*\[([^\]]*)\]"#)
+                .unwrap()
+                .captures(&manifest)
+                .map(|c| {
+                    Regex::new(r#""([^"]*)""#)
+                        .unwrap()
+                        .captures_iter(&c[1])
+                        .map(|name| name[1].to_string())
+                        .collect()
+                });
             let source = fs::read_to_string(&entry).unwrap();
             let pattern = Regex::new(r"(?m)^fn\s+([A-Za-z_]\w*)\s*\(").unwrap();
             for capture in pattern.captures_iter(&source) {
@@ -602,6 +613,13 @@ fn apis_package() {
     code.push_str("];\n");
     code.push_str(&format!(
         "/// The version of the compiled-in `apis` package.\npub static APIS_VERSION: &str = {version:?};\n"
+    ));
+    code.push_str(&format!(
+        "/// What the compiled-in `apis` package declares it may do (`capabilities`\n/// in its biolang.toml); `None` when it declares nothing.\npub static APIS_CAPABILITIES: Option<&[&str]> = {};\n",
+        match &capabilities {
+            Some(names) => format!("Some(&{names:?})"),
+            None => "None".to_string(),
+        }
     ));
     let dest = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("apis_package.rs");
     fs::write(dest, code).unwrap();

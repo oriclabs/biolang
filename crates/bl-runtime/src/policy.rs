@@ -300,6 +300,12 @@ pub struct Policy {
     net_hosts: Option<BTreeSet<String>>,
     /// Human label used in denial messages ("remote", "trusted").
     label: &'static str,
+    /// The package whose manifest narrowed this policy, if one did; denial
+    /// messages then name the package and what it declares.
+    package: Option<std::sync::Arc<bl_core::value::PackageLimit>>,
+    /// The policy before a package narrowed it: what decides whether the
+    /// package may import its own files and installed packages.
+    host: Option<Box<Policy>>,
 }
 
 impl Default for Policy {
@@ -317,6 +323,8 @@ impl Policy {
             fs_root: None,
             net_hosts: None,
             label: "trusted",
+            package: None,
+            host: None,
         }
     }
 
@@ -333,6 +341,8 @@ impl Policy {
             fs_root: None,
             net_hosts: None,
             label: "remote",
+            package: None,
+            host: None,
         }
     }
 
@@ -343,6 +353,8 @@ impl Policy {
             fs_root: None,
             net_hosts: None,
             label: "sandbox",
+            package: None,
+            host: None,
         }
     }
 
@@ -375,12 +387,57 @@ impl Policy {
         self.label
     }
 
+    /// This policy, narrowed to what a package declares: what both allow.
+    /// The file root and the host list stay as they are, since a package
+    /// cannot widen them either.
+    pub fn within(&self, limit: &std::sync::Arc<bl_core::value::PackageLimit>) -> Policy {
+        let declared: BTreeSet<Capability> = limit
+            .capabilities
+            .iter()
+            .filter_map(|name| Capability::parse(name))
+            .collect();
+        Policy {
+            allowed: self.allowed.intersection(&declared).copied().collect(),
+            fs_root: self.fs_root.clone(),
+            net_hosts: self.net_hosts.clone(),
+            label: self.label,
+            package: Some(limit.clone()),
+            // Kept once: narrowing an already narrowed policy keeps the host.
+            host: Some(self.host.clone().unwrap_or_else(|| Box::new(self.clone()))),
+        }
+    }
+
     /// The capabilities this policy grants, for run records and reports.
     pub fn granted(&self) -> Vec<Capability> {
         self.allowed.iter().copied().collect()
     }
 
     fn deny(&self, name: &str, capability: Capability) -> BioLangError {
+        if let Some(limit) = &self.package {
+            if !limit
+                .capabilities
+                .iter()
+                .any(|c| Capability::parse(c) == Some(capability))
+            {
+                let declared = if limit.capabilities.is_empty() {
+                    "none".to_string()
+                } else {
+                    limit.capabilities.join(", ")
+                };
+                return BioLangError::runtime(
+                    ErrorKind::PermissionDenied,
+                    format!(
+                        "{what} needs the '{cap}' capability, which the {package} package does \
+                         not declare (its biolang.toml lists: {declared}). A package's code can \
+                         do only what its manifest declares, whatever the script allows.",
+                        what = described(name),
+                        cap = capability.as_str(),
+                        package = limit.package,
+                    ),
+                    None,
+                );
+            }
+        }
         BioLangError::runtime(
             ErrorKind::PermissionDenied,
             format!(
@@ -401,6 +458,28 @@ impl Policy {
         let needed = required_capabilities(name);
         if needed.is_empty() {
             return Ok(());
+        }
+        // A package reads the files it ships (its tables, its panels) without
+        // declaring fs-read: a read whose every path is inside the package's
+        // folder is for the host to allow or not.
+        if let (Some(limit), Some(host), [Capability::FsRead]) = (&self.package, &self.host, needed)
+        {
+            let mut paths = args.iter().filter_map(|arg| match arg {
+                Value::Str(path) if !is_url(path) => Some(path),
+                _ => None,
+            });
+            let all_inside = limit.root.as_ref().is_some_and(|root| {
+                let mut any = false;
+                let ok = paths.all(|path| {
+                    any = true;
+                    let path = Path::new(path.as_str());
+                    path.is_absolute() && inside(path, root)
+                });
+                any && ok
+            });
+            if !self.allowed.contains(&Capability::FsRead) && all_inside {
+                return host.check(name, args);
+            }
         }
         for capability in needed {
             if !self.allowed.contains(capability) {
@@ -469,6 +548,20 @@ impl Policy {
     /// passes through [`Policy::check`]. Without this a confined script could
     /// read outside its folder by importing.
     pub fn check_import(&self, resolved: &Path) -> Result<()> {
+        // A package's code loads its own files and the installed packages it
+        // uses without declaring fs-read: that is reading code, not data. The
+        // host still decides whether such an import may happen.
+        if let (Some(limit), Some(host)) = (&self.package, &self.host) {
+            if !self.allowed.contains(&Capability::FsRead)
+                && (limit
+                    .root
+                    .as_ref()
+                    .is_some_and(|root| inside(resolved, root))
+                    || installed_code(resolved))
+            {
+                return host.check_import(resolved);
+            }
+        }
         if !self.allowed.contains(&Capability::FsRead) {
             return Err(self.deny("an import", Capability::FsRead));
         }
@@ -750,6 +843,49 @@ fn host_matches(allowed: &str, host: &str) -> bool {
         Some(suffix) => host == suffix || host.ends_with(&format!(".{suffix}")),
         None => host == allowed,
     }
+}
+
+/// Whether `path` is inside `folder`, comparing canonical forms as well.
+/// The path is resolved first (links, `..`), so it cannot climb out.
+fn inside(path: &Path, folder: &Path) -> bool {
+    let canonical = folder
+        .canonicalize()
+        .unwrap_or_else(|_| folder.to_path_buf());
+    match path.canonicalize() {
+        Ok(resolved) => resolved.starts_with(&canonical) || resolved.starts_with(folder),
+        // Not there to resolve: only a path with no `..` can be judged.
+        Err(_) => {
+            !path
+                .components()
+                .any(|part| matches!(part, std::path::Component::ParentDir))
+                && (path.starts_with(&canonical) || path.starts_with(folder))
+        }
+    }
+}
+
+/// Whether `path` is in a folder of installed BioLang code: the user's
+/// standard library and packages, or the packages beside the executable.
+fn installed_code(path: &Path) -> bool {
+    #[cfg(feature = "native")]
+    {
+        if let Some(home) = user_home() {
+            for folder in ["stdlib", "packages", "bundled-packages"] {
+                if inside(path, &home.join(".biolang").join(folder)) {
+                    return true;
+                }
+            }
+        }
+        if let Some(beside) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|dir| dir.join("packages")))
+        {
+            if inside(path, &beside) {
+                return true;
+            }
+        }
+    }
+    let _ = path;
+    false
 }
 
 thread_local! {

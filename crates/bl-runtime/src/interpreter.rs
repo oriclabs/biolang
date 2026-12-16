@@ -278,6 +278,13 @@ pub struct Interpreter {
     /// (`Some(Ok)`), or why it could not be (`Some(Err)`): see
     /// [`Interpreter::autoload`].
     apis_autoload: Option<Result<RecordMap>>,
+    /// The package whose code is running now, when its manifest limits what
+    /// it may do: functions made meanwhile carry the limit, so they keep it
+    /// wherever they are called from. See [`Interpreter::within_limit`].
+    package_limit: Option<Arc<bl_core::value::PackageLimit>>,
+    /// The limits of packages a host registered as virtual modules, by module
+    /// key (the `apis` package compiled in among them).
+    virtual_limits: HashMap<String, Arc<bl_core::value::PackageLimit>>,
     /// Set of modules currently being loaded (for circular import detection)
     loading_modules: HashSet<PathBuf>,
     /// Path of the currently executing file (for relative import resolution)
@@ -382,6 +389,8 @@ impl Interpreter {
             virtual_modules: HashMap::new(),
             fallback_modules: HashMap::new(),
             apis_autoload: None,
+            package_limit: None,
+            virtual_limits: HashMap::new(),
             loading_modules: HashSet::new(),
             current_file: None,
             output_buffer: None,
@@ -409,6 +418,8 @@ impl Interpreter {
             virtual_modules: HashMap::new(),
             fallback_modules: HashMap::new(),
             apis_autoload: None,
+            package_limit: None,
+            virtual_limits: HashMap::new(),
             loading_modules: HashSet::new(),
             current_file: None,
             output_buffer: None,
@@ -579,6 +590,95 @@ impl Interpreter {
 
     /// The source of a fallback module: one the host registered, or a file
     /// of the `apis` package compiled into the runtime.
+    /// `decorated`, with the limit of the package whose code is running, so
+    /// a function made now runs within that limit wherever it is called.
+    fn limited(
+        &self,
+        decorated: Option<Box<bl_core::value::Decorated>>,
+    ) -> Option<Box<bl_core::value::Decorated>> {
+        match &self.package_limit {
+            None => decorated,
+            Some(limit) => {
+                let mut decorated = decorated.unwrap_or_default();
+                decorated.limit = Some(limit.clone());
+                Some(decorated)
+            }
+        }
+    }
+
+    /// Run `body` as code of the package `limit` describes: the policy in
+    /// force narrows to what the package declares, and functions made in the
+    /// meantime carry the limit. `None` narrows nothing, and widens nothing
+    /// either: a module without a manifest that a package imports runs within
+    /// whatever is in force.
+    fn within_limit<T>(
+        &mut self,
+        limit: Option<Arc<bl_core::value::PackageLimit>>,
+        body: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let previous = std::mem::replace(&mut self.package_limit, limit.clone());
+        let outcome = match &limit {
+            Some(limit) => {
+                let narrowed = crate::policy::current().within(limit);
+                crate::policy::with_policy(narrowed, || body(self))
+            }
+            None => body(self),
+        };
+        self.package_limit = previous;
+        outcome
+    }
+
+    /// The limit of the package a module file belongs to: the nearest
+    /// biolang.toml above it, if that manifest declares capabilities. An error
+    /// when the manifest is for a BioLang this is not, or names a capability
+    /// that does not exist.
+    #[cfg(feature = "native")]
+    fn limit_for_module(
+        &self,
+        resolved: &std::path::Path,
+    ) -> std::result::Result<Option<Arc<bl_core::value::PackageLimit>>, String> {
+        let Some(dir) = resolved
+            .ancestors()
+            .skip(1)
+            .find(|dir| dir.join("biolang.toml").is_file())
+        else {
+            return Ok(None);
+        };
+        let manifest = crate::package::read_manifest(dir)?;
+        Ok(
+            crate::package::package_limit(&manifest.package)?.map(|limit| {
+                let mut limit = (*limit).clone();
+                limit.root = Some(dir.to_path_buf());
+                Arc::new(limit)
+            }),
+        )
+    }
+
+    /// Register `limit` for the virtual modules of `package`: the key itself
+    /// and every key under `package/`.
+    pub fn set_virtual_limit(&mut self, key: &str, limit: Arc<bl_core::value::PackageLimit>) {
+        self.virtual_limits.insert(key.to_string(), limit);
+    }
+
+    /// The limit for a virtual module: one a host registered for its package,
+    /// or the compiled-in `apis` package's own.
+    fn virtual_limit(&self, key: &str) -> Option<Arc<bl_core::value::PackageLimit>> {
+        let package = key.split('/').next().unwrap_or(key);
+        if let Some(limit) = self.virtual_limits.get(package) {
+            return Some(limit.clone());
+        }
+        if package == "apis" && APIS_PACKAGE.iter().any(|(k, _)| *k == key) {
+            return APIS_CAPABILITIES.map(|names| {
+                Arc::new(bl_core::value::PackageLimit {
+                    package: "apis".to_string(),
+                    capabilities: names.iter().map(|n| n.to_string()).collect(),
+                    root: None,
+                })
+            });
+        }
+        None
+    }
+
     fn fallback_source(&self, key: &str) -> Option<String> {
         if let Some(source) = self.fallback_modules.get(key) {
             return Some(source.clone());
@@ -608,6 +708,7 @@ impl Interpreter {
         self.loaded_modules.clear();
         self.loading_modules.clear();
         self.apis_autoload = None;
+        self.package_limit = None;
         self.current_file = None;
         self.call_stack.clear();
         self.yield_collector = None;
@@ -788,6 +889,7 @@ impl Interpreter {
                 ..Decorated::default()
             })
         });
+        let decorated = self.limited(decorated);
         let mut func = Value::Function(Arc::new(FunctionValue {
             name: Some(name.clone()),
             params: params.clone(),
@@ -1080,7 +1182,7 @@ impl Interpreter {
                             doc: Some(format!("pipeline {name}")),
                             is_generator: false,
                             file: self.definition_file(),
-                            decorated: None,
+                            decorated: self.limited(None),
                         }));
                     self.env.define(name.clone(), func);
                     Ok(Value::Nil)
@@ -1159,7 +1261,7 @@ impl Interpreter {
                                 doc: None,
                                 is_generator: false,
                                 file: self.definition_file(),
-                                decorated: None,
+                                decorated: self.limited(None),
                             })),
                         );
                         // Store metadata for the call handler
@@ -1222,7 +1324,7 @@ impl Interpreter {
                         doc: None,
                         is_generator: false,
                         file: self.definition_file(),
-                        decorated: None,
+                        decorated: self.limited(None),
                     })),
                 );
                 // Mark as struct constructor
@@ -1249,7 +1351,7 @@ impl Interpreter {
                                 doc: None,
                                 is_generator: false,
                                 file: self.definition_file(),
-                                decorated: None,
+                                decorated: self.limited(None),
                             })),
                         );
                     }
@@ -1305,7 +1407,7 @@ impl Interpreter {
                                 doc: doc.clone(),
                                 is_generator: *is_generator,
                                 file: self.definition_file(),
-                                decorated: None,
+                                decorated: self.limited(None),
                             }));
                         self.env
                             .define(format!("__impl_{type_name}_{method_name}"), func);
@@ -2010,8 +2112,22 @@ impl Interpreter {
         let prev_trace_file = self.trace_file.take();
         self.current_file = Some(resolved.clone());
 
+        // A package's top level runs within what its manifest declares, and
+        // the functions it defines keep that limit.
+        #[cfg(feature = "native")]
+        let limit = match self.limit_for_module(resolved) {
+            Ok(limit) => limit,
+            Err(message) => {
+                self.current_file = prev_file;
+                self.trace_file = prev_trace_file;
+                self.loading_modules.remove(resolved);
+                return Err(BioLangError::import_error(message, span));
+            }
+        };
+        #[cfg(not(feature = "native"))]
+        let limit = None;
         let prev_scope = self.env.push_scope();
-        let run_result = self.run(&program);
+        let run_result = self.within_limit(limit, |me| me.run(&program));
         let exports_vec = self.env.list_current_scope_vars();
         self.env.pop_scope(prev_scope);
 
@@ -2086,7 +2202,8 @@ impl Interpreter {
             let previous_trace_file = self.trace_file.take();
             self.current_file = Some(resolved.clone());
             let previous_scope = self.env.push_scope();
-            let run_result = self.run(&parsed.program);
+            let limit = self.virtual_limit(&key);
+            let run_result = self.within_limit(limit, |me| me.run(&parsed.program));
             let exports = self.env.list_current_scope_vars();
             self.env.pop_scope(previous_scope);
             self.current_file = previous_file;
@@ -2193,7 +2310,7 @@ impl Interpreter {
                         doc: None,
                         is_generator: false,
                         file: self.definition_file(),
-                        decorated: None,
+                        decorated: self.limited(None),
                     },
                 )))
             }
@@ -2564,22 +2681,27 @@ impl Interpreter {
                                 closure_env,
                                 args,
                                 named,
+                                limit,
                             } => {
                                 let params = params.clone();
                                 let body = body.clone();
                                 let closure_env = *closure_env;
                                 let args = args.clone();
                                 let named = named.clone();
+                                let limit = limit.clone();
                                 drop(guard);
                                 // Execute the function synchronously
-                                let result = self.call_function(
-                                    &params,
-                                    &body,
-                                    &closure_env,
-                                    args,
-                                    named,
-                                    expr.span,
-                                )?;
+                                let span = expr.span;
+                                let result = self.within_limit(limit, |me| {
+                                    me.call_function(
+                                        &params,
+                                        &body,
+                                        &closure_env,
+                                        args,
+                                        named,
+                                        span,
+                                    )
+                                })?;
                                 self.resolve_future(&state, &result);
                                 Ok(result)
                             }
@@ -2648,7 +2770,7 @@ impl Interpreter {
                         doc: None,
                         is_generator: false,
                         file: self.definition_file(),
-                        decorated: None,
+                        decorated: self.limited(None),
                     },
                 )))
             }
@@ -5470,22 +5592,26 @@ impl Interpreter {
                                     closure_env,
                                     args,
                                     named,
+                                    limit,
                                 } => {
                                     let params = params.clone();
                                     let body = body.clone();
                                     let closure_env = *closure_env;
                                     let args = args.clone();
                                     let named = named.clone();
+                                    let limit = limit.clone();
                                     drop(guard);
                                     let mut interp = Interpreter::with_env(env);
-                                    let result = interp.call_function(
-                                        &params,
-                                        &body,
-                                        &closure_env,
-                                        args,
-                                        named,
-                                        span,
-                                    )?;
+                                    let result = interp.within_limit(limit, |interp| {
+                                        interp.call_function(
+                                            &params,
+                                            &body,
+                                            &closure_env,
+                                            args,
+                                            named,
+                                            span,
+                                        )
+                                    })?;
                                     interp.may_leave(&result, Some(span))?;
                                     interp.resolve_future(&state, &result);
                                     Ok(result)
@@ -6158,6 +6284,7 @@ impl Interpreter {
                 closure_env: *closure_env,
                 args,
                 named,
+                limit: decorated.as_ref().and_then(|d| d.limit.clone()),
             };
             return Ok(Value::Future(std::sync::Arc::new(std::sync::Mutex::new(
                 future_state,
@@ -6168,13 +6295,18 @@ impl Interpreter {
             let body = body.clone();
             let closure_env = *closure_env;
             let env_snapshot = self.env.clone();
+            // A generator of a package runs within the package's limit, on
+            // whichever thread it runs.
+            let limit = decorated.as_ref().and_then(|d| d.limit.clone());
             if !lazy_steps_use_threads() {
                 // No threads to pause a generator on: run it to the
                 // end now and hand its values on as a stream.
                 let mut interp = Interpreter::with_env(env_snapshot);
                 interp.yield_collector = Some(Vec::new());
                 crate::stats::Random::for_other_work().during(|| {
-                    interp.call_function(&params, &body, &closure_env, args, named, span)
+                    interp.within_limit(limit, |interp| {
+                        interp.call_function(&params, &body, &closure_env, args, named, span)
+                    })
                 })?;
                 let values = interp.yield_collector.take().unwrap_or_default();
                 return Ok(Value::Stream(bl_core::value::StreamValue::new(
@@ -6188,9 +6320,9 @@ impl Interpreter {
             crate::inherit::spawn(move || {
                 let mut interp = Interpreter::with_env(env_snapshot);
                 interp.yield_sender = Some(tx);
-                if let Err(error) =
+                if let Err(error) = interp.within_limit(limit, |interp| {
                     interp.call_function(&params, &body, &closure_env, args, named, span)
-                {
+                }) {
                     worker_failure.report_error(error);
                 }
                 // drop sender on return → receiver gets None
@@ -6204,6 +6336,21 @@ impl Interpreter {
         }
         match decorated {
             None => self.call_function(params, body, closure_env, args, named, span),
+            // A function of a package runs within the package's limit; one
+            // called from code of the same package already does.
+            Some(decorated)
+                if decorated.limit.as_ref().is_some_and(|limit| {
+                    !self
+                        .package_limit
+                        .as_ref()
+                        .is_some_and(|current| **current == **limit)
+                }) =>
+            {
+                let limit = decorated.limit.clone();
+                self.within_limit(limit, |me| {
+                    me.call_decorated(function_, decorated, args, named, span)
+                })
+            }
             Some(decorated) => self.call_decorated(function_, decorated, args, named, span),
         }
     }

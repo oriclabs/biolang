@@ -51,7 +51,9 @@ const files = git("ls-tree", "-r", "--name-only", full, "packages/apis")
 const toml = git("show", `${full}:packages/apis/biolang.toml`).toString();
 const version = /^version\s*=\s*"([^"]+)"/m.exec(toml)?.[1];
 if (!version) throw new Error("packages/apis/biolang.toml has no version");
-const needs = needsOption ?? version;
+// The floor the manifest declares (biolang = ">=x"), unless --needs says another.
+const floor = /^biolang\s*=\s*">=([^"]+)"/m.exec(toml)?.[1];
+const needs = needsOption ?? floor ?? version;
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const manifest = {
