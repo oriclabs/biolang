@@ -20,6 +20,7 @@ import {
   type SearchOptions,
 } from "./searchOptions";
 import { demoFiles, demoPackages, demoWorkspace } from "./demo";
+import { isBinaryDataPath } from "./viewers";
 import { packFileEntries, packWorkspaceFiles, type PackBundle } from "./packs";
 import type {
   DataPreview,
@@ -62,7 +63,33 @@ let demoSelected = false;
 let browserWorkspaceReady: Promise<void> | undefined;
 const cancelledBrowserJobs = new Set<number>();
 
-setBrowserRuntimeWorkspace(demoFiles);
+/**
+ * The browser workspace's binary files (BAM, CRAM, gzip, indexes), kept as
+ * the File itself: text would garble them, and BioLang reads them a piece at
+ * a time rather than all at once.
+ */
+const demoBlobs: Record<string, Blob> = {};
+setBrowserRuntimeWorkspace(demoFiles, demoBlobs);
+
+/** Puts a file in the browser workspace: binary files as a Blob, the rest as text. */
+async function storeBrowserFile(path: string, content: string | Uint8Array | Blob): Promise<number> {
+  if (isBinaryDataPath(path) && typeof content !== "string") {
+    const blob = content instanceof Blob ? content : new Blob([content]);
+    demoBlobs[path] = blob;
+    delete demoFiles[path];
+    return blob.size;
+  }
+  const text = typeof content === "string"
+    ? content
+    : content instanceof Blob ? await content.text() : new TextDecoder().decode(content);
+  demoFiles[path] = text;
+  delete demoBlobs[path];
+  return content instanceof Blob ? content.size : new TextEncoder().encode(text).byteLength;
+}
+
+function binaryFileError(path: string) {
+  return new Error(`${path} is a binary file; BioLang reads it, the editor does not`);
+}
 
 function restoreBrowserWorkspace(): Promise<void> {
   if (isDesktop) return Promise.resolve();
@@ -74,6 +101,8 @@ function restoreBrowserWorkspace(): Promise<void> {
         Object.assign(demoWorkspace, structuredClone(stored.workspace));
         for (const path of Object.keys(demoFiles)) delete demoFiles[path];
         Object.assign(demoFiles, structuredClone(stored.files));
+        for (const path of Object.keys(demoBlobs)) delete demoBlobs[path];
+        Object.assign(demoBlobs, stored.blobs ?? {});
       })
       .catch((error) => {
         console.warn("BioLang browser workspace could not be restored", error);
@@ -88,6 +117,7 @@ async function persistBrowserWorkspace(): Promise<void> {
     selected: demoSelected,
     workspace: structuredClone(demoWorkspace),
     files: structuredClone(demoFiles),
+    blobs: { ...demoBlobs },
   });
 }
 
@@ -353,6 +383,11 @@ function rebaseDemoEntry(entry: WorkspaceSnapshot["entries"][number], nextPath: 
   const previousPath = entry.path;
   entry.path = nextPath;
   if (entry.kind === "file") {
+    if (previousPath in demoBlobs) {
+      demoBlobs[nextPath] = demoBlobs[previousPath];
+      delete demoBlobs[previousPath];
+      return;
+    }
     demoFiles[nextPath] = demoFiles[previousPath] ?? "";
     delete demoFiles[previousPath];
     return;
@@ -616,11 +651,11 @@ export const bridge = {
   /**
    * Create a new file with content (parents created as needed). Used by OS drop.
    */
-  async writeNewFile(path: string, content: string | Uint8Array): Promise<string> {
+  async writeNewFile(path: string, content: string | Uint8Array | Blob): Promise<string> {
     if (isDesktop) {
       const bytes = typeof content === "string"
         ? Array.from(new TextEncoder().encode(content))
-        : Array.from(content);
+        : Array.from(content instanceof Blob ? new Uint8Array(await content.arrayBuffer()) : content);
       return invoke("write_new_file", { path, content: bytes });
     }
     await restoreBrowserWorkspace();
@@ -646,10 +681,8 @@ export const bridge = {
     }
     const entries = findDemoDirectory(parent);
     if (entries.some((entry) => entry.name === name)) throw new Error(`${path} already exists`);
-    entries.push({ name, path: normalized, kind: "file", size: 0, children: [] });
-    demoFiles[normalized] = typeof content === "string"
-      ? content
-      : new TextDecoder().decode(content);
+    const size = await storeBrowserFile(normalized, content);
+    entries.push({ name, path: normalized, kind: "file", size, children: [] });
     await persistBrowserWorkspace();
     return normalized;
   },
@@ -664,6 +697,7 @@ export const bridge = {
     const index = entries.findIndex((candidate) => candidate.path === normalized);
     if (index >= 0) entries.splice(index, 1);
     delete demoFiles[normalized];
+    delete demoBlobs[normalized];
     await persistBrowserWorkspace();
   },
 
@@ -687,7 +721,8 @@ export const bridge = {
     }
     const nextPath = parent ? `${parent}/${name}` : name;
     entries.push({ ...structuredClone(entry), name, path: nextPath });
-    if (entry.kind === "file") demoFiles[nextPath] = demoFiles[normalized] ?? "";
+    if (entry.kind === "file" && normalized in demoBlobs) demoBlobs[nextPath] = demoBlobs[normalized];
+    else if (entry.kind === "file") demoFiles[nextPath] = demoFiles[normalized] ?? "";
     await persistBrowserWorkspace();
     return nextPath;
   },
@@ -894,11 +929,17 @@ export const bridge = {
     };
   },
 
+  /** Files the person picks from their computer, as Files; none if they cancel. */
+  chooseLocalFiles(accept: string, multiple: boolean): Promise<File[]> {
+    return chooseBrowserFiles(accept, multiple);
+  },
+
   async importFiles(): Promise<string[]> {
     if (isDesktop) return invoke("import_files");
     await restoreBrowserWorkspace();
     const files = await chooseBrowserFiles(
-      ".fa,.fasta,.fq,.fastq,.csv,.tsv,.vcf,.bed,.gff,.gff3,.gtf,.json,.nwk,.newick,.pdb,.txt",
+      ".fa,.fasta,.fq,.fastq,.csv,.tsv,.vcf,.bed,.gff,.gff3,.gtf,.json,.nwk,.newick,.pdb,.txt,"
+        + ".bam,.cram,.bai,.crai,.csi,.tbi,.bcf,.gz,.bgz",
       true,
     );
     const entries = findDemoDirectory("data");
@@ -914,8 +955,7 @@ export const bridge = {
         name = `${stem}-${number}${extension}`;
       }
       const path = `data/${name}`;
-      const content = await file.text();
-      demoFiles[path] = content;
+      await storeBrowserFile(path, file);
       entries.push({ name, path, kind: "file", size: file.size, children: [] });
       imported.push(path);
     }
@@ -1018,6 +1058,7 @@ export const bridge = {
     if (isDesktop) return invoke("checksum_workspace_files", { paths });
     await restoreBrowserWorkspace();
     return paths.flatMap((path) => {
+      if (path in demoBlobs) return [{ path, size: demoBlobs[path].size, checksumStatus: "unavailable" as const }];
       const content = demoFiles[path];
       return content === undefined ? [] : [{
         path,
@@ -1036,6 +1077,7 @@ export const bridge = {
   async readFile(path: string): Promise<string> {
     if (isDesktop) return invoke("read_file", { path });
     await restoreBrowserWorkspace();
+    if (path in demoBlobs) throw binaryFileError(path);
     const value = demoFiles[path];
     if (value === undefined) throw new Error(`Cannot read ${path}`);
     return value;
@@ -1044,6 +1086,7 @@ export const bridge = {
   async readWorkspaceBinary(path: string): Promise<Uint8Array> {
     if (isDesktop) return new Uint8Array(await invoke<number[]>("read_workspace_binary", { path }));
     await restoreBrowserWorkspace();
+    if (path in demoBlobs) return new Uint8Array(await demoBlobs[path].arrayBuffer());
     const value = demoFiles[path];
     if (value === undefined) throw new Error(`Cannot read ${path}`);
     return new TextEncoder().encode(value);
@@ -1054,6 +1097,7 @@ export const bridge = {
       return new Uint8Array(await invoke<number[]>("read_workspace_binary_range", { path, offset, length }));
     }
     await restoreBrowserWorkspace();
+    if (path in demoBlobs) return new Uint8Array(await demoBlobs[path].slice(offset, offset + length).arrayBuffer());
     const value = demoFiles[path];
     if (value === undefined) throw new Error(`Cannot read ${path}`);
     return new TextEncoder().encode(value).slice(offset, offset + length);

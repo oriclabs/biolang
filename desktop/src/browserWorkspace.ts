@@ -4,6 +4,8 @@ export interface BrowserWorkspaceState {
   selected: boolean;
   workspace: WorkspaceSnapshot;
   files: Record<string, string>;
+  /** Binary files (BAM, CRAM, gzip, indexes), kept as the File itself. */
+  blobs?: Record<string, Blob>;
 }
 
 const databaseName = "biolang-studio-web";

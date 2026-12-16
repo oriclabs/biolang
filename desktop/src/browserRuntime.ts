@@ -65,13 +65,18 @@ interface ImportEnvelope {
 
 let runtimePromise: Promise<BioLangWorker> | undefined;
 let workspace: Record<string, string> = {};
-// The text of each workspace file as the worker last received it.
-const sent = new Map<string, string>();
+let binaries: Record<string, Blob> = {};
+// Each workspace file as the worker last received it: text, or the File.
+const sent = new Map<string, string | Blob>();
 let consoleResponseId = 0;
 
-/** The workspace's text files, which the worker is kept in step with before each call. */
-export function setBrowserRuntimeWorkspace(files: Record<string, string>) {
+/**
+ * The workspace's text files and binary files (BAM, CRAM, gzip, indexes),
+ * which the worker is kept in step with before each call.
+ */
+export function setBrowserRuntimeWorkspace(files: Record<string, string>, blobs: Record<string, Blob> = {}) {
   workspace = files;
+  binaries = blobs;
 }
 
 async function runtime(): Promise<BioLangWorker> {
@@ -98,24 +103,17 @@ async function synced(): Promise<BioLangWorker> {
     await bl.mountFile(path, new Blob([content]));
     sent.set(path, content);
   }
+  for (const [path, blob] of Object.entries(binaries)) {
+    if (sent.get(path) === blob) continue;
+    await bl.mountFile(path, blob);
+    sent.set(path, blob);
+  }
   for (const path of [...sent.keys()]) {
-    if (path in workspace) continue;
+    if (path in workspace || path in binaries) continue;
     await bl.unmountFile(path);
     sent.delete(path);
   }
   return bl;
-}
-
-/**
- * A file too large or too binary to keep as workspace text (BAM, CRAM, gzip,
- * an index), read by BioLang a piece at a time from the File itself.
- */
-export async function mountBrowserFile(path: string, file: Blob): Promise<void> {
-  await (await runtime()).mountFile(path, file);
-}
-
-export async function unmountBrowserFile(path: string): Promise<void> {
-  await (await runtime()).unmountFile(path);
 }
 
 /** Stops what is running at once. Files stay; variables do not. */
