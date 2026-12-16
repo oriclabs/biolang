@@ -396,6 +396,11 @@ fn cigar_op(a: u8, b: u8) -> char {
 /// property tests check this against, because a bit-parallel routine that is
 /// subtly wrong looks exactly like one that is right until it does not.
 pub fn edit_distance(seq1: &str, seq2: &str) -> usize {
+    if !(seq1.is_ascii() && seq2.is_ascii()) {
+        // The bit vectors are indexed by byte; other text is measured in
+        // characters by the plain table.
+        return edit_distance_chars(seq1, seq2);
+    }
     let a = seq1.as_bytes();
     let b = seq2.as_bytes();
     // The pattern goes in the bit vectors, so the shorter string belongs there:
@@ -492,6 +497,24 @@ fn myers_edit_distance(pattern: &[u8], text: &[u8]) -> usize {
 /// Retained as the reference implementation. It is slower by roughly the word
 /// size and far easier to read, which makes it the right thing to check the
 /// bit-parallel version against.
+/// Edit distance counted in characters, for text that is not all ASCII.
+fn edit_distance_chars(seq1: &str, seq2: &str) -> usize {
+    let a: Vec<char> = seq1.chars().collect();
+    let b: Vec<char> = seq2.chars().collect();
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    let mut prev: Vec<usize> = (0..=short.len()).collect();
+    let mut curr = vec![0; short.len() + 1];
+    for i in 1..=long.len() {
+        curr[0] = i;
+        for j in 1..=short.len() {
+            let cost = usize::from(!long[i - 1].eq_ignore_ascii_case(&short[j - 1]));
+            curr[j] = (prev[j] + 1).min(curr[j - 1] + 1).min(prev[j - 1] + cost);
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    prev[short.len()]
+}
+
 pub fn edit_distance_dp(seq1: &str, seq2: &str) -> usize {
     let a = seq1.as_bytes();
     let b = seq2.as_bytes();
@@ -517,16 +540,17 @@ pub fn edit_distance_dp(seq1: &str, seq2: &str) -> usize {
 
 /// Hamming distance. Requires equal-length sequences.
 pub fn hamming_distance(seq1: &str, seq2: &str) -> Result<usize, String> {
-    if seq1.len() != seq2.len() {
+    // Characters, not bytes: "é" against "e" is one position, not a length
+    // mismatch, and "ab" against "aé" one difference.
+    let (len1, len2) = (seq1.chars().count(), seq2.chars().count());
+    if len1 != len2 {
         return Err(format!(
-            "hamming_distance requires equal-length sequences ({} vs {})",
-            seq1.len(),
-            seq2.len()
+            "hamming_distance requires equal-length sequences ({len1} vs {len2})"
         ));
     }
     Ok(seq1
-        .bytes()
-        .zip(seq2.bytes())
+        .chars()
+        .zip(seq2.chars())
         .filter(|(a, b)| !a.eq_ignore_ascii_case(b))
         .count())
 }
@@ -633,7 +657,17 @@ pub fn scoring_matrix(name: &str) -> Option<&'static [[i32; 20]; 20]> {
 
 #[cfg(test)]
 mod myers_tests {
-    use super::{edit_distance, edit_distance_dp};
+    #[test]
+    fn distances_count_characters_not_bytes() {
+        assert_eq!(hamming_distance("café", "cafe").unwrap(), 1);
+        assert_eq!(hamming_distance("ab", "aé").unwrap(), 1);
+        assert!(hamming_distance("é", "ee").is_err());
+        assert_eq!(edit_distance("café", "cafe"), 1);
+        assert_eq!(edit_distance("naïve", "naive"), 1);
+        assert_eq!(edit_distance("ACGT", "acgt"), 0);
+    }
+
+    use super::{edit_distance, edit_distance_dp, hamming_distance};
 
     /// A tiny deterministic PRNG, so a failure is reproducible from its seed.
     struct Rng(u64);
