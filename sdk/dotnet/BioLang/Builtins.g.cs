@@ -1061,7 +1061,7 @@ public sealed partial class Session
     public JsonObject BlandAltman(JsonNode? a, JsonNode? b, JsonNode? options = null) =>
         ReturnType.Record("bland_altman", InvokeBuiltin("bland_altman", 2, [a, b, options]));
 
-    /// <summary>Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by shared k-mer fraction; targets are required in practice.</summary>
+    /// <summary>Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by score, the shared k-mer fraction. identity and alignment_length come from the best local alignment around the seed, scored with BLAST+ defaults (blastn +2/-3, gaps 5 + 2 per base; BLOSUM62 for a protein query): percent identical columns and columns including gaps. A plain sequence's id is its place in the list, from 0.</summary>
     /// <remarks>
     /// <para>BioLang: <c>blast(query, targets?) → List[Record]</c></para>
     /// </remarks>
@@ -1301,7 +1301,7 @@ public sealed partial class Session
     public long Ceil(JsonNode? x) =>
         ReturnType.Int("ceil", InvokeBuiltin("ceil", 1, [x]));
 
-    /// <summary>Scores each cell as the mean expression of the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix and assigns phase S, G2M or G1 (G1 when neither score exceeds 0.1); returns one record per cell.</summary>
+    /// <summary>Scores each cell for the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix as scanpy's score_genes does: the set's mean expression less that of control genes, all other genes in the set genes' expression bins (25 bins). Phase is G1 when both scores are below 0, otherwise the larger (S on a tie); returns one record per cell.</summary>
     /// <remarks>
     /// <para>BioLang: <c>cell_cycle_score(matrix, s_gene_indices, g2m_gene_indices) → List[Record{s_score, g2m_score, phase}]</c></para>
     /// </remarks>
@@ -3105,7 +3105,7 @@ public sealed partial class Session
     public JsonNode? Dotplot(JsonNode? seq1, JsonNode? seq2, JsonNode? options = null) =>
         InvokeBuiltin("dotplot", 2, [seq1, seq2, options]);
 
-    /// <summary>Scores each cell of a cells x genes matrix for doublet likelihood as its highest Pearson correlation with n_simulated artificial doublets (sums of random cell pairs, fixed seed, default 500), min-max scaled to 0-1 across cells.</summary>
+    /// <summary>Scores each cell of a cells x genes count matrix (dense or sparse) for doublet likelihood as Scrublet does: n_simulated artificial doublets (sums of two different random cells, fixed seed, default 2 x cells), normalised and log1p, then the Scrublet likelihood (expected rate 0.1) from the share of artificial doublets among each cell's nearest neighbours in gene space; 0 to 1.</summary>
     /// <remarks>
     /// <para>BioLang: <c>doublet_score(matrix, n_simulated?) → List[Float]</c></para>
     /// </remarks>
@@ -4896,7 +4896,7 @@ public sealed partial class Session
     public string GseaPlot(JsonNode? ranked, JsonNode? genes, JsonNode? options = null) =>
         ReturnType.Str("gsea_plot", InvokeBuiltin("gsea_plot", 2, [ranked, genes, options]));
 
-    /// <summary>Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps).</summary>
+    /// <summary>Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum, between -1 and 1, with unweighted steps (+1/N_H per hit, -1/(N - N_H) per miss; set genes missing from the ranking are not counted).</summary>
     /// <remarks>
     /// <para>BioLang: <c>gsea_score(ranked_genes, gene_set) → Float</c></para>
     /// </remarks>
@@ -7913,7 +7913,7 @@ public sealed partial class Session
     public JsonObject Nls(JsonNode? x, JsonNode? y, JsonNode? model, JsonNode? start, JsonNode? options = null) =>
         ReturnType.Record("nls", InvokeBuiltin("nls", 4, [x, y, model, start, options]));
 
-    /// <summary>Solves non-negative least squares of a mixture vector against the columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1.</summary>
+    /// <summary>Solves non-negative least squares of a mixture vector against the numeric columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1, one per numeric column; a text column such as gene names is skipped.</summary>
     /// <remarks>
     /// <para>BioLang: <c>nnls(mixture, reference) → List[Float]</c></para>
     /// </remarks>
@@ -14496,7 +14496,7 @@ public sealed partial class Session
     public JsonObject WithProvenance(JsonNode? value, JsonNode? meta) =>
         ReturnType.Record("with_provenance", InvokeBuiltin("with_provenance", 2, [value, meta]));
 
-    /// <summary>Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance, and up to k neighbours are kept; returns a table with cell, neighbor and weight.</summary>
+    /// <summary>Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance; an edge's weight mixes the neighbour's closeness in both modalities (the exponential kernel of Hao et al. 2021, 1 for the nearest cell) by those weights, and the k heaviest of either modality's k neighbours are kept; returns a table with cell, neighbor and weight.</summary>
     /// <remarks>
     /// <para>BioLang: <c>wnn_graph(matrix_a, matrix_b, k) → Table</c></para>
     /// </remarks>

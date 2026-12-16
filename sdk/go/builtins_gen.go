@@ -928,7 +928,7 @@ func (s *Session) BlandAltman(a any, b any, options ...any) (map[string]any, err
 	return asRecord("bland_altman")(s.Call("bland_altman", append([]any{a, b}, options...)...))
 }
 
-// Blast calls the BioLang builtin blast. Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by shared k-mer fraction; targets are required in practice.
+// Blast calls the BioLang builtin blast. Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by score, the shared k-mer fraction. identity and alignment_length come from the best local alignment around the seed, scored with BLAST+ defaults (blastn +2/-3, gaps 5 + 2 per base; BLOSUM62 for a protein query): percent identical columns and columns including gaps. A plain sequence's id is its place in the list, from 0.
 //
 //	blast(query, targets?) → List[Record]
 //
@@ -1148,7 +1148,7 @@ func (s *Session) Ceil(x any) (int64, error) {
 	return asInt("ceil")(s.Call("ceil", x))
 }
 
-// CellCycleScore calls the BioLang builtin cell_cycle_score. Scores each cell as the mean expression of the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix and assigns phase S, G2M or G1 (G1 when neither score exceeds 0.1); returns one record per cell.
+// CellCycleScore calls the BioLang builtin cell_cycle_score. Scores each cell for the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix as scanpy's score_genes does: the set's mean expression less that of control genes, all other genes in the set genes' expression bins (25 bins). Phase is G1 when both scores are below 0, otherwise the larger (S on a tie); returns one record per cell.
 //
 //	cell_cycle_score(matrix, s_gene_indices, g2m_gene_indices) → List[Record{s_score, g2m_score, phase}]
 //
@@ -2710,7 +2710,7 @@ func (s *Session) Dotplot(seq1 any, seq2 any, options ...any) (any, error) {
 	return s.Call("dotplot", append([]any{seq1, seq2}, options...)...)
 }
 
-// DoubletScore calls the BioLang builtin doublet_score. Scores each cell of a cells x genes matrix for doublet likelihood as its highest Pearson correlation with n_simulated artificial doublets (sums of random cell pairs, fixed seed, default 500), min-max scaled to 0-1 across cells.
+// DoubletScore calls the BioLang builtin doublet_score. Scores each cell of a cells x genes count matrix (dense or sparse) for doublet likelihood as Scrublet does: n_simulated artificial doublets (sums of two different random cells, fixed seed, default 2 x cells), normalised and log1p, then the Scrublet likelihood (expected rate 0.1) from the share of artificial doublets among each cell's nearest neighbours in gene space; 0 to 1.
 //
 //	doublet_score(matrix, n_simulated?) → List[Float]
 //
@@ -4328,7 +4328,7 @@ func (s *Session) GseaPlot(ranked any, genes any, options ...any) (string, error
 	return asStr("gsea_plot")(s.Call("gsea_plot", append([]any{ranked, genes}, options...)...))
 }
 
-// GseaScore calls the BioLang builtin gsea_score. Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps).
+// GseaScore calls the BioLang builtin gsea_score. Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum, between -1 and 1, with unweighted steps (+1/N_H per hit, -1/(N - N_H) per miss; set genes missing from the ranking are not counted).
 //
 //	gsea_score(ranked_genes, gene_set) → Float
 //
@@ -6980,7 +6980,7 @@ func (s *Session) Nls(x any, y any, model any, start any, options ...any) (map[s
 	return asRecord("nls")(s.Call("nls", append([]any{x, y, model, start}, options...)...))
 }
 
-// Nnls calls the BioLang builtin nnls. Solves non-negative least squares of a mixture vector against the columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1.
+// Nnls calls the BioLang builtin nnls. Solves non-negative least squares of a mixture vector against the numeric columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1, one per numeric column; a text column such as gene names is skipped.
 //
 //	nnls(mixture, reference) → List[Float]
 //
@@ -12921,7 +12921,7 @@ func (s *Session) WithProvenance(value any, meta any) (map[string]any, error) {
 	return asRecord("with_provenance")(s.Call("with_provenance", value, meta))
 }
 
-// WnnGraph calls the BioLang builtin wnn_graph. Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance, and up to k neighbours are kept; returns a table with cell, neighbor and weight.
+// WnnGraph calls the BioLang builtin wnn_graph. Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance; an edge's weight mixes the neighbour's closeness in both modalities (the exponential kernel of Hao et al. 2021, 1 for the nearest cell) by those weights, and the k heaviest of either modality's k neighbours are kept; returns a table with cell, neighbor and weight.
 //
 //	wnn_graph(matrix_a, matrix_b, k) → Table
 //

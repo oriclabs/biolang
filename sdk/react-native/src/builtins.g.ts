@@ -648,7 +648,7 @@ export interface BioLangBuiltins {
    */
   blandAltman(a: unknown, b: unknown, options?: unknown): BioJsValue;
   /**
-   * Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by shared k-mer fraction; targets are required in practice.
+   * Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by score, the shared k-mer fraction. identity and alignment_length come from the best local alignment around the seed, scored with BLAST+ defaults (blastn +2/-3, gaps 5 + 2 per base; BLOSUM62 for a protein query): percent identical columns and columns including gaps. A plain sequence's id is its place in the list, from 0.
    *
    * BioLang: `blast(query, targets?) → List[Record]`
    * @param targets Optional.
@@ -797,7 +797,7 @@ export interface BioLangBuiltins {
    */
   ceil(x: unknown): BioJsValue;
   /**
-   * Scores each cell as the mean expression of the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix and assigns phase S, G2M or G1 (G1 when neither score exceeds 0.1); returns one record per cell.
+   * Scores each cell for the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix as scanpy's score_genes does: the set's mean expression less that of control genes, all other genes in the set genes' expression bins (25 bins). Phase is G1 when both scores are below 0, otherwise the larger (S on a tie); returns one record per cell.
    *
    * BioLang: `cell_cycle_score(matrix, s_gene_indices, g2m_gene_indices) → List[Record{s_score, g2m_score, phase}]`
    */
@@ -1894,7 +1894,7 @@ export interface BioLangBuiltins {
    */
   dotplot(seq1: unknown, seq2: unknown, options?: unknown): BioJsValue;
   /**
-   * Scores each cell of a cells x genes matrix for doublet likelihood as its highest Pearson correlation with n_simulated artificial doublets (sums of random cell pairs, fixed seed, default 500), min-max scaled to 0-1 across cells.
+   * Scores each cell of a cells x genes count matrix (dense or sparse) for doublet likelihood as Scrublet does: n_simulated artificial doublets (sums of two different random cells, fixed seed, default 2 x cells), normalised and log1p, then the Scrublet likelihood (expected rate 0.1) from the share of artificial doublets among each cell's nearest neighbours in gene space; 0 to 1.
    *
    * BioLang: `doublet_score(matrix, n_simulated?) → List[Float]`
    * @param nSimulated Optional.
@@ -3023,7 +3023,7 @@ export interface BioLangBuiltins {
    */
   gseaPlot(ranked: unknown, genes: unknown, options?: unknown): BioJsValue;
   /**
-   * Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps).
+   * Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum, between -1 and 1, with unweighted steps (+1/N_H per hit, -1/(N - N_H) per miss; set genes missing from the ranking are not counted).
    *
    * BioLang: `gsea_score(ranked_genes, gene_set) → Float`
    */
@@ -4874,7 +4874,7 @@ export interface BioLangBuiltins {
    */
   nls(x: unknown, y: unknown, model: unknown, start: unknown, options?: unknown): BioJsValue;
   /**
-   * Solves non-negative least squares of a mixture vector against the columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1.
+   * Solves non-negative least squares of a mixture vector against the numeric columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1, one per numeric column; a text column such as gene names is skipped.
    *
    * BioLang: `nnls(mixture, reference) → List[Float]`
    */
@@ -9084,7 +9084,7 @@ export interface BioLangBuiltins {
    */
   withProvenance(value: unknown, meta: unknown): BioJsValue;
   /**
-   * Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance, and up to k neighbours are kept; returns a table with cell, neighbor and weight.
+   * Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance; an edge's weight mixes the neighbour's closeness in both modalities (the exponential kernel of Hao et al. 2021, 1 for the nearest cell) by those weights, and the k heaviest of either modality's k neighbours are kept; returns a table with cell, neighbor and weight.
    *
    * BioLang: `wnn_graph(matrix_a, matrix_b, k) → Table`
    */
