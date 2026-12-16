@@ -340,12 +340,33 @@ print.bl_builtins <- function(x, ...) {
 #' left out, and NULL leaves it to the default. The first call in a session
 #' imports the package there as `__bl_apis`, a name of its own that keeps
 #' the session's variables apart. An unknown name is an error.
+#'
+#' Every package also has `update(version = NULL)`, which installs its newest
+#' release from the BioLang Registry (or the release given: an older one rolls
+#' back to it) for the next session, and `version()`, which gives the versions
+#' installed, built in and used. They are `package_update()` and
+#' `package_version()` with the package's name.
 #' @param x `bl$apis`.
 #' @param name The function's name.
 #' @return A function that calls the package's function with R values.
 #' @export
 `$.bl_package` <- function(x, name) {
   package <- attr(x, "package")
+  # As the session's own calls: installing is not limited by what the
+  # package's code may do.
+  if (name == "update") {
+    return(function(version = NULL, session = NULL) {
+      if (is.null(session)) session <- bl_default_session()
+      arguments <- c(list(package), if (!is.null(version)) list(version))
+      .bl_result(session_call(.bl_pointer(session), "package_update", arguments))
+    })
+  }
+  if (name == "version") {
+    return(function(session = NULL) {
+      if (is.null(session)) session <- bl_default_session()
+      .bl_result(session_call(.bl_pointer(session), "package_version", list(package)))
+    })
+  }
   table <- .bl_package_table()
   row <- which(table$package == package & table[["function"]] == name)
   if (length(row) != 1) {
@@ -508,7 +529,8 @@ bl_register_package <- function(bundle, session = NULL) {
 #' @export
 .DollarNames.bl_package <- function(x, pattern = "") {
   table <- .bl_package_table()
-  grep(pattern, table[["function"]][table$package == attr(x, "package")], value = TRUE)
+  functions <- c(table[["function"]][table$package == attr(x, "package")], "update", "version")
+  grep(pattern, functions, value = TRUE)
 }
 
 #' Prints how many functions a bundled package has, and how to call one

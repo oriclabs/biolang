@@ -42,6 +42,8 @@ def register_package(bundle: Union[str, Dict[str, Any]], session: Optional[Sessi
 
 def _package_call(package: str, function: str, required: int, *arguments: Any) -> Any:
     """Calls a function of a bundled package (bl.apis) in the shared session."""
+def _package_admin(builtin: str, package: str, *arguments: Any) -> Any:
+    """package_update or package_version for a bundled package, in the shared session."""
 
 # A builtin added after this file was generated, or one whose name Python
 # reserves (such as `assert`, reached with getattr).
@@ -4096,6 +4098,16 @@ def p_adjust(p_values: Any, method: Any, /, **named: Any) -> List[float]:
     Example (BioLang):
 
         p_adjust([0.01, 0.04, 0.5], "bh")  # → adjusted p-values"""
+
+def package_update(name: Any, version: Any = ..., /, **named: Any) -> Dict[str, Any]:
+    """package_update(name, version?) → Record{name, installed, builtin, used, path, changed}
+
+    Installs the newest release of a package (e.g. apis) from the BioLang Registry into ~/.biolang/packages, or the release given (an older one rolls back), checking its signature and every file's SHA-256; returns package_version's record with changed. The next session imports it."""
+
+def package_version(name: Any, /, **named: Any) -> Dict[str, Any]:
+    """package_version(name) → Record{name, installed, builtin, used, path}
+
+    Returns {name, installed, builtin, used, path}: the version in ~/.biolang/packages, the one built into this BioLang (apis only), and the one an import uses, which is the installed copy unless it is older."""
 
 def pad_left(str: Any, width: Any, pad_char: Any, /, **named: Any) -> str:
     """pad_left(str, width, pad_char) → Str

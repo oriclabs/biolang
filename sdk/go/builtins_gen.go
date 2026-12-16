@@ -7362,6 +7362,26 @@ func (s *Session) PAdjust(pValues any, method any) ([]any, error) {
 	return asList("p_adjust")(s.Call("p_adjust", pValues, method))
 }
 
+// PackageUpdate calls the BioLang builtin package_update. Installs the newest release of a package (e.g. apis) from the BioLang Registry into ~/.biolang/packages, or the release given (an older one rolls back), checking its signature and every file's SHA-256; returns package_version's record with changed. The next session imports it.
+//
+//	package_update(name, version?) → Record{name, installed, builtin, used, path, changed}
+//
+// version is optional: pass one value or none.
+//
+// Returns the BioLang Record (Record{name, installed, builtin, used, path, changed}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PackageUpdate(name any, version ...any) (map[string]any, error) {
+	return asRecord("package_update")(s.Call("package_update", append([]any{name}, version...)...))
+}
+
+// PackageVersion calls the BioLang builtin package_version. Returns {name, installed, builtin, used, path}: the version in ~/.biolang/packages, the one built into this BioLang (apis only), and the one an import uses, which is the installed copy unless it is older.
+//
+//	package_version(name) → Record{name, installed, builtin, used, path}
+//
+// Returns the BioLang Record (Record{name, installed, builtin, used, path}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) PackageVersion(name any) (map[string]any, error) {
+	return asRecord("package_version")(s.Call("package_version", name))
+}
+
 // PadLeft calls the BioLang builtin pad_left. Returns the string padded on the left with the first character of pad_char up to width characters; a string already that long is returned unchanged.
 //
 //	pad_left(str, width, pad_char) → Str

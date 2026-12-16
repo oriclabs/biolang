@@ -809,3 +809,22 @@ func (p ApisPackage) UniprotGo(accession any) ([]any, error) {
 func (p ApisPackage) UniprotSearch(query any, limit ...any) ([]any, error) {
 	return asList("apis.uniprot_search")(p.s.callPackage("apis", "uniprot_search", append([]any{query}, limit...)...))
 }
+
+// Update: Installs the newest release of the package apis from the BioLang Registry, or the release given (an older one rolls back to it), checking its signature and every file's SHA-256; the next session imports it. Returns package_version's record with changed.
+// version: A release such as "1.10.1"; none for the newest.
+//
+// BioLang: package_update("apis", version?)
+func (p ApisPackage) Update(version ...string) (map[string]any, error) {
+	args := []any{"apis"}
+	for _, v := range version {
+		args = append(args, v)
+	}
+	return asRecord("package_update")(p.s.Call("package_update", args...))
+}
+
+// Version: The versions of the package apis: installed (in ~/.biolang/packages), builtin (in this BioLang) and used (the one an import gets).
+//
+// BioLang: package_version("apis")
+func (p ApisPackage) Version() (map[string]any, error) {
+	return asRecord("package_version")(p.s.Call("package_version", "apis"))
+}

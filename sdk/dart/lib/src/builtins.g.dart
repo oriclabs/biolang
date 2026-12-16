@@ -7025,6 +7025,24 @@ extension SessionBuiltins on Session {
   List<Object?> pAdjust(Object? pValues, Object? method) =>
       _list(this, 'p_adjust', 2, [pValues, method]);
 
+  /// Installs the newest release of a package (e.g. apis) from the BioLang Registry into ~/.biolang/packages, or the release given (an older one rolls back), checking its signature and every file's SHA-256; returns package_version's record with changed. The next session imports it.
+  ///
+  /// BioLang: `package_update(name, version?) → Record{name, installed, builtin, used, path, changed}`
+  ///
+  /// - `version`: Optional.
+  ///
+  /// Returns the BioLang Record (Record{name, installed, builtin, used, path, changed}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> packageUpdate(Object? name, [Object? version]) =>
+      _record(this, 'package_update', 1, [name, version]);
+
+  /// Returns {name, installed, builtin, used, path}: the version in ~/.biolang/packages, the one built into this BioLang (apis only), and the one an import uses, which is the installed copy unless it is older.
+  ///
+  /// BioLang: `package_version(name) → Record{name, installed, builtin, used, path}`
+  ///
+  /// Returns the BioLang Record (Record{name, installed, builtin, used, path}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> packageVersion(Object? name) =>
+      _record(this, 'package_version', 1, [name]);
+
   /// Returns the string padded on the left with the first character of pad_char up to width characters; a string already that long is returned unchanged.
   ///
   /// BioLang: `pad_left(str, width, pad_char) → Str`

@@ -309,6 +309,14 @@
         { "eval": "import \"apis\" as __bl_apis", "expect": { "ok": true } },
         { "call": "__bl_apis.ncbi_gene", "args": [5], "expect": { "ok": false, "error_contains": "ncbi_gene() requires Str, got Int" } }
       ]
+    },
+    {
+      "name": "package_version says what is installed and built in, and package_update checks its arguments before any request",
+      "steps": [
+        { "eval": "let v = package_version(\"no_such_package_for_conformance\")\n[v.installed, v.builtin, v.used]", "expect": { "ok": true, "value": [null, null, null] } },
+        { "eval": "package_version(\"apis\").builtin != nil", "expect": { "ok": true, "value": true } },
+        { "call": "package_update", "args": ["apis@1.0"], "expect": { "ok": false, "error_contains": "takes the version apart" } }
+      ]
     }
   ]
 }

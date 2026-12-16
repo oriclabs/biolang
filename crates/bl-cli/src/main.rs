@@ -1,4 +1,4 @@
-mod data_registry;
+use bl_runtime::registry as data_registry;
 mod events;
 mod lesson_project;
 mod mcp;

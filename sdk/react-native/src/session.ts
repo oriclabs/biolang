@@ -370,6 +370,10 @@ for (const [property, pkg, functions] of PACKAGE_METHODS) {
         for (const [method, name, required, most] of functions) {
           created[method] = (...args: unknown[]) => callPackage(this, pkg, name, args, required, most);
         }
+        // Installing runs as the session's own call, not inside the package.
+        created.update = (version?: unknown) =>
+          this.callValue('package_update', version === undefined ? [pkg] : [pkg, version]);
+        created.version = () => this.callValue('package_version', [pkg]);
         objects.set(pkg, (methods = Object.freeze(created)));
       }
       return methods;

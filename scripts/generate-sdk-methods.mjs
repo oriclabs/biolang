@@ -181,6 +181,16 @@ function packageAccessors(groups, convert, reserved) {
 // Text for doc comments
 
 const oneLine = (text) => (text ?? "").replace(/\s+/g, " ").trim();
+
+// Every package accessor also has update and version, which call the
+// builtins package_update and package_version with the package's name: the
+// SDK's own call, so the package's limits (apis may not write files) do not
+// apply to installing it.
+const UPDATE_HELP = (name) =>
+  `Installs the newest release of the package ${name} from the BioLang Registry, or the release given (an older one rolls back to it), checking its signature and every file's SHA-256; the next session imports it. Returns package_version's record with changed.`;
+const VERSION_HELP = (name) =>
+  `The versions of the package ${name}: installed (in ~/.biolang/packages), builtin (in this BioLang) and used (the one an import gets).`;
+const VERSION_ARGUMENT = `A release such as "1.10.1"; none for the newest.`;
 const xml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const markdown = (text) => text.replace(/([\\`*\[\]<>])/g, "\\$1");
 // The summary, or null where it only names the builtin's group, which says
@@ -352,7 +362,7 @@ function dotnetPackages(groups, builtinNames) {
     if ([...builtinNames.values()].includes(type) || CSHARP_MEMBERS.has(type)) {
       throw new Error(`.NET: the class ${type} would have a builtin method's name`);
     }
-    const methods = methodNames(functions, pascal, new Set([...CSHARP_MEMBERS, type]), "Function");
+    const methods = methodNames(functions, pascal, new Set([...CSHARP_MEMBERS, type, "Update", "Version"]), "Function");
     for (const [key, value] of methods) names.set(key, `${accessor}.${value}`);
     const field = `_${camel(packageName)}Package`;
     if (index > 0) out.push(``);
@@ -374,6 +384,20 @@ function dotnetPackages(groups, builtinNames) {
     for (const builtin of functions) {
       out.push(...dotnetMember(builtin, methods.get(builtin.name), "        ", `_session.Imported(${JSON.stringify(packageName)}).`));
     }
+    const quoted = JSON.stringify(packageName);
+    out.push(
+      `        /// <summary>${xml(UPDATE_HELP(packageName))}</summary>`,
+      `        /// <remarks>BioLang: <c>package_update(${xml(quoted)}, version?)</c></remarks>`,
+      `        /// <param name="version">${xml(VERSION_ARGUMENT)}</param>`,
+      `        public JsonObject Update(string? version = null) =>`,
+      `            ReturnType.Record("package_update", _session.InvokeBuiltin("package_update", 1, [${quoted}, version]));`,
+      ``,
+      `        /// <summary>${xml(VERSION_HELP(packageName))}</summary>`,
+      `        /// <remarks>BioLang: <c>package_version(${xml(quoted)})</c></remarks>`,
+      `        public JsonObject Version() =>`,
+      `            ReturnType.Record("package_version", _session.InvokeBuiltin("package_version", 1, [${quoted}]));`,
+      ``,
+    );
     out[out.length - 1] = `    }`;
   });
   out.push(`}`, ``);
@@ -544,7 +568,7 @@ function goPackages(groups, builtinNames) {
   for (const [packageName, functions] of groups) {
     const accessor = accessors.get(packageName);
     const type = `${pascal(packageName)}Package`;
-    const methods = methodNames(functions, pascal, GO_MEMBERS, "Function");
+    const methods = methodNames(functions, pascal, new Set([...GO_MEMBERS, "Update", "Version"]), "Function");
     for (const [key, value] of methods) names.set(key, `${accessor}().${value}`);
     out.push(
       `// ${type} has the functions of the bundled package ${packageName} as methods;`,
@@ -561,6 +585,28 @@ function goPackages(groups, builtinNames) {
       out.push(...goMember(builtin, methods.get(builtin.name), `p ${type}`,
         (args) => `p.s.callPackage(${JSON.stringify(packageName)}, ${JSON.stringify(builtin.function)}${args})`));
     }
+    const quoted = JSON.stringify(packageName);
+    out.push(
+      `// Update: ${UPDATE_HELP(packageName)}`,
+      `// version: ${VERSION_ARGUMENT}`,
+      `//`,
+      `// BioLang: package_update(${quoted}, version?)`,
+      `func (p ${type}) Update(version ...string) (map[string]any, error) {`,
+      `\targs := []any{${quoted}}`,
+      `\tfor _, v := range version {`,
+      `\t\targs = append(args, v)`,
+      `\t}`,
+      `\treturn asRecord("package_update")(p.s.Call("package_update", args...))`,
+      `}`,
+      ``,
+      `// Version: ${VERSION_HELP(packageName)}`,
+      `//`,
+      `// BioLang: package_version(${quoted})`,
+      `func (p ${type}) Version() (map[string]any, error) {`,
+      `\treturn asRecord("package_version")(p.s.Call("package_version", ${quoted}))`,
+      `}`,
+      ``,
+    );
   }
   return { text: out.join("\n"), names };
 }
@@ -894,7 +940,7 @@ function dartPackages(groups, builtinNames) {
   for (const [packageName, list] of groups) {
     const accessor = accessors.get(packageName);
     const type = `${pascal(packageName)}Package`;
-    const methods = methodNames(list, camel, new Set([...DART_RESERVED, ...DART_MEMBERS, ...DART_TYPES]), "Function");
+    const methods = methodNames(list, camel, new Set([...DART_RESERVED, ...DART_MEMBERS, ...DART_TYPES, "update", "version"]), "Function");
     for (const [key, value] of methods) names.set(key, `${accessor}.${value}`);
     out.push(
       `  /// The functions of the bundled package \`${packageName}\`, as methods:`,
@@ -918,6 +964,20 @@ function dartPackages(groups, builtinNames) {
     for (const builtin of list) {
       classes.push(...dartMember(builtin, methods.get(builtin.name), "_ready"));
     }
+    classes.push(
+      `  /// ${UPDATE_HELP(packageName)}`,
+      `  ///`,
+      `  /// [version]: ${VERSION_ARGUMENT} BioLang: \`package_update("${packageName}", version?)\`.`,
+      `  Map<String, Object?> update([String? version]) => Map<String, Object?>.from(`,
+      `      _session.call('package_update', ['${packageName}', if (version != null) version]) as Map);`,
+      ``,
+      `  /// ${VERSION_HELP(packageName)}`,
+      `  ///`,
+      `  /// BioLang: \`package_version("${packageName}")\`.`,
+      `  Map<String, Object?> version() => Map<String, Object?>.from(`,
+      `      _session.call('package_version', ['${packageName}']) as Map);`,
+      ``,
+    );
     classes[classes.length - 1] = `}`;
   }
   out.push(`}`, ...classes, ``);
@@ -1072,7 +1132,7 @@ function reactNativePackages(groups, builtinNames) {
   for (const [packageName, functions] of groups) {
     const accessor = accessors.get(packageName);
     const type = `${pascal(packageName)}Package`;
-    const methods = methodNames(functions, camel, RN_MEMBERS, "Function");
+    const methods = methodNames(functions, camel, new Set([...RN_MEMBERS, "update", "version"]), "Function");
     for (const [key, value] of methods) names.set(key, `${accessor}.${value}`);
     out.push(`/** The functions of the bundled package \`${packageName}\`, as methods. */`);
     out.push(`export interface ${type} {`);
@@ -1081,6 +1141,21 @@ function reactNativePackages(groups, builtinNames) {
       out.push(...reactNativeMember(builtin, methods.get(builtin.name)));
       rows.push(`    ${reactNativeRow(builtin, methods.get(builtin.name))},`);
     }
+    out.push(
+      `  /**`,
+      `   * ${jsdoc(UPDATE_HELP(packageName))}`,
+      `   *`,
+      `   * BioLang: \`package_update("${packageName}", version?)\``,
+      `   * @param version ${jsdoc(VERSION_ARGUMENT)}`,
+      `   */`,
+      `  update(version?: string): BioJsValue;`,
+      `  /**`,
+      `   * ${jsdoc(VERSION_HELP(packageName))}`,
+      `   *`,
+      `   * BioLang: \`package_version("${packageName}")\``,
+      `   */`,
+      `  version(): BioJsValue;`,
+    );
     out.push(`}`, ``);
     accessorLines.push(
       `  /**`,

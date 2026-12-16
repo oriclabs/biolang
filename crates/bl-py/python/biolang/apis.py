@@ -12,11 +12,11 @@
 
 """The functions of the bundled BioLang package ``apis``, run in the shared session."""
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
-from . import _package_call
+from . import _package_admin, _package_call
 
-__all__ = ["biomart_query", "blast_remote", "cbio_clinical", "cbio_expression", "cbio_mutations", "cbio_studies", "cite", "clinvar_gene", "clinvar_lookup", "clinvar_pathogenic", "clinvar_search", "clinvar_variant", "cosmic_gene", "datasets_gene", "ensembl_gene", "ensembl_sequence", "ensembl_symbol", "ensembl_vep", "fetch_sra", "galaxy_categories", "galaxy_popular", "galaxy_search", "galaxy_tool", "geo_platforms", "geo_samples", "geo_search", "geo_series", "gnomad_freq", "gnomad_gene", "gnomad_populations", "gnomad_variant", "go_ancestors", "go_annotations", "go_children", "go_descendants", "go_parents", "go_term", "gtex_eqtls", "gtex_expression", "gtex_tissues", "gtex_top_tissues", "kegg_find", "kegg_get", "kegg_link", "liftover", "ncbi_fetch", "ncbi_gene", "ncbi_pubmed", "ncbi_search", "ncbi_sequence", "ncbi_summary", "nfcore_info", "nfcore_list", "nfcore_params", "nfcore_releases", "nfcore_search", "ot_associations", "ot_drugs", "ot_safety", "ot_target", "paper_score", "pdb_chains", "pdb_entity", "pdb_entry", "pdb_search", "pdb_sequence", "pubmed_abstract", "pubmed_search", "reactome_pathways", "reactome_search", "resolve", "string_enrichment", "string_network", "ucsc_genomes", "ucsc_sequence", "ucsc_tracks", "uniprot_entry", "uniprot_fasta", "uniprot_features", "uniprot_go", "uniprot_search"]
+__all__ = ["biomart_query", "blast_remote", "cbio_clinical", "cbio_expression", "cbio_mutations", "cbio_studies", "cite", "clinvar_gene", "clinvar_lookup", "clinvar_pathogenic", "clinvar_search", "clinvar_variant", "cosmic_gene", "datasets_gene", "ensembl_gene", "ensembl_sequence", "ensembl_symbol", "ensembl_vep", "fetch_sra", "galaxy_categories", "galaxy_popular", "galaxy_search", "galaxy_tool", "geo_platforms", "geo_samples", "geo_search", "geo_series", "gnomad_freq", "gnomad_gene", "gnomad_populations", "gnomad_variant", "go_ancestors", "go_annotations", "go_children", "go_descendants", "go_parents", "go_term", "gtex_eqtls", "gtex_expression", "gtex_tissues", "gtex_top_tissues", "kegg_find", "kegg_get", "kegg_link", "liftover", "ncbi_fetch", "ncbi_gene", "ncbi_pubmed", "ncbi_search", "ncbi_sequence", "ncbi_summary", "nfcore_info", "nfcore_list", "nfcore_params", "nfcore_releases", "nfcore_search", "ot_associations", "ot_drugs", "ot_safety", "ot_target", "paper_score", "pdb_chains", "pdb_entity", "pdb_entry", "pdb_search", "pdb_sequence", "pubmed_abstract", "pubmed_search", "reactome_pathways", "reactome_search", "resolve", "string_enrichment", "string_network", "ucsc_genomes", "ucsc_sequence", "ucsc_tracks", "uniprot_entry", "uniprot_fasta", "uniprot_features", "uniprot_go", "uniprot_search", "update", "version"]
 
 
 def biomart_query(dataset: Any, attributes: Any, filters: Any) -> Any:
@@ -584,3 +584,21 @@ def uniprot_search(query: Any, limit: Any = None) -> List[Dict[str, Any]]:
 
     Searches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to `limit` (default 10) records {accession, name, organism, sequence_length, gene_names, function}."""
     return _package_call("apis", "uniprot_search", 1, query, limit)
+
+
+def update(version: Optional[str] = None) -> Dict[str, Any]:
+    """package_update("apis", version?) -> Record{name, installed, builtin, used, path, changed}
+
+    Installs the newest release of the package apis from the BioLang Registry, or the
+    release given (an older one rolls back to it), checking its signature and every file's
+    SHA-256; the next session imports it. version: a release such as "1.10.1"; None for
+    the newest."""
+    return _package_admin("package_update", "apis", version)
+
+
+def version() -> Dict[str, Any]:
+    """package_version("apis") -> Record{name, installed, builtin, used, path}
+
+    The versions of the package apis: installed (in ~/.biolang/packages), builtin (in
+    this BioLang) and used (the one an import gets)."""
+    return _package_admin("package_version", "apis")

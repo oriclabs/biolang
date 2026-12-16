@@ -179,6 +179,10 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         "ftp_list" => &[NetRead],
         // Fetch and write to disk.
         "download" | "ftp_download" | "ref_genome" | "bio_fetch" => &[NetRead, FsWrite],
+        // Installs into ~/.biolang/packages, and so changes what later
+        // imports run.
+        "package_update" => &[NetRead, FsWrite],
+        "package_version" => &[FsRead],
 
         // ── Filesystem, writing ─────────────────────────────────────────────
         "write_text" | "write_lines" | "append_text" | "mkdir" | "remove" | "remove_dir"

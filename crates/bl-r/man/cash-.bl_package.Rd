@@ -20,4 +20,10 @@ name, then \code{session}: the shared one when NULL. One with a default may be
 left out, and NULL leaves it to the default. The first call in a session
 imports the package there as \verb{__bl_apis}, a name of its own that keeps
 the session's variables apart. An unknown name is an error.
+
+Every package also has \code{update(version = NULL)}, which installs its newest
+release from the BioLang Registry (or the release given: an older one rolls
+back to it) for the next session, and \code{version()}, which gives the versions
+installed, built in and used. They are \code{package_update()} and
+\code{package_version()} with the package's name.
 }

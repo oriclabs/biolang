@@ -12561,6 +12561,41 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "package_update",
+      "signature": "package_update(name, version?) → Record{name, installed, builtin, used, path, changed}",
+      "category": "transfer",
+      "summary": "Installs the newest release of a package (e.g. apis) from the BioLang Registry into ~/.biolang/packages, or the release given (an older one rolls back), checking its signature and every file's SHA-256; returns package_version's record with changed. The next session imports it.",
+      "parameters": [
+        "name",
+        "version?"
+      ],
+      "returnType": "Record{name, installed, builtin, used, path, changed}",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "package_version",
+      "signature": "package_version(name) → Record{name, installed, builtin, used, path}",
+      "category": "transfer",
+      "summary": "Returns {name, installed, builtin, used, path}: the version in ~/.biolang/packages, the one built into this BioLang (apis only), and the one an import uses, which is the installed copy unless it is older.",
+      "parameters": [
+        "name"
+      ],
+      "returnType": "Record{name, installed, builtin, used, path}",
+      "example": null,
+      "arity": {
+        "kind": "exact",
+        "minimum": 1,
+        "maximum": 1
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "pad_left",
       "signature": "pad_left(str, width, pad_char) → Str",
       "category": "string",
