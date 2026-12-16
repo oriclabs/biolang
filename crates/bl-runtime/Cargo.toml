@@ -19,8 +19,7 @@ builtins-clinical = []  # epi, outbreak, biostat, medcode, dose_response, drug
 builtins-plots = []  # plot, bio_plots
 builtins-excel = []  # excel
 builtins-docs = []  # markdown, graph
-builtins-ncbi = []  # ncbi_wasm
-full-builtins = ["builtins-omics", "builtins-genetics", "builtins-clinical", "builtins-plots", "builtins-excel", "builtins-docs", "builtins-ncbi"]
+full-builtins = ["builtins-omics", "builtins-genetics", "builtins-clinical", "builtins-plots", "builtins-excel", "builtins-docs"]
 zlib = ["dep:flate2"]
 # Reading, writing and measuring files with bl-bio. In a build with no file
 # system they go through the program around it (bl_core::disk).

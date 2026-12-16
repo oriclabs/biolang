@@ -274,9 +274,10 @@ pub struct Interpreter {
     /// Modules used only when the filesystem has none by that name: the
     /// packages an embedded engine carries in place of a `packages/` folder.
     fallback_modules: HashMap<String, String>,
-    /// The `apis` package's functions once it has been auto-loaded (`Some`),
-    /// or the failure to load it (`Some(None)`): see [`Interpreter::autoload`].
-    apis_autoload: Option<Option<RecordMap>>,
+    /// The `apis` package's functions once it has been auto-loaded
+    /// (`Some(Ok)`), or why it could not be (`Some(Err)`): see
+    /// [`Interpreter::autoload`].
+    apis_autoload: Option<Result<RecordMap>>,
     /// Set of modules currently being loaded (for circular import detection)
     loading_modules: HashSet<PathBuf>,
     /// Path of the currently executing file (for relative import resolution)
@@ -547,9 +548,33 @@ impl Interpreter {
             return None;
         }
         if self.apis_autoload.is_none() {
-            self.apis_autoload = Some(self.import_exports("apis", span).ok());
+            self.apis_autoload = Some(self.import_exports("apis", span));
         }
-        self.apis_autoload.as_ref()?.as_ref()?.get(name).cloned()
+        self.apis_autoload
+            .as_ref()?
+            .as_ref()
+            .ok()?
+            .get(name)
+            .cloned()
+    }
+
+    /// A name that is not defined: the `apis` package's function of that
+    /// name, or, when the package could not be imported (a policy that
+    /// grants no file reads, say), why not, rather than `undefined`. Any
+    /// other name gets `undefined`, the error given.
+    fn autoload_or(
+        &mut self,
+        name: &str,
+        span: bl_core::span::Span,
+        undefined: BioLangError,
+    ) -> Result<Value> {
+        if let Some(found) = self.autoload(name, span) {
+            return Ok(found);
+        }
+        match &self.apis_autoload {
+            Some(Err(failure)) if APIS_EXPORTS.binary_search(&name).is_ok() => Err(failure.clone()),
+            _ => Err(undefined),
+        }
     }
 
     /// The source of a fallback module: one the host registered, or a file
@@ -1532,6 +1557,15 @@ impl Interpreter {
         }
         #[cfg(not(feature = "native"))]
         {
+            // No files here: a module the host registered, or else a file of
+            // the `apis` package compiled in (with the `apis` feature), so
+            // `ncbi_gene` is auto-loaded in a browser build too.
+            let virtual_key = path.replace('\\', "/");
+            if !self.virtual_modules.contains_key(&virtual_key) {
+                if let Some(source) = self.fallback_source(&virtual_key) {
+                    self.virtual_modules.insert(virtual_key, source);
+                }
+            }
             self.load_virtual_module(path, Some(span))
         }
     }
@@ -2093,7 +2127,7 @@ impl Interpreter {
             }
             Expr::Ident(name) => match self.env.get(name, Some(expr.span)) {
                 Ok(value) => Ok(value.clone()),
-                Err(error) => self.autoload(name, expr.span).ok_or(error),
+                Err(error) => self.autoload_or(name, expr.span, error),
             },
             Expr::Unary { op, expr: inner } => {
                 let val = self.eval_expr(inner)?;

@@ -146,6 +146,9 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
 
         // ── Environment ─────────────────────────────────────────────────────
         "env" | "api_key" => &[Env],
+        // A service's address, after the BIOLANG_<SERVICE>_URL variables and
+        // ~/.biolang/apis.yaml: what they say is the user's, as an API key is.
+        "api_url" | "api_endpoints" => &[Env],
 
         // ── Network, sending ────────────────────────────────────────────────
         // Separated from reading because this is the half that carries data off
@@ -166,13 +169,14 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         "llm_models" => &[NetRead],
         // BioContainers registry queries. They fetch and return; nothing runs.
         "tool_search" | "tool_popular" | "tool_info" => &[NetRead],
+        "biocontainers_search"
+        | "biocontainers_popular"
+        | "biocontainers_info"
+        | "biocontainers_versions" => &[NetRead],
         // Catalogue lookups that answer from a built-in table until asked for a
         // named source, at which point they fetch.
         "bio_sources" => &[NetRead],
         "ftp_list" => &[NetRead],
-        // Lookups that go through the host's fetch hook.
-        "resolve" | "liftover" | "clinvar_lookup" | "gnomad_freq" | "fetch_sra"
-        | "blast_remote" | "cite" => &[NetRead],
         // Fetch and write to disk.
         "download" | "ftp_download" | "ref_genome" | "bio_fetch" => &[NetRead, FsWrite],
 
@@ -228,10 +232,6 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
             &[FsRead]
         }
 
-        // The database clients choose their own hosts, so the name is all there
-        // is to go on; the host allowlist is applied where the request is made.
-        _ if is_api_client(name) => &[NetRead],
-
         // Path arithmetic (`basename`, `path_join`, `extension`, `abs_path`)
         // touches no disk and stays unrestricted; so does `temp_file`, which
         // only names a path inside the sandbox's own scratch area.
@@ -243,17 +243,6 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
 /// govern it. See [`required_capabilities`] for the whole list.
 pub fn required_capability(name: &str) -> Option<Capability> {
     required_capabilities(name).first().copied()
-}
-
-#[cfg(feature = "native")]
-fn is_api_client(name: &str) -> bool {
-    // Answers from a table compiled into the binary.
-    name != "api_endpoints" && crate::apis::is_apis_builtin(name)
-}
-
-#[cfg(not(feature = "native"))]
-fn is_api_client(_name: &str) -> bool {
-    false
 }
 
 /// Builtins whose first argument is either text to work on or the path of a
@@ -842,6 +831,38 @@ mod tests {
 
     fn s(value: &str) -> Value {
         Value::Str(value.into())
+    }
+
+    // The database clients are the `apis` package; what the engine keeps for
+    // them is classified by what each builtin does, so the pure helpers the
+    // package is written with still work offline.
+    #[test]
+    fn the_engine_side_of_the_database_clients_needs_only_what_it_uses() {
+        use Capability::*;
+        for (name, needs) in [
+            ("api_get", &[NetRead][..]),
+            ("api_post", &[NetWrite][..]),
+            ("biocontainers_search", &[NetRead][..]),
+            ("biocontainers_popular", &[NetRead][..]),
+            ("biocontainers_info", &[NetRead][..]),
+            ("biocontainers_versions", &[NetRead][..]),
+            ("api_key", &[Env][..]),
+            ("api_url", &[Env][..]),
+            ("api_endpoints", &[Env][..]),
+            ("url_encode", &[][..]),
+            ("biolang_version", &[][..]),
+            ("bio_icon", &[][..]),
+            ("api_check", &[][..]),
+        ] {
+            assert_eq!(required_capabilities(name), needs, "{name}");
+        }
+        let offline = Policy::nothing();
+        for name in ["url_encode", "biolang_version", "bio_icon", "api_check"] {
+            assert!(
+                offline.check(name, &[s("a b")]).is_ok(),
+                "{name} was denied"
+            );
+        }
     }
 
     #[test]

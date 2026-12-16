@@ -6533,9 +6533,6 @@ pub fn enabled_builtin_groups() -> Vec<&'static str> {
     if cfg!(feature = "builtins-docs") {
         groups.push("docs");
     }
-    if cfg!(feature = "builtins-ncbi") {
-        groups.push("ncbi");
-    }
     groups
 }
 
@@ -7061,13 +7058,6 @@ pub(crate) fn modules() -> Vec<Module> {
             list: crate::seq_properties::seq_properties_builtin_list,
             claims: crate::seq_properties::is_seq_properties_builtin,
             call: crate::seq_properties::call_seq_properties_builtin,
-        },
-        #[cfg(all(not(feature = "apis"), feature = "builtins-ncbi"))]
-        Module {
-            name: "ncbi_wasm",
-            list: crate::ncbi_wasm::ncbi_wasm_builtin_list,
-            claims: crate::ncbi_wasm::is_ncbi_wasm_builtin,
-            call: crate::ncbi_wasm::call_ncbi_wasm_builtin,
         },
         #[cfg(not(feature = "native"))]
         Module {

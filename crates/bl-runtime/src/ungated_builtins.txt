@@ -46,7 +46,7 @@ anova_rm
 anova_two_way
 anti_join
 any
-api_endpoints
+api_check
 apply_missing
 argmax
 argmin
@@ -93,7 +93,9 @@ bh_adjust
 bic
 binary_search
 bind_cols
+bio_icon
 bio_join
+biolang_version
 bland_altman
 blast
 bliss_synergy
@@ -1040,6 +1042,7 @@ upgma
 upper
 upset
 upset_plot
+url_encode
 vaf_to_ccf
 validate_seq
 value_counts

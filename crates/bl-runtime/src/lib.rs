@@ -63,7 +63,6 @@ pub mod mixed;
 mod mosaic_plot;
 pub mod motif;
 pub mod mzml;
-pub mod ncbi_wasm;
 pub mod network;
 mod nls;
 pub mod outbreak;
