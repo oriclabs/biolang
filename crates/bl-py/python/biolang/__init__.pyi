@@ -1039,7 +1039,7 @@ def cor_matrix(matrix: Any, /, **named: Any) -> Any:
 def cor_test(x: Any, y: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """cor_test(x, y, options?) → Record
 
-    Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95)."""
+    Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater, for every method), conf_level (0.95), exact (spearman and kendall)."""
 
 def cos(radians: Any, /, **named: Any) -> float:
     """cos(radians) → Float
@@ -2237,7 +2237,7 @@ def glimpse(table: Any, /, **named: Any) -> str:
 def glm(formula: Any, table: Any, family_or_options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """glm(formula, table, family_or_options?) → Record
 
-    Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals."""
+    Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Every family returns the same record (terms, coefficients, standard_errors, statistics, p_values, deviance, aic, ...); logistic models add odds ratios and count models rate ratios, with Wald intervals, and gaussian models t intervals for the coefficients (conf_lower, conf_upper) and r_squared."""
 
 def glmer(formula: Any, table: Any, family_or_options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """glmer(formula, table, family_or_options?) → Record
@@ -3028,7 +3028,7 @@ def kegg_link(target_db: Any, source: Any, /, **named: Any) -> List[Dict[str, An
 def kendall(x: Any, y: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """kendall(x, y, options?) → Record
 
-    Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples."""
+    Kendall's tau-b rank correlation with its large-sample p-value; {exact: true} gives the exact p-value for fewer than 50 pairs without ties. alternative: two.sided (default), greater or less."""
 
 def keys(map_or_record: Any, /, **named: Any) -> List[str]:
     """keys(map_or_record) → List[Str]
@@ -3110,7 +3110,7 @@ def knn_graph(embedding: Any, k: Any = ..., /, **named: Any) -> List[Dict[str, A
 def kruskal_wallis(groups: Any, /, **named: Any) -> Dict[str, Any]:
     """kruskal_wallis(groups) → Record{h_statistic,p_value,epsilon_squared}
 
-    Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.
+    Independent-group Kruskal-Wallis rank-sum test with tie correction; effect size epsilon_squared = H / (n - 1) (Tomczak & Tomczak 2014), and eta_squared_h = (H - k + 1) / (n - k) as rstatix reports it.
 
     Example (BioLang):
 
@@ -3781,15 +3781,15 @@ def ncbi_summary(ids: Any, db: Any, /, **named: Any) -> List[Dict[str, Any]]:
 
     Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends."""
 
-def ncol(table: Any, /, **named: Any) -> int:
-    """ncol(table) → Int
+def ncol(table_or_matrix: Any, /, **named: Any) -> int:
+    """ncol(table_or_matrix) → Int
 
-    Number of columns."""
+    Number of columns of a Table, Matrix or SparseMatrix."""
 
-def ncols(table: Any, /, **named: Any) -> int:
-    """ncols(table) → Int
+def ncols(table_or_matrix: Any, /, **named: Any) -> int:
+    """ncols(table_or_matrix) → Int
 
-    Alias of `ncol`. Number of columns."""
+    Alias of `ncol`. Number of columns of a Table, Matrix or SparseMatrix."""
 
 def neighbor_joining(alignment_or_distances: Any, options: Any = ..., /, **named: Any) -> List[Dict[str, Any]]:
     """neighbor_joining(alignment_or_distances, {model}?) → List[Record{name, distance, children}]
@@ -3932,7 +3932,7 @@ def normalize_chrom(name: Any, /, **named: Any) -> Any:
 def normalize_counts(counts: Any, method: Any, options: Any = ..., /, **named: Any) -> List[Any]:
     """normalize_counts(counts, method, options?) → List
 
-    Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}."""
+    Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}, one per gene. A Matrix is read the same way, a row per sample."""
 
 def normalize_samples(features: Any, method: Any = ..., /, **named: Any) -> Table:
     """normalize_samples(features, method="median") → Table
@@ -3942,7 +3942,7 @@ def normalize_samples(features: Any, method: Any = ..., /, **named: Any) -> Tabl
 def normalize_sparse(sparse: Any, method: Any, /, **named: Any) -> Any:
     """normalize_sparse(sparse, method) → SparseMatrix
 
-    Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6), method 'scale' z-scores each row; only stored non-zero values change."""
+    Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6) and changes only the stored non-zero values; method 'scale' z-scores each row over all its columns, zeros included (sample SD, as R's scale()), so the zeros become negative and the result is mostly dense; a row with no spread becomes all zeros."""
 
 def normalize_total(matrix: Any, target: Any = ..., /, **named: Any) -> Any:
     """normalize_total(matrix, target?) → List|SparseMatrix
@@ -3972,10 +3972,10 @@ def now() -> str:
 
         now()  # → "2024-01-15T10:30:00Z\""""
 
-def nrow(table: Any, /, **named: Any) -> int:
-    """nrow(table) → Int
+def nrow(table_or_matrix: Any, /, **named: Any) -> int:
+    """nrow(table_or_matrix) → Int
 
-    Number of rows."""
+    Number of rows of a Table, Matrix or SparseMatrix. A Matrix row is m[i], counted from 0 as lists are."""
 
 def nucleosome_fractions(lengths: Any, /, **named: Any) -> Dict[str, Any]:
     """nucleosome_fractions(lengths) → Record{sub_nfr, nfr, mono, di, tri, higher}
@@ -4460,7 +4460,7 @@ def power_anova(k: Any, f: Any, options: Any, /, **named: Any) -> Dict[str, Any]
 def power_cluster(delta: Any, sd: Any, cluster_size: Any, icc: Any, options: Any, /, **named: Any) -> Dict[str, Any]:
     """power_cluster(delta, sd, cluster_size, icc, options) → Record
 
-    Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power."""
+    Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect 1 + (m - 1) icc. Below 30 clusters the normal-formula answer is refined with t quantiles on 2(n - 1) degrees of freedom, as n4means does, so it is larger than the normal formula alone; pass {clusters: ...} for the power."""
 
 def power_prop_test(p1: Any, p2: Any, options: Any, /, **named: Any) -> Dict[str, Any]:
     """power_prop_test(p1, p2, options) → Record
@@ -4734,7 +4734,7 @@ def quantile(values: Any, q: Any, options: Any = ..., /, **named: Any) -> Any:
 def quantile_norm(matrix: Any, /, **named: Any) -> List[Any]:
     """quantile_norm(matrix) → List
 
-    Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features."""
+    Quantile normalisation: give every sample the same distribution of values, the mean across samples at each rank (as limma's normalizeQuantiles; ties share the mean of their ranks' values). Columns are samples, rows are genes or other features, in a list of rows, a Matrix or a Table."""
 
 def quantile_normalize(matrix: Any, /, **named: Any) -> Any:
     """quantile_normalize(matrix) → List[List[Float]]
@@ -5814,7 +5814,7 @@ def spatial_neighbors(coords: Any, k: Any = ..., /, **named: Any) -> Table:
 def spearman(x: Any, y: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """spearman(x, y, options?) → Record
 
-    Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples."""
+    Spearman rank correlation with its p-value: exact (every permutation) for up to 9 pairs without ties, as R's cor.test, otherwise the t approximation; {exact: true} gives R's exact or Edgeworth p-value up to 1290 pairs, {exact: false} the t approximation. alternative: two.sided (default), greater or less."""
 
 def spectrum_convolution(spectrum: Any, /, **named: Any) -> List[int]:
     """spectrum_convolution(spectrum) → List[Int]
@@ -6393,7 +6393,7 @@ def summary(list_or_table: Any, /, **named: Any) -> Any:
 
     Example (BioLang):
 
-        [1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}"""
+        [1,2,3,4,5] |> summary()  # → {count: 5, max: 5.0, mean: 3.0, median: 3.0, min: 1.0, sd: 1.581} (quantile(xs, 0.25) for a quartile)"""
 
 def superpose(mobile: Any, target: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """superpose(mobile, target, {pair}?) → Record{rmsd, pairs, left_out, rotation, translation}

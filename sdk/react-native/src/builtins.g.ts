@@ -1309,7 +1309,7 @@ export interface BioLangBuiltins {
    */
   corMatrix(matrix: unknown): BioJsValue;
   /**
-   * Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95).
+   * Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater, for every method), conf_level (0.95), exact (spearman and kendall).
    *
    * BioLang: `cor_test(x, y, options?) → Record`
    * @param options Optional.
@@ -2832,7 +2832,7 @@ export interface BioLangBuiltins {
    */
   glimpse(table: unknown): BioJsValue;
   /**
-   * Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.
+   * Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Every family returns the same record (terms, coefficients, standard_errors, statistics, p_values, deviance, aic, ...); logistic models add odds ratios and count models rate ratios, with Wald intervals, and gaussian models t intervals for the coefficients (conf_lower, conf_upper) and r_squared.
    *
    * BioLang: `glm(formula, table, family_or_options?) → Record`
    * @param familyOrOptions Optional.
@@ -3815,7 +3815,7 @@ export interface BioLangBuiltins {
    */
   keggLink(targetDb: unknown, source: unknown): BioJsValue;
   /**
-   * Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.
+   * Kendall's tau-b rank correlation with its large-sample p-value; {exact: true} gives the exact p-value for fewer than 50 pairs without ties. alternative: two.sided (default), greater or less.
    *
    * BioLang: `kendall(x, y, options?) → Record`
    * @param options Optional.
@@ -3915,7 +3915,7 @@ export interface BioLangBuiltins {
    */
   knnGraph(embedding: unknown, k?: unknown): BioJsValue;
   /**
-   * Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.
+   * Independent-group Kruskal-Wallis rank-sum test with tie correction; effect size epsilon_squared = H / (n - 1) (Tomczak & Tomczak 2014), and eta_squared_h = (H - k + 1) / (n - k) as rstatix reports it.
    *
    * BioLang: `kruskal_wallis(groups) → Record{h_statistic,p_value,epsilon_squared}`
    *
@@ -4763,17 +4763,17 @@ export interface BioLangBuiltins {
    */
   ncbiSummary(ids: unknown, db: unknown): BioJsValue;
   /**
-   * Number of columns.
+   * Number of columns of a Table, Matrix or SparseMatrix.
    *
-   * BioLang: `ncol(table) → Int`
+   * BioLang: `ncol(table_or_matrix) → Int`
    */
-  ncol(table: unknown): BioJsValue;
+  ncol(tableOrMatrix: unknown): BioJsValue;
   /**
-   * Alias of `ncol`. Number of columns.
+   * Alias of `ncol`. Number of columns of a Table, Matrix or SparseMatrix.
    *
-   * BioLang: `ncols(table) → Int`
+   * BioLang: `ncols(table_or_matrix) → Int`
    */
-  ncols(table: unknown): BioJsValue;
+  ncols(tableOrMatrix: unknown): BioJsValue;
   /**
    * Builds a neighbor-joining tree from an alignment (msa or read_alignment result, a read_fasta table, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0.
    *
@@ -4945,7 +4945,7 @@ export interface BioLangBuiltins {
    */
   normalizeChrom(name: unknown): BioJsValue;
   /**
-   * Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.
+   * Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}, one per gene. A Matrix is read the same way, a row per sample.
    *
    * BioLang: `normalize_counts(counts, method, options?) → List`
    * @param options Optional.
@@ -4959,7 +4959,7 @@ export interface BioLangBuiltins {
    */
   normalizeSamples(features: unknown, method?: unknown): BioJsValue;
   /**
-   * Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6), method 'scale' z-scores each row; only stored non-zero values change.
+   * Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6) and changes only the stored non-zero values; method 'scale' z-scores each row over all its columns, zeros included (sample SD, as R's scale()), so the zeros become negative and the result is mostly dense; a row with no spread becomes all zeros.
    *
    * BioLang: `normalize_sparse(sparse, method) → SparseMatrix`
    */
@@ -4998,11 +4998,11 @@ export interface BioLangBuiltins {
    */
   now(): BioJsValue;
   /**
-   * Number of rows.
+   * Number of rows of a Table, Matrix or SparseMatrix. A Matrix row is m[i], counted from 0 as lists are.
    *
-   * BioLang: `nrow(table) → Int`
+   * BioLang: `nrow(table_or_matrix) → Int`
    */
-  nrow(table: unknown): BioJsValue;
+  nrow(tableOrMatrix: unknown): BioJsValue;
   /**
    * Returns the fraction of fragment lengths in each class: sub_nfr (<100 bp), nfr (100-149), mono (150-299), di (300-499), tri (500-749) and higher (750 and up).
    *
@@ -5603,7 +5603,7 @@ export interface BioLangBuiltins {
    */
   powerAnova(k: unknown, f: unknown, options: unknown): BioJsValue;
   /**
-   * Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.
+   * Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect 1 + (m - 1) icc. Below 30 clusters the normal-formula answer is refined with t quantiles on 2(n - 1) degrees of freedom, as n4means does, so it is larger than the normal formula alone; pass {clusters: ...} for the power.
    *
    * BioLang: `power_cluster(delta, sd, cluster_size, icc, options) → Record`
    */
@@ -5962,7 +5962,7 @@ export interface BioLangBuiltins {
    */
   quantile(values: unknown, q: unknown, options?: unknown): BioJsValue;
   /**
-   * Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.
+   * Quantile normalisation: give every sample the same distribution of values, the mean across samples at each rank (as limma's normalizeQuantiles; ties share the mean of their ranks' values). Columns are samples, rows are genes or other features, in a list of rows, a Matrix or a Table.
    *
    * BioLang: `quantile_norm(matrix) → List`
    */
@@ -7341,7 +7341,7 @@ export interface BioLangBuiltins {
    */
   spatialNeighbors(coords: unknown, k?: unknown): BioJsValue;
   /**
-   * Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.
+   * Spearman rank correlation with its p-value: exact (every permutation) for up to 9 pairs without ties, as R's cor.test, otherwise the t approximation; {exact: true} gives R's exact or Edgeworth p-value up to 1290 pairs, {exact: false} the t approximation. alternative: two.sided (default), greater or less.
    *
    * BioLang: `spearman(x, y, options?) → Record`
    * @param options Optional.
@@ -8050,7 +8050,7 @@ export interface BioLangBuiltins {
    * BioLang: `summary(list_or_table) → Record{count, min, median, mean, max, sd}|Table`
    *
    * ```biolang
-   * [1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}
+   * [1,2,3,4,5] |> summary()  # → {count: 5, max: 5.0, mean: 3.0, median: 3.0, min: 1.0, sd: 1.581} (quantile(xs, 0.25) for a quartile)
    * ```
    */
   summary(listOrTable: unknown): BioJsValue;

@@ -60,8 +60,7 @@ multi_ms_within <- multi_ss_within / (length(multi_values) - length(multi_groups
 multi_eta_squared <- multi_ss_between / multi_ss_total
 multi_omega_squared <- (multi_ss_between - (length(multi_groups) - 1) * multi_ms_within) /
   (multi_ss_total + multi_ms_within)
-multi_epsilon_squared <- (unname(multi_kruskal$statistic) - length(multi_groups) + 1) /
-  (length(multi_values) - length(multi_groups))
+multi_epsilon_squared <- unname(multi_kruskal$statistic) / (length(multi_values) - 1)
 fisher <- fisher.test(matrix(c(8, 2, 1, 5), nrow = 2, byrow = TRUE))
 chi <- chisq.test(c(10, 20, 30), p = c(20, 20, 20) / 60)
 

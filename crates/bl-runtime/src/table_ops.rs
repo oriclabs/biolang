@@ -477,8 +477,11 @@ fn builtin_ncol(args: Vec<Value>) -> Result<Value> {
 // ── nrow(table) ─────────────────────────────────────────────────────
 
 fn builtin_nrow(args: Vec<Value>) -> Result<Value> {
-    let table = require_table(&args[0], "nrow")?;
-    Ok(Value::Int(table.num_rows() as i64))
+    match &args[0] {
+        Value::Matrix(m) => Ok(Value::Int(m.nrow as i64)),
+        Value::SparseMatrix(sm) => Ok(Value::Int(sm.nrow as i64)),
+        other => Ok(Value::Int(require_table(other, "nrow")?.num_rows() as i64)),
+    }
 }
 
 // ── colnames(table) ─────────────────────────────────────────────────

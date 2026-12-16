@@ -3042,13 +3042,13 @@
       "title": "cor_test",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95).",
-      "body": "# cor_test\n\nTest a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95).\n\n## Signature\n\n```biolang\ncor_test(x, y, options?) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater, for every method), conf_level (0.95), exact (spearman and kendall).",
+      "body": "# cor_test\n\nTest a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater, for every method), conf_level (0.95), exact (spearman and kendall).\n\n## Signature\n\n```biolang\ncor_test(x, y, options?) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "cor_test(x, y, options?) → Record",
       "example": null,
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "cor_test cor_test(x, y, options?) → record stats test a correlation as r's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (fisher z) for pearson. options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95)."
+      "keywords": "cor_test cor_test(x, y, options?) → record stats test a correlation as r's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (fisher z) for pearson. options: method (pearson, spearman, kendall), alternative (two.sided, less, greater, for every method), conf_level (0.95), exact (spearman and kendall)."
     },
     {
       "id": "builtin:cos",
@@ -6178,13 +6178,13 @@
       "title": "glm",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Generalised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: \"poisson\", exposure: \"person_years\"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.",
-      "body": "# glm\n\nGeneralised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: \"poisson\", exposure: \"person_years\"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.\n\n## Signature\n\n```biolang\nglm(formula, table, family_or_options?) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Generalised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: \"poisson\", exposure: \"person_years\"}. Every family returns the same record (terms, coefficients, standard_errors, statistics, p_values, deviance, aic, ...); logistic models add odds ratios and count models rate ratios, with Wald intervals, and gaussian models t intervals for the coefficients (conf_lower, conf_upper) and r_squared.",
+      "body": "# glm\n\nGeneralised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: \"poisson\", exposure: \"person_years\"}. Every family returns the same record (terms, coefficients, standard_errors, statistics, p_values, deviance, aic, ...); logistic models add odds ratios and count models rate ratios, with Wald intervals, and gaussian models t intervals for the coefficients (conf_lower, conf_upper) and r_squared.\n\n## Signature\n\n```biolang\nglm(formula, table, family_or_options?) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "glm(formula, table, family_or_options?) → Record",
       "example": null,
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "glm glm(formula, table, family_or_options?) → record stats generalised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as r reads them. for rates pass {family: \"poisson\", exposure: \"person_years\"}. logistic models report odds ratios and count models rate ratios, with wald intervals."
+      "keywords": "glm glm(formula, table, family_or_options?) → record stats generalised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as r reads them. for rates pass {family: \"poisson\", exposure: \"person_years\"}. every family returns the same record (terms, coefficients, standard_errors, statistics, p_values, deviance, aic, ...); logistic models add odds ratios and count models rate ratios, with wald intervals, and gaussian models t intervals for the coefficients (conf_lower, conf_upper) and r_squared."
     },
     {
       "id": "builtin:glmer",
@@ -8292,13 +8292,13 @@
       "title": "kendall",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.",
-      "body": "# kendall\n\nKendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.\n\n## Signature\n\n```biolang\nkendall(x, y, options?) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Kendall's tau-b rank correlation with its large-sample p-value; {exact: true} gives the exact p-value for fewer than 50 pairs without ties. alternative: two.sided (default), greater or less.",
+      "body": "# kendall\n\nKendall's tau-b rank correlation with its large-sample p-value; {exact: true} gives the exact p-value for fewer than 50 pairs without ties. alternative: two.sided (default), greater or less.\n\n## Signature\n\n```biolang\nkendall(x, y, options?) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "kendall(x, y, options?) → Record",
       "example": null,
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "kendall kendall(x, y, options?) → record stats kendall's tau rank correlation with its p-value. pass {exact: true} for the exact p-value in small samples."
+      "keywords": "kendall kendall(x, y, options?) → record stats kendall's tau-b rank correlation with its large-sample p-value; {exact: true} gives the exact p-value for fewer than 50 pairs without ties. alternative: two.sided (default), greater or less."
     },
     {
       "id": "builtin:keys",
@@ -8488,13 +8488,13 @@
       "title": "kruskal_wallis",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.",
-      "body": "# kruskal_wallis\n\nIndependent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.\n\n## Signature\n\n```biolang\nkruskal_wallis(groups) → Record{h_statistic,p_value,epsilon_squared}\n```\n\n## Example\n\n```biolang\nkruskal_wallis(groups)  # → H, p, tie correction, epsilon²\n```\n\n**Returns:** `Record`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Independent-group Kruskal-Wallis rank-sum test with tie correction; effect size epsilon_squared = H / (n - 1) (Tomczak & Tomczak 2014), and eta_squared_h = (H - k + 1) / (n - k) as rstatix reports it.",
+      "body": "# kruskal_wallis\n\nIndependent-group Kruskal-Wallis rank-sum test with tie correction; effect size epsilon_squared = H / (n - 1) (Tomczak & Tomczak 2014), and eta_squared_h = (H - k + 1) / (n - k) as rstatix reports it.\n\n## Signature\n\n```biolang\nkruskal_wallis(groups) → Record{h_statistic,p_value,epsilon_squared}\n```\n\n## Example\n\n```biolang\nkruskal_wallis(groups)  # → H, p, tie correction, epsilon²\n```\n\n**Returns:** `Record`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "kruskal_wallis(groups) → Record{h_statistic,p_value,epsilon_squared}",
       "example": "kruskal_wallis(groups)  # → H, p, tie correction, epsilon²",
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "kruskal_wallis kruskal_wallis(groups) → record{h_statistic,p_value,epsilon_squared} stats independent-group kruskal-wallis rank-sum test with tie correction and epsilon-squared effect size."
+      "keywords": "kruskal_wallis kruskal_wallis(groups) → record{h_statistic,p_value,epsilon_squared} stats independent-group kruskal-wallis rank-sum test with tie correction; effect size epsilon_squared = h / (n - 1) (tomczak & tomczak 2014), and eta_squared_h = (h - k + 1) / (n - k) as rstatix reports it."
     },
     {
       "id": "builtin:ks_test",
@@ -10182,13 +10182,13 @@
       "title": "ncol",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Number of columns.",
-      "body": "# ncol\n\nNumber of columns.\n\nAlso callable as `ncols`.\n\n## Signature\n\n```biolang\nncol(table) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "ncol(table) → Int",
+      "summary": "Number of columns of a Table, Matrix or SparseMatrix.",
+      "body": "# ncol\n\nNumber of columns of a Table, Matrix or SparseMatrix.\n\nAlso callable as `ncols`.\n\n## Signature\n\n```biolang\nncol(table_or_matrix) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "ncol(table_or_matrix) → Int",
       "example": null,
       "returnType": "Int",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "ncol ncol(table) → int table number of columns."
+      "keywords": "ncol ncol(table_or_matrix) → int table number of columns of a table, matrix or sparsematrix."
     },
     {
       "id": "builtin:ncols",
@@ -10196,13 +10196,13 @@
       "title": "ncols",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Alias of `ncol`. Number of columns.",
-      "body": "# ncols\n\nAlias of `ncol`. Number of columns.\n\n## Signature\n\n```biolang\nncols(table) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "ncols(table) → Int",
+      "summary": "Alias of `ncol`. Number of columns of a Table, Matrix or SparseMatrix.",
+      "body": "# ncols\n\nAlias of `ncol`. Number of columns of a Table, Matrix or SparseMatrix.\n\n## Signature\n\n```biolang\nncols(table_or_matrix) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "ncols(table_or_matrix) → Int",
       "example": null,
       "returnType": "Int",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "ncols ncols(table) → int table alias of `ncol`. number of columns."
+      "keywords": "ncols ncols(table_or_matrix) → int table alias of `ncol`. number of columns of a table, matrix or sparsematrix."
     },
     {
       "id": "builtin:neighbor_joining",
@@ -10574,13 +10574,13 @@
       "title": "normalize_counts",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.",
-      "body": "# normalize_counts\n\nNormalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.\n\n## Signature\n\n```biolang\nnormalize_counts(counts, method, options?) → List\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}, one per gene. A Matrix is read the same way, a row per sample.",
+      "body": "# normalize_counts\n\nNormalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}, one per gene. A Matrix is read the same way, a row per sample.\n\n## Signature\n\n```biolang\nnormalize_counts(counts, method, options?) → List\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "normalize_counts(counts, method, options?) → List",
       "example": null,
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "normalize_counts normalize_counts(counts, method, options?) → list stats normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}."
+      "keywords": "normalize_counts normalize_counts(counts, method, options?) → list stats normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}, one per gene. a matrix is read the same way, a row per sample."
     },
     {
       "id": "builtin:normalize_samples",
@@ -10602,13 +10602,13 @@
       "title": "normalize_sparse",
       "category": "sparse",
       "collection": "Runtime builtins",
-      "summary": "Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6), method 'scale' z-scores each row; only stored non-zero values change.",
-      "body": "# normalize_sparse\n\nNormalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6), method 'scale' z-scores each row; only stored non-zero values change.\n\n## Signature\n\n```biolang\nnormalize_sparse(sparse, method) → SparseMatrix\n```\n\n**Returns:** `SparseMatrix`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6) and changes only the stored non-zero values; method 'scale' z-scores each row over all its columns, zeros included (sample SD, as R's scale()), so the zeros become negative and the result is mostly dense; a row with no spread becomes all zeros.",
+      "body": "# normalize_sparse\n\nNormalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6) and changes only the stored non-zero values; method 'scale' z-scores each row over all its columns, zeros included (sample SD, as R's scale()), so the zeros become negative and the result is mostly dense; a row with no spread becomes all zeros.\n\n## Signature\n\n```biolang\nnormalize_sparse(sparse, method) → SparseMatrix\n```\n\n**Returns:** `SparseMatrix`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "normalize_sparse(sparse, method) → SparseMatrix",
       "example": null,
       "returnType": "SparseMatrix",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "normalize_sparse normalize_sparse(sparse, method) → sparsematrix sparse normalises a sparsematrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6), method 'scale' z-scores each row; only stored non-zero values change."
+      "keywords": "normalize_sparse normalize_sparse(sparse, method) → sparsematrix sparse normalises a sparsematrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6) and changes only the stored non-zero values; method 'scale' z-scores each row over all its columns, zeros included (sample sd, as r's scale()), so the zeros become negative and the result is mostly dense; a row with no spread becomes all zeros."
     },
     {
       "id": "builtin:normalize_total",
@@ -10672,13 +10672,13 @@
       "title": "nrow",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Number of rows.",
-      "body": "# nrow\n\nNumber of rows.\n\n## Signature\n\n```biolang\nnrow(table) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "nrow(table) → Int",
+      "summary": "Number of rows of a Table, Matrix or SparseMatrix. A Matrix row is m[i], counted from 0 as lists are.",
+      "body": "# nrow\n\nNumber of rows of a Table, Matrix or SparseMatrix. A Matrix row is m[i], counted from 0 as lists are.\n\n## Signature\n\n```biolang\nnrow(table_or_matrix) → Int\n```\n\n**Returns:** `Int`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "nrow(table_or_matrix) → Int",
       "example": null,
       "returnType": "Int",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "nrow nrow(table) → int table number of rows."
+      "keywords": "nrow nrow(table_or_matrix) → int table number of rows of a table, matrix or sparsematrix. a matrix row is m[i], counted from 0 as lists are."
     },
     {
       "id": "builtin:nucleosome_fractions",
@@ -11890,13 +11890,13 @@
       "title": "power_cluster",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.",
-      "body": "# power_cluster\n\nCluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.\n\n## Signature\n\n```biolang\npower_cluster(delta, sd, cluster_size, icc, options) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** exact, minimum 5, maximum 5",
+      "summary": "Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect 1 + (m - 1) icc. Below 30 clusters the normal-formula answer is refined with t quantiles on 2(n - 1) degrees of freedom, as n4means does, so it is larger than the normal formula alone; pass {clusters: ...} for the power.",
+      "body": "# power_cluster\n\nCluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect 1 + (m - 1) icc. Below 30 clusters the normal-formula answer is refined with t quantiles on 2(n - 1) degrees of freedom, as n4means does, so it is larger than the normal formula alone; pass {clusters: ...} for the power.\n\n## Signature\n\n```biolang\npower_cluster(delta, sd, cluster_size, icc, options) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** exact, minimum 5, maximum 5",
       "signature": "power_cluster(delta, sd, cluster_size, icc, options) → Record",
       "example": null,
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "power_cluster power_cluster(delta, sd, cluster_size, icc, options) → record stats cluster randomised trial comparing means, as crtsize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power."
+      "keywords": "power_cluster power_cluster(delta, sd, cluster_size, icc, options) → record stats cluster randomised trial comparing means, as crtsize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect 1 + (m - 1) icc. below 30 clusters the normal-formula answer is refined with t quantiles on 2(n - 1) degrees of freedom, as n4means does, so it is larger than the normal formula alone; pass {clusters: ...} for the power."
     },
     {
       "id": "builtin:power_prop_test",
@@ -12632,13 +12632,13 @@
       "title": "quantile_norm",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.",
-      "body": "# quantile_norm\n\nQuantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.\n\n## Signature\n\n```biolang\nquantile_norm(matrix) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Quantile normalisation: give every sample the same distribution of values, the mean across samples at each rank (as limma's normalizeQuantiles; ties share the mean of their ranks' values). Columns are samples, rows are genes or other features, in a list of rows, a Matrix or a Table.",
+      "body": "# quantile_norm\n\nQuantile normalisation: give every sample the same distribution of values, the mean across samples at each rank (as limma's normalizeQuantiles; ties share the mean of their ranks' values). Columns are samples, rows are genes or other features, in a list of rows, a Matrix or a Table.\n\n## Signature\n\n```biolang\nquantile_norm(matrix) → List\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "quantile_norm(matrix) → List",
       "example": null,
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "quantile_norm quantile_norm(matrix) → list stats quantile normalisation: give every sample the same distribution of values. columns are samples, rows are genes or other features."
+      "keywords": "quantile_norm quantile_norm(matrix) → list stats quantile normalisation: give every sample the same distribution of values, the mean across samples at each rank (as limma's normalizequantiles; ties share the mean of their ranks' values). columns are samples, rows are genes or other features, in a list of rows, a matrix or a table."
     },
     {
       "id": "builtin:quantile_normalize",
@@ -15376,13 +15376,13 @@
       "title": "spearman",
       "category": "stats",
       "collection": "Runtime builtins",
-      "summary": "Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.",
-      "body": "# spearman\n\nSpearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.\n\n## Signature\n\n```biolang\nspearman(x, y, options?) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
+      "summary": "Spearman rank correlation with its p-value: exact (every permutation) for up to 9 pairs without ties, as R's cor.test, otherwise the t approximation; {exact: true} gives R's exact or Edgeworth p-value up to 1290 pairs, {exact: false} the t approximation. alternative: two.sided (default), greater or less.",
+      "body": "# spearman\n\nSpearman rank correlation with its p-value: exact (every permutation) for up to 9 pairs without ties, as R's cor.test, otherwise the t approximation; {exact: true} gives R's exact or Edgeworth p-value up to 1290 pairs, {exact: false} the t approximation. alternative: two.sided (default), greater or less.\n\n## Signature\n\n```biolang\nspearman(x, y, options?) → Record\n```\n\n**Returns:** `Record`\n\n**Arity:** range, minimum 2, maximum 3",
       "signature": "spearman(x, y, options?) → Record",
       "example": null,
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "spearman spearman(x, y, options?) → record stats spearman rank correlation with its p-value. pass {exact: true} for the exact p-value in small samples."
+      "keywords": "spearman spearman(x, y, options?) → record stats spearman rank correlation with its p-value: exact (every permutation) for up to 9 pairs without ties, as r's cor.test, otherwise the t approximation; {exact: true} gives r's exact or edgeworth p-value up to 1290 pairs, {exact: false} the t approximation. alternative: two.sided (default), greater or less."
     },
     {
       "id": "builtin:spectrum_convolution",
@@ -16483,9 +16483,9 @@
       "category": "stats",
       "collection": "Runtime builtins",
       "summary": "For a numeric list returns count, min, median, mean, max and sample SD; for a table returns one row per column with column, type, non-nil count, min, max and mean.",
-      "body": "# summary\n\nFor a numeric list returns count, min, median, mean, max and sample SD; for a table returns one row per column with column, type, non-nil count, min, max and mean.\n\n## Signature\n\n```biolang\nsummary(list_or_table) → Record{count, min, median, mean, max, sd}|Table\n```\n\n## Example\n\n```biolang\n[1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}\n```\n\n**Returns:** `Record|Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "body": "# summary\n\nFor a numeric list returns count, min, median, mean, max and sample SD; for a table returns one row per column with column, type, non-nil count, min, max and mean.\n\n## Signature\n\n```biolang\nsummary(list_or_table) → Record{count, min, median, mean, max, sd}|Table\n```\n\n## Example\n\n```biolang\n[1,2,3,4,5] |> summary()  # → {count: 5, max: 5.0, mean: 3.0, median: 3.0, min: 1.0, sd: 1.581} (quantile(xs, 0.25) for a quartile)\n```\n\n**Returns:** `Record|Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "summary(list_or_table) → Record{count, min, median, mean, max, sd}|Table",
-      "example": "[1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}",
+      "example": "[1,2,3,4,5] |> summary()  # → {count: 5, max: 5.0, mean: 3.0, median: 3.0, min: 1.0, sd: 1.581} (quantile(xs, 0.25) for a quartile)",
       "returnType": "Record|Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "summary summary(list_or_table) → record{count, min, median, mean, max, sd}|table stats for a numeric list returns count, min, median, mean, max and sample sd; for a table returns one row per column with column, type, non-nil count, min, max and mean."

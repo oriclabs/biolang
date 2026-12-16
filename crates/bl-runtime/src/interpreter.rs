@@ -3224,6 +3224,17 @@ impl Interpreter {
                 Some(row) => Ok(Value::Record((t.row_to_record(row)).into())),
                 None => Err(out_of_bounds(*i, t.num_rows(), "row ", expr.span)),
             },
+            // A matrix row, counted from 0 as lists and mat_col() count.
+            (Value::Matrix(m), Value::Int(i)) => match index_in(*i, m.nrow) {
+                Some(row) => Ok(Value::List(
+                    m.row(row)
+                        .into_iter()
+                        .map(Value::Float)
+                        .collect::<Vec<_>>()
+                        .into(),
+                )),
+                None => Err(out_of_bounds(*i, m.nrow, "row ", expr.span)),
+            },
             (Value::Table(t), Value::Str(col_name)) => match t.col_index(col_name) {
                 Some(ci) => Ok(Value::List(
                     t.rows

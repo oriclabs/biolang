@@ -950,7 +950,7 @@ fn hyndman_fan_quantile(sorted: &[f64], p: f64, kind: u8) -> f64 {
 /// with its test, as R's `cor.test`. Pearson's (the default) gives the t
 /// statistic on n - 2 degrees of freedom and a Fisher-z confidence interval;
 /// `method: "spearman"` and `"kendall"` give the same record as `spearman()`
-/// and `kendall()`, which test two-sided only.
+/// and `kendall()`, with the same `alternative`.
 fn builtin_cor_test(args: Vec<Value>) -> Result<Value> {
     let options = inference_options(
         &args,
@@ -987,19 +987,12 @@ fn builtin_cor_test(args: Vec<Value>) -> Result<Value> {
         &["two.sided", "less", "greater"],
     )?;
     if method != "pearson" {
-        if alternative != "two.sided" {
-            return Err(BioLangError::runtime(
-                ErrorKind::TypeError,
-                format!("cor_test(): method \"{method}\" tests two-sided only"),
-                None,
-            ));
-        }
-        let mut forwarded = vec![args[0].clone(), args[1].clone()];
+        let mut o = RecordMap::new();
         if let Some(exact) = options.and_then(|o| o.get("exact")) {
-            let mut o = RecordMap::new();
             o.insert("exact".into(), exact.clone());
-            forwarded.push(Value::Record(o.into()));
         }
+        o.insert("alternative".into(), Value::Str(alternative.clone()));
+        let forwarded = vec![args[0].clone(), args[1].clone(), Value::Record(o.into())];
         let result = if method == "spearman" {
             builtin_spearman(forwarded)?
         } else {
@@ -2300,6 +2293,7 @@ fn builtin_kruskal_wallis(args: Vec<Value>) -> Result<Value> {
         ("group_rank_sums", float_values(&res.group_ranks)),
         ("tie_correction", Value::Float(res.tie_correction)),
         ("epsilon_squared", Value::Float(res.epsilon_squared)),
+        ("eta_squared_h", Value::Float(res.eta_squared_h)),
         ("effect_size", Value::Float(res.epsilon_squared)),
         ("effect_size_name", Value::Str("epsilon_squared".into())),
     ]))
@@ -3229,29 +3223,95 @@ fn builtin_ks_test(args: Vec<Value>) -> Result<Value> {
 
 /// Whether a rank correlation was asked for its exact p-value: a third
 /// argument of `{exact: true}`. The large-sample p-value is the default.
-fn wants_exact(args: &[Value], func: &str) -> Result<bool> {
-    match args.get(2) {
-        None | Some(Value::Nil) => Ok(false),
-        Some(Value::Record(options)) => Ok(matches!(options.get("exact"), Some(Value::Bool(true)))),
-        Some(other) => Err(BioLangError::type_error(
-            format!(
-                "{func}() options must be a Record such as {{exact: true}}, got {}",
-                other.type_of()
-            ),
+/// The `{exact, alternative}` options of `spearman()` and `kendall()`:
+/// `exact` is None when not given, and `alternative` is "two.sided",
+/// "greater" or "less".
+fn rank_correlation_options(args: &[Value], func: &str) -> Result<(Option<bool>, String)> {
+    let options = match args.get(2) {
+        None | Some(Value::Nil) => return Ok((None, "two.sided".into())),
+        Some(Value::Record(options) | Value::Map(options)) => options,
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "{func}() options must be a Record such as {{exact: true}}, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    };
+    if let Some(key) = options
+        .keys()
+        .find(|key| !matches!(key.as_str(), "exact" | "alternative"))
+    {
+        return Err(BioLangError::type_error(
+            format!("{func}() has no option '{key}'; options are exact and alternative"),
             None,
-        )),
+        ));
     }
+    let exact = match options.get("exact") {
+        None | Some(Value::Nil) => None,
+        Some(Value::Bool(exact)) => Some(*exact),
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!("{func}() exact must be true or false, got {other}"),
+                None,
+            ))
+        }
+    };
+    let alternative = match options.get("alternative") {
+        None | Some(Value::Nil) => "two.sided".to_string(),
+        Some(Value::Str(text)) => match text.as_str() {
+            "two_sided" | "two-sided" | "two.sided" => "two.sided".to_string(),
+            _ => text.clone(),
+        },
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "{func}() alternative must be a Str, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    };
+    crate::options::one_of(
+        func,
+        "alternative",
+        &alternative,
+        &["two.sided", "less", "greater"],
+    )?;
+    Ok((exact, alternative))
 }
 
+/// Whether a sample has a repeated value.
+fn has_repeats(values: &[f64]) -> bool {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    sorted.windows(2).any(|pair| pair[0] == pair[1])
+}
+
+/// Spearman's rho. The p-value is exact (every permutation counted) for at
+/// most 9 pairs without ties unless `{exact: false}`, as R's cor.test gives
+/// it; otherwise the t approximation on n - 2 degrees of freedom, or with
+/// `{exact: true}` R's exact/Edgeworth p-value up to 1290 pairs.
 fn builtin_spearman(args: Vec<Value>) -> Result<Value> {
     let x = require_known_list(&args[0], "spearman")?;
     let y = require_known_list(&args[1], "spearman")?;
     let mut res = bl_core::bio_core::stats_ops::correlation(&x, &y, "spearman")
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
-    let exact = wants_exact(&args, "spearman")?;
+    let (exact, alternative) = rank_correlation_options(&args, "spearman")?;
+    let exact = exact.unwrap_or(x.len() <= 9 && !has_repeats(&x) && !has_repeats(&y));
     if exact {
-        res.p_value = bl_core::bio_core::stats_ops::spearman_exact_p_value(&x, &y)
-            .map_err(|e| BioLangError::type_error(format!("spearman(): {e}"), None))?;
+        res.p_value =
+            bl_core::bio_core::stats_ops::spearman_exact_p_value_alternative(&x, &y, &alternative)
+                .map_err(|e| BioLangError::type_error(format!("spearman(): {e}"), None))?;
+    } else if alternative != "two.sided" {
+        let df = res.n as f64 - 2.0;
+        let rho = res.correlation;
+        let t = rho * (df / (1.0 - rho * rho)).sqrt();
+        let t = if alternative == "less" { -t } else { t };
+        res.p_value = bl_core::bio_core::stats_ops::students_t_sf(t, df);
     }
     Ok(make_record(vec![
         ("coefficient", Value::Float(res.correlation)),
@@ -3262,6 +3322,7 @@ fn builtin_spearman(args: Vec<Value>) -> Result<Value> {
             "p_value_method",
             Value::Str(if exact { "exact" } else { "large_sample" }.into()),
         ),
+        ("alternative", Value::Str(alternative)),
         ("n", Value::Int(res.n as i64)),
     ]))
 }
@@ -3269,12 +3330,14 @@ fn builtin_spearman(args: Vec<Value>) -> Result<Value> {
 fn builtin_kendall(args: Vec<Value>) -> Result<Value> {
     let x = require_known_list(&args[0], "kendall")?;
     let y = require_known_list(&args[1], "kendall")?;
-    let mut res = bl_core::bio_core::stats_ops::kendall_tau(&x, &y)
+    let (exact, alternative) = rank_correlation_options(&args, "kendall")?;
+    let mut res = bl_core::bio_core::stats_ops::kendall_tau_alternative(&x, &y, &alternative)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
-    let exact = wants_exact(&args, "kendall")?;
+    let exact = exact.unwrap_or(false);
     if exact {
-        res.p_value = bl_core::bio_core::stats_ops::kendall_exact_p_value(&x, &y)
-            .map_err(|e| BioLangError::type_error(format!("kendall(): {e}"), None))?;
+        res.p_value =
+            bl_core::bio_core::stats_ops::kendall_exact_p_value_alternative(&x, &y, &alternative)
+                .map_err(|e| BioLangError::type_error(format!("kendall(): {e}"), None))?;
     }
     Ok(make_record(vec![
         (
@@ -3285,6 +3348,7 @@ fn builtin_kendall(args: Vec<Value>) -> Result<Value> {
         ("statistic", Value::Float(res.correlation)),
         ("pvalue", Value::Float(res.p_value)),
         ("p_value", Value::Float(res.p_value)),
+        ("alternative", Value::Str(alternative)),
         ("n", Value::Int(res.n as i64)),
     ]))
 }
@@ -3845,8 +3909,17 @@ fn builtin_glm(args: Vec<Value>) -> Result<Value> {
                 "glm(): exposure and offset are for count models, not the gaussian family".into(),
             ));
         }
-        // lm() reads the same columns and applies the same missing-value rule.
-        return linear_model(&args, references.as_ref(), "glm");
+        // The same record as the other families, so code written for one
+        // reads the other; lm() gives the least-squares record.
+        return glm_model(
+            table,
+            &response_col,
+            &terms,
+            None,
+            references.as_ref(),
+            crate::glm_fit::Family::Gaussian,
+            conf_level,
+        );
     }
     let model_family = match family.as_str() {
         "binomial" | "logistic" => Some(crate::glm_fit::Family::Binomial),
@@ -3954,16 +4027,12 @@ fn glm_model(
     )
     .map_err(|message| bad(format!("glm(): {message}")))?;
     let optional = |value: Option<f64>| value.map_or(Value::Nil, Value::Float);
-    let ratio = if family == crate::glm_fit::Family::Binomial {
-        "odds_ratio"
-    } else {
-        "rate_ratio"
+    let ratio_names = match family {
+        crate::glm_fit::Family::Binomial => ["odds_ratios", "odds_ratio_lower", "odds_ratio_upper"],
+        // Nothing is exponentiated: the interval is for the coefficients.
+        crate::glm_fit::Family::Gaussian => ["", "conf_lower", "conf_upper"],
+        _ => ["rate_ratios", "rate_ratio_lower", "rate_ratio_upper"],
     };
-    let ratio_names = [
-        format!("{ratio}s"),
-        format!("{ratio}_lower"),
-        format!("{ratio}_upper"),
-    ];
     let [rows_used, rows_dropped] = row_counts(design.y.len(), design.dropped);
     let warnings = fit
         .warnings
@@ -3979,18 +4048,9 @@ fn glm_model(
         ),
         ("statistics", float_list(fit.statistics.iter().copied())),
         ("p_values", float_list(fit.p_values.iter().copied())),
-        (
-            ratio_names[0].as_str(),
-            float_list(fit.ratios.iter().copied()),
-        ),
-        (
-            ratio_names[1].as_str(),
-            float_list(fit.ratio_lower.iter().copied()),
-        ),
-        (
-            ratio_names[2].as_str(),
-            float_list(fit.ratio_upper.iter().copied()),
-        ),
+        (ratio_names[0], float_list(fit.ratios.iter().copied())),
+        (ratio_names[1], float_list(fit.ratio_lower.iter().copied())),
+        (ratio_names[2], float_list(fit.ratio_upper.iter().copied())),
         ("conf_level", Value::Float(conf_level)),
         ("deviance", Value::Float(fit.deviance)),
         ("null_deviance", Value::Float(fit.null_deviance)),
@@ -4006,6 +4066,12 @@ fn glm_model(
         rows_used,
         rows_dropped,
     ];
+    if family == crate::glm_fit::Family::Gaussian {
+        fields.retain(|(name, _)| !name.is_empty());
+        // R's summary.lm figures, which a normal model also has.
+        let r_squared = 1.0 - fit.deviance / fit.null_deviance;
+        fields.push(("r_squared", Value::Float(r_squared)));
+    }
     if let Some((theta, theta_se)) = fit.theta {
         fields.push(("theta", Value::Float(theta)));
         fields.push(("theta_se", Value::Float(theta_se)));
@@ -6115,8 +6181,14 @@ fn builtin_log_rank_test(args: Vec<Value>) -> Result<Value> {
 }
 
 fn builtin_quantile_norm(args: Vec<Value>) -> Result<Value> {
-    // Extract matrix: rows=samples, cols=genes
+    // Rows are genes (features) and columns samples, the layout of a count
+    // matrix: every column is given the same distribution, the mean across
+    // samples of the values at each rank (limma's normalizeQuantiles,
+    // preprocessCore's normalize.quantiles; tied values share the mean of
+    // their ranks' targets). normalize_counts(..., "quantile") turns its
+    // sample rows into columns before calling this.
     let matrix: Vec<Vec<f64>> = match &args[0] {
+        Value::Matrix(m) => (0..m.nrow).map(|i| m.row(i)).collect(),
         Value::Table(t) => t
             .rows
             .iter()
@@ -6139,7 +6211,7 @@ fn builtin_quantile_norm(args: Vec<Value>) -> Result<Value> {
         other => {
             return Err(BioLangError::type_error(
                 format!(
-                    "quantile_norm() requires Table or List of Lists, got {}",
+                    "quantile_norm() requires Table, Matrix or List of Lists, got {}",
                     other.type_of()
                 ),
                 None,
@@ -7038,8 +7110,12 @@ fn require_matrix_from_value(val: &Value, func: &str) -> Result<Vec<Vec<f64>>> {
             .iter()
             .map(|row| row.iter().map(|v| matrix_cell(v, func)).collect())
             .collect(),
-        _ => Err(BioLangError::type_error(
-            format!("{func}() requires List<List> or Table"),
+        Value::Matrix(m) => Ok((0..m.nrow).map(|i| m.row(i)).collect()),
+        other => Err(BioLangError::type_error(
+            format!(
+                "{func}() requires List<List>, Matrix or Table, got {}",
+                other.type_of()
+            ),
             None,
         )),
     }

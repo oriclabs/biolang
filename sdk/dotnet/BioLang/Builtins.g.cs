@@ -2127,7 +2127,7 @@ public sealed partial class Session
     public JsonNode? CorMatrix(JsonNode? matrix) =>
         InvokeBuiltin("cor_matrix", 1, [matrix]);
 
-    /// <summary>Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95).</summary>
+    /// <summary>Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater, for every method), conf_level (0.95), exact (spearman and kendall).</summary>
     /// <remarks>
     /// <para>BioLang: <c>cor_test(x, y, options?) → Record</c></para>
     /// </remarks>
@@ -4593,7 +4593,7 @@ public sealed partial class Session
     public string Glimpse(JsonNode? table) =>
         ReturnType.Str("glimpse", InvokeBuiltin("glimpse", 1, [table]));
 
-    /// <summary>Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.</summary>
+    /// <summary>Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Every family returns the same record (terms, coefficients, standard_errors, statistics, p_values, deviance, aic, ...); logistic models add odds ratios and count models rate ratios, with Wald intervals, and gaussian models t intervals for the coefficients (conf_lower, conf_upper) and r_squared.</summary>
     /// <remarks>
     /// <para>BioLang: <c>glm(formula, table, family_or_options?) → Record</c></para>
     /// </remarks>
@@ -6218,7 +6218,7 @@ public sealed partial class Session
     public JsonArray KeggLink(JsonNode? targetDb, JsonNode? source) =>
         ReturnType.List("kegg_link", InvokeBuiltin("kegg_link", 2, [targetDb, source]));
 
-    /// <summary>Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.</summary>
+    /// <summary>Kendall's tau-b rank correlation with its large-sample p-value; {exact: true} gives the exact p-value for fewer than 50 pairs without ties. alternative: two.sided (default), greater or less.</summary>
     /// <remarks>
     /// <para>BioLang: <c>kendall(x, y, options?) → Record</c></para>
     /// </remarks>
@@ -6375,7 +6375,7 @@ public sealed partial class Session
     public JsonArray KnnGraph(JsonNode? embedding, JsonNode? k = null) =>
         ReturnType.List("knn_graph", InvokeBuiltin("knn_graph", 1, [embedding, k]));
 
-    /// <summary>Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.</summary>
+    /// <summary>Independent-group Kruskal-Wallis rank-sum test with tie correction; effect size epsilon_squared = H / (n - 1) (Tomczak &amp; Tomczak 2014), and eta_squared_h = (H - k + 1) / (n - k) as rstatix reports it.</summary>
     /// <remarks>
     /// <para>BioLang: <c>kruskal_wallis(groups) → Record{h_statistic,p_value,epsilon_squared}</c></para>
     /// <code>
@@ -7731,25 +7731,25 @@ public sealed partial class Session
     public JsonArray NcbiSummary(JsonNode? ids, JsonNode? db) =>
         ReturnType.List("ncbi_summary", InvokeBuiltin("ncbi_summary", 2, [ids, db]));
 
-    /// <summary>Number of columns.</summary>
+    /// <summary>Number of columns of a Table, Matrix or SparseMatrix.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ncol(table) → Int</c></para>
+    /// <para>BioLang: <c>ncol(table_or_matrix) → Int</c></para>
     /// </remarks>
-    /// <param name="table">Required.</param>
+    /// <param name="tableOrMatrix">Required.</param>
     /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public long Ncol(JsonNode? table) =>
-        ReturnType.Int("ncol", InvokeBuiltin("ncol", 1, [table]));
+    public long Ncol(JsonNode? tableOrMatrix) =>
+        ReturnType.Int("ncol", InvokeBuiltin("ncol", 1, [tableOrMatrix]));
 
-    /// <summary>Alias of `ncol`. Number of columns.</summary>
+    /// <summary>Alias of `ncol`. Number of columns of a Table, Matrix or SparseMatrix.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ncols(table) → Int</c></para>
+    /// <para>BioLang: <c>ncols(table_or_matrix) → Int</c></para>
     /// </remarks>
-    /// <param name="table">Required.</param>
+    /// <param name="tableOrMatrix">Required.</param>
     /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public long Ncols(JsonNode? table) =>
-        ReturnType.Int("ncols", InvokeBuiltin("ncols", 1, [table]));
+    public long Ncols(JsonNode? tableOrMatrix) =>
+        ReturnType.Int("ncols", InvokeBuiltin("ncols", 1, [tableOrMatrix]));
 
     /// <summary>Builds a neighbor-joining tree from an alignment (msa or read_alignment result, a read_fasta table, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0.</summary>
     /// <remarks>
@@ -8029,7 +8029,7 @@ public sealed partial class Session
     public JsonNode? NormalizeChrom(JsonNode? name) =>
         InvokeBuiltin("normalize_chrom", 1, [name]);
 
-    /// <summary>Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.</summary>
+    /// <summary>Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}, one per gene. A Matrix is read the same way, a row per sample.</summary>
     /// <remarks>
     /// <para>BioLang: <c>normalize_counts(counts, method, options?) → List</c></para>
     /// </remarks>
@@ -8052,7 +8052,7 @@ public sealed partial class Session
     public Table NormalizeSamples(JsonNode? features, JsonNode? method = null) =>
         ReturnType.Table("normalize_samples", InvokeBuiltin("normalize_samples", 1, [features, method]));
 
-    /// <summary>Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6), method 'scale' z-scores each row; only stored non-zero values change.</summary>
+    /// <summary>Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6) and changes only the stored non-zero values; method 'scale' z-scores each row over all its columns, zeros included (sample SD, as R's scale()), so the zeros become negative and the result is mostly dense; a row with no spread becomes all zeros.</summary>
     /// <remarks>
     /// <para>BioLang: <c>normalize_sparse(sparse, method) → SparseMatrix</c></para>
     /// </remarks>
@@ -8106,15 +8106,15 @@ public sealed partial class Session
     public string Now() =>
         ReturnType.Str("now", InvokeBuiltin("now", 0, []));
 
-    /// <summary>Number of rows.</summary>
+    /// <summary>Number of rows of a Table, Matrix or SparseMatrix. A Matrix row is m[i], counted from 0 as lists are.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>nrow(table) → Int</c></para>
+    /// <para>BioLang: <c>nrow(table_or_matrix) → Int</c></para>
     /// </remarks>
-    /// <param name="table">Required.</param>
+    /// <param name="tableOrMatrix">Required.</param>
     /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public long Nrow(JsonNode? table) =>
-        ReturnType.Int("nrow", InvokeBuiltin("nrow", 1, [table]));
+    public long Nrow(JsonNode? tableOrMatrix) =>
+        ReturnType.Int("nrow", InvokeBuiltin("nrow", 1, [tableOrMatrix]));
 
     /// <summary>Returns the fraction of fragment lengths in each class: sub_nfr (&lt;100 bp), nfr (100-149), mono (150-299), di (300-499), tri (500-749) and higher (750 and up).</summary>
     /// <remarks>
@@ -9091,7 +9091,7 @@ public sealed partial class Session
     public JsonObject PowerAnova(JsonNode? k, JsonNode? f, JsonNode? options) =>
         ReturnType.Record("power_anova", InvokeBuiltin("power_anova", 3, [k, f, options]));
 
-    /// <summary>Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.</summary>
+    /// <summary>Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect 1 + (m - 1) icc. Below 30 clusters the normal-formula answer is refined with t quantiles on 2(n - 1) degrees of freedom, as n4means does, so it is larger than the normal formula alone; pass {clusters: ...} for the power.</summary>
     /// <remarks>
     /// <para>BioLang: <c>power_cluster(delta, sd, cluster_size, icc, options) → Record</c></para>
     /// </remarks>
@@ -9687,7 +9687,7 @@ public sealed partial class Session
     public JsonNode? Quantile(JsonNode? values, JsonNode? q, JsonNode? options = null) =>
         InvokeBuiltin("quantile", 2, [values, q, options]);
 
-    /// <summary>Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.</summary>
+    /// <summary>Quantile normalisation: give every sample the same distribution of values, the mean across samples at each rank (as limma's normalizeQuantiles; ties share the mean of their ranks' values). Columns are samples, rows are genes or other features, in a list of rows, a Matrix or a Table.</summary>
     /// <remarks>
     /// <para>BioLang: <c>quantile_norm(matrix) → List</c></para>
     /// </remarks>
@@ -11886,7 +11886,7 @@ public sealed partial class Session
     public Table SpatialNeighbors(JsonNode? coords, JsonNode? k = null) =>
         ReturnType.Table("spatial_neighbors", InvokeBuiltin("spatial_neighbors", 1, [coords, k]));
 
-    /// <summary>Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.</summary>
+    /// <summary>Spearman rank correlation with its p-value: exact (every permutation) for up to 9 pairs without ties, as R's cor.test, otherwise the t approximation; {exact: true} gives R's exact or Edgeworth p-value up to 1290 pairs, {exact: false} the t approximation. alternative: two.sided (default), greater or less.</summary>
     /// <remarks>
     /// <para>BioLang: <c>spearman(x, y, options?) → Record</c></para>
     /// </remarks>
@@ -12895,7 +12895,7 @@ public sealed partial class Session
     /// <remarks>
     /// <para>BioLang: <c>summary(list_or_table) → Record{count, min, median, mean, max, sd}|Table</c></para>
     /// <code>
-    /// [1,2,3,4,5] |&gt; summary()  # → {min, q1, median, mean, q3, max}
+    /// [1,2,3,4,5] |&gt; summary()  # → {count: 5, max: 5.0, mean: 3.0, median: 3.0, min: 1.0, sd: 1.581} (quantile(xs, 0.25) for a quartile)
     /// </code>
     /// </remarks>
     /// <param name="listOrTable">Required.</param>

@@ -1878,7 +1878,7 @@ func (s *Session) CorMatrix(matrix any) (any, error) {
 	return s.Call("cor_matrix", matrix)
 }
 
-// CorTest calls the BioLang builtin cor_test. Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95).
+// CorTest calls the BioLang builtin cor_test. Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater, for every method), conf_level (0.95), exact (spearman and kendall).
 //
 //	cor_test(x, y, options?) → Record
 //
@@ -4048,7 +4048,7 @@ func (s *Session) Glimpse(table any) (string, error) {
 	return asStr("glimpse")(s.Call("glimpse", table))
 }
 
-// Glm calls the BioLang builtin glm. Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.
+// Glm calls the BioLang builtin glm. Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Every family returns the same record (terms, coefficients, standard_errors, statistics, p_values, deviance, aic, ...); logistic models add odds ratios and count models rate ratios, with Wald intervals, and gaussian models t intervals for the coefficients (conf_lower, conf_upper) and r_squared.
 //
 //	glm(formula, table, family_or_options?) → Record
 //
@@ -5479,7 +5479,7 @@ func (s *Session) KeggLink(targetDb any, source any) ([]any, error) {
 	return asList("kegg_link")(s.Call("kegg_link", targetDb, source))
 }
 
-// Kendall calls the BioLang builtin kendall. Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.
+// Kendall calls the BioLang builtin kendall. Kendall's tau-b rank correlation with its large-sample p-value; {exact: true} gives the exact p-value for fewer than 50 pairs without ties. alternative: two.sided (default), greater or less.
 //
 //	kendall(x, y, options?) → Record
 //
@@ -5617,7 +5617,7 @@ func (s *Session) KnnGraph(embedding any, k ...any) ([]any, error) {
 	return asList("knn_graph")(s.Call("knn_graph", append([]any{embedding}, k...)...))
 }
 
-// KruskalWallis calls the BioLang builtin kruskal_wallis. Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.
+// KruskalWallis calls the BioLang builtin kruskal_wallis. Independent-group Kruskal-Wallis rank-sum test with tie correction; effect size epsilon_squared = H / (n - 1) (Tomczak & Tomczak 2014), and eta_squared_h = (H - k + 1) / (n - k) as rstatix reports it.
 //
 //	kruskal_wallis(groups) → Record{h_statistic,p_value,epsilon_squared}
 //
@@ -6817,22 +6817,22 @@ func (s *Session) NcbiSummary(ids any, db any) ([]any, error) {
 	return asList("ncbi_summary")(s.Call("ncbi_summary", ids, db))
 }
 
-// Ncol calls the BioLang builtin ncol. Number of columns.
+// Ncol calls the BioLang builtin ncol. Number of columns of a Table, Matrix or SparseMatrix.
 //
-//	ncol(table) → Int
+//	ncol(table_or_matrix) → Int
 //
 // Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) Ncol(table any) (int64, error) {
-	return asInt("ncol")(s.Call("ncol", table))
+func (s *Session) Ncol(tableOrMatrix any) (int64, error) {
+	return asInt("ncol")(s.Call("ncol", tableOrMatrix))
 }
 
-// Ncols calls the BioLang builtin ncols. Alias of `ncol`. Number of columns.
+// Ncols calls the BioLang builtin ncols. Alias of `ncol`. Number of columns of a Table, Matrix or SparseMatrix.
 //
-//	ncols(table) → Int
+//	ncols(table_or_matrix) → Int
 //
 // Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) Ncols(table any) (int64, error) {
-	return asInt("ncols")(s.Call("ncols", table))
+func (s *Session) Ncols(tableOrMatrix any) (int64, error) {
+	return asInt("ncols")(s.Call("ncols", tableOrMatrix))
 }
 
 // NeighborJoining calls the BioLang builtin neighbor_joining. Builds a neighbor-joining tree from an alignment (msa or read_alignment result, a read_fasta table, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0.
@@ -7081,7 +7081,7 @@ func (s *Session) NormalizeChrom(name any) (any, error) {
 	return s.Call("normalize_chrom", name)
 }
 
-// NormalizeCounts calls the BioLang builtin normalize_counts. Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.
+// NormalizeCounts calls the BioLang builtin normalize_counts. Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}, one per gene. A Matrix is read the same way, a row per sample.
 //
 //	normalize_counts(counts, method, options?) → List
 //
@@ -7103,7 +7103,7 @@ func (s *Session) NormalizeSamples(features any, method ...any) (Table, error) {
 	return asTable("normalize_samples")(s.Call("normalize_samples", append([]any{features}, method...)...))
 }
 
-// NormalizeSparse calls the BioLang builtin normalize_sparse. Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6), method 'scale' z-scores each row; only stored non-zero values change.
+// NormalizeSparse calls the BioLang builtin normalize_sparse. Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6) and changes only the stored non-zero values; method 'scale' z-scores each row over all its columns, zeros included (sample SD, as R's scale()), so the zeros become negative and the result is mostly dense; a row with no spread becomes all zeros.
 //
 //	normalize_sparse(sparse, method) → SparseMatrix
 func (s *Session) NormalizeSparse(sparse any, method any) (any, error) {
@@ -7152,13 +7152,13 @@ func (s *Session) Now() (string, error) {
 	return asStr("now")(s.Call("now"))
 }
 
-// Nrow calls the BioLang builtin nrow. Number of rows.
+// Nrow calls the BioLang builtin nrow. Number of rows of a Table, Matrix or SparseMatrix. A Matrix row is m[i], counted from 0 as lists are.
 //
-//	nrow(table) → Int
+//	nrow(table_or_matrix) → Int
 //
 // Returns the BioLang Int as int64. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) Nrow(table any) (int64, error) {
-	return asInt("nrow")(s.Call("nrow", table))
+func (s *Session) Nrow(tableOrMatrix any) (int64, error) {
+	return asInt("nrow")(s.Call("nrow", tableOrMatrix))
 }
 
 // NucleosomeFractions calls the BioLang builtin nucleosome_fractions. Returns the fraction of fragment lengths in each class: sub_nfr (<100 bp), nfr (100-149), mono (150-299), di (300-499), tri (500-749) and higher (750 and up).
@@ -8019,7 +8019,7 @@ func (s *Session) PowerAnova(k any, f any, options any) (map[string]any, error) 
 	return asRecord("power_anova")(s.Call("power_anova", k, f, options))
 }
 
-// PowerCluster calls the BioLang builtin power_cluster. Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.
+// PowerCluster calls the BioLang builtin power_cluster. Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect 1 + (m - 1) icc. Below 30 clusters the normal-formula answer is refined with t quantiles on 2(n - 1) degrees of freedom, as n4means does, so it is larger than the normal formula alone; pass {clusters: ...} for the power.
 //
 //	power_cluster(delta, sd, cluster_size, icc, options) → Record
 //
@@ -8537,7 +8537,7 @@ func (s *Session) Quantile(values any, q any, options ...any) (any, error) {
 	return s.Call("quantile", append([]any{values, q}, options...)...)
 }
 
-// QuantileNorm calls the BioLang builtin quantile_norm. Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.
+// QuantileNorm calls the BioLang builtin quantile_norm. Quantile normalisation: give every sample the same distribution of values, the mean across samples at each rank (as limma's normalizeQuantiles; ties share the mean of their ranks' values). Columns are samples, rows are genes or other features, in a list of rows, a Matrix or a Table.
 //
 //	quantile_norm(matrix) → List
 //
@@ -10499,7 +10499,7 @@ func (s *Session) SpatialNeighbors(coords any, k ...any) (Table, error) {
 	return asTable("spatial_neighbors")(s.Call("spatial_neighbors", append([]any{coords}, k...)...))
 }
 
-// Spearman calls the BioLang builtin spearman. Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.
+// Spearman calls the BioLang builtin spearman. Spearman rank correlation with its p-value: exact (every permutation) for up to 9 pairs without ties, as R's cor.test, otherwise the t approximation; {exact: true} gives R's exact or Edgeworth p-value up to 1290 pairs, {exact: false} the t approximation. alternative: two.sided (default), greater or less.
 //
 //	spearman(x, y, options?) → Record
 //
@@ -11474,7 +11474,7 @@ func (s *Session) Summarize(grouped any, fn any) (Table, error) {
 //
 // Example, in BioLang:
 //
-//	[1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}
+//	[1,2,3,4,5] |> summary()  # → {count: 5, max: 5.0, mean: 3.0, median: 3.0, min: 1.0, sd: 1.581} (quantile(xs, 0.25) for a quartile)
 func (s *Session) Summary(listOrTable any) (any, error) {
 	return s.Call("summary", listOrTable)
 }

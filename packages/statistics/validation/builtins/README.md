@@ -44,8 +44,8 @@ case, and says so beside the call.
 | Function | BioLang | R default |
 |---|---|---|
 | `ttest_one` | interval for the difference from the null value | interval for the mean |
-| `kruskal_wallis` | `epsilon_squared` is (H - k + 1) / (n - k) | not reported; some texts use H / (n - 1) |
-| `spearman`, `kendall` | large-sample p-value; `{exact: true}` gives R's | exact p-value for small samples without ties |
+| `spearman` | exact p-value up to 9 pairs without ties, t approximation beyond; `{exact: true}` gives R's | exact (Edgeworth past 9) up to 1290 pairs without ties |
+| `kendall` | large-sample p-value; `{exact: true}` gives R's | exact p-value for fewer than 50 pairs without ties |
 | `kaplan_meier` | plain (linear) interval; `{interval: "log"}` gives R's | log interval |
 | `stats_robust_linear_diagnostics` | Huber scale is the MAD about the median | `MASS::rlm` uses the median absolute residual, uncentred |
 | `stats_weighted_summary` | reliability-weight variance | no base function |
