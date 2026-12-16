@@ -9,9 +9,8 @@ import "apis/src/common" as c
 fn base() { api_url("uniprot", "https://rest.uniprot.org") }
 
 # value[key] when value is a record that has the key, otherwise nil.
-fn at(value, key) {
-    if type(value) == "Record" && has_key(value, key) { value[key] } else { nil }
-}
+# A field of a record, or nil when the value is not a record or lacks it.
+fn at(value, key) { get(value, [key]) }
 
 fn text_or_empty(value) {
     if type(value) == "Str" { value } else { "" }

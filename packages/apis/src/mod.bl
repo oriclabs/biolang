@@ -188,7 +188,7 @@ fn string_enrichment(identifiers, species)      { string_db.enrichment(identifie
 # ── KEGG ────────────────────────────────────────────────────────────────────
 ## Fetches a KEGG entry (e.g. hsa:7157 or hsa05200) and returns its flat-file text.
 ## -> Str
-fn kegg_get(entry)                      { kegg.get(entry) }
+fn kegg_get(entry)                      { kegg.get_entry(entry) }
 ## Searches a KEGG database (e.g. genes, pathway, compound) for a keyword and returns records {id, description}.
 ## -> List[Record]
 fn kegg_find(db, query)                 { kegg.find(db, query) }

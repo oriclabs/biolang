@@ -10,14 +10,13 @@ fn base() { api_url("gtex", "https://gtexportal.org/api/v2") }
 # The GTEx release every call queries.
 fn dataset_id() { "gtex_v8" }
 
-fn get(path, query) {
+fn request(path, query) {
     api_get(base() + path, {query: query})
 }
 
 # value[key] when value is a record that has the key, otherwise nil.
-fn at(value, key) {
-    if type(value) == "Record" && has_key(value, key) { value[key] } else { nil }
-}
+# A field of a record, or nil when the value is not a record or lacks it.
+fn at(value, key) { get(value, [key]) }
 
 fn list_or_empty(value) {
     if type(value) == "List" { value } else { [] }
@@ -143,7 +142,7 @@ fn tissue_records(answer) {
 }
 
 fn tissues() {
-    tissue_records(get("/dataset/tissueSiteDetail", {datasetId: dataset_id()}))
+    tissue_records(request("/dataset/tissueSiteDetail", {datasetId: dataset_id()}))
 }
 
 # ── Expression ──────────────────────────────────────────────────────────────
@@ -160,7 +159,7 @@ fn expression_records(answer) {
 }
 
 fn median_expression(gencode_id) {
-    expression_records(get("/expression/medianGeneExpression", {gencodeId: gencode_id, datasetId: dataset_id()}))
+    expression_records(request("/expression/medianGeneExpression", {gencodeId: gencode_id, datasetId: dataset_id()}))
 }
 
 # Whether `id` already has the form GTEx indexes by: an Ensembl gene ID with
@@ -183,7 +182,7 @@ fn first_gencode_id(answer) {
 fn expression_of(gene_id) {
     let items = median_expression(gene_id)
     if len(items) > 0 || is_versioned_gencode_id(gene_id) { return items }
-    let versioned = first_gencode_id(get("/reference/gene", {geneId: gene_id}))
+    let versioned = first_gencode_id(request("/reference/gene", {geneId: gene_id}))
     if versioned != nil && versioned != gene_id { return median_expression(versioned) }
     error(f"parse error in GTEx expression: GTEx has no gene '{gene_id}'; give a gene symbol or a GENCODE ID such as ENSG00000141510.16")
 }
@@ -224,5 +223,5 @@ fn eqtl_records(answer) {
 fn eqtls(gene_id, tissue) {
     let gene_id = c.text(gene_id, "gtex_eqtls")
     let tissue = c.text(tissue, "gtex_eqtls")
-    eqtl_records(get("/association/singleTissueEqtl", {gencodeId: gene_id, tissueSiteDetailId: tissue, datasetId: dataset_id()}))
+    eqtl_records(request("/association/singleTissueEqtl", {gencodeId: gene_id, tissueSiteDetailId: tissue, datasetId: dataset_id()}))
 }

@@ -32,7 +32,7 @@ fn test_link_lines_keep_the_first_two_fields() {
 }
 
 fn test_arguments_are_checked_before_anything_is_sent() {
-    assert fails_with(|| kegg.get(1), "kegg_get() requires Str, got Int")
+    assert fails_with(|| kegg.get_entry(1), "kegg_get() requires Str, got Int")
     assert fails_with(|| kegg.find(1, "x"), "kegg_find() requires Str, got Int")
     assert fails_with(|| kegg.find("hsa", nil), "kegg_find() requires Str, got Nil")
     assert fails_with(|| kegg.link(1, "x"), "kegg_link() requires Str, got Int")

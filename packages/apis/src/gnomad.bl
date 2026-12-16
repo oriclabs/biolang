@@ -14,9 +14,8 @@ fn base() { api_url("gnomad", "https://gnomad.broadinstitute.org/api") }
 # for anything else; these do the same.
 
 # value[key] when value is a record that has the key, otherwise nil.
-fn at(value, key) {
-    if type(value) == "Record" && has_key(value, key) { value[key] } else { nil }
-}
+# A field of a record, or nil when the value is not a record or lacks it.
+fn at(value, key) { get(value, [key]) }
 
 fn text_or(value, fallback = "") {
     if type(value) == "Str" { value } else { fallback }
@@ -154,21 +153,23 @@ fn count_source(v) {
 # A variant as gnomad_variant returns it. `gene` is the gene it was fetched
 # through; a variant fetched by ID names its own (the canonical transcript's).
 fn variant_record(v, gene, dataset) {
+    # One builtin call per field: a gene's answer can hold tens of thousands
+    # of variants, and a helper function per field tripled the reading time.
     let src = count_source(v)
     let row = main_transcript(v)
     {
-        variant_id: text_or(at(v, "variantId")),
-        chrom: text_or(at(v, "chrom")),
-        pos: whole_or_zero(at(v, "pos")),
-        ref: text_or(at(v, "ref")),
-        alt: text_or(at(v, "alt")),
-        af: float_or(at(src, "af")),
-        ac: whole_or_zero(at(src, "ac")),
-        an: whole_or_zero(at(src, "an")),
-        n_homozygotes: whole_or_zero(at(src, "homozygote_count")),
-        consequence: text_or(at(v, "consequence"), text_or(at(row, "major_consequence"))),
-        lof: text_or(at(v, "lof"), text_or(at(row, "lof"))),
-        gene: if gene == "" { text_or(at(row, "gene_symbol")) } else { gene },
+        variant_id: get(v, "variantId", ""),
+        chrom: get(v, "chrom", ""),
+        pos: get(v, "pos", 0),
+        ref: get(v, "ref", ""),
+        alt: get(v, "alt", ""),
+        af: float_or(get(src, "af")),
+        ac: get(src, "ac", 0),
+        an: get(src, "an", 0),
+        n_homozygotes: get(src, "homozygote_count", 0),
+        consequence: get(v, "consequence") ?? get(row, "major_consequence", ""),
+        lof: get(v, "lof") ?? get(row, "lof", ""),
+        gene: if gene == "" { get(row, "gene_symbol", "") } else { gene },
         dataset: dataset
     }
 }

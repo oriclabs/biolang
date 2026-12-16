@@ -37,7 +37,7 @@ fn link_entries(text) {
     links
 }
 
-fn get(entry) {
+fn get_entry(entry) {
     let entry = c.text(entry, "kegg_get")
     api_get(base() + "/get/" + entry, {as: "text"})
 }

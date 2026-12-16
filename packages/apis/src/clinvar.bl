@@ -11,9 +11,8 @@ import "apis/src/ncbi" as ncbi
 fn base() { api_url("ncbi_eutils", "https://eutils.ncbi.nlm.nih.gov/entrez/eutils") }
 
 # value[key] when value is a record that has the key, otherwise nil.
-fn at(value, key) {
-    if type(value) == "Record" && has_key(value, key) { value[key] } else { nil }
-}
+# A field of a record, or nil when the value is not a record or lacks it.
+fn at(value, key) { get(value, [key]) }
 
 fn text_or(value, fallback) {
     if type(value) == "Str" { value } else { fallback }

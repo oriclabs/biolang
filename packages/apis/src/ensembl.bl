@@ -8,7 +8,7 @@ import "apis/src/common" as c
 
 fn base() { api_url("ensembl", "https://rest.ensembl.org") }
 
-fn get(path) {
+fn request(path) {
     api_get(base() + path, {headers: {"Content-Type": "application/json"}})
 }
 
@@ -167,19 +167,19 @@ fn mapping_record(answer, chrom, start, stop, from_build, to_build) {
 
 fn gene(id) {
     let id = c.text(id, "ensembl_gene")
-    gene_record(get(f"/lookup/id/{id}?expand=0"))
+    gene_record(request(f"/lookup/id/{id}?expand=0"))
 }
 
 fn symbol(species, name) {
     let species = c.text(species, "ensembl_symbol")
     let name = c.text(name, "ensembl_symbol")
-    gene_record(get(f"/lookup/symbol/{species}/{name}?expand=0"))
+    gene_record(request(f"/lookup/symbol/{species}/{name}?expand=0"))
 }
 
 fn sequence(id, seq_type = "genomic") {
     let id = c.text(id, "ensembl_sequence")
     let seq_type = c.text(seq_type, "ensembl_sequence")
-    let answer = get(f"/sequence/id/{id}?type={seq_type}")
+    let answer = request(f"/sequence/id/{id}?type={seq_type}")
     api_check(answer, "Ensembl", "a sequence", ["seq"])
     return {
         id: str_at(answer, "id", id),
@@ -190,7 +190,7 @@ fn sequence(id, seq_type = "genomic") {
 
 fn vep(hgvs) {
     let hgvs = c.text(hgvs, "ensembl_vep")
-    vep_results(get(f"/vep/human/hgvs/{hgvs}"))
+    vep_results(request(f"/vep/human/hgvs/{hgvs}"))
 }
 
 # Maps a human region between assemblies with Ensembl's /map endpoint
