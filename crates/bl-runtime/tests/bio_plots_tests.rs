@@ -3200,3 +3200,307 @@ fn set_plots_leave_out_the_counts_of_interval_membership() {
         assert!(svg.contains(">a<") && svg.contains(">b<"), "{name}");
     }
 }
+
+// ── Batch D: plots that left out what a reader needs ───────────
+
+fn svg_text(value: Value) -> String {
+    match value {
+        Value::Str(svg) => svg.to_string(),
+        other => panic!("expected SVG, got {}", other.type_of()),
+    }
+}
+
+/// The height of the figure, from its svg tag.
+fn svg_height(svg: &str) -> f64 {
+    let start = svg.find("height=\"").unwrap() + 8;
+    svg[start..start + svg[start..].find('"').unwrap()]
+        .parse()
+        .unwrap()
+}
+
+fn text_y(svg: &str, label: &str) -> f64 {
+    let end = svg
+        .find(&format!(">{label}</text>"))
+        .unwrap_or_else(|| panic!("no text {label}: {svg}"));
+    let start = svg[..end].rfind("<text").unwrap();
+    let tag = &svg[start..end];
+    let y = tag.find(" y=\"").unwrap() + 4;
+    tag[y..y + tag[y..].find('"').unwrap()].parse().unwrap()
+}
+
+fn text_x(svg: &str, label: &str) -> f64 {
+    let end = svg.find(&format!(">{label}</text>")).unwrap();
+    let start = svg[..end].rfind("<text").unwrap();
+    let tag = &svg[start..end];
+    let x = tag.find(" x=\"").unwrap() + 4;
+    tag[x..x + tag[x..].find('"').unwrap()].parse().unwrap()
+}
+
+fn heatmap_input() -> Value {
+    make_table(
+        vec!["gene", "s1", "s2", "s3"],
+        vec![
+            vec![
+                Value::Str("g1".into()),
+                Value::Float(1.0),
+                Value::Float(2.0),
+                Value::Float(-1.0),
+            ],
+            vec![
+                Value::Str("g2".into()),
+                Value::Float(2.0),
+                Value::Float(1.5),
+                Value::Float(0.2),
+            ],
+            vec![
+                Value::Str("g3".into()),
+                Value::Float(-1.0),
+                Value::Float(-2.0),
+                Value::Float(1.0),
+            ],
+        ],
+    )
+}
+
+#[test]
+fn clustered_heatmap_default_theme_names_columns_and_draws_its_key() {
+    let svg = svg_text(call_bio_plots_builtin("clustered_heatmap", vec![heatmap_input()]).unwrap());
+    for column in ["s1", "s2", "s3"] {
+        assert!(
+            svg.contains(&format!(">{column}</text>")),
+            "{column}: {svg}"
+        );
+    }
+    assert!(svg.contains(">value</text>"), "{svg}");
+    assert!(
+        svg.contains(">2.00</text>") && svg.contains(">-2.00</text>"),
+        "{svg}"
+    );
+}
+
+#[test]
+fn clustered_heatmap_takes_heatmap_scheme_names() {
+    let draw = |colors: &str| {
+        call_bio_plots_builtin(
+            "clustered_heatmap",
+            vec![
+                heatmap_input(),
+                make_opts(vec![("colors", Value::Str(colors.into()))]),
+            ],
+        )
+        .map(svg_text)
+    };
+    let plain =
+        svg_text(call_bio_plots_builtin("clustered_heatmap", vec![heatmap_input()]).unwrap());
+    let rdbu = draw("rdbu").unwrap();
+    let viridis = draw("viridis").unwrap();
+    assert_ne!(rdbu, plain);
+    assert_ne!(viridis, plain);
+    // rdbu is centred on zero: its extremes are the strong red and blue.
+    assert!(
+        rdbu.contains("rgb(178,24,43)") && rdbu.contains("rgb(33,102,172)"),
+        "{rdbu}"
+    );
+    // viridis starts at its dark purple.
+    assert!(viridis.contains("rgb(68,1,84)"), "{viridis}");
+    let error = draw("rainbow").unwrap_err();
+    assert!(format!("{error}").contains("rdbu"), "{error}");
+}
+
+#[test]
+fn density_of_several_columns_names_the_curves() {
+    let table = make_table(
+        vec!["control", "treated"],
+        (0..5)
+            .map(|i| vec![Value::Float(i as f64), Value::Float(i as f64 * 1.5 + 1.0)])
+            .collect(),
+    );
+    let svg = svg_text(call_bio_plots_builtin("density", vec![table]).unwrap());
+    assert!(svg.contains("data-biolang-legend=\"density\""), "{svg}");
+    assert!(
+        svg.contains(">control</text>") && svg.contains(">treated</text>"),
+        "{svg}"
+    );
+    // One curve needs no key.
+    let one = svg_text(
+        call_bio_plots_builtin(
+            "density",
+            vec![Value::List(
+                vec![Value::Float(1.0), Value::Float(2.0), Value::Float(4.0)].into(),
+            )],
+        )
+        .unwrap(),
+    );
+    assert!(!one.contains("data-biolang-legend"), "{one}");
+}
+
+#[test]
+fn violin_tails_stay_inside_the_figure() {
+    let table = make_table(
+        vec!["a", "b"],
+        vec![
+            vec![Value::Float(1.0), Value::Float(2.0)],
+            vec![Value::Float(2.0), Value::Float(3.0)],
+            vec![Value::Float(2.5), Value::Float(3.5)],
+            vec![Value::Float(3.0), Value::Float(5.0)],
+            vec![Value::Float(4.0), Value::Float(6.0)],
+        ],
+    );
+    let svg = svg_text(call_bio_plots_builtin("violin", vec![table]).unwrap());
+    let height = svg_height(&svg);
+    for polygon in svg.split("<polygon points=\"").skip(1) {
+        let points = &polygon[..polygon.find('"').unwrap()];
+        for pair in points.split_whitespace() {
+            let y: f64 = pair.split(',').nth(1).unwrap().parse().unwrap();
+            // Inside the panel, which ends 60 above the bottom edge.
+            assert!((0.0..=height - 60.0 + 0.5).contains(&y), "{y} in {svg}");
+        }
+    }
+}
+
+#[test]
+fn oncoprint_names_samples_and_keys_mutation_types() {
+    let table = make_table(
+        vec!["sample", "gene", "type"],
+        vec![
+            vec![
+                Value::Str("S1".into()),
+                Value::Str("TP53".into()),
+                Value::Str("missense".into()),
+            ],
+            vec![
+                Value::Str("S2".into()),
+                Value::Str("TP53".into()),
+                Value::Str("nonsense".into()),
+            ],
+            vec![
+                Value::Str("S3".into()),
+                Value::Str("KRAS".into()),
+                Value::Str("amplification".into()),
+            ],
+        ],
+    );
+    let svg = svg_text(call_bio_plots_builtin("oncoprint", vec![table.clone()]).unwrap());
+    for sample in ["S1", "S2", "S3"] {
+        assert!(
+            svg.contains(&format!(">{sample}</text>")),
+            "{sample}: {svg}"
+        );
+    }
+    assert!(
+        svg.contains("data-biolang-legend=\"mutation type\""),
+        "{svg}"
+    );
+    for kind in ["missense", "nonsense", "amplification"] {
+        assert!(svg.contains(&format!(">{kind}</text>")), "{kind}: {svg}");
+    }
+    // A type with no usual colour takes a palette colour, not missense's red.
+    let reds = svg.matches("fill=\"#e15759\"").count();
+    assert_eq!(reds, 2, "missense cell and its key only: {svg}");
+    let viridis = svg_text(
+        call_bio_plots_builtin(
+            "oncoprint",
+            vec![
+                table,
+                make_opts(vec![("palette", Value::Str("viridis".into()))]),
+            ],
+        )
+        .unwrap(),
+    );
+    assert!(!viridis.contains("#e15759"), "{viridis}");
+}
+
+#[test]
+fn dot_plot_z_score_key_fits_a_few_genes() {
+    let matrix = Matrix::new(
+        vec![1.0, 0.0, 2.0, 0.0, 3.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0, 3.0],
+        4,
+        3,
+    )
+    .unwrap();
+    let labels = Value::List(
+        ["a", "a", "b", "b"]
+            .iter()
+            .map(|label| Value::Str((*label).into()))
+            .collect::<Vec<_>>()
+            .into(),
+    );
+    for theme in ["biolang", "publication"] {
+        let svg = svg_text(
+            call_bio_plots_builtin(
+                "dot_plot",
+                vec![
+                    Value::Matrix(matrix.clone().into()),
+                    labels.clone(),
+                    make_opts(vec![("theme", Value::Str(theme.into()))]),
+                ],
+            )
+            .unwrap(),
+        );
+        assert!(text_y(&svg, "-2.5") < svg_height(&svg), "{theme}: {svg}");
+    }
+}
+
+#[test]
+fn alignment_view_keeps_consensus_and_title_inside() {
+    let seqs = Value::List(
+        vec![
+            make_opts(vec![
+                ("id", Value::Str("a".into())),
+                ("sequence", Value::Str("ACGTACGT".into())),
+            ]),
+            make_opts(vec![
+                ("id", Value::Str("b".into())),
+                ("sequence", Value::Str("ACGTTCGT".into())),
+            ]),
+        ]
+        .into(),
+    );
+    let svg = svg_text(call_bio_plots_builtin("alignment_view", vec![seqs]).unwrap());
+    // Right-aligned at x: the text runs about 40 px to the left of it.
+    assert!(text_x(&svg, "Consensus") >= 45.0, "{svg}");
+    let title_x = text_x(&svg, "Multiple Sequence Alignment");
+    assert!(title_x >= 110.0, "centred title runs off the left: {svg}");
+}
+
+#[test]
+fn phylo_tree_circular_and_faceted_trees_name_their_tips() {
+    let newick = Value::Str("((A:1,B:1):1,(C:1,D:1):1);".into());
+    let circular = svg_text(
+        call_bio_plots_builtin(
+            "phylo_tree",
+            vec![
+                newick.clone(),
+                make_opts(vec![("layout", Value::Str("circular".into()))]),
+            ],
+        )
+        .unwrap(),
+    );
+    for tip in ["A", "B", "C", "D"] {
+        assert!(
+            circular.contains(&format!(">{tip}</text>")),
+            "{tip}: {circular}"
+        );
+    }
+    let trees = Value::List(
+        vec![
+            newick.clone(),
+            Value::Str("((A:1,C:1):1,(B:1,D:1):1);".into()),
+        ]
+        .into(),
+    );
+    let plain = svg_text(call_bio_plots_builtin("phylo_tree", vec![trees.clone()]).unwrap());
+    // ggtree's multiPhylo facets name no tips unless asked.
+    assert!(!plain.contains(">A</text>"), "{plain}");
+    let labelled = svg_text(
+        call_bio_plots_builtin(
+            "phylo_tree",
+            vec![
+                trees,
+                make_opts(vec![("show_tip_labels", Value::Bool(true))]),
+            ],
+        )
+        .unwrap(),
+    );
+    assert_eq!(labelled.matches(">A</text>").count(), 2, "{labelled}");
+}
