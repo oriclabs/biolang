@@ -678,7 +678,7 @@ fn refuse_consumed_stream(name: &str, args: &[Value]) -> Result<()> {
     ))
 }
 
-pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
+pub fn call_builtin(name: &str, mut args: Vec<Value>) -> Result<Value> {
     if let Some(callback) = name.strip_prefix(crate::host_callback::HOST_CALLBACK_PREFIX) {
         return crate::host_callback::call_host_callback(callback, args);
     }
@@ -688,6 +688,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     // unchanged; only a remote or sandboxed run narrows it.
     crate::policy::check(name, &args)?;
     refuse_consumed_stream(name, &args)?;
+    crate::options::respell(name, &mut args);
     crate::options::check_call(name, &args)?;
     match name {
         "print" => {
