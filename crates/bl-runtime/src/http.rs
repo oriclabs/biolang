@@ -246,6 +246,37 @@ fn extract_headers(val: &Value, func: &str) -> Result<RecordMap> {
     }
 }
 
+/// The most an answer read as text may hold, as ureq's `into_string`.
+const MAX_TEXT_BYTES: usize = 10 * 1024 * 1024;
+
+/// A text answer that is still gzip after the transfer's own `gzip` was undone.
+/// UniProt compresses twice when asked with `Accept-Encoding: gzip`, which
+/// ureq sends: its FASTA and JSON came back as compressed bytes. Text never
+/// starts with gzip's 1f 8b (0x8b cannot start a UTF-8 character), so a body
+/// declared as text, JSON or XML that does is unpacked; a gzip file served as
+/// such (application/gzip, octet-stream) is left alone, as is anything that
+/// does not unpack.
+fn unwrap_gzip_text(bytes: Vec<u8>, content_type: &str) -> Vec<u8> {
+    let textual = content_type.starts_with("text/")
+        || content_type.contains("json")
+        || content_type.contains("xml");
+    if !textual || !bytes.starts_with(&[0x1f, 0x8b]) {
+        return bytes;
+    }
+    let mut out = Vec::new();
+    let unpacked = std::io::Read::read_to_end(
+        &mut std::io::Read::take(
+            flate2::read::MultiGzDecoder::new(&bytes[..]),
+            (MAX_TEXT_BYTES + 1) as u64,
+        ),
+        &mut out,
+    );
+    match unpacked {
+        Ok(_) if out.len() <= MAX_TEXT_BYTES => out,
+        _ => bytes,
+    }
+}
+
 fn response_to_value(resp: ureq::Response) -> Result<Value> {
     let status = resp.status();
     let mut resp_headers = RecordMap::new();
@@ -254,13 +285,26 @@ fn response_to_value(resp: ureq::Response) -> Result<Value> {
             resp_headers.insert(name, Value::Str(val.to_string()));
         }
     }
-    let body = resp.into_string().map_err(|e| {
+    let content_type = resp.content_type().to_ascii_lowercase();
+    let read_error = |e: std::io::Error| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("failed to read response body: {e}"),
             None,
         )
-    })?;
+    };
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(
+        &mut std::io::Read::take(resp.into_reader(), (MAX_TEXT_BYTES + 1) as u64),
+        &mut bytes,
+    )
+    .map_err(read_error)?;
+    if bytes.len() > MAX_TEXT_BYTES {
+        return Err(read_error(std::io::Error::other(
+            "response too big for into_string",
+        )));
+    }
+    let body = String::from_utf8_lossy(&unwrap_gzip_text(bytes, &content_type)).into_owned();
 
     let mut rec = RecordMap::new();
     rec.insert("status".to_string(), Value::Int(status as i64));
@@ -474,9 +518,17 @@ fn download_with_progress(url: &str, path: &str, func: &str) -> Result<Value> {
     // `bio_fetch` and `ref_genome` choose the address themselves, so the gate
     // on the builtin's arguments never saw it.
     crate::policy::check_request(url)?;
-    let resp = shared_agent().get(url).call().map_err(|e| {
-        BioLangError::runtime(ErrorKind::IOError, format!("{func}() failed: {e}"), None)
-    })?;
+    // The file as the server holds it: with gzip allowed, a server may
+    // compress it for the transfer, and ureq would write it unpacked (a .gz
+    // saved uncompressed) or, where the server compresses twice (UniProt),
+    // still compressed.
+    let resp = shared_agent()
+        .get(url)
+        .set("Accept-Encoding", "identity")
+        .call()
+        .map_err(|e| {
+            BioLangError::runtime(ErrorKind::IOError, format!("{func}() failed: {e}"), None)
+        })?;
 
     // Get content-length for progress
     let total: Option<u64> = resp.header("content-length").and_then(|s| s.parse().ok());
@@ -944,6 +996,44 @@ mod tests {
         assert!(is_http_builtin("http_post"));
         assert!(is_http_builtin("download"));
         assert!(!is_http_builtin("http_put"));
+    }
+
+    fn gzip(bytes: &[u8]) -> Vec<u8> {
+        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        enc.write_all(bytes).unwrap();
+        enc.finish().unwrap()
+    }
+
+    #[test]
+    fn text_still_gzip_after_the_transfer_is_unpacked() {
+        // UniProt's P04637.fasta with Accept-Encoding: gzip (2026-12-17): the
+        // body under the transfer's gzip is gzip again.
+        let fasta = b">sp|P04637|P53_HUMAN Cellular tumor antigen p53\nMEEPQSDPSV\n";
+        for kind in [
+            "text/plain;format=fasta",
+            "application/json",
+            "application/xml",
+        ] {
+            assert_eq!(
+                unwrap_gzip_text(gzip(fasta), kind),
+                fasta.to_vec(),
+                "{kind}"
+            );
+        }
+        // Plain text, a gzip file served as one, and bytes that only look
+        // like gzip are left as they came.
+        assert_eq!(
+            unwrap_gzip_text(fasta.to_vec(), "text/plain"),
+            fasta.to_vec()
+        );
+        let packed = gzip(fasta);
+        assert_eq!(unwrap_gzip_text(packed.clone(), "application/gzip"), packed);
+        assert_eq!(
+            unwrap_gzip_text(packed.clone(), "application/octet-stream"),
+            packed
+        );
+        let broken = vec![0x1f, 0x8b, 1, 2, 3];
+        assert_eq!(unwrap_gzip_text(broken.clone(), "text/plain"), broken);
     }
 
     #[test]
