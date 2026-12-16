@@ -155,6 +155,8 @@ export class BioLang extends BioLangSession {
    *   fetchSync       synchronous reader for file and URL access
    *   fetchBytesSync  synchronous reader for binary files (.sav, .dta, .xlsx,
    *                   .pzfx); or hand them over with registerFile
+   *   wasmUrl         where to load bl_wasm.js from, for a host that serves
+   *                   the module itself (default: the package's own copy)
    *   onOutput        receives what BioLang prints during evalValue,
    *                   callValue and direct calls (default: console.log)
    */
@@ -163,7 +165,10 @@ export class BioLang extends BioLangSession {
     activateBridge();
     // Keep the 9 MB module out of the application's initial bundle. Browser
     // notebooks load it only when their first BioLang session is requested.
-    const wasm = await import("./pkg-web/bl_wasm.js");
+    // A host that already serves the module (the Workbench) names it.
+    const wasm = options.wasmUrl
+      ? await import(/* @vite-ignore */ /* webpackIgnore: true */ String(options.wasmUrl))
+      : await import("./pkg-web/bl_wasm.js");
     await wasm.default();
     wasm.init();
     return new BioLang(wasm, new wasm.WasmSession(), activateBridge, options);

@@ -26,6 +26,8 @@ export interface BioLangWorkerOptions {
   onRestart?: (reason: "cancelled" | "memory" | "stopped") => void;
   /** Where worker-runtime.js is served, for bundlers that move it. */
   workerUrl?: string | URL;
+  /** Where bl_wasm.js is served, for a host that serves the module itself. */
+  wasmUrl?: string | URL;
 }
 
 /** Each builtin as a method that returns a Promise. */

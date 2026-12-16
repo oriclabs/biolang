@@ -2,11 +2,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
   browserConsoleResponse,
+  closeBrowserConsole,
   browserQcMetrics,
   evaluateBrowserSource,
   importBrowserSource,
   resetBrowserConsole,
-  setBrowserRuntimeFileReader,
+  setBrowserRuntimeWorkspace,
+  stopBrowserRuntime,
   validateBrowserImport,
 } from "./browserRuntime";
 import { loadBrowserWorkspace, saveBrowserWorkspace } from "./browserWorkspace";
@@ -60,7 +62,7 @@ let demoSelected = false;
 let browserWorkspaceReady: Promise<void> | undefined;
 const cancelledBrowserJobs = new Set<number>();
 
-setBrowserRuntimeFileReader((path) => demoFiles[path]);
+setBrowserRuntimeWorkspace(demoFiles);
 
 function restoreBrowserWorkspace(): Promise<void> {
   if (isDesktop) return Promise.resolve();
@@ -324,7 +326,12 @@ function runBrowserSource(source: string): number {
         }
       })
       .catch((error) => {
-        dispatchBrowserJobOutput(jobId, "stderr", `${String(error)}\n`);
+        // Stop ends the worker, and the run it was doing with it.
+        if (cancelledBrowserJobs.delete(jobId)) {
+          finishBrowserJob(jobId, null, startedAt);
+          return;
+        }
+        dispatchBrowserJobOutput(jobId, "stderr", `${String(error?.message ?? error)}\n`);
         finishBrowserJob(jobId, 1, startedAt);
       });
   }, 0);
@@ -1161,6 +1168,7 @@ export const bridge = {
   async stopJob(jobId: number): Promise<void> {
     if (isDesktop) return invoke("stop_job", { jobId });
     cancelledBrowserJobs.add(jobId);
+    await stopBrowserRuntime();
   },
 
   async packages(): Promise<PackageInfo[]> {
@@ -1195,7 +1203,7 @@ export const bridge = {
 
   async closeConsole(): Promise<void> {
     if (isDesktop) return invoke("close_console");
-    await resetBrowserConsole();
+    await closeBrowserConsole();
   },
 
   async startTerminal(cols: number, rows: number): Promise<number> {

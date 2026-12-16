@@ -24,6 +24,8 @@ export interface BioLangOptions {
    * default. A `fetchSync` of your own is always asked, and decides for itself.
    */
   network?: boolean;
+  /** Where bl_wasm.js is served, for a host that serves the module itself. */
+  wasmUrl?: string | URL;
   /** Receives what BioLang prints during evalValue, callValue and direct calls; run() returns its output instead. */
   onOutput?: (text: string) => void;
 }

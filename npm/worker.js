@@ -139,6 +139,7 @@ export class BioLangWorker {
     this.#starting = (async () => {
       await this.#send(worker, "create", [{
         network: this.#options.network,
+        wasmUrl: this.#options.wasmUrl === undefined ? undefined : String(this.#options.wasmUrl),
         memoryLimit: this.memoryLimit,
       }]);
       for (const [path, file] of this.#mounts) await this.#send(worker, "mount", [path, file]);

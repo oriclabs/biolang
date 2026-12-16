@@ -90,6 +90,7 @@ const ops = {
   async create(options = {}) {
     bl = await BioLang.create({
       network: options.network,
+      wasmUrl: options.wasmUrl,
       files,
       onOutput: (text) => postMessage({ type: "output", text }),
     });

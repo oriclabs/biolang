@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -21,6 +22,20 @@ const packsDir = path.resolve(here, "..", "dist", "packs");
  * and means dev exercises the same code path as production instead of a
  * special-cased base URL.
  */
+/**
+ * Copy the npm package's worker beside the WebAssembly module before `dev`
+ * and `build` (scripts/copy-npm-runtime.mjs). A plugin rather than a predev
+ * script, which would hold up the splash screen of `tauri dev`.
+ */
+function copyNpmRuntime(): Plugin {
+  return {
+    name: "biolang-copy-npm-runtime",
+    buildStart() {
+      execFileSync(process.execPath, [path.join(here, "scripts", "copy-npm-runtime.mjs")], { stdio: "inherit" });
+    },
+  };
+}
+
 function servePacksInDev(): Plugin {
   return {
     name: "biolang-serve-packs",
@@ -144,7 +159,7 @@ self.addEventListener("fetch", (event) => {
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), pwaServiceWorker(), servePacksInDev()],
+  plugins: [react(), pwaServiceWorker(), servePacksInDev(), copyNpmRuntime()],
   clearScreen: false,
   server: {
     host: "127.0.0.1",
