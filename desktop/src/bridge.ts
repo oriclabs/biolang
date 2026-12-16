@@ -9,6 +9,8 @@ import {
   onBrowserFileWritten,
   resetBrowserConsole,
   setBrowserRuntimeWorkspace,
+  workspacePath,
+  browserFileKept,
   stopBrowserRuntime,
   validateBrowserImport,
 } from "./browserRuntime";
@@ -117,8 +119,8 @@ let pendingWrites: Promise<void> = Promise.resolve();
  * readable by the next run.
  */
 async function keepWrittenFile(path: string, blob: Blob): Promise<void> {
-  const normalized = path.replaceAll("\\", "/").replace(/^(\.\/)+/, "").replace(/^\/+/, "");
-  if (!normalized || normalized.split("/").includes("..")) return;
+  const normalized = workspacePath(path);
+  if (!normalized) return;
   await restoreBrowserWorkspace();
   const separator = normalized.lastIndexOf("/");
   const parent = separator >= 0 ? normalized.slice(0, separator) : "";
@@ -126,6 +128,7 @@ async function keepWrittenFile(path: string, blob: Blob): Promise<void> {
   ensureDemoDirectory(parent);
   const entries = findDemoDirectory(parent);
   const size = await storeBrowserFile(normalized, blob);
+  browserFileKept(normalized, demoFiles[normalized] ?? demoBlobs[normalized]);
   const existing = entries.find((entry) => entry.path === normalized);
   if (existing) existing.size = size;
   else entries.push({ name, path: normalized, kind: "file", size, children: [] });
@@ -139,7 +142,7 @@ if (!isDesktop) {
     pendingWrites = pendingWrites
       .then(() => keepWrittenFile(path, blob))
       .catch((error) => console.warn(`BioLang wrote ${path}, but it could not be kept`, error));
-  });
+  }, () => pendingWrites);
 }
 
 function binaryFileError(path: string) {

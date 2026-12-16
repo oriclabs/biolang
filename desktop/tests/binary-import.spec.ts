@@ -91,6 +91,14 @@ test("files a script writes appear in the workspace, kept as text or binary, for
   await run('println("copied", len(read_vcf("results/copy.vcf.gz")))\n');
   await expect(page.locator(".output-view")).toContainText("copied 50", { timeout: 20_000 });
 
+  // Written as ./results/..., stopped, and run again: the file is still read.
+  await run('write_vcf(read_vcf("data/calls.vcf.gz"), "./results/third.vcf.gz")\nprintln("third written")\nwhile true { 1 }\n');
+  // The job's output shows when it ends; the file shows as soon as it is written.
+  await expect(page.locator('.tree-row[data-path="results/third.vcf.gz"]')).toBeVisible({ timeout: 20_000 });
+  await page.getByLabel("Stop running job").click();
+  await run('println("after stop", len(read_vcf("results/third.vcf.gz")), len(read_vcf("results/copy.vcf.gz")))\n');
+  await expect(page.locator(".output-view")).toContainText("after stop 50 50", { timeout: 30_000 });
+
   // The text file opens in the editor with what the script wrote.
   await page.locator('.tree-row[data-path="results/note.txt"]').click();
   await expect(page.locator(".monaco-editor").first()).toContainText("hello from BioLang");

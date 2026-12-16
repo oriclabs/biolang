@@ -141,6 +141,30 @@ const checks = {
     assert.equal(result.again, 2);
   },
 
+  async "a file BioLang wrote is there again after cancel, by its plain path"(page) {
+    const result = await page.evaluate(async () => {
+      const reported = [];
+      const bl = await BioLangWorker.create({ onOutput: () => {}, onFile: (path) => reported.push(path) });
+      await bl.mountFile("in.csv", new File(["a\n1\n"], "in.csv"));
+      await bl.run(`write_csv(table({a: [1, 2, 3]}), "./made.csv")\nwrite_csv(table({a: [7, 8]}), "in.csv")`);
+      const running = bl.evalValue(`while true { 1 }`).catch((error) => error.kind);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await bl.cancel();
+      const outcome = await running;
+      const made = await bl.evalValue(`nrow(read_csv("made.csv"))`);
+      // A file written over a mounted one is the new one after a restart.
+      const over = await bl.evalValue(`sum(col(read_csv("in.csv"), "a"))`);
+      const plain = bl.file("./made.csv") !== undefined;
+      bl.dispose();
+      return { reported, outcome, made, over, plain };
+    });
+    assert.deepEqual(result.reported, ["made.csv", "in.csv"]);
+    assert.equal(result.outcome, "Cancelled");
+    assert.equal(result.made, 3);
+    assert.equal(result.over, 15);
+    assert.ok(result.plain);
+  },
+
   async "packages register and are used by name"(page) {
     const result = await page.evaluate(async () => {
       const bl = await BioLangWorker.create({ onOutput: () => {} });

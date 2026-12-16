@@ -44,6 +44,11 @@ export function defaultMemoryLimit() {
   return mobile ? 512 * MiB : 1536 * MiB;
 }
 
+/** A path as the worker keeps it: forward slashes, no leading "./". */
+function workerPath(path) {
+  return String(path).replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+}
+
 function rebuild(error) {
   if (error?.kind !== undefined && error.kind !== null) {
     return new BioLangError(error.kind, error.message, error.hint);
@@ -118,7 +123,7 @@ export class BioLangWorker {
 
   /** A file BioLang wrote, or undefined. */
   file(path) {
-    return this.#files.get(String(path).replace(/\\/g, "/").replace(/^(\.\/)+/, ""));
+    return this.#files.get(workerPath(path));
   }
 
   /** @internal */
@@ -155,8 +160,12 @@ export class BioLangWorker {
       return;
     }
     if (data.type === "file") {
-      this.#files.set(data.path, data.blob);
-      this.#options.onFile?.(data.path, data.blob);
+      const name = workerPath(data.path);
+      this.#files.set(name, data.blob);
+      // Mounted from now on: a new worker after cancel() or running out of
+      // memory has it again, and a file written over a mounted one replaces it.
+      this.#mounts.set(name, data.blob);
+      this.#options.onFile?.(name, data.blob);
       return;
     }
     if (data.type === "stopped") {
@@ -230,14 +239,14 @@ export class BioLangWorker {
    * time, so its size is not limited by memory.
    */
   async mountFile(path, file) {
-    const name = String(path).replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+    const name = workerPath(path);
     await this.#request("mount", [name, file]);
     this.#mounts.set(name, file);
     return name;
   }
 
   async unmountFile(path) {
-    const name = String(path).replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+    const name = workerPath(path);
     await this.#request("unmount", [name]);
     this.#mounts.delete(name);
   }

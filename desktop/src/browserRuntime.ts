@@ -67,13 +67,40 @@ let runtimePromise: Promise<BioLangWorker> | undefined;
 let workspace: Record<string, string> = {};
 let binaries: Record<string, Blob> = {};
 // Each workspace file as the worker last received it: text, or the File.
-const sent = new Map<string, string | Blob>();
+// WRITTEN marks a file the worker wrote itself and the workspace has not
+// taken in yet (see browserFileKept).
+const WRITTEN = Symbol("written by the worker");
+const sent = new Map<string, string | Blob | typeof WRITTEN>();
 let consoleResponseId = 0;
 let fileWritten: ((path: string, blob: Blob) => void) | undefined;
+let writesKept: () => Promise<void> = () => Promise.resolve();
 
-/** Called with each file a BioLang script writes, to keep it in the workspace. */
-export function onBrowserFileWritten(callback: (path: string, blob: Blob) => void) {
+/**
+ * A path as the workspace keeps it: forward slashes, no leading "./" or "/".
+ * Undefined for one that leaves the workspace ("..").
+ */
+export function workspacePath(path: string): string | undefined {
+  const normalized = path.replaceAll("\\", "/").replace(/^(\.\/)+/, "").replace(/^\/+/, "");
+  if (!normalized || normalized.split("/").includes("..")) return undefined;
+  return normalized;
+}
+
+/**
+ * Called with each file a BioLang script writes, to keep it in the
+ * workspace; `kept` resolves once every write reported so far is in it, and
+ * the worker is not brought in step with the workspace before then.
+ */
+export function onBrowserFileWritten(callback: (path: string, blob: Blob) => void, kept: () => Promise<void>) {
   fileWritten = callback;
+  writesKept = kept;
+}
+
+/**
+ * The workspace now holds `content` at `path`, the file the worker wrote:
+ * the worker has it already, so it is not sent back.
+ */
+export function browserFileKept(path: string, content: string | Blob) {
+  if (sent.get(path) === WRITTEN) sent.set(path, content);
 }
 
 /**
@@ -94,8 +121,10 @@ async function runtime(): Promise<BioLangWorker> {
       workerUrl: new URL("npm/worker-runtime.js", base).href,
       onOutput: () => {},
       onFile: (path: string, blob: Blob) => {
-        // The worker holds the file already; this is the copy it has.
-        sent.set(path, blob);
+        // The worker holds the file already. Until the workspace has taken
+        // it in, it is WRITTEN: kept, it is not sent back; refused, it is
+        // removed from the worker at the next call.
+        sent.set(workspacePath(path) ?? path, WRITTEN);
         fileWritten?.(path, blob);
       },
     });
@@ -109,6 +138,8 @@ async function runtime(): Promise<BioLangWorker> {
 /** The worker, with every workspace file that changed since the last call handed over. */
 async function synced(): Promise<BioLangWorker> {
   const bl = await runtime();
+  // A file still being taken into the workspace would look deleted.
+  await writesKept();
   for (const [path, content] of Object.entries(workspace)) {
     if (sent.get(path) === content) continue;
     await bl.mountFile(path, new Blob([content]));
