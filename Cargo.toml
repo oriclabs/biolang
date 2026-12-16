@@ -71,10 +71,19 @@ serde = { version = "1", features = ["derive"] }
 # - wasm-small, optimised for size: 9.4 MB (3.5 MB gzipped) but about 35%
 #   slower. For an embedded build whose download matters more than its speed,
 #   such as the core build BioPeek bundles (5.5 MB, 2.0 MB gzipped).
+# The native builds (bl, the C library the SDKs carry) drop their symbol
+# tables: nothing reads them at run time, and they made each desktop library
+# several megabytes larger in every package. The exported C functions stay.
+[profile.release]
+strip = "symbols"
+
 [profile.wasm-release]
 inherits = "release"
 lto = "fat"
 codegen-units = 1
+# wasm-bindgen reads custom sections of the module, so the browser builds
+# are not stripped here; their own tooling (wasm-opt) trims them.
+strip = "none"
 
 [profile.wasm-small]
 inherits = "wasm-release"
