@@ -1,14 +1,12 @@
-use std::collections::HashMap;
-
 use crate::error::{ApiError, Result};
 
-/// Shared HTTP client with timeout, user-agent, and API key management.
+/// Shared HTTP client with timeout and user-agent. API keys are read by
+/// [`api_key_variable`] and put in the request by its caller.
 pub struct BaseClient {
     #[cfg(not(target_arch = "wasm32"))]
     agent: crate::net::Agent,
     #[cfg(target_arch = "wasm32")]
     timeout: std::time::Duration,
-    api_keys: HashMap<String, String>,
 }
 
 /// Asked before every request; an `Err` stops it. Set once by the program
@@ -62,7 +60,7 @@ pub(crate) fn min_gap(url: &str) -> Option<std::time::Duration> {
 /// When the next request to each paced host may start. Shared by every client
 /// in the process: services count requests per IP address, not per client.
 #[cfg(not(target_arch = "wasm32"))]
-static NEXT_SLOT: std::sync::Mutex<Option<HashMap<String, std::time::Instant>>> =
+static NEXT_SLOT: std::sync::Mutex<Option<std::collections::HashMap<String, std::time::Instant>>> =
     std::sync::Mutex::new(None);
 
 /// Wait, if needed, so requests to a paced host keep the gap it asks for,
@@ -75,7 +73,7 @@ fn pace(url: &str) {
         let mut slots = NEXT_SLOT
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let slots = slots.get_or_insert_with(HashMap::new);
+        let slots = slots.get_or_insert_with(std::collections::HashMap::new);
         let now = std::time::Instant::now();
         let reserved = slots.get(&host).copied().filter(|slot| *slot > now);
         match (reserved, gap) {
@@ -126,7 +124,7 @@ pub(crate) fn record_rate_limit_hint(url: &str, remaining: Option<&str>, reset: 
     let mut slots = NEXT_SLOT
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let slots = slots.get_or_insert_with(HashMap::new);
+    let slots = slots.get_or_insert_with(std::collections::HashMap::new);
     let target = std::time::Instant::now() + std::time::Duration::from_secs(wait_secs);
     slots
         .entry(host)
@@ -634,28 +632,14 @@ fn shared_agent() -> crate::net::Agent {
     AGENT.get_or_init(|| build_agent(default_timeout())).clone()
 }
 
-fn load_env_api_keys() -> HashMap<String, String> {
-    let mut api_keys = HashMap::new();
-    for var in &["NCBI_API_KEY", "COSMIC_API_KEY"] {
-        if let Some(val) = crate::variable::variable(var) {
-            if !val.is_empty() {
-                api_keys.insert(var.to_string(), val);
-            }
-        }
-    }
-    api_keys
-}
-
 impl BaseClient {
-    /// Create a new client backed by the shared HTTP connection pool,
-    /// auto-reading known API keys from env vars.
+    /// Create a new client backed by the shared HTTP connection pool.
     pub fn new() -> Self {
         BaseClient {
             #[cfg(not(target_arch = "wasm32"))]
             agent: shared_agent(),
             #[cfg(target_arch = "wasm32")]
             timeout: default_timeout(),
-            api_keys: load_env_api_keys(),
         }
     }
 
@@ -667,18 +651,7 @@ impl BaseClient {
             agent: build_agent(timeout),
             #[cfg(target_arch = "wasm32")]
             timeout,
-            api_keys: load_env_api_keys(),
         }
-    }
-
-    /// Store an API key by name.
-    pub fn set_api_key(&mut self, name: &str, value: String) {
-        self.api_keys.insert(name.to_string(), value);
-    }
-
-    /// Retrieve an API key by name.
-    pub fn get_api_key(&self, name: &str) -> Option<&str> {
-        self.api_keys.get(name).map(|s| s.as_str())
     }
 
     /// HTTP GET returning the response body as a string (disk-cached when enabled).
@@ -734,12 +707,6 @@ impl BaseClient {
     /// and no credential headers are present).
     pub fn get_text_with_headers(&self, url: &str, headers: &[(&str, &str)]) -> Result<String> {
         self.get_text_as(url, headers, TextKind::Any)
-    }
-
-    /// HTTP GET of FASTA text: an answer that is not FASTA (an error line, a
-    /// web page) is an error rather than a sequence.
-    pub fn get_fasta(&self, url: &str) -> Result<String> {
-        self.get_text_as(url, &[], TextKind::Fasta)
     }
 
     /// HTTP GET of text of the given kind. A web page, or text that is not
@@ -915,23 +882,7 @@ impl Default for BaseClient {
     }
 }
 
-/// Minimal percent-encoding for form values.
-/// Escape a value for use anywhere in an address: everything but letters,
-/// digits and `-_.~` becomes `%XX`, so a value cannot end its parameter or
-/// start another.
-pub(crate) fn percent_encode(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for b in s.bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(b as char)
-            }
-            _ => out.push_str(&format!("%{b:02X}")),
-        }
-    }
-    out
-}
-
+/// Percent-encoding for form values: a space becomes `+`.
 pub(crate) fn urlencod(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
@@ -1320,7 +1271,7 @@ mod redirect_rule_tests {
 
 #[cfg(test)]
 mod credential_tests {
-    use super::{keeps_credentials, percent_encode};
+    use super::keeps_credentials;
 
     #[test]
     fn credentials_stay_with_the_same_host_and_never_drop_to_plain_http() {
@@ -1348,16 +1299,6 @@ mod credential_tests {
             "https://api.example/a",
             "https://api.example:8443/b"
         ));
-    }
-
-    #[test]
-    fn a_value_is_escaped_whole() {
-        assert_eq!(
-            percent_encode("a b&c=d#e%f+g/h?i"),
-            "a%20b%26c%3Dd%23e%25f%2Bg%2Fh%3Fi"
-        );
-        assert_eq!(percent_encode("TP53-x_y.z~"), "TP53-x_y.z~");
-        assert_eq!(percent_encode("é"), "%C3%A9");
     }
 }
 
