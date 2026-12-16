@@ -471,7 +471,7 @@ export function useJobManager({
       if (notebookPlan) beginNotebookRun(file.path, notebookPlan);
       showOutput();
       const backendName = targetId === "local"
-        ? "Local"
+        ? isDesktop ? "Local" : "Browser WASM"
         : somerProfiles.find((profile) => profile.id === targetId)?.name ?? "SOMER";
       const provenance = await createJobProvenance(
         file,

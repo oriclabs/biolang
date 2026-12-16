@@ -1119,22 +1119,9 @@ export const bridge = {
 
   async runNotebook(path: string): Promise<number> {
     if (isDesktop) return invoke("run_notebook", { path });
-    const jobId = ++demoJobId;
-    window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent("demo-job-output", {
-        detail: {
-          jobId,
-          stream: "stdout",
-          data: "# Origin analysis\nGC content: 0.4783\nCandidate windows: 2\n",
-        },
-      }));
-    }, 180);
-    window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent("demo-job-finished", {
-        detail: { jobId, exitCode: 0, durationMs: 390 },
-      }));
-    }, 420);
-    return jobId;
+    // The browser runs a notebook from its cells (runSource with the plan's
+    // script); a path alone has nothing to run here.
+    throw new Error(`Run ${path} from its open tab: the browser runs a notebook's cells, not its file.`);
   },
 
   async runNotebookSource(source: string): Promise<number> {
@@ -1144,17 +1131,19 @@ export const bridge = {
 
   async runWorkflow(path: string): Promise<number> {
     if (isDesktop) return invoke("run_workflow", { path });
+    // Workflows start tools and write files, which the browser cannot do.
+    // Say so rather than report a run that did not happen.
     const jobId = ++demoJobId;
+    const startedAt = performance.now();
     window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent("demo-job-output", {
-        detail: { jobId, stream: "stdout", data: `Workflow ${path} completed\n3 records\n` },
-      }));
-    }, 180);
-    window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent("demo-job-finished", {
-        detail: { jobId, exitCode: 0, durationMs: 460 },
-      }));
-    }, 500);
+      dispatchBrowserJobOutput(
+        jobId,
+        "stderr",
+        `${path} was not run: workflows need BioLang Desktop or a SOMER target. `
+          + "Choose a SOMER target beside Run, or open the workflow in BioLang Desktop.\n",
+      );
+      finishBrowserJob(jobId, 1, startedAt);
+    }, 0);
     return jobId;
   },
 
