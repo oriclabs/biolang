@@ -1220,7 +1220,7 @@ export interface BioLangBuiltins {
    */
   containerAvailable(): BioJsValue;
   /**
-   * Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress, and returns {image, storage, hint}; errors if the pull fails.
+   * Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress on stderr, and returns {image, storage, hint}; errors if the pull fails.
    *
    * BioLang: `container_pull(image) → Record{image, storage, hint}`
    */
@@ -2034,7 +2034,7 @@ export interface BioLangBuiltins {
    */
   elixhauserIndex(codes: unknown, options?: unknown): BioJsValue;
   /**
-   * Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies.
+   * Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies. Port 465 uses TLS from the start; any other port must offer STARTTLS, or email() fails before sending the password.
    *
    * BioLang: `email(to, subject, body, {cc}?) → Nil`
    * @param options Optional: a record of options, {cc}.
@@ -2592,11 +2592,11 @@ export interface BioLangBuiltins {
    */
   galaxySearch(query: unknown, limit?: unknown): BioJsValue;
   /**
-   * Generates BioLang pipeline source from a Galaxy workflow record (name, annotation, params, steps with tool_id, inputs, outputs, params) and returns it as a string.
+   * Generates BioLang pipeline source from a Galaxy workflow: a .ga file path, the record read_json gives for one, or a record whose steps list has name, tool_id, inputs, outputs and params. One stage per step, inputs first, named from the label, else the name, else the tool; a tool stage records the tool id, version, input connections and settings, and run calls tool() with the BioContainers name and a command to complete. Returns the source as a string; it parses, but is a starting point, not a pipeline that runs unmodified.
    *
-   * BioLang: `galaxy_to_bl(workflow) → Str`
+   * BioLang: `galaxy_to_bl(workflow_or_path) → Str`
    */
-  galaxyToBl(workflow: unknown): BioJsValue;
+  galaxyToBl(workflowOrPath: unknown): BioJsValue;
   /**
    * Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times.
    *
@@ -2610,7 +2610,7 @@ export interface BioLangBuiltins {
    */
   gb(n: unknown): BioJsValue;
   /**
-   * GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage.
+   * GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file (by its extension; a CRAM whose reads decode without a reference), how many reads fall in each GC percentage.
    *
    * BioLang: `gc_bias(seq_or_path, window=100) → Table`
    * @param window Optional: default 100.
@@ -4816,17 +4816,17 @@ export interface BioLangBuiltins {
    */
   nexusTrees(text: unknown): BioJsValue;
   /**
-   * Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version.
+   * Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, conda, cpus, memory, time, file), includes, workflow lines and DSL version. Relative includes (./modules/x, x.nf or x/main.nf) are followed, so their processes are listed too, each with the file it came from.
    *
    * BioLang: `nf_parse(path) → Record{dsl, params, processes, includes, workflow}`
    */
   nfParse(path: unknown): BioJsValue;
   /**
-   * Generates BioLang pipeline source, one stage per process with its params as let bindings, from a record returned by nf_parse() and returns it as a string.
+   * Generates BioLang pipeline source from a .nf path or a record returned by nf_parse(): params as let bindings and one stage per process, a record of its directives and script with run, a function running the script with container_run (container), tool (conda package) or shell. Returns the source as a string; it parses, but the inputs are left as a TODO.
    *
-   * BioLang: `nf_to_bl(pipeline) → Str`
+   * BioLang: `nf_to_bl(pipeline_or_path) → Str`
    */
-  nfToBl(pipeline: unknown): BioJsValue;
+  nfToBl(pipelineOrPath: unknown): BioJsValue;
   /**
    * Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times.
    *
@@ -7407,7 +7407,7 @@ export interface BioLangBuiltins {
    */
   sqlTables(db: unknown): BioJsValue;
   /**
-   * Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle for sql() and friends.
+   * Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle, a value of type Database, for sql() and friends.
    *
    * BioLang: `sqlite(path?) → Value (database handle)`
    * @param path Optional.

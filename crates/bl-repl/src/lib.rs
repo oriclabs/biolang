@@ -2759,7 +2759,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("fst_weir_cockerham", "Returns the Weir-Cockerham Fst between two populations, each given as a list of [n_ref, n_total] allele counts per variant (or a table whose first two columns hold them); can be slightly negative."),
     ("galaxy_to_bl", "Generates BioLang pipeline source from a Galaxy workflow: a .ga file path, the record read_json gives for one, or a record whose steps list has name, tool_id, inputs, outputs and params. One stage per step, inputs first, named from the label, else the name, else the tool; a tool stage records the tool id, version, input connections and settings, and run calls tool() with the BioContainers name and a command to complete. Returns the source as a string; it parses, but is a starting point, not a pipeline that runs unmodified."),
     ("gb", "Returns n gigabases as a whole number of bases (n times 1,000,000,000); a Float is truncated."),
-    ("gc_bias", "GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage."),
+    ("gc_bias", "GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file (by its extension; a CRAM whose reads decode without a reference), how many reads fall in each GC percentage."),
     ("gc_per_read", "Returns the GC fraction (0-1) of each read in FASTQ text, in file order."),
     ("gc_skew", "Returns (G - C) / (G + C) in consecutive non-overlapping windows as {pos, end, g, c, skew, cumulative_skew}, 0-based half-open; the last window may be shorter."),
     ("gene", "Returns a Gene from a symbol, or from a record with symbol (required), gene_id, chrom, start, end, strand, biotype and description; nothing is looked up."),
@@ -3088,7 +3088,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("biocontainers_search", "Searches BioContainers tools on Quay by name and returns up to `limit` (default 25) records {name, description, organization, version_count, latest_version, latest_image}; the version fields are nil because search does not fetch versions."),
     ("biocontainers_versions", "Returns every image tag of a BioContainers tool, highest version first, as records {version, images} where images lists full URIs such as quay.io/biocontainers/samtools:1.19."),
     ("container_available", "Detects the first working container runtime (docker, podman, singularity, apptainer) and returns {runtime, version, image_dir}; runtime is nil when none is installed."),
-    ("container_pull", "Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress, and returns {image, storage, hint}; errors if the pull fails."),
+    ("container_pull", "Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress on stderr, and returns {image, storage, hint}; errors if the pull fails."),
     ("container_run", "Runs a shell command in a container image with the detected runtime, mounting `mount` (default the current directory) at `workdir` (default /data) with `env` variables, and returns {stdout, stderr, exit_code}."),
     ("tool", "Resolves a BioContainers image for a tool name on Quay and runs a shell command in it as container_run does, returning {stdout, stderr, exit_code}."),
     ("tool_available", "Alias of container_available: returns {runtime, version, image_dir} for the first working container runtime, with runtime nil when none is installed."),
@@ -3180,7 +3180,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("sql_insert", "Inserts the rows of a Table or a list of records into an existing SQLite table in one transaction and returns the number of rows inserted."),
     ("sql_schema", "Returns the columns of a SQLite table as a Table with cid, name, type, notnull and pk."),
     ("sql_tables", "Returns the names of the tables in a SQLite database, sorted."),
-    ("sqlite", "Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle for sql() and friends."),
+    ("sqlite", "Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle, a value of type Database, for sql() and friends."),
     ("subgraph", "Returns the subgraph induced by the listed node ids: those nodes and the edges between them."),
     ("topological_sort", "Returns node ids in topological order (Kahn's algorithm, ties broken alphabetically), treating edges as directed; returns an empty list when the graph has a cycle."),
     ("write_json", "Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects. A name ending in .gz is compressed."),
@@ -4831,6 +4831,7 @@ fn value_preview(val: &Value) -> String {
             } = &**pluginfunction_;
             format!("<plugin:{plugin_name}.{operation}>")
         }
+        Value::CompiledClosure(h) if h.is::<bl_core::value::DatabaseHandle>() => format!("{val}"),
         Value::CompiledClosure(_) => "<compiled closure>".into(),
         Value::Matrix(m) => format!("Matrix({}x{})", m.nrow, m.ncol),
         Value::Range {
@@ -7444,6 +7445,9 @@ fn colorize_value(value: &Value) -> String {
                 ..
             } = &**pluginfunction_;
             format!("{DIM}<plugin:{plugin_name}.{operation}>{RESET}")
+        }
+        Value::CompiledClosure(h) if h.is::<bl_core::value::DatabaseHandle>() => {
+            format!("{DIM}{value}{RESET}")
         }
         Value::CompiledClosure(_) => format!("{DIM}<compiled closure>{RESET}"),
         Value::Table(t) => format!("{DIM}Table: {} x {}{RESET}", t.num_rows(), t.num_cols()),

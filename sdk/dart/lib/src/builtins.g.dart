@@ -1792,7 +1792,7 @@ extension SessionBuiltins on Session {
   Map<String, Object?> containerAvailable() =>
       _record(this, 'container_available', 0, []);
 
-  /// Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress, and returns {image, storage, hint}; errors if the pull fails.
+  /// Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress on stderr, and returns {image, storage, hint}; errors if the pull fails.
   ///
   /// BioLang: `container_pull(image) → Record{image, storage, hint}`
   ///
@@ -2889,7 +2889,7 @@ extension SessionBuiltins on Session {
   Object? elixhauserIndex(Object? codes, [Object? options]) =>
       _invoke(this, 'elixhauser_index', 1, [codes, options]);
 
-  /// Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies.
+  /// Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies. Port 465 uses TLS from the start; any other port must offer STARTTLS, or email() fails before sending the password.
   ///
   /// BioLang: `email(to, subject, body, {cc}?) → Nil`
   ///
@@ -3625,13 +3625,13 @@ extension SessionBuiltins on Session {
   List<Object?> galaxySearch(Object? query, [Object? limit]) =>
       _list(this, 'galaxy_search', 1, [query, limit]);
 
-  /// Generates BioLang pipeline source from a Galaxy workflow record (name, annotation, params, steps with tool_id, inputs, outputs, params) and returns it as a string.
+  /// Generates BioLang pipeline source from a Galaxy workflow: a .ga file path, the record read_json gives for one, or a record whose steps list has name, tool_id, inputs, outputs and params. One stage per step, inputs first, named from the label, else the name, else the tool; a tool stage records the tool id, version, input connections and settings, and run calls tool() with the BioContainers name and a command to complete. Returns the source as a string; it parses, but is a starting point, not a pipeline that runs unmodified.
   ///
-  /// BioLang: `galaxy_to_bl(workflow) → Str`
+  /// BioLang: `galaxy_to_bl(workflow_or_path) → Str`
   ///
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  String galaxyToBl(Object? workflow) =>
-      _str(this, 'galaxy_to_bl', 1, [workflow]);
+  String galaxyToBl(Object? workflowOrPath) =>
+      _str(this, 'galaxy_to_bl', 1, [workflowOrPath]);
 
   /// Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times.
   ///
@@ -3646,7 +3646,7 @@ extension SessionBuiltins on Session {
   /// BioLang: `gb(n) → Int`
   Object? gb(Object? n) => _invoke(this, 'gb', 1, [n]);
 
-  /// GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage.
+  /// GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file (by its extension; a CRAM whose reads decode without a reference), how many reads fall in each GC percentage.
   ///
   /// BioLang: `gc_bias(seq_or_path, window=100) → Table`
   ///
@@ -6598,7 +6598,7 @@ extension SessionBuiltins on Session {
   List<Object?> nexusTrees(Object? text) =>
       _list(this, 'nexus_trees', 1, [text]);
 
-  /// Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version.
+  /// Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, conda, cpus, memory, time, file), includes, workflow lines and DSL version. Relative includes (./modules/x, x.nf or x/main.nf) are followed, so their processes are listed too, each with the file it came from.
   ///
   /// BioLang: `nf_parse(path) → Record{dsl, params, processes, includes, workflow}`
   ///
@@ -6606,12 +6606,13 @@ extension SessionBuiltins on Session {
   Map<String, Object?> nfParse(Object? path) =>
       _record(this, 'nf_parse', 1, [path]);
 
-  /// Generates BioLang pipeline source, one stage per process with its params as let bindings, from a record returned by nf_parse() and returns it as a string.
+  /// Generates BioLang pipeline source from a .nf path or a record returned by nf_parse(): params as let bindings and one stage per process, a record of its directives and script with run, a function running the script with container_run (container), tool (conda package) or shell. Returns the source as a string; it parses, but the inputs are left as a TODO.
   ///
-  /// BioLang: `nf_to_bl(pipeline) → Str`
+  /// BioLang: `nf_to_bl(pipeline_or_path) → Str`
   ///
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  String nfToBl(Object? pipeline) => _str(this, 'nf_to_bl', 1, [pipeline]);
+  String nfToBl(Object? pipelineOrPath) =>
+      _str(this, 'nf_to_bl', 1, [pipelineOrPath]);
 
   /// Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times.
   ///
@@ -10066,7 +10067,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang List (List\[Str\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> sqlTables(Object? db) => _list(this, 'sql_tables', 1, [db]);
 
-  /// Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle for sql() and friends.
+  /// Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle, a value of type Database, for sql() and friends.
   ///
   /// BioLang: `sqlite(path?) → Value (database handle)`
   ///

@@ -1748,7 +1748,7 @@ func (s *Session) ContainerAvailable() (map[string]any, error) {
 	return asRecord("container_available")(s.Call("container_available"))
 }
 
-// ContainerPull calls the BioLang builtin container_pull. Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress, and returns {image, storage, hint}; errors if the pull fails.
+// ContainerPull calls the BioLang builtin container_pull. Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress on stderr, and returns {image, storage, hint}; errors if the pull fails.
 //
 //	container_pull(image) → Record{image, storage, hint}
 //
@@ -2919,7 +2919,7 @@ func (s *Session) ElixhauserIndex(codes any, options ...any) (any, error) {
 	return s.Call("elixhauser_index", append([]any{codes}, options...)...)
 }
 
-// Email calls the BioLang builtin email. Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies.
+// Email calls the BioLang builtin email. Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies. Port 465 uses TLS from the start; any other port must offer STARTTLS, or email() fails before sending the password.
 //
 //	email(to, subject, body, {cc}?) → Nil
 //
@@ -3709,13 +3709,13 @@ func (s *Session) GalaxySearch(query any, limit ...any) ([]any, error) {
 	return asList("galaxy_search")(s.Call("galaxy_search", append([]any{query}, limit...)...))
 }
 
-// GalaxyToBl calls the BioLang builtin galaxy_to_bl. Generates BioLang pipeline source from a Galaxy workflow record (name, annotation, params, steps with tool_id, inputs, outputs, params) and returns it as a string.
+// GalaxyToBl calls the BioLang builtin galaxy_to_bl. Generates BioLang pipeline source from a Galaxy workflow: a .ga file path, the record read_json gives for one, or a record whose steps list has name, tool_id, inputs, outputs and params. One stage per step, inputs first, named from the label, else the name, else the tool; a tool stage records the tool id, version, input connections and settings, and run calls tool() with the BioContainers name and a command to complete. Returns the source as a string; it parses, but is a starting point, not a pipeline that runs unmodified.
 //
-//	galaxy_to_bl(workflow) → Str
+//	galaxy_to_bl(workflow_or_path) → Str
 //
 // Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) GalaxyToBl(workflow any) (string, error) {
-	return asStr("galaxy_to_bl")(s.Call("galaxy_to_bl", workflow))
+func (s *Session) GalaxyToBl(workflowOrPath any) (string, error) {
+	return asStr("galaxy_to_bl")(s.Call("galaxy_to_bl", workflowOrPath))
 }
 
 // GalaxyTool calls the BioLang builtin galaxy_tool. Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times.
@@ -3734,7 +3734,7 @@ func (s *Session) Gb(n any) (any, error) {
 	return s.Call("gb", n)
 }
 
-// GcBias calls the BioLang builtin gc_bias. GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage.
+// GcBias calls the BioLang builtin gc_bias. GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file (by its extension; a CRAM whose reads decode without a reference), how many reads fall in each GC percentage.
 //
 //	gc_bias(seq_or_path, window=100) → Table
 //
@@ -6893,7 +6893,7 @@ func (s *Session) NexusTrees(text any) ([]any, error) {
 	return asList("nexus_trees")(s.Call("nexus_trees", text))
 }
 
-// NfParse calls the BioLang builtin nf_parse. Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version.
+// NfParse calls the BioLang builtin nf_parse. Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, conda, cpus, memory, time, file), includes, workflow lines and DSL version. Relative includes (./modules/x, x.nf or x/main.nf) are followed, so their processes are listed too, each with the file it came from.
 //
 //	nf_parse(path) → Record{dsl, params, processes, includes, workflow}
 //
@@ -6902,13 +6902,13 @@ func (s *Session) NfParse(path any) (map[string]any, error) {
 	return asRecord("nf_parse")(s.Call("nf_parse", path))
 }
 
-// NfToBl calls the BioLang builtin nf_to_bl. Generates BioLang pipeline source, one stage per process with its params as let bindings, from a record returned by nf_parse() and returns it as a string.
+// NfToBl calls the BioLang builtin nf_to_bl. Generates BioLang pipeline source from a .nf path or a record returned by nf_parse(): params as let bindings and one stage per process, a record of its directives and script with run, a function running the script with container_run (container), tool (conda package) or shell. Returns the source as a string; it parses, but the inputs are left as a TODO.
 //
-//	nf_to_bl(pipeline) → Str
+//	nf_to_bl(pipeline_or_path) → Str
 //
 // Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) NfToBl(pipeline any) (string, error) {
-	return asStr("nf_to_bl")(s.Call("nf_to_bl", pipeline))
+func (s *Session) NfToBl(pipelineOrPath any) (string, error) {
+	return asStr("nf_to_bl")(s.Call("nf_to_bl", pipelineOrPath))
 }
 
 // NfcoreInfo calls the BioLang builtin nfcore_info. Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times.
@@ -10593,7 +10593,7 @@ func (s *Session) SqlTables(db any) ([]any, error) {
 	return asList("sql_tables")(s.Call("sql_tables", db))
 }
 
-// Sqlite calls the BioLang builtin sqlite. Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle for sql() and friends.
+// Sqlite calls the BioLang builtin sqlite. Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle, a value of type Database, for sql() and friends.
 //
 //	sqlite(path?) → Value (database handle)
 //

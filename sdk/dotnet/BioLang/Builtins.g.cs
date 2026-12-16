@@ -1977,7 +1977,7 @@ public sealed partial class Session
     public JsonObject ContainerAvailable() =>
         ReturnType.Record("container_available", InvokeBuiltin("container_available", 0, []));
 
-    /// <summary>Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress, and returns {image, storage, hint}; errors if the pull fails.</summary>
+    /// <summary>Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress on stderr, and returns {image, storage, hint}; errors if the pull fails.</summary>
     /// <remarks>
     /// <para>BioLang: <c>container_pull(image) → Record{image, storage, hint}</c></para>
     /// </remarks>
@@ -3333,7 +3333,7 @@ public sealed partial class Session
     public JsonNode? ElixhauserIndex(JsonNode? codes, JsonNode? options = null) =>
         InvokeBuiltin("elixhauser_index", 1, [codes, options]);
 
-    /// <summary>Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies.</summary>
+    /// <summary>Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies. Port 465 uses TLS from the start; any other port must offer STARTTLS, or email() fails before sending the password.</summary>
     /// <remarks>
     /// <para>BioLang: <c>email(to, subject, body, {cc}?) → Nil</c></para>
     /// </remarks>
@@ -4228,15 +4228,15 @@ public sealed partial class Session
     public JsonArray GalaxySearch(JsonNode? query, JsonNode? limit = null) =>
         ReturnType.List("galaxy_search", InvokeBuiltin("galaxy_search", 1, [query, limit]));
 
-    /// <summary>Generates BioLang pipeline source from a Galaxy workflow record (name, annotation, params, steps with tool_id, inputs, outputs, params) and returns it as a string.</summary>
+    /// <summary>Generates BioLang pipeline source from a Galaxy workflow: a .ga file path, the record read_json gives for one, or a record whose steps list has name, tool_id, inputs, outputs and params. One stage per step, inputs first, named from the label, else the name, else the tool; a tool stage records the tool id, version, input connections and settings, and run calls tool() with the BioContainers name and a command to complete. Returns the source as a string; it parses, but is a starting point, not a pipeline that runs unmodified.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>galaxy_to_bl(workflow) → Str</c></para>
+    /// <para>BioLang: <c>galaxy_to_bl(workflow_or_path) → Str</c></para>
     /// </remarks>
-    /// <param name="workflow">Required.</param>
+    /// <param name="workflowOrPath">Required.</param>
     /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public string GalaxyToBl(JsonNode? workflow) =>
-        ReturnType.Str("galaxy_to_bl", InvokeBuiltin("galaxy_to_bl", 1, [workflow]));
+    public string GalaxyToBl(JsonNode? workflowOrPath) =>
+        ReturnType.Str("galaxy_to_bl", InvokeBuiltin("galaxy_to_bl", 1, [workflowOrPath]));
 
     /// <summary>Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times.</summary>
     /// <remarks>
@@ -4258,7 +4258,7 @@ public sealed partial class Session
     public JsonNode? Gb(JsonNode? n) =>
         InvokeBuiltin("gb", 1, [n]);
 
-    /// <summary>GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage.</summary>
+    /// <summary>GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file (by its extension; a CRAM whose reads decode without a reference), how many reads fall in each GC percentage.</summary>
     /// <remarks>
     /// <para>BioLang: <c>gc_bias(seq_or_path, window=100) → Table</c></para>
     /// </remarks>
@@ -7817,7 +7817,7 @@ public sealed partial class Session
     public JsonArray NexusTrees(JsonNode? text) =>
         ReturnType.List("nexus_trees", InvokeBuiltin("nexus_trees", 1, [text]));
 
-    /// <summary>Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version.</summary>
+    /// <summary>Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, conda, cpus, memory, time, file), includes, workflow lines and DSL version. Relative includes (./modules/x, x.nf or x/main.nf) are followed, so their processes are listed too, each with the file it came from.</summary>
     /// <remarks>
     /// <para>BioLang: <c>nf_parse(path) → Record{dsl, params, processes, includes, workflow}</c></para>
     /// </remarks>
@@ -7827,15 +7827,15 @@ public sealed partial class Session
     public JsonObject NfParse(JsonNode? path) =>
         ReturnType.Record("nf_parse", InvokeBuiltin("nf_parse", 1, [path]));
 
-    /// <summary>Generates BioLang pipeline source, one stage per process with its params as let bindings, from a record returned by nf_parse() and returns it as a string.</summary>
+    /// <summary>Generates BioLang pipeline source from a .nf path or a record returned by nf_parse(): params as let bindings and one stage per process, a record of its directives and script with run, a function running the script with container_run (container), tool (conda package) or shell. Returns the source as a string; it parses, but the inputs are left as a TODO.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>nf_to_bl(pipeline) → Str</c></para>
+    /// <para>BioLang: <c>nf_to_bl(pipeline_or_path) → Str</c></para>
     /// </remarks>
-    /// <param name="pipeline">Required.</param>
+    /// <param name="pipelineOrPath">Required.</param>
     /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public string NfToBl(JsonNode? pipeline) =>
-        ReturnType.Str("nf_to_bl", InvokeBuiltin("nf_to_bl", 1, [pipeline]));
+    public string NfToBl(JsonNode? pipelineOrPath) =>
+        ReturnType.Str("nf_to_bl", InvokeBuiltin("nf_to_bl", 1, [pipelineOrPath]));
 
     /// <summary>Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times.</summary>
     /// <remarks>
@@ -11996,7 +11996,7 @@ public sealed partial class Session
     public JsonArray SqlTables(JsonNode? db) =>
         ReturnType.List("sql_tables", InvokeBuiltin("sql_tables", 1, [db]));
 
-    /// <summary>Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle for sql() and friends.</summary>
+    /// <summary>Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle, a value of type Database, for sql() and friends.</summary>
     /// <remarks>
     /// <para>BioLang: <c>sqlite(path?) → Value (database handle)</c></para>
     /// </remarks>

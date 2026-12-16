@@ -965,7 +965,7 @@ def container_available() -> Dict[str, Any]:
 def container_pull(image: Any, /, **named: Any) -> Dict[str, Any]:
     """container_pull(image) → Record{image, storage, hint}
 
-    Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress, and returns {image, storage, hint}; errors if the pull fails."""
+    Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress on stderr, and returns {image, storage, hint}; errors if the pull fails."""
 
 def container_run(image: Any, cmd: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """container_run(image, cmd, {mount, workdir, env}?) → Record{stdout, stderr, exit_code}
@@ -1604,7 +1604,7 @@ def elixhauser_index(codes: Any, options: Any = ..., /, **named: Any) -> Any:
 def email(to: Any, subject: Any, body: Any, options: Any = ..., /, **named: Any) -> Any:
     """email(to, subject, body, {cc}?) → Nil
 
-    Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies."""
+    Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies. Port 465 uses TLS from the start; any other port must offer STARTTLS, or email() fails before sending the password."""
 
 def ends_with(str: Any, suffix: Any, /, **named: Any) -> bool:
     """ends_with(str, suffix) → Bool
@@ -2045,10 +2045,10 @@ def galaxy_search(query: Any, limit: Any = ..., /, **named: Any) -> List[Dict[st
 
     Searches Galaxy ToolShed repositories and returns up to `limit` (default 25) records {name, owner, description, downloads, approved, last_updated, url}."""
 
-def galaxy_to_bl(workflow: Any, /, **named: Any) -> str:
-    """galaxy_to_bl(workflow) → Str
+def galaxy_to_bl(workflow_or_path: Any, /, **named: Any) -> str:
+    """galaxy_to_bl(workflow_or_path) → Str
 
-    Generates BioLang pipeline source from a Galaxy workflow record (name, annotation, params, steps with tool_id, inputs, outputs, params) and returns it as a string."""
+    Generates BioLang pipeline source from a Galaxy workflow: a .ga file path, the record read_json gives for one, or a record whose steps list has name, tool_id, inputs, outputs and params. One stage per step, inputs first, named from the label, else the name, else the tool; a tool stage records the tool id, version, input connections and settings, and run calls tool() with the BioContainers name and a command to complete. Returns the source as a string; it parses, but is a starting point, not a pipeline that runs unmodified."""
 
 def galaxy_tool(owner: Any, name: Any, /, **named: Any) -> Dict[str, Any]:
     """galaxy_tool(owner, name) → Record{name, owner, description, downloads, approved, url, created, last_updated}
@@ -2063,7 +2063,7 @@ def gb(n: Any, /, **named: Any) -> Any:
 def gc_bias(seq_or_path: Any, window: Any = ..., /, **named: Any) -> Table:
     """gc_bias(seq_or_path, window=100) → Table
 
-    GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage."""
+    GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file (by its extension; a CRAM whose reads decode without a reference), how many reads fall in each GC percentage."""
 
 def gc_content(seq: Any, options: Any = ..., /, **named: Any) -> Any:
     """gc_content(seq, {ambiguous}?) → Float
@@ -3828,12 +3828,12 @@ def nexus_trees(text: Any, /, **named: Any) -> List[Dict[str, Any]]:
 def nf_parse(path: Any, /, **named: Any) -> Dict[str, Any]:
     """nf_parse(path) → Record{dsl, params, processes, includes, workflow}
 
-    Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version."""
+    Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, conda, cpus, memory, time, file), includes, workflow lines and DSL version. Relative includes (./modules/x, x.nf or x/main.nf) are followed, so their processes are listed too, each with the file it came from."""
 
-def nf_to_bl(pipeline: Any, /, **named: Any) -> str:
-    """nf_to_bl(pipeline) → Str
+def nf_to_bl(pipeline_or_path: Any, /, **named: Any) -> str:
+    """nf_to_bl(pipeline_or_path) → Str
 
-    Generates BioLang pipeline source, one stage per process with its params as let bindings, from a record returned by nf_parse() and returns it as a string."""
+    Generates BioLang pipeline source from a .nf path or a record returned by nf_parse(): params as let bindings and one stage per process, a record of its directives and script with run, a function running the script with container_run (container), tool (conda package) or shell. Returns the source as a string; it parses, but the inputs are left as a TODO."""
 
 def nfcore_info(pipeline: Any, /, **named: Any) -> Dict[str, Any]:
     """nfcore_info(pipeline) → Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}
@@ -5868,7 +5868,7 @@ def sql_tables(db: Any, /, **named: Any) -> List[str]:
 def sqlite(path: Any = ..., /, **named: Any) -> Any:
     """sqlite(path?) → Value (database handle)
 
-    Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle for sql() and friends."""
+    Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle, a value of type Database, for sql() and friends."""
 
 def sqrt(x: Any, /, **named: Any) -> float:
     """sqrt(x) → Float

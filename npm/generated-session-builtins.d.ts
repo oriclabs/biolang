@@ -2186,7 +2186,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "gb"(n: unknown): number | bigint;
   /**
-   * GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage.
+   * GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file (by its extension; a CRAM whose reads decode without a reference), how many reads fall in each GC percentage.
    * BioLang: `gc_bias(seq_or_path, window=100) → Table`
    * @category bio
    */
