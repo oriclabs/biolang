@@ -634,15 +634,11 @@ pub fn cmd_upgrade() {
     };
 
     eprintln!("v{latest} found.");
-    eprintln!("Downloading {}...", asset.name);
 
-    let body = download(&asset.browser_download_url).unwrap_or_else(|error| {
-        eprintln!("Error: {error}");
-        std::process::exit(1);
-    });
-
-    // Nothing is unpacked, let alone installed, until the archive matches the
-    // digest the release published for it.
+    // The signed list of digests is fetched and checked first, so a release
+    // that is unsigned or tampered with fails before the archive is
+    // downloaded. Nothing is unpacked, let alone installed, until the archive
+    // matches the digest that list gives it.
     let Some(checksums_asset) = release.assets.iter().find(|a| a.name == CHECKSUMS_ASSET) else {
         eprintln!("Error: release v{latest} has no {CHECKSUMS_ASSET}, so the download cannot be verified.");
         eprintln!("Install manually from: {}", release.html_url);
@@ -656,13 +652,28 @@ pub fn cmd_upgrade() {
         );
         std::process::exit(1);
     };
-    eprintln!("Verifying signature and checksum...");
-    let verified = download(&checksums_asset.browser_download_url).and_then(|checksums| {
+    eprintln!("Verifying the release's signature...");
+    let checksums = download(&checksums_asset.browser_download_url).and_then(|checksums| {
         let signature = download(&signature_asset.browser_download_url)?;
         verify_checksums_signature(&checksums, &signature, &release.tag_name, &release_keys())?;
-        verify_download(&body, &String::from_utf8_lossy(&checksums), &asset.name)
+        Ok(checksums)
     });
-    if let Err(error) = verified {
+    let checksums = checksums.unwrap_or_else(|error| {
+        eprintln!("Error: {error}");
+        eprintln!(
+            "Nothing was installed. Install manually from: {}",
+            release.html_url
+        );
+        std::process::exit(1);
+    });
+
+    eprintln!("Downloading {}...", asset.name);
+    let body = download(&asset.browser_download_url).unwrap_or_else(|error| {
+        eprintln!("Error: {error}");
+        std::process::exit(1);
+    });
+    eprintln!("Verifying the checksum...");
+    if let Err(error) = verify_download(&body, &String::from_utf8_lossy(&checksums), &asset.name) {
         eprintln!("Error: {error}");
         eprintln!(
             "Nothing was installed. Install manually from: {}",
