@@ -1069,9 +1069,9 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String biolangVersion() => _str(this, 'biolang_version', 0, []);
 
-  /// Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of \[filter, value\] pairs, returning each result row as a list of strings.
+  /// Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of \[filter, value\] pairs, returning each result row as a list of strings. Kept for compatibility; the documented form is apis.biomart_query.
   ///
-  /// BioLang: `biomart_query(dataset, attributes, filters) → List[List[Str]]`
+  /// BioLang: `biomart_query(dataset, attributes, filters) -> List[List[Str]]`
   Object? biomartQuery(Object? dataset, Object? attributes, Object? filters) =>
       _invoke(this, 'biomart_query', 3, [dataset, attributes, filters]);
 
@@ -1095,11 +1095,11 @@ extension SessionBuiltins on Session {
   List<Object?> blast(Object? query, [Object? targets]) =>
       _list(this, 'blast', 1, [query, targets]);
 
-  /// Submits a sequence to NCBI BLAST (blastn for nucleotides, else blastp) and returns {program, database, query_length, rid, submitted, status_url, results_url} or an error field; results are not waited for.
+  /// Submits a sequence to NCBI BLAST (blastn for nucleotides, else blastp) and returns {program, database, query_length, rid, submitted, status_url, results_url} or an error field; results are not waited for. Kept for compatibility; the documented form is apis.blast_remote.
   ///
-  /// BioLang: `blast_remote(sequence, database="nt") → Record`
+  /// BioLang: `blast_remote(sequence, database = nil) -> Record`
   ///
-  /// - `database`: Optional: default "nt".
+  /// - `database`: Optional: default nil.
   ///
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> blastRemote(Object? sequence, [Object? database]) =>
@@ -1230,37 +1230,37 @@ extension SessionBuiltins on Session {
   Map<String, Object?> categoricalData(Object? values) =>
       _record(this, 'categorical_data', 1, [values]);
 
-  /// Returns the clinical data of every sample in a cBioPortal study as records {sample_id, patient_id, attribute, value}, one record per attribute.
+  /// Returns the clinical data of every sample in a cBioPortal study as records {sample_id, patient_id, attribute, value}, one record per attribute. Kept for compatibility; the documented form is apis.cbio_clinical.
   ///
-  /// BioLang: `cbio_clinical(study_id) → List[Record]`
+  /// BioLang: `cbio_clinical(study_id) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> cbioClinical(Object? studyId) =>
       _list(this, 'cbio_clinical', 1, [studyId]);
 
-  /// Returns mRNA expression of a gene across samples of a cBioPortal study (its \<study\>_rna_seq_v2_mrna profile) as up to \`max\` (default 500) records {sample_id, gene, value}.
+  /// Returns mRNA expression of a gene across samples of a cBioPortal study (its \<study\>_rna_seq_v2_mrna profile) as up to \`max\` (default 500) records {sample_id, gene, value}. Kept for compatibility; the documented form is apis.cbio_expression.
   ///
-  /// BioLang: `cbio_expression(study_id, gene, max?) → List[Record]`
+  /// BioLang: `cbio_expression(study_id, gene, max = 500) -> List[Record]`
   ///
-  /// - `max`: Optional.
+  /// - `max`: Optional: default 500.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> cbioExpression(Object? studyId, Object? gene, [Object? max]) =>
       _list(this, 'cbio_expression', 2, [studyId, gene, max]);
 
-  /// Returns the mutations in a gene for a cBioPortal study as records {sample_id, gene, protein_change, mutation_type, chromosome, start_position, ref_allele, alt_allele, variant_classification}.
+  /// Returns the mutations in a gene for a cBioPortal study as records {sample_id, gene, protein_change, mutation_type, chromosome, start_position, ref_allele, alt_allele, variant_classification}. Kept for compatibility; the documented form is apis.cbio_mutations.
   ///
-  /// BioLang: `cbio_mutations(study_id, gene) → List[Record]`
+  /// BioLang: `cbio_mutations(study_id, gene) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> cbioMutations(Object? studyId, Object? gene) =>
       _list(this, 'cbio_mutations', 2, [studyId, gene]);
 
-  /// Lists up to 50 cBioPortal cancer studies, optionally filtered by keyword, as records {study_id, name, description, cancer_type, reference_genome, n_samples}.
+  /// Lists up to 50 cBioPortal cancer studies, optionally filtered by keyword, as records {study_id, name, description, cancer_type, reference_genome, n_samples}. Kept for compatibility; the documented form is apis.cbio_studies.
   ///
-  /// BioLang: `cbio_studies(keyword?) → List[Record]`
+  /// BioLang: `cbio_studies(keyword = nil) -> List[Record]`
   ///
-  /// - `keyword`: Optional.
+  /// - `keyword`: Optional: default nil.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> cbioStudies([Object? keyword]) =>
@@ -1459,11 +1459,11 @@ extension SessionBuiltins on Session {
   Object? circosPlot(Object? data, [Object? options]) =>
       _invoke(this, 'circos_plot', 1, [data, options]);
 
-  /// Fetches a DOI's metadata from CrossRef and returns the citation formatted as apa, vancouver, harvard, bibtex or ris, or with no style a record {title, authors, year, journal, doi} plus all five formats.
+  /// Fetches a DOI's metadata from Crossref and returns the citation in one style (apa, vancouver, harvard, bibtex or bib, ris) as a Str, or with no style a record {title, authors, year, journal, doi, apa, vancouver, harvard, bibtex, ris}. Kept for compatibility; the documented form is apis.cite.
   ///
-  /// BioLang: `cite(doi, style?) → Record|Str`
+  /// BioLang: `cite(doi, style = "all") -> Str|Record`
   ///
-  /// - `style`: Optional.
+  /// - `style`: Optional: default "all".
   Object? cite(Object? doi, [Object? style]) =>
       _invoke(this, 'cite', 1, [doi, style]);
 
@@ -1481,49 +1481,49 @@ extension SessionBuiltins on Session {
   Object? classifyVariants(Object? variants) =>
       _invoke(this, 'classify_variants', 1, [variants]);
 
-  /// Returns up to \`max\` (default 20) ClinVar variants in a gene symbol as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.
+  /// Returns up to \`max\` (default 20) ClinVar variants in a gene (symbol) as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}. Kept for compatibility; the documented form is apis.clinvar_gene.
   ///
-  /// BioLang: `clinvar_gene(gene, max?) → List[Record]`
+  /// BioLang: `clinvar_gene(gene, max = 20) -> List[Record]`
   ///
-  /// - `max`: Optional.
+  /// - `max`: Optional: default 20.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> clinvarGene(Object? gene, [Object? max]) =>
       _list(this, 'clinvar_gene', 1, [gene, max]);
 
-  /// Searches ClinVar through NCBI E-utilities and returns the first hit as {id, title, clinical_significance, review_status, gene, conditions, variation_type}, or an error field when nothing matches.
+  /// Searches ClinVar and returns the first hit as {id, title, clinical_significance, review_status, gene, conditions, variation_type}, or an error field when nothing matches. Kept for compatibility; the documented form is apis.clinvar_lookup.
   ///
-  /// BioLang: `clinvar_lookup(query) → Record`
+  /// BioLang: `clinvar_lookup(query) -> Record`
   ///
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> clinvarLookup(Object? query) =>
       _record(this, 'clinvar_lookup', 1, [query]);
 
-  /// Returns up to \`max\` (default 20) pathogenic or likely pathogenic ClinVar variants in a gene symbol as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.
+  /// Returns up to \`max\` (default 20) pathogenic or likely pathogenic ClinVar variants in a gene (symbol), as records like clinvar_search's. Kept for compatibility; the documented form is apis.clinvar_pathogenic.
   ///
-  /// BioLang: `clinvar_pathogenic(gene, max?) → List[Record]`
+  /// BioLang: `clinvar_pathogenic(gene, max = 20) -> List[Record]`
   ///
-  /// - `max`: Optional.
+  /// - `max`: Optional: default 20.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> clinvarPathogenic(Object? gene, [Object? max]) =>
       _list(this, 'clinvar_pathogenic', 1, [gene, max]);
 
-  /// Searches ClinVar with an Entrez query and returns up to \`max\` (default 20) variants as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.
+  /// Searches ClinVar with an Entrez query and returns up to \`max\` (default 20) variants as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}. Kept for compatibility; the documented form is apis.clinvar_search.
   ///
-  /// BioLang: `clinvar_search(query, max?) → List[Record]`
+  /// BioLang: `clinvar_search(query, max = 20) -> List[Record]`
   ///
-  /// - `max`: Optional.
+  /// - `max`: Optional: default 20.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> clinvarSearch(Object? query, [Object? max]) =>
       _list(this, 'clinvar_search', 1, [query, max]);
 
-  /// Fetches one ClinVar variant by variation ID and returns its name, gene, clinical significance, review status, conditions and accessions.
+  /// Fetches one ClinVar variant by variation ID and returns {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}; errors if ClinVar has no such record. Kept for compatibility; the documented form is apis.clinvar_variant.
   ///
-  /// BioLang: `clinvar_variant(variation_id) → Record{uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}`
+  /// BioLang: `clinvar_variant(variation_id) -> Record`
   ///
-  /// Returns the BioLang Record (Record{uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> clinvarVariant(Object? variationId) =>
       _record(this, 'clinvar_variant', 1, [variationId]);
 
@@ -1979,9 +1979,9 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   double cos(Object? radians) => _float(this, 'cos', 1, [radians]);
 
-  /// Returns COSMIC mutations in a gene as records {id, gene, cds, aa, primary_site, mutation_type, count}; needs the COSMIC_API_KEY environment variable.
+  /// Returns COSMIC mutations in a gene as records {id, gene, cds, aa, primary_site, mutation_type, count}; needs the COSMIC_API_KEY environment variable. Kept for compatibility; the documented form is apis.cosmic_gene.
   ///
-  /// BioLang: `cosmic_gene(gene) → List[Record]`
+  /// BioLang: `cosmic_gene(gene) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> cosmicGene(Object? gene) =>
@@ -2250,11 +2250,11 @@ extension SessionBuiltins on Session {
   List<Object?> cyclicSpectrum(Object? peptide) =>
       _list(this, 'cyclic_spectrum', 1, [peptide]);
 
-  /// Looks up a gene symbol in NCBI Datasets for a taxon (default human) and returns records {gene_id, symbol, description, taxname, chromosome, gene_type}.
+  /// Looks up a gene symbol in NCBI Datasets for a taxon (default human) and returns records {gene_id, symbol, description, taxname, chromosome, gene_type}. Kept for compatibility; the documented form is apis.datasets_gene.
   ///
-  /// BioLang: `datasets_gene(symbol, taxon?) → List[Record]`
+  /// BioLang: `datasets_gene(symbol, taxon = "human") -> List[Record]`
   ///
-  /// - `taxon`: Optional.
+  /// - `taxon`: Optional: default "human".
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> datasetsGene(Object? symbol, [Object? taxon]) =>
@@ -2977,39 +2977,35 @@ extension SessionBuiltins on Session {
   double enrichmentScore(Object? values, Object? geneSet) =>
       _float(this, 'enrichment_score', 2, [values, geneSet]);
 
-  /// Looks up an Ensembl gene ID (e.g. ENSG00000141510) and returns its symbol, description, species, biotype, chromosome, 1-based start and end, strand and canonical transcript.
+  /// Looks up an Ensembl gene ID (e.g. ENSG00000141510) and returns its symbol, description, species, biotype, chromosome, 1-based start and end, strand and canonical transcript. Kept for compatibility; the documented form is apis.ensembl_gene.
   ///
-  /// BioLang: `ensembl_gene(id) → Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}`
-  ///
-  /// ```biolang
-  /// ensembl_gene("ENSG00000141510")  # → gene info
-  /// ```
+  /// BioLang: `ensembl_gene(id) -> Record`
   ///
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> ensemblGene(Object? id) =>
       _record(this, 'ensembl_gene', 1, [id]);
 
-  /// Fetches the sequence of an Ensembl ID; type is genomic (default), cdna, cds or protein (cds and protein need a transcript ID), returned as {id, seq, molecule} with seq a Str.
+  /// Fetches the sequence of an Ensembl ID; type is genomic (default), cdna, cds or protein (cds and protein need a transcript ID), returned as {id, seq, molecule} with seq a Str. Kept for compatibility; the documented form is apis.ensembl_sequence.
   ///
-  /// BioLang: `ensembl_sequence(id, type?) → Record{id, seq, molecule}`
+  /// BioLang: `ensembl_sequence(id, type = "genomic") -> Record{id, seq, molecule}`
   ///
-  /// - `typeArg`: Optional.
+  /// - `typeArg`: Optional: default "genomic".
   ///
   /// Returns the BioLang Record (Record{id, seq, molecule}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> ensemblSequence(Object? id, [Object? typeArg]) =>
       _record(this, 'ensembl_sequence', 1, [id, typeArg]);
 
-  /// Looks up a gene by species (e.g. homo_sapiens) and symbol in Ensembl and returns the same record as ensembl_gene, with 1-based start and end.
+  /// Looks up a gene by species (e.g. homo_sapiens) and symbol in Ensembl and returns the same record as ensembl_gene, with 1-based start and end. Kept for compatibility; the documented form is apis.ensembl_symbol.
   ///
-  /// BioLang: `ensembl_symbol(species, symbol) → Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}`
+  /// BioLang: `ensembl_symbol(species, symbol) -> Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}`
   ///
   /// Returns the BioLang Record (Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> ensemblSymbol(Object? species, Object? symbol) =>
       _record(this, 'ensembl_symbol', 2, [species, symbol]);
 
-  /// Runs the Ensembl Variant Effect Predictor on a human HGVS notation and returns records {allele_string, most_severe_consequence, transcript_consequences}, each consequence {gene_id, transcript_id, impact, consequences}.
+  /// Runs the Ensembl Variant Effect Predictor on a human HGVS notation and returns records {allele_string, most_severe_consequence, transcript_consequences}, each consequence {gene_id, transcript_id, impact, consequences}. Kept for compatibility; the documented form is apis.ensembl_vep.
   ///
-  /// BioLang: `ensembl_vep(hgvs) → List[Record]`
+  /// BioLang: `ensembl_vep(hgvs) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> ensemblVep(Object? hgvs) =>
@@ -3285,9 +3281,9 @@ extension SessionBuiltins on Session {
   ]) =>
       _protein(this, 'feature_translate', 2, [record, feature, options]);
 
-  /// Looks up an SRA accession through NCBI E-utilities and returns {accession, title, platform, strategy, source, organism, total_runs, total_bases, download_cmd}, or an error field when nothing is found.
+  /// Looks up an SRA accession through NCBI E-utilities and returns {accession, title, platform, strategy, source, organism, total_runs, total_bases, download_cmd}, or an error field when nothing is found. Kept for compatibility; the documented form is apis.fetch_sra.
   ///
-  /// BioLang: `fetch_sra(accession) → Record`
+  /// BioLang: `fetch_sra(accession) -> Record`
   ///
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> fetchSra(Object? accession) =>
@@ -3650,28 +3646,28 @@ extension SessionBuiltins on Session {
   Map<String, Object?> ftpUpload(Object? path, Object? url) =>
       _record(this, 'ftp_upload', 2, [path, url]);
 
-  /// Lists the Galaxy ToolShed tool categories as records {name, description}.
+  /// Lists the Galaxy ToolShed tool categories as records {name, description}. Kept for compatibility; the documented form is apis.galaxy_categories.
   ///
-  /// BioLang: `galaxy_categories() → List[Record]`
+  /// BioLang: `galaxy_categories() -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> galaxyCategories() => _list(this, 'galaxy_categories', 0, []);
 
-  /// Returns the \`limit\` (default 20) most-downloaded Galaxy ToolShed repositories as records {name, owner, description, downloads, approved, last_updated, url}.
+  /// Returns the \`limit\` (default 20) most-downloaded Galaxy ToolShed repositories as records {name, owner, description, downloads, approved, last_updated, url}. Kept for compatibility; the documented form is apis.galaxy_popular.
   ///
-  /// BioLang: `galaxy_popular(limit?) → List[Record]`
+  /// BioLang: `galaxy_popular(limit = 20) -> List[Record]`
   ///
-  /// - `limit`: Optional.
+  /// - `limit`: Optional: default 20.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> galaxyPopular([Object? limit]) =>
       _list(this, 'galaxy_popular', 0, [limit]);
 
-  /// Searches Galaxy ToolShed repositories and returns up to \`limit\` (default 25) records {name, owner, description, downloads, approved, last_updated, url}.
+  /// Searches Galaxy ToolShed repositories and returns up to \`limit\` (default 25) records {name, owner, description, downloads, approved, last_updated, url}. Kept for compatibility; the documented form is apis.galaxy_search.
   ///
-  /// BioLang: `galaxy_search(query, limit?) → List[Record]`
+  /// BioLang: `galaxy_search(query, limit = 25) -> List[Record]`
   ///
-  /// - `limit`: Optional.
+  /// - `limit`: Optional: default 25.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> galaxySearch(Object? query, [Object? limit]) =>
@@ -3685,9 +3681,9 @@ extension SessionBuiltins on Session {
   String galaxyToBl(Object? workflow) =>
       _str(this, 'galaxy_to_bl', 1, [workflow]);
 
-  /// Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times.
+  /// Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times. Kept for compatibility; the documented form is apis.galaxy_tool.
   ///
-  /// BioLang: `galaxy_tool(owner, name) → Record{name, owner, description, downloads, approved, url, created, last_updated}`
+  /// BioLang: `galaxy_tool(owner, name) -> Record{name, owner, description, downloads, approved, url, created, last_updated}`
   ///
   /// Returns the BioLang Record (Record{name, owner, description, downloads, approved, url, created, last_updated}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> galaxyTool(Object? owner, Object? name) =>
@@ -3932,41 +3928,41 @@ extension SessionBuiltins on Session {
   BlTable genormStability(Object? ctTable, Object? refRows) =>
       _table(this, 'genorm_stability', 2, [ctTable, refRows]);
 
-  /// Lists up to \`max\` (default 20) GEO platforms (GPL) for an organism as records {accession, title, organism, technology, n_samples}.
+  /// Lists up to \`max\` (default 20) GEO platforms for an organism as records {accession, title, organism, technology, n_samples}. Kept for compatibility; the documented form is apis.geo_platforms.
   ///
-  /// BioLang: `geo_platforms(organism, max?) → List[Record]`
+  /// BioLang: `geo_platforms(organism, max = 20) -> List[Record]`
   ///
-  /// - `max`: Optional.
+  /// - `max`: Optional: default 20.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> geoPlatforms(Object? organism, [Object? max]) =>
       _list(this, 'geo_platforms', 1, [organism, max]);
 
-  /// Lists up to \`max\` (default 50) samples (GSM) of a GEO series as records {accession, title, source, organism, characteristics}.
+  /// Lists up to \`max\` (default 50) samples of a GEO series as records {accession, title, source, organism, characteristics}. Kept for compatibility; the documented form is apis.geo_samples.
   ///
-  /// BioLang: `geo_samples(series, max?) → List[Record]`
+  /// BioLang: `geo_samples(series, max = 50) -> List[Record]`
   ///
-  /// - `max`: Optional.
+  /// - `max`: Optional: default 50.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> geoSamples(Object? series, [Object? max]) =>
       _list(this, 'geo_samples', 1, [series, max]);
 
-  /// Searches GEO DataSets with free text and returns up to \`max\` (default 20) records {accession, title, summary, organism, n_samples, platform, pubmed_ids}.
+  /// Searches GEO DataSets with a text query and returns up to \`max\` (default 20) records {accession, title, summary, organism, n_samples, platform, pubmed_ids}. Kept for compatibility; the documented form is apis.geo_search.
   ///
-  /// BioLang: `geo_search(query, max?) → List[Record]`
+  /// BioLang: `geo_search(query, max = 20) -> List[Record]`
   ///
-  /// - `max`: Optional.
+  /// - `max`: Optional: default 20.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> geoSearch(Object? query, [Object? max]) =>
       _list(this, 'geo_search', 1, [query, max]);
 
-  /// Fetches a GEO series by accession (e.g. GSE12345) and returns its title, summary, organism, sample count, platform and PubMed IDs; errors if no series matches.
+  /// Fetches a GEO series by accession (e.g. GSE2553) and returns {accession, title, summary, organism, n_samples, platform, pubmed_ids}; platform lists GPL IDs separated by ";". Kept for compatibility; the documented form is apis.geo_series.
   ///
-  /// BioLang: `geo_series(accession) → Record{accession, title, summary, organism, n_samples, platform, pubmed_ids}`
+  /// BioLang: `geo_series(accession) -> Record`
   ///
-  /// Returns the BioLang Record (Record{accession, title, summary, organism, n_samples, platform, pubmed_ids}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> geoSeries(Object? accession) =>
       _record(this, 'geo_series', 1, [accession]);
 
@@ -4047,73 +4043,73 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang List (List\[Str\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> glob(Object? pattern) => _list(this, 'glob', 1, [pattern]);
 
-  /// Queries myvariant.info for a variant ID and returns its gene, ref and alt alleles and gnomAD genome and exome allele frequencies; fields are nil when there is no hit.
+  /// Queries myvariant.info for a variant ID and returns its gene, ref and alt alleles and gnomAD genome and exome allele frequencies; fields are nil when there is no hit. Kept for compatibility; the documented form is apis.gnomad_freq.
   ///
-  /// BioLang: `gnomad_freq(rsid) → Record{rsid, gene, ref, alt, genome_af, exome_af}`
+  /// BioLang: `gnomad_freq(rsid) -> Record{rsid, gene, ref, alt, genome_af, exome_af}`
   ///
   /// Returns the BioLang Record (Record{rsid, gene, ref, alt, genome_af, exome_af}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> gnomadFreq(Object? rsid) =>
       _record(this, 'gnomad_freq', 1, [rsid]);
 
-  /// Returns every gnomAD variant in a gene symbol (GRCh38) for a dataset (default gnomad_r4) as {gene_id, gene_name, variants}, each variant the record gnomad_variant returns.
+  /// Returns every gnomAD variant in a gene symbol (GRCh38) for a dataset (default gnomad_r4) as {gene_id, gene_name, variants}, each variant the record gnomad_variant returns. Kept for compatibility; the documented form is apis.gnomad_gene.
   ///
-  /// BioLang: `gnomad_gene(gene, dataset?) → Record{gene_id, gene_name, variants}`
+  /// BioLang: `gnomad_gene(gene, dataset = "gnomad_r4") -> Record{gene_id, gene_name, variants}`
   ///
-  /// - `dataset`: Optional.
+  /// - `dataset`: Optional: default "gnomad_r4".
   ///
   /// Returns the BioLang Record (Record{gene_id, gene_name, variants}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> gnomadGene(Object? gene, [Object? dataset]) =>
       _record(this, 'gnomad_gene', 1, [gene, dataset]);
 
-  /// Returns per-population allele frequencies of a gnomAD variant (chrom-pos-ref-alt, e.g. 1-55516888-G-GA) as records {population, af, ac, an, n_homozygotes}; dataset defaults to gnomad_r4.
+  /// Returns per-population allele frequencies of a gnomAD variant (chrom-pos-ref-alt, e.g. 1-55516888-G-GA) as records {population, af, ac, an, n_homozygotes}; dataset defaults to gnomad_r4. Kept for compatibility; the documented form is apis.gnomad_populations.
   ///
-  /// BioLang: `gnomad_populations(variant_id, dataset?) → List[Record]`
+  /// BioLang: `gnomad_populations(variant_id, dataset = "gnomad_r4") -> List[Record]`
   ///
-  /// - `dataset`: Optional.
+  /// - `dataset`: Optional: default "gnomad_r4".
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> gnomadPopulations(Object? variantId, [Object? dataset]) =>
       _list(this, 'gnomad_populations', 1, [variantId, dataset]);
 
-  /// Fetches a gnomAD variant by chrom-pos-ref-alt ID (e.g. 1-55516888-G-GA) and returns its allele frequency, counts, homozygote count, consequence and LoF call; dataset defaults to gnomad_r4.
+  /// Fetches a gnomAD variant by chrom-pos-ref-alt ID (e.g. 1-55516888-G-GA) and returns its allele frequency, counts, homozygote count, consequence and LoF call; dataset defaults to gnomad_r4. Kept for compatibility; the documented form is apis.gnomad_variant.
   ///
-  /// BioLang: `gnomad_variant(variant_id, dataset?) → Record{variant_id, chrom, pos, ref, alt, af, ac, an, n_homozygotes, consequence, lof, gene, dataset}`
+  /// BioLang: `gnomad_variant(variant_id, dataset = "gnomad_r4") -> Record{variant_id, chrom, pos, ref, alt, af, ac, an, n_homozygotes, consequence, lof, gene, dataset}`
   ///
-  /// - `dataset`: Optional.
+  /// - `dataset`: Optional: default "gnomad_r4".
   ///
   /// Returns the BioLang Record (Record{variant_id, chrom, pos, ref, alt, af, ac, an, n_homozygotes, consequence, lof, gene, dataset}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> gnomadVariant(Object? variantId, [Object? dataset]) =>
       _record(this, 'gnomad_variant', 1, [variantId, dataset]);
 
-  /// Returns every ancestor of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+  /// Returns every ancestor of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_ancestors.
   ///
-  /// BioLang: `go_ancestors(go_id) → List[Record]`
+  /// BioLang: `go_ancestors(go_id) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> goAncestors(Object? goId) =>
       _list(this, 'go_ancestors', 1, [goId]);
 
-  /// Returns up to \`limit\` (default 25) QuickGO annotations for a gene product (UniProt accession, or a human symbol resolved to its reviewed UniProt entry) as records {go_id, go_name, aspect, evidence, gene_product_id}.
+  /// Returns up to \`limit\` (default 25) QuickGO annotations for a gene product (UniProt accession, or a human symbol resolved to its reviewed UniProt entry) as records {go_id, go_name, aspect, evidence, gene_product_id}. Kept for compatibility; the documented form is apis.go_annotations.
   ///
-  /// BioLang: `go_annotations(gene, limit?) → List[Record]`
+  /// BioLang: `go_annotations(gene, limit = 25) -> List[Record]`
   ///
-  /// - `limit`: Optional.
+  /// - `limit`: Optional: default 25.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> goAnnotations(Object? gene, [Object? limit]) =>
       _list(this, 'go_annotations', 1, [gene, limit]);
 
-  /// Returns the direct children of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+  /// Returns the direct children of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_children.
   ///
-  /// BioLang: `go_children(go_id) → List[Record]`
+  /// BioLang: `go_children(go_id) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> goChildren(Object? goId) =>
       _list(this, 'go_children', 1, [goId]);
 
-  /// Returns every descendant of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+  /// Returns every descendant of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_descendants.
   ///
-  /// BioLang: `go_descendants(go_id) → List[Record]`
+  /// BioLang: `go_descendants(go_id) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> goDescendants(Object? goId) =>
@@ -4129,20 +4125,16 @@ extension SessionBuiltins on Session {
   List<Object?> goEnrichment(Object? genes, [Object? libraryArg]) =>
       _list(this, 'go_enrichment', 1, [genes, libraryArg]);
 
-  /// Returns the direct parents of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+  /// Returns the direct parents of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_parents.
   ///
-  /// BioLang: `go_parents(go_id) → List[Record]`
+  /// BioLang: `go_parents(go_id) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> goParents(Object? goId) => _list(this, 'go_parents', 1, [goId]);
 
-  /// Looks up a GO term by ID (e.g. GO:0008150) in QuickGO and returns its name, aspect, definition and whether it is obsolete.
+  /// Looks up a GO term by ID (e.g. GO:0008150) in QuickGO and returns its name, aspect, definition and whether it is obsolete. Kept for compatibility; the documented form is apis.go_term.
   ///
-  /// BioLang: `go_term(go_id) → Record{id, name, aspect, definition, is_obsolete}`
-  ///
-  /// ```biolang
-  /// go_term("GO:0006915")  # → GO term info
-  /// ```
+  /// BioLang: `go_term(go_id) -> Record`
   ///
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> goTerm(Object? goId) =>
@@ -4294,34 +4286,34 @@ extension SessionBuiltins on Session {
   double gseaScore(Object? rankedGenes, Object? geneSet) =>
       _float(this, 'gsea_score', 2, [rankedGenes, geneSet]);
 
-  /// Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.
+  /// Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}. Kept for compatibility; the documented form is apis.gtex_eqtls.
   ///
-  /// BioLang: `gtex_eqtls(gencode_id, tissue) → List[Record]`
+  /// BioLang: `gtex_eqtls(gencode_id, tissue) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> gtexEqtls(Object? gencodeId, Object? tissue) =>
       _list(this, 'gtex_eqtls', 2, [gencodeId, tissue]);
 
-  /// Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first.
+  /// Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first. Kept for compatibility; the documented form is apis.gtex_expression.
   ///
-  /// BioLang: `gtex_expression(gene) → List[Record]`
+  /// BioLang: `gtex_expression(gene) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> gtexExpression(Object? gene) =>
       _list(this, 'gtex_expression', 1, [gene]);
 
-  /// Lists the GTEx tissues as records {tissue_id, tissue_name, tissue_site, sample_count, color_hex}.
+  /// Lists the GTEx tissues as records {tissue_id, tissue_name, tissue_site, sample_count, color_hex}. Kept for compatibility; the documented form is apis.gtex_tissues.
   ///
-  /// BioLang: `gtex_tissues() → List[Record]`
+  /// BioLang: `gtex_tissues() -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> gtexTissues() => _list(this, 'gtex_tissues', 0, []);
 
-  /// Returns the \`n\` (default 10) GTEx tissues with the highest median TPM for a gene, highest first, as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}.
+  /// Returns the \`n\` (default 10) GTEx tissues with the highest median TPM for a gene, highest first, as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}. Kept for compatibility; the documented form is apis.gtex_top_tissues.
   ///
-  /// BioLang: `gtex_top_tissues(gene, n?) → List[Record]`
+  /// BioLang: `gtex_top_tissues(gene, n = 10) -> List[Record]`
   ///
-  /// - `n`: Optional.
+  /// - `n`: Optional: default 10.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> gtexTopTissues(Object? gene, [Object? n]) =>
@@ -5298,28 +5290,24 @@ extension SessionBuiltins on Session {
   /// BioLang: `kb(n) → Int`
   Object? kb(Object? n) => _invoke(this, 'kb', 1, [n]);
 
-  /// Searches a KEGG database (e.g. genes, pathway, compound) for a keyword and returns records {id, description}.
+  /// Searches a KEGG database (e.g. genes, pathway, compound) for a keyword and returns records {id, description}. Kept for compatibility; the documented form is apis.kegg_find.
   ///
-  /// BioLang: `kegg_find(db, query) → List[Record]`
+  /// BioLang: `kegg_find(db, query) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> keggFind(Object? db, Object? query) =>
       _list(this, 'kegg_find', 2, [db, query]);
 
-  /// Fetches a KEGG entry (e.g. hsa:7157 or hsa05200) and returns its flat-file text.
+  /// Fetches a KEGG entry (e.g. hsa:7157 or hsa05200) and returns its flat-file text. Kept for compatibility; the documented form is apis.kegg_get.
   ///
-  /// BioLang: `kegg_get(entry) → Str`
-  ///
-  /// ```biolang
-  /// kegg_get("hsa:7157")  # → KEGG entry text
-  /// ```
+  /// BioLang: `kegg_get(entry) -> Str`
   ///
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String keggGet(Object? entry) => _str(this, 'kegg_get', 1, [entry]);
 
-  /// Returns KEGG cross-references from a source entry or database (e.g. hsa:7157) to a target database (e.g. pathway) as records {source, target}.
+  /// Returns KEGG cross-references from a source entry or database (e.g. hsa:7157) to a target database (e.g. pathway) as records {source, target}. Kept for compatibility; the documented form is apis.kegg_link.
   ///
-  /// BioLang: `kegg_link(target_db, source) → List[Record]`
+  /// BioLang: `kegg_link(target_db, source) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> keggLink(Object? targetDb, Object? source) =>
@@ -5650,9 +5638,9 @@ extension SessionBuiltins on Session {
   BlTable lfcGuides(Object? counts, Object? ctrlCols, Object? trtCols) =>
       _table(this, 'lfc_guides', 3, [counts, ctrlCols, trtCols]);
 
-  /// Maps a human region between assemblies with the Ensembl REST map endpoint (1-based coordinates) and returns {input_chrom, input_start, input_end, mapped_chrom, mapped_start, mapped_end, strand, from_build, to_build}, or an error field.
+  /// Maps a human region between assemblies with the Ensembl REST map endpoint (1-based coordinates) and returns {input_chrom, input_start, input_end, mapped_chrom, mapped_start, mapped_end, strand, from_build, to_build}, or an error field. Kept for compatibility; the documented form is apis.liftover.
   ///
-  /// BioLang: `liftover(chrom, start, end, from_build="GRCh37", to_build="GRCh38") → Record`
+  /// BioLang: `liftover(chrom, start, stop, from_build = "GRCh37", to_build = "GRCh38") -> Record`
   ///
   /// - `fromBuild`: Optional: default "GRCh37".
   /// - `toBuild`: Optional: default "GRCh38".
@@ -5661,11 +5649,11 @@ extension SessionBuiltins on Session {
   Map<String, Object?> liftover(
     Object? chrom,
     Object? start,
-    Object? end, [
+    Object? stop, [
     Object? fromBuild,
     Object? toBuild,
   ]) =>
-      _record(this, 'liftover', 3, [chrom, start, end, fromBuild, toBuild]);
+      _record(this, 'liftover', 3, [chrom, start, stop, fromBuild, toBuild]);
 
   /// Fits an ordinary least-squares line of y on x and returns slope, intercept and a data Table of fitted values with confidence and prediction bands (level \`confidence\`, 0.95) at each x or at the \`at\` values.
   ///
@@ -6524,63 +6512,55 @@ extension SessionBuiltins on Session {
   ]) =>
       _record(this, 'nb_test', 2, [fit, contrast, options]);
 
-  /// Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.
+  /// Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise. Kept for compatibility; the documented form is apis.ncbi_fetch.
   ///
-  /// BioLang: `ncbi_fetch(ids, db, rettype?) → Str`
+  /// BioLang: `ncbi_fetch(ids, db, rettype = nil) -> Str`
   ///
-  /// - `rettype`: Optional.
+  /// - `rettype`: Optional: default nil.
   ///
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String ncbiFetch(Object? ids, Object? db, [Object? rettype]) =>
       _str(this, 'ncbi_fetch', 2, [ids, db, rettype]);
 
-  /// Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to \`max\` (default 10) Gene IDs.
+  /// Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to \`max\` (default 10) Gene IDs. Kept for compatibility; the documented form is apis.ncbi_gene.
   ///
-  /// BioLang: `ncbi_gene(query, max?) → Record|List[Str]`
+  /// BioLang: `ncbi_gene(query, max = 10) -> Record|List[Str]`
   ///
-  /// ```biolang
-  /// ncbi_gene("BRCA1")  # → gene info record
-  /// ```
-  ///
-  /// - `max`: Optional.
+  /// - `max`: Optional: default 10.
   Object? ncbiGene(Object? query, [Object? max]) =>
       _invoke(this, 'ncbi_gene', 1, [query, max]);
 
-  /// Searches PubMed and returns up to \`max\` (default 10) matching PMIDs as strings.
+  /// Searches PubMed and returns up to \`max\` (default 10) matching PMIDs as strings. Kept for compatibility; the documented form is apis.ncbi_pubmed.
   ///
-  /// BioLang: `ncbi_pubmed(query, max?) → List[Str]`
+  /// BioLang: `ncbi_pubmed(query, max = 10) -> List[Str]`
   ///
-  /// - `max`: Optional.
+  /// - `max`: Optional: default 10.
   ///
   /// Returns the BioLang List (List\[Str\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> ncbiPubmed(Object? query, [Object? max]) =>
       _list(this, 'ncbi_pubmed', 1, [query, max]);
 
-  /// Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to \`max\` (default 20) matching IDs as strings.
+  /// Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to \`max\` (default 20) matching IDs as strings. Kept for compatibility; the documented form is apis.ncbi_search.
   ///
-  /// BioLang: `ncbi_search(db, query, max?) → List[Str]`
+  /// BioLang: `ncbi_search(db, query, max = 20) -> List[Str]`
   ///
-  /// ```biolang
-  /// ncbi_search("gene", "TP53")  # → search results
-  /// ```
-  ///
-  /// - `max`: Optional.
+  /// - `max`: Optional: default 20.
   ///
   /// Returns the BioLang List (List\[Str\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> ncbiSearch(Object? db, Object? query, [Object? max]) =>
       _list(this, 'ncbi_search', 2, [db, query, max]);
 
-  /// Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text.
+  /// Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text. Kept for compatibility; the documented form is apis.ncbi_sequence.
   ///
-  /// BioLang: `ncbi_sequence(accession) → Str`
+  /// BioLang: `ncbi_sequence(accession) -> Str`
   ///
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String ncbiSequence(Object? accession) =>
       _str(this, 'ncbi_sequence', 1, [accession]);
 
-  /// Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends.
+  /// Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends. Kept for compatibility; the documented form is apis.ncbi_summary.
   ///
-  /// BioLang: `ncbi_summary(ids, db) → List[Record]`
+  /// BioLang: `ncbi_summary(ids, db) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> ncbiSummary(Object? ids, Object? db) =>
@@ -6673,46 +6653,46 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String nfToBl(Object? pipeline) => _str(this, 'nf_to_bl', 1, [pipeline]);
 
-  /// Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times.
+  /// Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times. Kept for compatibility; the documented form is apis.nfcore_info.
   ///
-  /// BioLang: `nfcore_info(pipeline) → Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}`
+  /// BioLang: `nfcore_info(name) -> Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}`
   ///
   /// Returns the BioLang Record (Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  Map<String, Object?> nfcoreInfo(Object? pipeline) =>
-      _record(this, 'nfcore_info', 1, [pipeline]);
+  Map<String, Object?> nfcoreInfo(Object? name) =>
+      _record(this, 'nfcore_info', 1, [name]);
 
-  /// Lists the non-archived nf-core pipelines sorted by stars (default), name or release (newest first) as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all.
+  /// Lists the non-archived nf-core pipelines sorted by stars (default), name or release (newest first) as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all. Kept for compatibility; the documented form is apis.nfcore_list.
   ///
-  /// BioLang: `nfcore_list(sort_by?, limit?) → List[Record]`
+  /// BioLang: `nfcore_list(sort_by = "stars", limit = 0) -> List[Record]`
   ///
-  /// - `sortBy`: Optional.
-  /// - `limit`: Optional.
+  /// - `sortBy`: Optional: default "stars".
+  /// - `limit`: Optional: default 0.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> nfcoreList([Object? sortBy, Object? limit]) =>
       _list(this, 'nfcore_list', 0, [sortBy, limit]);
 
-  /// Reads an nf-core pipeline's nextflow_schema.json and returns a record mapping each parameter group to a list of {name, type, description, default}, or the raw schema if it has no definitions.
+  /// Reads an nf-core pipeline's nextflow_schema.json and returns a record mapping each parameter group to a list of {name, type, description, default}, or the raw schema if it has no definitions. Kept for compatibility; the documented form is apis.nfcore_params.
   ///
-  /// BioLang: `nfcore_params(pipeline) → Record`
+  /// BioLang: `nfcore_params(name) -> Record`
   ///
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  Map<String, Object?> nfcoreParams(Object? pipeline) =>
-      _record(this, 'nfcore_params', 1, [pipeline]);
+  Map<String, Object?> nfcoreParams(Object? name) =>
+      _record(this, 'nfcore_params', 1, [name]);
 
-  /// Returns every GitHub release of an nf-core pipeline, newest first, as records {tag, published_at}.
+  /// Returns every GitHub release of an nf-core pipeline, newest first, as records {tag, published_at}. Kept for compatibility; the documented form is apis.nfcore_releases.
   ///
-  /// BioLang: `nfcore_releases(pipeline) → List[Record]`
+  /// BioLang: `nfcore_releases(name) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  List<Object?> nfcoreReleases(Object? pipeline) =>
-      _list(this, 'nfcore_releases', 1, [pipeline]);
+  List<Object?> nfcoreReleases(Object? name) =>
+      _list(this, 'nfcore_releases', 1, [name]);
 
-  /// Returns nf-core pipelines whose name, description or topics contain the query (case-insensitive), most stars first, as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all.
+  /// Returns nf-core pipelines whose name, description or topics contain the query (case-insensitive), most stars first, as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all. Kept for compatibility; the documented form is apis.nfcore_search.
   ///
-  /// BioLang: `nfcore_search(query, limit?) → List[Record]`
+  /// BioLang: `nfcore_search(query, limit = 0) -> List[Record]`
   ///
-  /// - `limit`: Optional.
+  /// - `limit`: Optional: default 0.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> nfcoreSearch(Object? query, [Object? limit]) =>
@@ -6991,35 +6971,35 @@ extension SessionBuiltins on Session {
   BlTable ora(Object? genes, Object? sets, Object? bg) =>
       _table(this, 'ora', 3, [genes, sets, bg]);
 
-  /// Returns up to \`max\` (default 20) Open Targets disease associations for a target (Ensembl gene ID), highest score first, as records {disease_id, disease_name, score, datatypes_score}.
+  /// Returns up to \`max\` (default 20) Open Targets disease associations for a target (Ensembl gene ID), highest score first, as records {disease_id, disease_name, score, datatypes_score}, the last the highest of its per-datatype scores. Kept for compatibility; the documented form is apis.ot_associations.
   ///
-  /// BioLang: `ot_associations(ensembl_id, max?) → List[Record]`
+  /// BioLang: `ot_associations(ensembl_id, max = 20) -> List[Record]`
   ///
-  /// - `max`: Optional.
+  /// - `max`: Optional: default 20.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> otAssociations(Object? ensemblId, [Object? max]) =>
       _list(this, 'ot_associations', 1, [ensemblId, max]);
 
-  /// Returns known drugs for an Open Targets target (Ensembl gene ID) as records {id, name, molecule_type, max_phase, max_stage, indication}; max_phase is 0-4 with approval counted as 4.
+  /// Returns known drugs for an Open Targets target (Ensembl gene ID) as records {id, name, molecule_type, max_phase, max_stage, indication}; max_phase is 0-4 with approval counted as 4. Kept for compatibility; the documented form is apis.ot_drugs.
   ///
-  /// BioLang: `ot_drugs(ensembl_id) → List[Record]`
+  /// BioLang: `ot_drugs(ensembl_id) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> otDrugs(Object? ensemblId) =>
       _list(this, 'ot_drugs', 1, [ensemblId]);
 
-  /// Returns the Open Targets safety liabilities of a target (Ensembl gene ID) as records {event, effects, sources}.
+  /// Returns the Open Targets safety liabilities of a target (Ensembl gene ID) as records {event, effects, sources}. Kept for compatibility; the documented form is apis.ot_safety.
   ///
-  /// BioLang: `ot_safety(ensembl_id) → List[Record]`
+  /// BioLang: `ot_safety(ensembl_id) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> otSafety(Object? ensemblId) =>
       _list(this, 'ot_safety', 1, [ensemblId]);
 
-  /// Fetches an Open Targets target by Ensembl gene ID (e.g. ENSG00000141510) and returns its approved symbol and name, biotype, chromosome and description.
+  /// Fetches an Open Targets target by Ensembl gene ID (e.g. ENSG00000141510) and returns its approved symbol and name, biotype, chromosome and description. Kept for compatibility; the documented form is apis.ot_target.
   ///
-  /// BioLang: `ot_target(ensembl_id) → Record{id, approved_symbol, approved_name, biotype, chromosome, description}`
+  /// BioLang: `ot_target(ensembl_id) -> Record{id, approved_symbol, approved_name, biotype, chromosome, description}`
   ///
   /// Returns the BioLang Record (Record{id, approved_symbol, approved_name, biotype, chromosome, description}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> otTarget(Object? ensemblId) =>
@@ -7075,13 +7055,13 @@ extension SessionBuiltins on Session {
   Map<String, Object?> pairwiseTtest(Object? groups, [Object? options]) =>
       _record(this, 'pairwise_ttest', 1, [groups, options]);
 
-  /// Takes a PMID (Int or digit string) or a search query (top hit used; db defaults to pubmed) and returns the paper's metadata plus quality_indicators, the study-design keywords found in its title and publication types.
+  /// Looks up a paper by PMID (Int or digits) or by the top hit of a search in \`db\` (default pubmed) and returns {pmid, title, journal, pub_date, doi, authors, pub_types, quality_indicators}, the last listing study-design words found in the title and publication types. Kept for compatibility; the documented form is apis.paper_score.
   ///
-  /// BioLang: `paper_score(query, db?) → Record{pmid, title, journal, pub_date, doi, authors, pub_types, quality_indicators}`
+  /// BioLang: `paper_score(query, db = "pubmed") -> Record`
   ///
-  /// - `db`: Optional.
+  /// - `db`: Optional: default "pubmed".
   ///
-  /// Returns the BioLang Record (Record{pmid, title, journal, pub_date, doi, authors, pub_types, quality_indicators}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> paperScore(Object? query, [Object? db]) =>
       _record(this, 'paper_score', 1, [query, db]);
 
@@ -7357,29 +7337,25 @@ extension SessionBuiltins on Session {
   BlTable pcrEfficiency(Object? cts, Object? log10Dilutions) =>
       _table(this, 'pcr_efficiency', 2, [cts, log10Dilutions]);
 
-  /// Returns one record per polymer entity of a PDB entry, {entity_id, description, entity_type, polymer_type, chains, sequence}, where chains lists the author chain IDs that are copies of it.
+  /// Returns one record per polymer entity of a PDB entry, {entity_id, description, entity_type, polymer_type, chains, sequence}, where chains lists the author chain IDs that are copies of it. Kept for compatibility; the documented form is apis.pdb_chains.
   ///
-  /// BioLang: `pdb_chains(pdb_id) → List[Record]`
+  /// BioLang: `pdb_chains(pdb_id) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> pdbChains(Object? pdbId) =>
       _list(this, 'pdb_chains', 1, [pdbId]);
 
-  /// Fetches one polymer entity of a PDB entry by number and returns its description, entity and polymer type, author chain IDs and one-letter sequence.
+  /// Fetches one polymer entity of a PDB entry by number and returns its description, entity and polymer type, author chain IDs and one-letter sequence. Kept for compatibility; the documented form is apis.pdb_entity.
   ///
-  /// BioLang: `pdb_entity(pdb_id, entity_id) → Record{entity_id, description, entity_type, polymer_type, chains, sequence}`
+  /// BioLang: `pdb_entity(pdb_id, entity_id) -> Record{entity_id, description, entity_type, polymer_type, chains, sequence}`
   ///
   /// Returns the BioLang Record (Record{entity_id, description, entity_type, polymer_type, chains, sequence}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> pdbEntity(Object? pdbId, Object? entityId) =>
       _record(this, 'pdb_entity', 2, [pdbId, entityId]);
 
-  /// Fetches an RCSB PDB entry (e.g. 4HHB) and returns its title, experimental method, resolution in angstroms (nil if none), release date and source organism.
+  /// Fetches an RCSB PDB entry (e.g. 4HHB) and returns its title, experimental method, resolution in angstroms (nil if none), release date and source organism. Kept for compatibility; the documented form is apis.pdb_entry.
   ///
-  /// BioLang: `pdb_entry(pdb_id) → Record{id, title, method, resolution, release_date, organism}`
-  ///
-  /// ```biolang
-  /// pdb_entry("6LU7")  # → structure info
-  /// ```
+  /// BioLang: `pdb_entry(pdb_id) -> Record`
   ///
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> pdbEntry(Object? pdbId) =>
@@ -7395,17 +7371,17 @@ extension SessionBuiltins on Session {
   BlTable pdbParse(Object? pdbText, [Object? options]) =>
       _table(this, 'pdb_parse', 1, [pdbText, options]);
 
-  /// Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches.
+  /// Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches. Kept for compatibility; the documented form is apis.pdb_search.
   ///
-  /// BioLang: `pdb_search(query) → List[Str]`
+  /// BioLang: `pdb_search(query) -> List[Str]`
   ///
   /// Returns the BioLang List (List\[Str\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> pdbSearch(Object? query) =>
       _list(this, 'pdb_search', 1, [query]);
 
-  /// Returns the sequence of a PDB polymer entity typed by its polymer: Protein, DNA or RNA, or a Str for a DNA/RNA hybrid; errors if the entity has no sequence.
+  /// Returns the sequence of a PDB polymer entity typed by its polymer: Protein, DNA or RNA, or a Str for a DNA/RNA hybrid; errors if the entity has no sequence. Kept for compatibility; the documented form is apis.pdb_sequence.
   ///
-  /// BioLang: `pdb_sequence(pdb_id, entity_id) → Protein|DNA|RNA|Str`
+  /// BioLang: `pdb_sequence(pdb_id, entity_id) -> Protein|DNA|RNA|Str`
   Object? pdbSequence(Object? pdbId, Object? entityId) =>
       _invoke(this, 'pdb_sequence', 2, [pdbId, entityId]);
 
@@ -7995,19 +7971,19 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   double pt(Object? t, Object? df) => _float(this, 'pt', 2, [t, df]);
 
-  /// Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract.
+  /// Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract. Kept for compatibility; the documented form is apis.pubmed_abstract.
   ///
-  /// BioLang: `pubmed_abstract(pmid) → Str`
+  /// BioLang: `pubmed_abstract(pmid) -> Str`
   ///
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String pubmedAbstract(Object? pmid) =>
       _str(this, 'pubmed_abstract', 1, [pmid]);
 
-  /// Searches PubMed and returns {count, ids}: the total number of hits and up to \`max\` (default 10) PMIDs as strings.
+  /// Searches PubMed and returns {count, ids}: the total number of hits and up to \`max\` (default 10) PMIDs as strings. Kept for compatibility; the documented form is apis.pubmed_search.
   ///
-  /// BioLang: `pubmed_search(query, max?) → Record{count, ids}`
+  /// BioLang: `pubmed_search(query, max = 10) -> Record{count, ids}`
   ///
-  /// - `max`: Optional.
+  /// - `max`: Optional: default 10.
   ///
   /// Returns the BioLang Record (Record{count, ids}) as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> pubmedSearch(Object? query, [Object? max]) =>
@@ -8372,19 +8348,19 @@ extension SessionBuiltins on Session {
   List<Object?> rchisq(Object? n, Object? df) =>
       _list(this, 'rchisq', 2, [n, df]);
 
-  /// Returns the lowest-level Reactome pathways a gene (symbol, UniProt accession or Ensembl gene ID) maps to in a species (default Homo sapiens) as records {id, name, species}.
+  /// Returns the lowest-level Reactome pathways a gene (symbol, UniProt accession or Ensembl gene ID) maps to in a species (default Homo sapiens) as records {id, name, species}. Kept for compatibility; the documented form is apis.reactome_pathways.
   ///
-  /// BioLang: `reactome_pathways(gene, species?) → List[Record]`
+  /// BioLang: `reactome_pathways(gene, species = "Homo sapiens") -> List[Record]`
   ///
-  /// - `species`: Optional.
+  /// - `species`: Optional: default "Homo sapiens".
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> reactomePathways(Object? gene, [Object? species]) =>
       _list(this, 'reactome_pathways', 1, [gene, species]);
 
-  /// Searches Reactome by text and returns records {id, name, schema_class, species}, with the highlight markup stripped from names.
+  /// Searches Reactome by text and returns records {id, name, schema_class, species}, with the highlight markup stripped from names. Kept for compatibility; the documented form is apis.reactome_search.
   ///
-  /// BioLang: `reactome_search(query) → List[Record]`
+  /// BioLang: `reactome_search(query) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> reactomeSearch(Object? query) =>
@@ -8991,11 +8967,11 @@ extension SessionBuiltins on Session {
   String replace(Object? str, Object? from, Object? to) =>
       _str(this, 'replace', 3, [str, from, to]);
 
-  /// Resolves a gene symbol, NCBI Gene ID, RefSeq, Ensembl or UniProt ID through NCBI, Ensembl or UniProt (chosen from the ID or by database) and returns a record with input, type, symbol, name and database-specific IDs.
+  /// Says what a gene or protein identifier stands for: Ensembl IDs are looked up in Ensembl, UniProt accessions in UniProt, symbols, Gene IDs and RefSeq accessions in NCBI Gene; \`db\` (ncbi, ensembl or uniprot) picks the database. Returns a record that starts {input, type, ...}. Kept for compatibility; the documented form is apis.resolve.
   ///
-  /// BioLang: `resolve(id, database?) → Record`
+  /// BioLang: `resolve(id, database = nil) -> Record`
   ///
-  /// - `database`: Optional.
+  /// - `database`: Optional: default nil.
   ///
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> resolve(Object? id, [Object? database]) =>
@@ -10924,17 +10900,17 @@ extension SessionBuiltins on Session {
   List<Object?> streamTake(Object? stream, Object? n) =>
       _list(this, 'stream_take', 2, [stream, n]);
 
-  /// Runs STRING functional enrichment on a list of protein identifiers for an NCBI taxon ID (e.g. 9606) and returns records {category, term, description, gene_count, p_value, fdr}.
+  /// Runs STRING functional enrichment on a list of protein identifiers for an NCBI taxon ID (e.g. 9606) and returns records {category, term, description, gene_count, p_value, fdr}. Kept for compatibility; the documented form is apis.string_enrichment.
   ///
-  /// BioLang: `string_enrichment(identifiers, species) → List[Record]`
+  /// BioLang: `string_enrichment(identifiers, species) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> stringEnrichment(Object? identifiers, Object? species) =>
       _list(this, 'string_enrichment', 2, [identifiers, species]);
 
-  /// Returns the STRING interactions among a list of protein identifiers for an NCBI taxon ID (e.g. 9606) as records {protein_a, protein_b, score}, score being the combined score from 0 to 1.
+  /// Returns the STRING interactions among a list of protein identifiers for an NCBI taxon ID (e.g. 9606) as records {protein_a, protein_b, score}, score being the combined score from 0 to 1. Kept for compatibility; the documented form is apis.string_network.
   ///
-  /// BioLang: `string_network(identifiers, species) → List[Record]`
+  /// BioLang: `string_network(identifiers, species) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> stringNetwork(Object? identifiers, Object? species) =>
@@ -11837,29 +11813,29 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String typeof(Object? value) => _str(this, 'typeof', 1, [value]);
 
-  /// Lists the UCSC Genome Browser assemblies as records {name, description, organism}.
+  /// Lists the UCSC Genome Browser assemblies as records {name, description, organism}. Kept for compatibility; the documented form is apis.ucsc_genomes.
   ///
-  /// BioLang: `ucsc_genomes() → List[Record]`
+  /// BioLang: `ucsc_genomes() -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> ucscGenomes() => _list(this, 'ucsc_genomes', 0, []);
 
-  /// Returns the DNA of a region (e.g. hg38, chr1, 1000000, 1000100) from the UCSC API as a Str; start is 0-based and end exclusive, the UCSC convention.
+  /// Returns the DNA of a region (e.g. hg38, chr1, 1000000, 1000100) from the UCSC API as a Str; start is 0-based and end exclusive, the UCSC convention. Kept for compatibility; the documented form is apis.ucsc_sequence.
   ///
-  /// BioLang: `ucsc_sequence(genome, chrom, start, end) → Str`
+  /// BioLang: `ucsc_sequence(genome, chrom, start, stop) -> Str`
   ///
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String ucscSequence(
     Object? genome,
     Object? chrom,
     Object? start,
-    Object? end,
+    Object? stop,
   ) =>
-      _str(this, 'ucsc_sequence', 4, [genome, chrom, start, end]);
+      _str(this, 'ucsc_sequence', 4, [genome, chrom, start, stop]);
 
-  /// Lists the annotation tracks of a UCSC assembly, sorted by name, as records {name, short_label, long_label, type}.
+  /// Lists the annotation tracks of a UCSC assembly, sorted by name, as records {name, short_label, long_label, type}. Kept for compatibility; the documented form is apis.ucsc_tracks.
   ///
-  /// BioLang: `ucsc_tracks(genome) → List[Record]`
+  /// BioLang: `ucsc_tracks(genome) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> ucscTracks(Object? genome) =>
@@ -11887,51 +11863,43 @@ extension SessionBuiltins on Session {
   Object? union(Object? set1, Object? set2) =>
       _invoke(this, 'union', 2, [set1, set2]);
 
-  /// Fetches a UniProtKB entry by accession (e.g. P04637) and returns its protein name, organism, sequence length, gene names and function text.
+  /// Fetches a UniProtKB entry by accession (e.g. P04637) and returns its protein name, organism, sequence length, gene names and function text. Kept for compatibility; the documented form is apis.uniprot_entry.
   ///
-  /// BioLang: `uniprot_entry(accession) → Record{accession, name, organism, sequence_length, gene_names, function}`
-  ///
-  /// ```biolang
-  /// uniprot_entry("P04637")  # → protein entry
-  /// ```
+  /// BioLang: `uniprot_entry(accession) -> Record`
   ///
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> uniprotEntry(Object? accession) =>
       _record(this, 'uniprot_entry', 1, [accession]);
 
-  /// Fetches a UniProtKB entry by accession and returns it as FASTA text.
+  /// Fetches a UniProtKB entry by accession and returns it as FASTA text. Kept for compatibility; the documented form is apis.uniprot_fasta.
   ///
-  /// BioLang: `uniprot_fasta(accession) → Str`
+  /// BioLang: `uniprot_fasta(accession) -> Str`
   ///
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String uniprotFasta(Object? accession) =>
       _str(this, 'uniprot_fasta', 1, [accession]);
 
-  /// Returns the sequence features (domains, sites, regions, ...) of a UniProtKB entry as records {type, location, description}, location being a 1-based start..end string.
+  /// Returns the sequence features (domains, sites, regions, ...) of a UniProtKB entry as records {type, location, description}, location being a 1-based start..end string. Kept for compatibility; the documented form is apis.uniprot_features.
   ///
-  /// BioLang: `uniprot_features(accession) → List[Record]`
+  /// BioLang: `uniprot_features(accession) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> uniprotFeatures(Object? accession) =>
       _list(this, 'uniprot_features', 1, [accession]);
 
-  /// Returns the GO cross-references of a UniProtKB entry as records {id, term, aspect}.
+  /// Returns the GO cross-references of a UniProtKB entry as records {id, term, aspect}. Kept for compatibility; the documented form is apis.uniprot_go.
   ///
-  /// BioLang: `uniprot_go(accession) → List[Record]`
+  /// BioLang: `uniprot_go(accession) -> List[Record]`
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> uniprotGo(Object? accession) =>
       _list(this, 'uniprot_go', 1, [accession]);
 
-  /// Searches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to \`limit\` (default 10) records {accession, name, organism, sequence_length, gene_names, function}.
+  /// Searches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to \`limit\` (default 10) records {accession, name, organism, sequence_length, gene_names, function}. Kept for compatibility; the documented form is apis.uniprot_search.
   ///
-  /// BioLang: `uniprot_search(query, limit?) → List[Record]`
+  /// BioLang: `uniprot_search(query, limit = 10) -> List[Record]`
   ///
-  /// ```biolang
-  /// uniprot_search("kinase AND organism_id:9606")  # → results
-  /// ```
-  ///
-  /// - `limit`: Optional.
+  /// - `limit`: Optional: default 10.
   ///
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> uniprotSearch(Object? query, [Object? limit]) =>

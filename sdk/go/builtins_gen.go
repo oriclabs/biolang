@@ -965,9 +965,9 @@ func (s *Session) BiolangVersion() (string, error) {
 	return asStr("biolang_version")(s.Call("biolang_version"))
 }
 
-// BiomartQuery calls the BioLang builtin biomart_query. Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of [filter, value] pairs, returning each result row as a list of strings.
+// BiomartQuery calls the BioLang builtin biomart_query. Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of [filter, value] pairs, returning each result row as a list of strings. Kept for compatibility; the documented form is apis.biomart_query.
 //
-//	biomart_query(dataset, attributes, filters) → List[List[Str]]
+//	biomart_query(dataset, attributes, filters) -> List[List[Str]]
 func (s *Session) BiomartQuery(dataset any, attributes any, filters any) (any, error) {
 	return s.Call("biomart_query", dataset, attributes, filters)
 }
@@ -994,11 +994,11 @@ func (s *Session) Blast(query any, targets ...any) ([]any, error) {
 	return asList("blast")(s.Call("blast", append([]any{query}, targets...)...))
 }
 
-// BlastRemote calls the BioLang builtin blast_remote. Submits a sequence to NCBI BLAST (blastn for nucleotides, else blastp) and returns {program, database, query_length, rid, submitted, status_url, results_url} or an error field; results are not waited for.
+// BlastRemote calls the BioLang builtin blast_remote. Submits a sequence to NCBI BLAST (blastn for nucleotides, else blastp) and returns {program, database, query_length, rid, submitted, status_url, results_url} or an error field; results are not waited for. Kept for compatibility; the documented form is apis.blast_remote.
 //
-//	blast_remote(sequence, database="nt") → Record
+//	blast_remote(sequence, database = nil) -> Record
 //
-// database is optional (default "nt"): pass one value or none.
+// database is optional (default nil): pass one value or none.
 //
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) BlastRemote(sequence any, database ...any) (map[string]any, error) {
@@ -1123,40 +1123,40 @@ func (s *Session) CategoricalData(values any) (map[string]any, error) {
 	return asRecord("categorical_data")(s.Call("categorical_data", values))
 }
 
-// CbioClinical calls the BioLang builtin cbio_clinical. Returns the clinical data of every sample in a cBioPortal study as records {sample_id, patient_id, attribute, value}, one record per attribute.
+// CbioClinical calls the BioLang builtin cbio_clinical. Returns the clinical data of every sample in a cBioPortal study as records {sample_id, patient_id, attribute, value}, one record per attribute. Kept for compatibility; the documented form is apis.cbio_clinical.
 //
-//	cbio_clinical(study_id) → List[Record]
+//	cbio_clinical(study_id) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) CbioClinical(studyId any) ([]any, error) {
 	return asList("cbio_clinical")(s.Call("cbio_clinical", studyId))
 }
 
-// CbioExpression calls the BioLang builtin cbio_expression. Returns mRNA expression of a gene across samples of a cBioPortal study (its <study>_rna_seq_v2_mrna profile) as up to `max` (default 500) records {sample_id, gene, value}.
+// CbioExpression calls the BioLang builtin cbio_expression. Returns mRNA expression of a gene across samples of a cBioPortal study (its <study>_rna_seq_v2_mrna profile) as up to `max` (default 500) records {sample_id, gene, value}. Kept for compatibility; the documented form is apis.cbio_expression.
 //
-//	cbio_expression(study_id, gene, max?) → List[Record]
+//	cbio_expression(study_id, gene, max = 500) -> List[Record]
 //
-// maxArg is optional: pass one value or none.
+// maxArg is optional (default 500): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) CbioExpression(studyId any, gene any, maxArg ...any) ([]any, error) {
 	return asList("cbio_expression")(s.Call("cbio_expression", append([]any{studyId, gene}, maxArg...)...))
 }
 
-// CbioMutations calls the BioLang builtin cbio_mutations. Returns the mutations in a gene for a cBioPortal study as records {sample_id, gene, protein_change, mutation_type, chromosome, start_position, ref_allele, alt_allele, variant_classification}.
+// CbioMutations calls the BioLang builtin cbio_mutations. Returns the mutations in a gene for a cBioPortal study as records {sample_id, gene, protein_change, mutation_type, chromosome, start_position, ref_allele, alt_allele, variant_classification}. Kept for compatibility; the documented form is apis.cbio_mutations.
 //
-//	cbio_mutations(study_id, gene) → List[Record]
+//	cbio_mutations(study_id, gene) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) CbioMutations(studyId any, gene any) ([]any, error) {
 	return asList("cbio_mutations")(s.Call("cbio_mutations", studyId, gene))
 }
 
-// CbioStudies calls the BioLang builtin cbio_studies. Lists up to 50 cBioPortal cancer studies, optionally filtered by keyword, as records {study_id, name, description, cancer_type, reference_genome, n_samples}.
+// CbioStudies calls the BioLang builtin cbio_studies. Lists up to 50 cBioPortal cancer studies, optionally filtered by keyword, as records {study_id, name, description, cancer_type, reference_genome, n_samples}. Kept for compatibility; the documented form is apis.cbio_studies.
 //
-//	cbio_studies(keyword?) → List[Record]
+//	cbio_studies(keyword = nil) -> List[Record]
 //
-// keyword is optional: pass one value or none.
+// keyword is optional (default nil): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) CbioStudies(keyword ...any) ([]any, error) {
@@ -1372,11 +1372,11 @@ func (s *Session) CircosPlot(data any, options ...any) (any, error) {
 	return s.Call("circos_plot", append([]any{data}, options...)...)
 }
 
-// Cite calls the BioLang builtin cite. Fetches a DOI's metadata from CrossRef and returns the citation formatted as apa, vancouver, harvard, bibtex or ris, or with no style a record {title, authors, year, journal, doi} plus all five formats.
+// Cite calls the BioLang builtin cite. Fetches a DOI's metadata from Crossref and returns the citation in one style (apa, vancouver, harvard, bibtex or bib, ris) as a Str, or with no style a record {title, authors, year, journal, doi, apa, vancouver, harvard, bibtex, ris}. Kept for compatibility; the documented form is apis.cite.
 //
-//	cite(doi, style?) → Record|Str
+//	cite(doi, style = "all") -> Str|Record
 //
-// style is optional: pass one value or none.
+// style is optional (default "all"): pass one value or none.
 func (s *Session) Cite(doi any, style ...any) (any, error) {
 	return s.Call("cite", append([]any{doi}, style...)...)
 }
@@ -1397,53 +1397,53 @@ func (s *Session) ClassifyVariants(variants any) (any, error) {
 	return s.Call("classify_variants", variants)
 }
 
-// ClinvarGene calls the BioLang builtin clinvar_gene. Returns up to `max` (default 20) ClinVar variants in a gene symbol as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.
+// ClinvarGene calls the BioLang builtin clinvar_gene. Returns up to `max` (default 20) ClinVar variants in a gene (symbol) as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}. Kept for compatibility; the documented form is apis.clinvar_gene.
 //
-//	clinvar_gene(gene, max?) → List[Record]
+//	clinvar_gene(gene, max = 20) -> List[Record]
 //
-// maxArg is optional: pass one value or none.
+// maxArg is optional (default 20): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) ClinvarGene(gene any, maxArg ...any) ([]any, error) {
 	return asList("clinvar_gene")(s.Call("clinvar_gene", append([]any{gene}, maxArg...)...))
 }
 
-// ClinvarLookup calls the BioLang builtin clinvar_lookup. Searches ClinVar through NCBI E-utilities and returns the first hit as {id, title, clinical_significance, review_status, gene, conditions, variation_type}, or an error field when nothing matches.
+// ClinvarLookup calls the BioLang builtin clinvar_lookup. Searches ClinVar and returns the first hit as {id, title, clinical_significance, review_status, gene, conditions, variation_type}, or an error field when nothing matches. Kept for compatibility; the documented form is apis.clinvar_lookup.
 //
-//	clinvar_lookup(query) → Record
+//	clinvar_lookup(query) -> Record
 //
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) ClinvarLookup(query any) (map[string]any, error) {
 	return asRecord("clinvar_lookup")(s.Call("clinvar_lookup", query))
 }
 
-// ClinvarPathogenic calls the BioLang builtin clinvar_pathogenic. Returns up to `max` (default 20) pathogenic or likely pathogenic ClinVar variants in a gene symbol as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.
+// ClinvarPathogenic calls the BioLang builtin clinvar_pathogenic. Returns up to `max` (default 20) pathogenic or likely pathogenic ClinVar variants in a gene (symbol), as records like clinvar_search's. Kept for compatibility; the documented form is apis.clinvar_pathogenic.
 //
-//	clinvar_pathogenic(gene, max?) → List[Record]
+//	clinvar_pathogenic(gene, max = 20) -> List[Record]
 //
-// maxArg is optional: pass one value or none.
+// maxArg is optional (default 20): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) ClinvarPathogenic(gene any, maxArg ...any) ([]any, error) {
 	return asList("clinvar_pathogenic")(s.Call("clinvar_pathogenic", append([]any{gene}, maxArg...)...))
 }
 
-// ClinvarSearch calls the BioLang builtin clinvar_search. Searches ClinVar with an Entrez query and returns up to `max` (default 20) variants as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.
+// ClinvarSearch calls the BioLang builtin clinvar_search. Searches ClinVar with an Entrez query and returns up to `max` (default 20) variants as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}. Kept for compatibility; the documented form is apis.clinvar_search.
 //
-//	clinvar_search(query, max?) → List[Record]
+//	clinvar_search(query, max = 20) -> List[Record]
 //
-// maxArg is optional: pass one value or none.
+// maxArg is optional (default 20): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) ClinvarSearch(query any, maxArg ...any) ([]any, error) {
 	return asList("clinvar_search")(s.Call("clinvar_search", append([]any{query}, maxArg...)...))
 }
 
-// ClinvarVariant calls the BioLang builtin clinvar_variant. Fetches one ClinVar variant by variation ID and returns its name, gene, clinical significance, review status, conditions and accessions.
+// ClinvarVariant calls the BioLang builtin clinvar_variant. Fetches one ClinVar variant by variation ID and returns {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}; errors if ClinVar has no such record. Kept for compatibility; the documented form is apis.clinvar_variant.
 //
-//	clinvar_variant(variation_id) → Record{uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}
+//	clinvar_variant(variation_id) -> Record
 //
-// Returns the BioLang Record (Record{uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) ClinvarVariant(variationId any) (map[string]any, error) {
 	return asRecord("clinvar_variant")(s.Call("clinvar_variant", variationId))
 }
@@ -1953,9 +1953,9 @@ func (s *Session) Cos(radians any) (float64, error) {
 	return asFloat("cos")(s.Call("cos", radians))
 }
 
-// CosmicGene calls the BioLang builtin cosmic_gene. Returns COSMIC mutations in a gene as records {id, gene, cds, aa, primary_site, mutation_type, count}; needs the COSMIC_API_KEY environment variable.
+// CosmicGene calls the BioLang builtin cosmic_gene. Returns COSMIC mutations in a gene as records {id, gene, cds, aa, primary_site, mutation_type, count}; needs the COSMIC_API_KEY environment variable. Kept for compatibility; the documented form is apis.cosmic_gene.
 //
-//	cosmic_gene(gene) → List[Record]
+//	cosmic_gene(gene) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) CosmicGene(gene any) ([]any, error) {
@@ -2226,11 +2226,11 @@ func (s *Session) CyclicSpectrum(peptide any) ([]any, error) {
 	return asList("cyclic_spectrum")(s.Call("cyclic_spectrum", peptide))
 }
 
-// DatasetsGene calls the BioLang builtin datasets_gene. Looks up a gene symbol in NCBI Datasets for a taxon (default human) and returns records {gene_id, symbol, description, taxname, chromosome, gene_type}.
+// DatasetsGene calls the BioLang builtin datasets_gene. Looks up a gene symbol in NCBI Datasets for a taxon (default human) and returns records {gene_id, symbol, description, taxname, chromosome, gene_type}. Kept for compatibility; the documented form is apis.datasets_gene.
 //
-//	datasets_gene(symbol, taxon?) → List[Record]
+//	datasets_gene(symbol, taxon = "human") -> List[Record]
 //
-// taxon is optional: pass one value or none.
+// taxon is optional (default "human"): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) DatasetsGene(symbol any, taxon ...any) ([]any, error) {
@@ -3014,42 +3014,38 @@ func (s *Session) EnrichmentScore(values any, geneSet any) (float64, error) {
 	return asFloat("enrichment_score")(s.Call("enrichment_score", values, geneSet))
 }
 
-// EnsemblGene calls the BioLang builtin ensembl_gene. Looks up an Ensembl gene ID (e.g. ENSG00000141510) and returns its symbol, description, species, biotype, chromosome, 1-based start and end, strand and canonical transcript.
+// EnsemblGene calls the BioLang builtin ensembl_gene. Looks up an Ensembl gene ID (e.g. ENSG00000141510) and returns its symbol, description, species, biotype, chromosome, 1-based start and end, strand and canonical transcript. Kept for compatibility; the documented form is apis.ensembl_gene.
 //
-//	ensembl_gene(id) → Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}
-//
-// Example, in BioLang:
-//
-//	ensembl_gene("ENSG00000141510")  # → gene info
+//	ensembl_gene(id) -> Record
 //
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) EnsemblGene(id any) (map[string]any, error) {
 	return asRecord("ensembl_gene")(s.Call("ensembl_gene", id))
 }
 
-// EnsemblSequence calls the BioLang builtin ensembl_sequence. Fetches the sequence of an Ensembl ID; type is genomic (default), cdna, cds or protein (cds and protein need a transcript ID), returned as {id, seq, molecule} with seq a Str.
+// EnsemblSequence calls the BioLang builtin ensembl_sequence. Fetches the sequence of an Ensembl ID; type is genomic (default), cdna, cds or protein (cds and protein need a transcript ID), returned as {id, seq, molecule} with seq a Str. Kept for compatibility; the documented form is apis.ensembl_sequence.
 //
-//	ensembl_sequence(id, type?) → Record{id, seq, molecule}
+//	ensembl_sequence(id, type = "genomic") -> Record{id, seq, molecule}
 //
-// typeArg is optional: pass one value or none.
+// typeArg is optional (default "genomic"): pass one value or none.
 //
 // Returns the BioLang Record (Record{id, seq, molecule}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) EnsemblSequence(id any, typeArg ...any) (map[string]any, error) {
 	return asRecord("ensembl_sequence")(s.Call("ensembl_sequence", append([]any{id}, typeArg...)...))
 }
 
-// EnsemblSymbol calls the BioLang builtin ensembl_symbol. Looks up a gene by species (e.g. homo_sapiens) and symbol in Ensembl and returns the same record as ensembl_gene, with 1-based start and end.
+// EnsemblSymbol calls the BioLang builtin ensembl_symbol. Looks up a gene by species (e.g. homo_sapiens) and symbol in Ensembl and returns the same record as ensembl_gene, with 1-based start and end. Kept for compatibility; the documented form is apis.ensembl_symbol.
 //
-//	ensembl_symbol(species, symbol) → Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}
+//	ensembl_symbol(species, symbol) -> Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}
 //
 // Returns the BioLang Record (Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) EnsemblSymbol(species any, symbol any) (map[string]any, error) {
 	return asRecord("ensembl_symbol")(s.Call("ensembl_symbol", species, symbol))
 }
 
-// EnsemblVep calls the BioLang builtin ensembl_vep. Runs the Ensembl Variant Effect Predictor on a human HGVS notation and returns records {allele_string, most_severe_consequence, transcript_consequences}, each consequence {gene_id, transcript_id, impact, consequences}.
+// EnsemblVep calls the BioLang builtin ensembl_vep. Runs the Ensembl Variant Effect Predictor on a human HGVS notation and returns records {allele_string, most_severe_consequence, transcript_consequences}, each consequence {gene_id, transcript_id, impact, consequences}. Kept for compatibility; the documented form is apis.ensembl_vep.
 //
-//	ensembl_vep(hgvs) → List[Record]
+//	ensembl_vep(hgvs) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) EnsemblVep(hgvs any) ([]any, error) {
@@ -3357,9 +3353,9 @@ func (s *Session) FeatureTranslate(record any, feature any, options ...any) (Pro
 	return asProtein("feature_translate")(s.Call("feature_translate", append([]any{record, feature}, options...)...))
 }
 
-// FetchSra calls the BioLang builtin fetch_sra. Looks up an SRA accession through NCBI E-utilities and returns {accession, title, platform, strategy, source, organism, total_runs, total_bases, download_cmd}, or an error field when nothing is found.
+// FetchSra calls the BioLang builtin fetch_sra. Looks up an SRA accession through NCBI E-utilities and returns {accession, title, platform, strategy, source, organism, total_runs, total_bases, download_cmd}, or an error field when nothing is found. Kept for compatibility; the documented form is apis.fetch_sra.
 //
-//	fetch_sra(accession) → Record
+//	fetch_sra(accession) -> Record
 //
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) FetchSra(accession any) (map[string]any, error) {
@@ -3733,31 +3729,31 @@ func (s *Session) FtpUpload(path any, url any) (map[string]any, error) {
 	return asRecord("ftp_upload")(s.Call("ftp_upload", path, url))
 }
 
-// GalaxyCategories calls the BioLang builtin galaxy_categories. Lists the Galaxy ToolShed tool categories as records {name, description}.
+// GalaxyCategories calls the BioLang builtin galaxy_categories. Lists the Galaxy ToolShed tool categories as records {name, description}. Kept for compatibility; the documented form is apis.galaxy_categories.
 //
-//	galaxy_categories() → List[Record]
+//	galaxy_categories() -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GalaxyCategories() ([]any, error) {
 	return asList("galaxy_categories")(s.Call("galaxy_categories"))
 }
 
-// GalaxyPopular calls the BioLang builtin galaxy_popular. Returns the `limit` (default 20) most-downloaded Galaxy ToolShed repositories as records {name, owner, description, downloads, approved, last_updated, url}.
+// GalaxyPopular calls the BioLang builtin galaxy_popular. Returns the `limit` (default 20) most-downloaded Galaxy ToolShed repositories as records {name, owner, description, downloads, approved, last_updated, url}. Kept for compatibility; the documented form is apis.galaxy_popular.
 //
-//	galaxy_popular(limit?) → List[Record]
+//	galaxy_popular(limit = 20) -> List[Record]
 //
-// limit is optional: pass one value or none.
+// limit is optional (default 20): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GalaxyPopular(limit ...any) ([]any, error) {
 	return asList("galaxy_popular")(s.Call("galaxy_popular", limit...))
 }
 
-// GalaxySearch calls the BioLang builtin galaxy_search. Searches Galaxy ToolShed repositories and returns up to `limit` (default 25) records {name, owner, description, downloads, approved, last_updated, url}.
+// GalaxySearch calls the BioLang builtin galaxy_search. Searches Galaxy ToolShed repositories and returns up to `limit` (default 25) records {name, owner, description, downloads, approved, last_updated, url}. Kept for compatibility; the documented form is apis.galaxy_search.
 //
-//	galaxy_search(query, limit?) → List[Record]
+//	galaxy_search(query, limit = 25) -> List[Record]
 //
-// limit is optional: pass one value or none.
+// limit is optional (default 25): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GalaxySearch(query any, limit ...any) ([]any, error) {
@@ -3773,9 +3769,9 @@ func (s *Session) GalaxyToBl(workflow any) (string, error) {
 	return asStr("galaxy_to_bl")(s.Call("galaxy_to_bl", workflow))
 }
 
-// GalaxyTool calls the BioLang builtin galaxy_tool. Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times.
+// GalaxyTool calls the BioLang builtin galaxy_tool. Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times. Kept for compatibility; the documented form is apis.galaxy_tool.
 //
-//	galaxy_tool(owner, name) → Record{name, owner, description, downloads, approved, url, created, last_updated}
+//	galaxy_tool(owner, name) -> Record{name, owner, description, downloads, approved, url, created, last_updated}
 //
 // Returns the BioLang Record (Record{name, owner, description, downloads, approved, url, created, last_updated}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GalaxyTool(owner any, name any) (map[string]any, error) {
@@ -4030,44 +4026,44 @@ func (s *Session) GenormStability(ctTable any, refRows any) (Table, error) {
 	return asTable("genorm_stability")(s.Call("genorm_stability", ctTable, refRows))
 }
 
-// GeoPlatforms calls the BioLang builtin geo_platforms. Lists up to `max` (default 20) GEO platforms (GPL) for an organism as records {accession, title, organism, technology, n_samples}.
+// GeoPlatforms calls the BioLang builtin geo_platforms. Lists up to `max` (default 20) GEO platforms for an organism as records {accession, title, organism, technology, n_samples}. Kept for compatibility; the documented form is apis.geo_platforms.
 //
-//	geo_platforms(organism, max?) → List[Record]
+//	geo_platforms(organism, max = 20) -> List[Record]
 //
-// maxArg is optional: pass one value or none.
+// maxArg is optional (default 20): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GeoPlatforms(organism any, maxArg ...any) ([]any, error) {
 	return asList("geo_platforms")(s.Call("geo_platforms", append([]any{organism}, maxArg...)...))
 }
 
-// GeoSamples calls the BioLang builtin geo_samples. Lists up to `max` (default 50) samples (GSM) of a GEO series as records {accession, title, source, organism, characteristics}.
+// GeoSamples calls the BioLang builtin geo_samples. Lists up to `max` (default 50) samples of a GEO series as records {accession, title, source, organism, characteristics}. Kept for compatibility; the documented form is apis.geo_samples.
 //
-//	geo_samples(series, max?) → List[Record]
+//	geo_samples(series, max = 50) -> List[Record]
 //
-// maxArg is optional: pass one value or none.
+// maxArg is optional (default 50): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GeoSamples(series any, maxArg ...any) ([]any, error) {
 	return asList("geo_samples")(s.Call("geo_samples", append([]any{series}, maxArg...)...))
 }
 
-// GeoSearch calls the BioLang builtin geo_search. Searches GEO DataSets with free text and returns up to `max` (default 20) records {accession, title, summary, organism, n_samples, platform, pubmed_ids}.
+// GeoSearch calls the BioLang builtin geo_search. Searches GEO DataSets with a text query and returns up to `max` (default 20) records {accession, title, summary, organism, n_samples, platform, pubmed_ids}. Kept for compatibility; the documented form is apis.geo_search.
 //
-//	geo_search(query, max?) → List[Record]
+//	geo_search(query, max = 20) -> List[Record]
 //
-// maxArg is optional: pass one value or none.
+// maxArg is optional (default 20): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GeoSearch(query any, maxArg ...any) ([]any, error) {
 	return asList("geo_search")(s.Call("geo_search", append([]any{query}, maxArg...)...))
 }
 
-// GeoSeries calls the BioLang builtin geo_series. Fetches a GEO series by accession (e.g. GSE12345) and returns its title, summary, organism, sample count, platform and PubMed IDs; errors if no series matches.
+// GeoSeries calls the BioLang builtin geo_series. Fetches a GEO series by accession (e.g. GSE2553) and returns {accession, title, summary, organism, n_samples, platform, pubmed_ids}; platform lists GPL IDs separated by ";". Kept for compatibility; the documented form is apis.geo_series.
 //
-//	geo_series(accession) → Record{accession, title, summary, organism, n_samples, platform, pubmed_ids}
+//	geo_series(accession) -> Record
 //
-// Returns the BioLang Record (Record{accession, title, summary, organism, n_samples, platform, pubmed_ids}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GeoSeries(accession any) (map[string]any, error) {
 	return asRecord("geo_series")(s.Call("geo_series", accession))
 }
@@ -4151,80 +4147,80 @@ func (s *Session) Glob(pattern any) ([]any, error) {
 	return asList("glob")(s.Call("glob", pattern))
 }
 
-// GnomadFreq calls the BioLang builtin gnomad_freq. Queries myvariant.info for a variant ID and returns its gene, ref and alt alleles and gnomAD genome and exome allele frequencies; fields are nil when there is no hit.
+// GnomadFreq calls the BioLang builtin gnomad_freq. Queries myvariant.info for a variant ID and returns its gene, ref and alt alleles and gnomAD genome and exome allele frequencies; fields are nil when there is no hit. Kept for compatibility; the documented form is apis.gnomad_freq.
 //
-//	gnomad_freq(rsid) → Record{rsid, gene, ref, alt, genome_af, exome_af}
+//	gnomad_freq(rsid) -> Record{rsid, gene, ref, alt, genome_af, exome_af}
 //
 // Returns the BioLang Record (Record{rsid, gene, ref, alt, genome_af, exome_af}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GnomadFreq(rsid any) (map[string]any, error) {
 	return asRecord("gnomad_freq")(s.Call("gnomad_freq", rsid))
 }
 
-// GnomadGene calls the BioLang builtin gnomad_gene. Returns every gnomAD variant in a gene symbol (GRCh38) for a dataset (default gnomad_r4) as {gene_id, gene_name, variants}, each variant the record gnomad_variant returns.
+// GnomadGene calls the BioLang builtin gnomad_gene. Returns every gnomAD variant in a gene symbol (GRCh38) for a dataset (default gnomad_r4) as {gene_id, gene_name, variants}, each variant the record gnomad_variant returns. Kept for compatibility; the documented form is apis.gnomad_gene.
 //
-//	gnomad_gene(gene, dataset?) → Record{gene_id, gene_name, variants}
+//	gnomad_gene(gene, dataset = "gnomad_r4") -> Record{gene_id, gene_name, variants}
 //
-// dataset is optional: pass one value or none.
+// dataset is optional (default "gnomad_r4"): pass one value or none.
 //
 // Returns the BioLang Record (Record{gene_id, gene_name, variants}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GnomadGene(gene any, dataset ...any) (map[string]any, error) {
 	return asRecord("gnomad_gene")(s.Call("gnomad_gene", append([]any{gene}, dataset...)...))
 }
 
-// GnomadPopulations calls the BioLang builtin gnomad_populations. Returns per-population allele frequencies of a gnomAD variant (chrom-pos-ref-alt, e.g. 1-55516888-G-GA) as records {population, af, ac, an, n_homozygotes}; dataset defaults to gnomad_r4.
+// GnomadPopulations calls the BioLang builtin gnomad_populations. Returns per-population allele frequencies of a gnomAD variant (chrom-pos-ref-alt, e.g. 1-55516888-G-GA) as records {population, af, ac, an, n_homozygotes}; dataset defaults to gnomad_r4. Kept for compatibility; the documented form is apis.gnomad_populations.
 //
-//	gnomad_populations(variant_id, dataset?) → List[Record]
+//	gnomad_populations(variant_id, dataset = "gnomad_r4") -> List[Record]
 //
-// dataset is optional: pass one value or none.
+// dataset is optional (default "gnomad_r4"): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GnomadPopulations(variantId any, dataset ...any) ([]any, error) {
 	return asList("gnomad_populations")(s.Call("gnomad_populations", append([]any{variantId}, dataset...)...))
 }
 
-// GnomadVariant calls the BioLang builtin gnomad_variant. Fetches a gnomAD variant by chrom-pos-ref-alt ID (e.g. 1-55516888-G-GA) and returns its allele frequency, counts, homozygote count, consequence and LoF call; dataset defaults to gnomad_r4.
+// GnomadVariant calls the BioLang builtin gnomad_variant. Fetches a gnomAD variant by chrom-pos-ref-alt ID (e.g. 1-55516888-G-GA) and returns its allele frequency, counts, homozygote count, consequence and LoF call; dataset defaults to gnomad_r4. Kept for compatibility; the documented form is apis.gnomad_variant.
 //
-//	gnomad_variant(variant_id, dataset?) → Record{variant_id, chrom, pos, ref, alt, af, ac, an, n_homozygotes, consequence, lof, gene, dataset}
+//	gnomad_variant(variant_id, dataset = "gnomad_r4") -> Record{variant_id, chrom, pos, ref, alt, af, ac, an, n_homozygotes, consequence, lof, gene, dataset}
 //
-// dataset is optional: pass one value or none.
+// dataset is optional (default "gnomad_r4"): pass one value or none.
 //
 // Returns the BioLang Record (Record{variant_id, chrom, pos, ref, alt, af, ac, an, n_homozygotes, consequence, lof, gene, dataset}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GnomadVariant(variantId any, dataset ...any) (map[string]any, error) {
 	return asRecord("gnomad_variant")(s.Call("gnomad_variant", append([]any{variantId}, dataset...)...))
 }
 
-// GoAncestors calls the BioLang builtin go_ancestors. Returns every ancestor of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+// GoAncestors calls the BioLang builtin go_ancestors. Returns every ancestor of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_ancestors.
 //
-//	go_ancestors(go_id) → List[Record]
+//	go_ancestors(go_id) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GoAncestors(goId any) ([]any, error) {
 	return asList("go_ancestors")(s.Call("go_ancestors", goId))
 }
 
-// GoAnnotations calls the BioLang builtin go_annotations. Returns up to `limit` (default 25) QuickGO annotations for a gene product (UniProt accession, or a human symbol resolved to its reviewed UniProt entry) as records {go_id, go_name, aspect, evidence, gene_product_id}.
+// GoAnnotations calls the BioLang builtin go_annotations. Returns up to `limit` (default 25) QuickGO annotations for a gene product (UniProt accession, or a human symbol resolved to its reviewed UniProt entry) as records {go_id, go_name, aspect, evidence, gene_product_id}. Kept for compatibility; the documented form is apis.go_annotations.
 //
-//	go_annotations(gene, limit?) → List[Record]
+//	go_annotations(gene, limit = 25) -> List[Record]
 //
-// limit is optional: pass one value or none.
+// limit is optional (default 25): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GoAnnotations(gene any, limit ...any) ([]any, error) {
 	return asList("go_annotations")(s.Call("go_annotations", append([]any{gene}, limit...)...))
 }
 
-// GoChildren calls the BioLang builtin go_children. Returns the direct children of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+// GoChildren calls the BioLang builtin go_children. Returns the direct children of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_children.
 //
-//	go_children(go_id) → List[Record]
+//	go_children(go_id) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GoChildren(goId any) ([]any, error) {
 	return asList("go_children")(s.Call("go_children", goId))
 }
 
-// GoDescendants calls the BioLang builtin go_descendants. Returns every descendant of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+// GoDescendants calls the BioLang builtin go_descendants. Returns every descendant of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_descendants.
 //
-//	go_descendants(go_id) → List[Record]
+//	go_descendants(go_id) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GoDescendants(goId any) ([]any, error) {
@@ -4242,22 +4238,18 @@ func (s *Session) GoEnrichment(genes any, library ...any) ([]any, error) {
 	return asList("go_enrichment")(s.Call("go_enrichment", append([]any{genes}, library...)...))
 }
 
-// GoParents calls the BioLang builtin go_parents. Returns the direct parents of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+// GoParents calls the BioLang builtin go_parents. Returns the direct parents of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_parents.
 //
-//	go_parents(go_id) → List[Record]
+//	go_parents(go_id) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GoParents(goId any) ([]any, error) {
 	return asList("go_parents")(s.Call("go_parents", goId))
 }
 
-// GoTerm calls the BioLang builtin go_term. Looks up a GO term by ID (e.g. GO:0008150) in QuickGO and returns its name, aspect, definition and whether it is obsolete.
+// GoTerm calls the BioLang builtin go_term. Looks up a GO term by ID (e.g. GO:0008150) in QuickGO and returns its name, aspect, definition and whether it is obsolete. Kept for compatibility; the documented form is apis.go_term.
 //
-//	go_term(go_id) → Record{id, name, aspect, definition, is_obsolete}
-//
-// Example, in BioLang:
-//
-//	go_term("GO:0006915")  # → GO term info
+//	go_term(go_id) -> Record
 //
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GoTerm(goId any) (map[string]any, error) {
@@ -4401,38 +4393,38 @@ func (s *Session) GseaScore(rankedGenes any, geneSet any) (float64, error) {
 	return asFloat("gsea_score")(s.Call("gsea_score", rankedGenes, geneSet))
 }
 
-// GtexEqtls calls the BioLang builtin gtex_eqtls. Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.
+// GtexEqtls calls the BioLang builtin gtex_eqtls. Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}. Kept for compatibility; the documented form is apis.gtex_eqtls.
 //
-//	gtex_eqtls(gencode_id, tissue) → List[Record]
+//	gtex_eqtls(gencode_id, tissue) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GtexEqtls(gencodeId any, tissue any) ([]any, error) {
 	return asList("gtex_eqtls")(s.Call("gtex_eqtls", gencodeId, tissue))
 }
 
-// GtexExpression calls the BioLang builtin gtex_expression. Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first.
+// GtexExpression calls the BioLang builtin gtex_expression. Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first. Kept for compatibility; the documented form is apis.gtex_expression.
 //
-//	gtex_expression(gene) → List[Record]
+//	gtex_expression(gene) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GtexExpression(gene any) ([]any, error) {
 	return asList("gtex_expression")(s.Call("gtex_expression", gene))
 }
 
-// GtexTissues calls the BioLang builtin gtex_tissues. Lists the GTEx tissues as records {tissue_id, tissue_name, tissue_site, sample_count, color_hex}.
+// GtexTissues calls the BioLang builtin gtex_tissues. Lists the GTEx tissues as records {tissue_id, tissue_name, tissue_site, sample_count, color_hex}. Kept for compatibility; the documented form is apis.gtex_tissues.
 //
-//	gtex_tissues() → List[Record]
+//	gtex_tissues() -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GtexTissues() ([]any, error) {
 	return asList("gtex_tissues")(s.Call("gtex_tissues"))
 }
 
-// GtexTopTissues calls the BioLang builtin gtex_top_tissues. Returns the `n` (default 10) GTEx tissues with the highest median TPM for a gene, highest first, as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}.
+// GtexTopTissues calls the BioLang builtin gtex_top_tissues. Returns the `n` (default 10) GTEx tissues with the highest median TPM for a gene, highest first, as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}. Kept for compatibility; the documented form is apis.gtex_top_tissues.
 //
-//	gtex_top_tissues(gene, n?) → List[Record]
+//	gtex_top_tissues(gene, n = 10) -> List[Record]
 //
-// n is optional: pass one value or none.
+// n is optional (default 10): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) GtexTopTissues(gene any, n ...any) ([]any, error) {
@@ -5512,31 +5504,27 @@ func (s *Session) Kb(n any) (any, error) {
 	return s.Call("kb", n)
 }
 
-// KeggFind calls the BioLang builtin kegg_find. Searches a KEGG database (e.g. genes, pathway, compound) for a keyword and returns records {id, description}.
+// KeggFind calls the BioLang builtin kegg_find. Searches a KEGG database (e.g. genes, pathway, compound) for a keyword and returns records {id, description}. Kept for compatibility; the documented form is apis.kegg_find.
 //
-//	kegg_find(db, query) → List[Record]
+//	kegg_find(db, query) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) KeggFind(db any, query any) ([]any, error) {
 	return asList("kegg_find")(s.Call("kegg_find", db, query))
 }
 
-// KeggGet calls the BioLang builtin kegg_get. Fetches a KEGG entry (e.g. hsa:7157 or hsa05200) and returns its flat-file text.
+// KeggGet calls the BioLang builtin kegg_get. Fetches a KEGG entry (e.g. hsa:7157 or hsa05200) and returns its flat-file text. Kept for compatibility; the documented form is apis.kegg_get.
 //
-//	kegg_get(entry) → Str
-//
-// Example, in BioLang:
-//
-//	kegg_get("hsa:7157")  # → KEGG entry text
+//	kegg_get(entry) -> Str
 //
 // Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) KeggGet(entry any) (string, error) {
 	return asStr("kegg_get")(s.Call("kegg_get", entry))
 }
 
-// KeggLink calls the BioLang builtin kegg_link. Returns KEGG cross-references from a source entry or database (e.g. hsa:7157) to a target database (e.g. pathway) as records {source, target}.
+// KeggLink calls the BioLang builtin kegg_link. Returns KEGG cross-references from a source entry or database (e.g. hsa:7157) to a target database (e.g. pathway) as records {source, target}. Kept for compatibility; the documented form is apis.kegg_link.
 //
-//	kegg_link(target_db, source) → List[Record]
+//	kegg_link(target_db, source) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) KeggLink(targetDb any, source any) ([]any, error) {
@@ -5901,15 +5889,15 @@ func (s *Session) LfcGuides(counts any, ctrlCols any, trtCols any) (Table, error
 	return asTable("lfc_guides")(s.Call("lfc_guides", counts, ctrlCols, trtCols))
 }
 
-// Liftover calls the BioLang builtin liftover. Maps a human region between assemblies with the Ensembl REST map endpoint (1-based coordinates) and returns {input_chrom, input_start, input_end, mapped_chrom, mapped_start, mapped_end, strand, from_build, to_build}, or an error field.
+// Liftover calls the BioLang builtin liftover. Maps a human region between assemblies with the Ensembl REST map endpoint (1-based coordinates) and returns {input_chrom, input_start, input_end, mapped_chrom, mapped_start, mapped_end, strand, from_build, to_build}, or an error field. Kept for compatibility; the documented form is apis.liftover.
 //
-//	liftover(chrom, start, end, from_build="GRCh37", to_build="GRCh38") → Record
+//	liftover(chrom, start, stop, from_build = "GRCh37", to_build = "GRCh38") -> Record
 //
 // optional is up to 2 more arguments, in this order: fromBuild (default "GRCh37"), toBuild (default "GRCh38").
 //
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) Liftover(chrom any, start any, end any, optional ...any) (map[string]any, error) {
-	return asRecord("liftover")(s.Call("liftover", append([]any{chrom, start, end}, optional...)...))
+func (s *Session) Liftover(chrom any, start any, stop any, optional ...any) (map[string]any, error) {
+	return asRecord("liftover")(s.Call("liftover", append([]any{chrom, start, stop}, optional...)...))
 }
 
 // LinearFitData calls the BioLang builtin linear_fit_data. Fits an ordinary least-squares line of y on x and returns slope, intercept and a data Table of fitted values with confidence and prediction bands (level `confidence`, 0.95) at each x or at the `at` values.
@@ -6813,68 +6801,60 @@ func (s *Session) NbTest(fit any, contrast any, options ...any) (map[string]any,
 	return asRecord("nb_test")(s.Call("nb_test", append([]any{fit, contrast}, options...)...))
 }
 
-// NcbiFetch calls the BioLang builtin ncbi_fetch. Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.
+// NcbiFetch calls the BioLang builtin ncbi_fetch. Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise. Kept for compatibility; the documented form is apis.ncbi_fetch.
 //
-//	ncbi_fetch(ids, db, rettype?) → Str
+//	ncbi_fetch(ids, db, rettype = nil) -> Str
 //
-// rettype is optional: pass one value or none.
+// rettype is optional (default nil): pass one value or none.
 //
 // Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) NcbiFetch(ids any, db any, rettype ...any) (string, error) {
 	return asStr("ncbi_fetch")(s.Call("ncbi_fetch", append([]any{ids, db}, rettype...)...))
 }
 
-// NcbiGene calls the BioLang builtin ncbi_gene. Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs.
+// NcbiGene calls the BioLang builtin ncbi_gene. Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs. Kept for compatibility; the documented form is apis.ncbi_gene.
 //
-//	ncbi_gene(query, max?) → Record|List[Str]
+//	ncbi_gene(query, max = 10) -> Record|List[Str]
 //
-// Example, in BioLang:
-//
-//	ncbi_gene("BRCA1")  # → gene info record
-//
-// maxArg is optional: pass one value or none.
+// maxArg is optional (default 10): pass one value or none.
 func (s *Session) NcbiGene(query any, maxArg ...any) (any, error) {
 	return s.Call("ncbi_gene", append([]any{query}, maxArg...)...)
 }
 
-// NcbiPubmed calls the BioLang builtin ncbi_pubmed. Searches PubMed and returns up to `max` (default 10) matching PMIDs as strings.
+// NcbiPubmed calls the BioLang builtin ncbi_pubmed. Searches PubMed and returns up to `max` (default 10) matching PMIDs as strings. Kept for compatibility; the documented form is apis.ncbi_pubmed.
 //
-//	ncbi_pubmed(query, max?) → List[Str]
+//	ncbi_pubmed(query, max = 10) -> List[Str]
 //
-// maxArg is optional: pass one value or none.
+// maxArg is optional (default 10): pass one value or none.
 //
 // Returns the BioLang List (List[Str]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) NcbiPubmed(query any, maxArg ...any) ([]any, error) {
 	return asList("ncbi_pubmed")(s.Call("ncbi_pubmed", append([]any{query}, maxArg...)...))
 }
 
-// NcbiSearch calls the BioLang builtin ncbi_search. Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.
+// NcbiSearch calls the BioLang builtin ncbi_search. Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings. Kept for compatibility; the documented form is apis.ncbi_search.
 //
-//	ncbi_search(db, query, max?) → List[Str]
+//	ncbi_search(db, query, max = 20) -> List[Str]
 //
-// Example, in BioLang:
-//
-//	ncbi_search("gene", "TP53")  # → search results
-//
-// maxArg is optional: pass one value or none.
+// maxArg is optional (default 20): pass one value or none.
 //
 // Returns the BioLang List (List[Str]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) NcbiSearch(db any, query any, maxArg ...any) ([]any, error) {
 	return asList("ncbi_search")(s.Call("ncbi_search", append([]any{db, query}, maxArg...)...))
 }
 
-// NcbiSequence calls the BioLang builtin ncbi_sequence. Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text.
+// NcbiSequence calls the BioLang builtin ncbi_sequence. Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text. Kept for compatibility; the documented form is apis.ncbi_sequence.
 //
-//	ncbi_sequence(accession) → Str
+//	ncbi_sequence(accession) -> Str
 //
 // Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) NcbiSequence(accession any) (string, error) {
 	return asStr("ncbi_sequence")(s.Call("ncbi_sequence", accession))
 }
 
-// NcbiSummary calls the BioLang builtin ncbi_summary. Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends.
+// NcbiSummary calls the BioLang builtin ncbi_summary. Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends. Kept for compatibility; the documented form is apis.ncbi_summary.
 //
-//	ncbi_summary(ids, db) → List[Record]
+//	ncbi_summary(ids, db) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) NcbiSummary(ids any, db any) ([]any, error) {
@@ -6975,49 +6955,49 @@ func (s *Session) NfToBl(pipeline any) (string, error) {
 	return asStr("nf_to_bl")(s.Call("nf_to_bl", pipeline))
 }
 
-// NfcoreInfo calls the BioLang builtin nfcore_info. Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times.
+// NfcoreInfo calls the BioLang builtin nfcore_info. Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times. Kept for compatibility; the documented form is apis.nfcore_info.
 //
-//	nfcore_info(pipeline) → Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}
+//	nfcore_info(name) -> Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}
 //
 // Returns the BioLang Record (Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) NfcoreInfo(pipeline any) (map[string]any, error) {
-	return asRecord("nfcore_info")(s.Call("nfcore_info", pipeline))
+func (s *Session) NfcoreInfo(name any) (map[string]any, error) {
+	return asRecord("nfcore_info")(s.Call("nfcore_info", name))
 }
 
-// NfcoreList calls the BioLang builtin nfcore_list. Lists the non-archived nf-core pipelines sorted by stars (default), name or release (newest first) as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all.
+// NfcoreList calls the BioLang builtin nfcore_list. Lists the non-archived nf-core pipelines sorted by stars (default), name or release (newest first) as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all. Kept for compatibility; the documented form is apis.nfcore_list.
 //
-//	nfcore_list(sort_by?, limit?) → List[Record]
+//	nfcore_list(sort_by = "stars", limit = 0) -> List[Record]
 //
-// optional is up to 2 more arguments, in this order: sortBy, limit.
+// optional is up to 2 more arguments, in this order: sortBy (default "stars"), limit (default 0).
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) NfcoreList(optional ...any) ([]any, error) {
 	return asList("nfcore_list")(s.Call("nfcore_list", optional...))
 }
 
-// NfcoreParams calls the BioLang builtin nfcore_params. Reads an nf-core pipeline's nextflow_schema.json and returns a record mapping each parameter group to a list of {name, type, description, default}, or the raw schema if it has no definitions.
+// NfcoreParams calls the BioLang builtin nfcore_params. Reads an nf-core pipeline's nextflow_schema.json and returns a record mapping each parameter group to a list of {name, type, description, default}, or the raw schema if it has no definitions. Kept for compatibility; the documented form is apis.nfcore_params.
 //
-//	nfcore_params(pipeline) → Record
+//	nfcore_params(name) -> Record
 //
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) NfcoreParams(pipeline any) (map[string]any, error) {
-	return asRecord("nfcore_params")(s.Call("nfcore_params", pipeline))
+func (s *Session) NfcoreParams(name any) (map[string]any, error) {
+	return asRecord("nfcore_params")(s.Call("nfcore_params", name))
 }
 
-// NfcoreReleases calls the BioLang builtin nfcore_releases. Returns every GitHub release of an nf-core pipeline, newest first, as records {tag, published_at}.
+// NfcoreReleases calls the BioLang builtin nfcore_releases. Returns every GitHub release of an nf-core pipeline, newest first, as records {tag, published_at}. Kept for compatibility; the documented form is apis.nfcore_releases.
 //
-//	nfcore_releases(pipeline) → List[Record]
+//	nfcore_releases(name) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) NfcoreReleases(pipeline any) ([]any, error) {
-	return asList("nfcore_releases")(s.Call("nfcore_releases", pipeline))
+func (s *Session) NfcoreReleases(name any) ([]any, error) {
+	return asList("nfcore_releases")(s.Call("nfcore_releases", name))
 }
 
-// NfcoreSearch calls the BioLang builtin nfcore_search. Returns nf-core pipelines whose name, description or topics contain the query (case-insensitive), most stars first, as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all.
+// NfcoreSearch calls the BioLang builtin nfcore_search. Returns nf-core pipelines whose name, description or topics contain the query (case-insensitive), most stars first, as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all. Kept for compatibility; the documented form is apis.nfcore_search.
 //
-//	nfcore_search(query, limit?) → List[Record]
+//	nfcore_search(query, limit = 0) -> List[Record]
 //
-// limit is optional: pass one value or none.
+// limit is optional (default 0): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) NfcoreSearch(query any, limit ...any) ([]any, error) {
@@ -7322,38 +7302,38 @@ func (s *Session) Ora(genes any, sets any, bg any) (Table, error) {
 	return asTable("ora")(s.Call("ora", genes, sets, bg))
 }
 
-// OtAssociations calls the BioLang builtin ot_associations. Returns up to `max` (default 20) Open Targets disease associations for a target (Ensembl gene ID), highest score first, as records {disease_id, disease_name, score, datatypes_score}.
+// OtAssociations calls the BioLang builtin ot_associations. Returns up to `max` (default 20) Open Targets disease associations for a target (Ensembl gene ID), highest score first, as records {disease_id, disease_name, score, datatypes_score}, the last the highest of its per-datatype scores. Kept for compatibility; the documented form is apis.ot_associations.
 //
-//	ot_associations(ensembl_id, max?) → List[Record]
+//	ot_associations(ensembl_id, max = 20) -> List[Record]
 //
-// maxArg is optional: pass one value or none.
+// maxArg is optional (default 20): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) OtAssociations(ensemblId any, maxArg ...any) ([]any, error) {
 	return asList("ot_associations")(s.Call("ot_associations", append([]any{ensemblId}, maxArg...)...))
 }
 
-// OtDrugs calls the BioLang builtin ot_drugs. Returns known drugs for an Open Targets target (Ensembl gene ID) as records {id, name, molecule_type, max_phase, max_stage, indication}; max_phase is 0-4 with approval counted as 4.
+// OtDrugs calls the BioLang builtin ot_drugs. Returns known drugs for an Open Targets target (Ensembl gene ID) as records {id, name, molecule_type, max_phase, max_stage, indication}; max_phase is 0-4 with approval counted as 4. Kept for compatibility; the documented form is apis.ot_drugs.
 //
-//	ot_drugs(ensembl_id) → List[Record]
+//	ot_drugs(ensembl_id) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) OtDrugs(ensemblId any) ([]any, error) {
 	return asList("ot_drugs")(s.Call("ot_drugs", ensemblId))
 }
 
-// OtSafety calls the BioLang builtin ot_safety. Returns the Open Targets safety liabilities of a target (Ensembl gene ID) as records {event, effects, sources}.
+// OtSafety calls the BioLang builtin ot_safety. Returns the Open Targets safety liabilities of a target (Ensembl gene ID) as records {event, effects, sources}. Kept for compatibility; the documented form is apis.ot_safety.
 //
-//	ot_safety(ensembl_id) → List[Record]
+//	ot_safety(ensembl_id) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) OtSafety(ensemblId any) ([]any, error) {
 	return asList("ot_safety")(s.Call("ot_safety", ensemblId))
 }
 
-// OtTarget calls the BioLang builtin ot_target. Fetches an Open Targets target by Ensembl gene ID (e.g. ENSG00000141510) and returns its approved symbol and name, biotype, chromosome and description.
+// OtTarget calls the BioLang builtin ot_target. Fetches an Open Targets target by Ensembl gene ID (e.g. ENSG00000141510) and returns its approved symbol and name, biotype, chromosome and description. Kept for compatibility; the documented form is apis.ot_target.
 //
-//	ot_target(ensembl_id) → Record{id, approved_symbol, approved_name, biotype, chromosome, description}
+//	ot_target(ensembl_id) -> Record{id, approved_symbol, approved_name, biotype, chromosome, description}
 //
 // Returns the BioLang Record (Record{id, approved_symbol, approved_name, biotype, chromosome, description}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) OtTarget(ensemblId any) (map[string]any, error) {
@@ -7415,13 +7395,13 @@ func (s *Session) PairwiseTtest(groups any, options ...any) (map[string]any, err
 	return asRecord("pairwise_ttest")(s.Call("pairwise_ttest", append([]any{groups}, options...)...))
 }
 
-// PaperScore calls the BioLang builtin paper_score. Takes a PMID (Int or digit string) or a search query (top hit used; db defaults to pubmed) and returns the paper's metadata plus quality_indicators, the study-design keywords found in its title and publication types.
+// PaperScore calls the BioLang builtin paper_score. Looks up a paper by PMID (Int or digits) or by the top hit of a search in `db` (default pubmed) and returns {pmid, title, journal, pub_date, doi, authors, pub_types, quality_indicators}, the last listing study-design words found in the title and publication types. Kept for compatibility; the documented form is apis.paper_score.
 //
-//	paper_score(query, db?) → Record{pmid, title, journal, pub_date, doi, authors, pub_types, quality_indicators}
+//	paper_score(query, db = "pubmed") -> Record
 //
-// db is optional: pass one value or none.
+// db is optional (default "pubmed"): pass one value or none.
 //
-// Returns the BioLang Record (Record{pmid, title, journal, pub_date, doi, authors, pub_types, quality_indicators}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) PaperScore(query any, db ...any) (map[string]any, error) {
 	return asRecord("paper_score")(s.Call("paper_score", append([]any{query}, db...)...))
 }
@@ -7725,31 +7705,27 @@ func (s *Session) PcrEfficiency(cts any, log10Dilutions any) (Table, error) {
 	return asTable("pcr_efficiency")(s.Call("pcr_efficiency", cts, log10Dilutions))
 }
 
-// PdbChains calls the BioLang builtin pdb_chains. Returns one record per polymer entity of a PDB entry, {entity_id, description, entity_type, polymer_type, chains, sequence}, where chains lists the author chain IDs that are copies of it.
+// PdbChains calls the BioLang builtin pdb_chains. Returns one record per polymer entity of a PDB entry, {entity_id, description, entity_type, polymer_type, chains, sequence}, where chains lists the author chain IDs that are copies of it. Kept for compatibility; the documented form is apis.pdb_chains.
 //
-//	pdb_chains(pdb_id) → List[Record]
+//	pdb_chains(pdb_id) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) PdbChains(pdbId any) ([]any, error) {
 	return asList("pdb_chains")(s.Call("pdb_chains", pdbId))
 }
 
-// PdbEntity calls the BioLang builtin pdb_entity. Fetches one polymer entity of a PDB entry by number and returns its description, entity and polymer type, author chain IDs and one-letter sequence.
+// PdbEntity calls the BioLang builtin pdb_entity. Fetches one polymer entity of a PDB entry by number and returns its description, entity and polymer type, author chain IDs and one-letter sequence. Kept for compatibility; the documented form is apis.pdb_entity.
 //
-//	pdb_entity(pdb_id, entity_id) → Record{entity_id, description, entity_type, polymer_type, chains, sequence}
+//	pdb_entity(pdb_id, entity_id) -> Record{entity_id, description, entity_type, polymer_type, chains, sequence}
 //
 // Returns the BioLang Record (Record{entity_id, description, entity_type, polymer_type, chains, sequence}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) PdbEntity(pdbId any, entityId any) (map[string]any, error) {
 	return asRecord("pdb_entity")(s.Call("pdb_entity", pdbId, entityId))
 }
 
-// PdbEntry calls the BioLang builtin pdb_entry. Fetches an RCSB PDB entry (e.g. 4HHB) and returns its title, experimental method, resolution in angstroms (nil if none), release date and source organism.
+// PdbEntry calls the BioLang builtin pdb_entry. Fetches an RCSB PDB entry (e.g. 4HHB) and returns its title, experimental method, resolution in angstroms (nil if none), release date and source organism. Kept for compatibility; the documented form is apis.pdb_entry.
 //
-//	pdb_entry(pdb_id) → Record{id, title, method, resolution, release_date, organism}
-//
-// Example, in BioLang:
-//
-//	pdb_entry("6LU7")  # → structure info
+//	pdb_entry(pdb_id) -> Record
 //
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) PdbEntry(pdbId any) (map[string]any, error) {
@@ -7767,18 +7743,18 @@ func (s *Session) PdbParse(pdbText any, options ...any) (Table, error) {
 	return asTable("pdb_parse")(s.Call("pdb_parse", append([]any{pdbText}, options...)...))
 }
 
-// PdbSearch calls the BioLang builtin pdb_search. Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches.
+// PdbSearch calls the BioLang builtin pdb_search. Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches. Kept for compatibility; the documented form is apis.pdb_search.
 //
-//	pdb_search(query) → List[Str]
+//	pdb_search(query) -> List[Str]
 //
 // Returns the BioLang List (List[Str]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) PdbSearch(query any) ([]any, error) {
 	return asList("pdb_search")(s.Call("pdb_search", query))
 }
 
-// PdbSequence calls the BioLang builtin pdb_sequence. Returns the sequence of a PDB polymer entity typed by its polymer: Protein, DNA or RNA, or a Str for a DNA/RNA hybrid; errors if the entity has no sequence.
+// PdbSequence calls the BioLang builtin pdb_sequence. Returns the sequence of a PDB polymer entity typed by its polymer: Protein, DNA or RNA, or a Str for a DNA/RNA hybrid; errors if the entity has no sequence. Kept for compatibility; the documented form is apis.pdb_sequence.
 //
-//	pdb_sequence(pdb_id, entity_id) → Protein|DNA|RNA|Str
+//	pdb_sequence(pdb_id, entity_id) -> Protein|DNA|RNA|Str
 func (s *Session) PdbSequence(pdbId any, entityId any) (any, error) {
 	return s.Call("pdb_sequence", pdbId, entityId)
 }
@@ -8360,20 +8336,20 @@ func (s *Session) Pt(t any, df any) (float64, error) {
 	return asFloat("pt")(s.Call("pt", t, df))
 }
 
-// PubmedAbstract calls the BioLang builtin pubmed_abstract. Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract.
+// PubmedAbstract calls the BioLang builtin pubmed_abstract. Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract. Kept for compatibility; the documented form is apis.pubmed_abstract.
 //
-//	pubmed_abstract(pmid) → Str
+//	pubmed_abstract(pmid) -> Str
 //
 // Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) PubmedAbstract(pmid any) (string, error) {
 	return asStr("pubmed_abstract")(s.Call("pubmed_abstract", pmid))
 }
 
-// PubmedSearch calls the BioLang builtin pubmed_search. Searches PubMed and returns {count, ids}: the total number of hits and up to `max` (default 10) PMIDs as strings.
+// PubmedSearch calls the BioLang builtin pubmed_search. Searches PubMed and returns {count, ids}: the total number of hits and up to `max` (default 10) PMIDs as strings. Kept for compatibility; the documented form is apis.pubmed_search.
 //
-//	pubmed_search(query, max?) → Record{count, ids}
+//	pubmed_search(query, max = 10) -> Record{count, ids}
 //
-// maxArg is optional: pass one value or none.
+// maxArg is optional (default 10): pass one value or none.
 //
 // Returns the BioLang Record (Record{count, ids}) as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) PubmedSearch(query any, maxArg ...any) (map[string]any, error) {
@@ -8773,20 +8749,20 @@ func (s *Session) Rchisq(n any, df any) ([]any, error) {
 	return asList("rchisq")(s.Call("rchisq", n, df))
 }
 
-// ReactomePathways calls the BioLang builtin reactome_pathways. Returns the lowest-level Reactome pathways a gene (symbol, UniProt accession or Ensembl gene ID) maps to in a species (default Homo sapiens) as records {id, name, species}.
+// ReactomePathways calls the BioLang builtin reactome_pathways. Returns the lowest-level Reactome pathways a gene (symbol, UniProt accession or Ensembl gene ID) maps to in a species (default Homo sapiens) as records {id, name, species}. Kept for compatibility; the documented form is apis.reactome_pathways.
 //
-//	reactome_pathways(gene, species?) → List[Record]
+//	reactome_pathways(gene, species = "Homo sapiens") -> List[Record]
 //
-// species is optional: pass one value or none.
+// species is optional (default "Homo sapiens"): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) ReactomePathways(gene any, species ...any) ([]any, error) {
 	return asList("reactome_pathways")(s.Call("reactome_pathways", append([]any{gene}, species...)...))
 }
 
-// ReactomeSearch calls the BioLang builtin reactome_search. Searches Reactome by text and returns records {id, name, schema_class, species}, with the highlight markup stripped from names.
+// ReactomeSearch calls the BioLang builtin reactome_search. Searches Reactome by text and returns records {id, name, schema_class, species}, with the highlight markup stripped from names. Kept for compatibility; the documented form is apis.reactome_search.
 //
-//	reactome_search(query) → List[Record]
+//	reactome_search(query) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) ReactomeSearch(query any) ([]any, error) {
@@ -9469,11 +9445,11 @@ func (s *Session) Replace(str any, from any, to any) (string, error) {
 	return asStr("replace")(s.Call("replace", str, from, to))
 }
 
-// Resolve calls the BioLang builtin resolve. Resolves a gene symbol, NCBI Gene ID, RefSeq, Ensembl or UniProt ID through NCBI, Ensembl or UniProt (chosen from the ID or by database) and returns a record with input, type, symbol, name and database-specific IDs.
+// Resolve calls the BioLang builtin resolve. Says what a gene or protein identifier stands for: Ensembl IDs are looked up in Ensembl, UniProt accessions in UniProt, symbols, Gene IDs and RefSeq accessions in NCBI Gene; `db` (ncbi, ensembl or uniprot) picks the database. Returns a record that starts {input, type, ...}. Kept for compatibility; the documented form is apis.resolve.
 //
-//	resolve(id, database?) → Record
+//	resolve(id, database = nil) -> Record
 //
-// database is optional: pass one value or none.
+// database is optional (default nil): pass one value or none.
 //
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) Resolve(id any, database ...any) (map[string]any, error) {
@@ -11442,18 +11418,18 @@ func (s *Session) StreamTake(stream any, n any) ([]any, error) {
 	return asList("stream_take")(s.Call("stream_take", stream, n))
 }
 
-// StringEnrichment calls the BioLang builtin string_enrichment. Runs STRING functional enrichment on a list of protein identifiers for an NCBI taxon ID (e.g. 9606) and returns records {category, term, description, gene_count, p_value, fdr}.
+// StringEnrichment calls the BioLang builtin string_enrichment. Runs STRING functional enrichment on a list of protein identifiers for an NCBI taxon ID (e.g. 9606) and returns records {category, term, description, gene_count, p_value, fdr}. Kept for compatibility; the documented form is apis.string_enrichment.
 //
-//	string_enrichment(identifiers, species) → List[Record]
+//	string_enrichment(identifiers, species) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) StringEnrichment(identifiers any, species any) ([]any, error) {
 	return asList("string_enrichment")(s.Call("string_enrichment", identifiers, species))
 }
 
-// StringNetwork calls the BioLang builtin string_network. Returns the STRING interactions among a list of protein identifiers for an NCBI taxon ID (e.g. 9606) as records {protein_a, protein_b, score}, score being the combined score from 0 to 1.
+// StringNetwork calls the BioLang builtin string_network. Returns the STRING interactions among a list of protein identifiers for an NCBI taxon ID (e.g. 9606) as records {protein_a, protein_b, score}, score being the combined score from 0 to 1. Kept for compatibility; the documented form is apis.string_network.
 //
-//	string_network(identifiers, species) → List[Record]
+//	string_network(identifiers, species) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) StringNetwork(identifiers any, species any) ([]any, error) {
@@ -12443,27 +12419,27 @@ func (s *Session) Typeof(value any) (string, error) {
 	return asStr("typeof")(s.Call("typeof", value))
 }
 
-// UcscGenomes calls the BioLang builtin ucsc_genomes. Lists the UCSC Genome Browser assemblies as records {name, description, organism}.
+// UcscGenomes calls the BioLang builtin ucsc_genomes. Lists the UCSC Genome Browser assemblies as records {name, description, organism}. Kept for compatibility; the documented form is apis.ucsc_genomes.
 //
-//	ucsc_genomes() → List[Record]
+//	ucsc_genomes() -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) UcscGenomes() ([]any, error) {
 	return asList("ucsc_genomes")(s.Call("ucsc_genomes"))
 }
 
-// UcscSequence calls the BioLang builtin ucsc_sequence. Returns the DNA of a region (e.g. hg38, chr1, 1000000, 1000100) from the UCSC API as a Str; start is 0-based and end exclusive, the UCSC convention.
+// UcscSequence calls the BioLang builtin ucsc_sequence. Returns the DNA of a region (e.g. hg38, chr1, 1000000, 1000100) from the UCSC API as a Str; start is 0-based and end exclusive, the UCSC convention. Kept for compatibility; the documented form is apis.ucsc_sequence.
 //
-//	ucsc_sequence(genome, chrom, start, end) → Str
+//	ucsc_sequence(genome, chrom, start, stop) -> Str
 //
 // Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) UcscSequence(genome any, chrom any, start any, end any) (string, error) {
-	return asStr("ucsc_sequence")(s.Call("ucsc_sequence", genome, chrom, start, end))
+func (s *Session) UcscSequence(genome any, chrom any, start any, stop any) (string, error) {
+	return asStr("ucsc_sequence")(s.Call("ucsc_sequence", genome, chrom, start, stop))
 }
 
-// UcscTracks calls the BioLang builtin ucsc_tracks. Lists the annotation tracks of a UCSC assembly, sorted by name, as records {name, short_label, long_label, type}.
+// UcscTracks calls the BioLang builtin ucsc_tracks. Lists the annotation tracks of a UCSC assembly, sorted by name, as records {name, short_label, long_label, type}. Kept for compatibility; the documented form is apis.ucsc_tracks.
 //
-//	ucsc_tracks(genome) → List[Record]
+//	ucsc_tracks(genome) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) UcscTracks(genome any) ([]any, error) {
@@ -12495,55 +12471,47 @@ func (s *Session) Union(set1 any, set2 any) (any, error) {
 	return s.Call("union", set1, set2)
 }
 
-// UniprotEntry calls the BioLang builtin uniprot_entry. Fetches a UniProtKB entry by accession (e.g. P04637) and returns its protein name, organism, sequence length, gene names and function text.
+// UniprotEntry calls the BioLang builtin uniprot_entry. Fetches a UniProtKB entry by accession (e.g. P04637) and returns its protein name, organism, sequence length, gene names and function text. Kept for compatibility; the documented form is apis.uniprot_entry.
 //
-//	uniprot_entry(accession) → Record{accession, name, organism, sequence_length, gene_names, function}
-//
-// Example, in BioLang:
-//
-//	uniprot_entry("P04637")  # → protein entry
+//	uniprot_entry(accession) -> Record
 //
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) UniprotEntry(accession any) (map[string]any, error) {
 	return asRecord("uniprot_entry")(s.Call("uniprot_entry", accession))
 }
 
-// UniprotFasta calls the BioLang builtin uniprot_fasta. Fetches a UniProtKB entry by accession and returns it as FASTA text.
+// UniprotFasta calls the BioLang builtin uniprot_fasta. Fetches a UniProtKB entry by accession and returns it as FASTA text. Kept for compatibility; the documented form is apis.uniprot_fasta.
 //
-//	uniprot_fasta(accession) → Str
+//	uniprot_fasta(accession) -> Str
 //
 // Returns the BioLang Str as string. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) UniprotFasta(accession any) (string, error) {
 	return asStr("uniprot_fasta")(s.Call("uniprot_fasta", accession))
 }
 
-// UniprotFeatures calls the BioLang builtin uniprot_features. Returns the sequence features (domains, sites, regions, ...) of a UniProtKB entry as records {type, location, description}, location being a 1-based start..end string.
+// UniprotFeatures calls the BioLang builtin uniprot_features. Returns the sequence features (domains, sites, regions, ...) of a UniProtKB entry as records {type, location, description}, location being a 1-based start..end string. Kept for compatibility; the documented form is apis.uniprot_features.
 //
-//	uniprot_features(accession) → List[Record]
+//	uniprot_features(accession) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) UniprotFeatures(accession any) ([]any, error) {
 	return asList("uniprot_features")(s.Call("uniprot_features", accession))
 }
 
-// UniprotGo calls the BioLang builtin uniprot_go. Returns the GO cross-references of a UniProtKB entry as records {id, term, aspect}.
+// UniprotGo calls the BioLang builtin uniprot_go. Returns the GO cross-references of a UniProtKB entry as records {id, term, aspect}. Kept for compatibility; the documented form is apis.uniprot_go.
 //
-//	uniprot_go(accession) → List[Record]
+//	uniprot_go(accession) -> List[Record]
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) UniprotGo(accession any) ([]any, error) {
 	return asList("uniprot_go")(s.Call("uniprot_go", accession))
 }
 
-// UniprotSearch calls the BioLang builtin uniprot_search. Searches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to `limit` (default 10) records {accession, name, organism, sequence_length, gene_names, function}.
+// UniprotSearch calls the BioLang builtin uniprot_search. Searches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to `limit` (default 10) records {accession, name, organism, sequence_length, gene_names, function}. Kept for compatibility; the documented form is apis.uniprot_search.
 //
-//	uniprot_search(query, limit?) → List[Record]
+//	uniprot_search(query, limit = 10) -> List[Record]
 //
-// Example, in BioLang:
-//
-//	uniprot_search("kinase AND organism_id:9606")  # → results
-//
-// limit is optional: pass one value or none.
+// limit is optional (default 10): pass one value or none.
 //
 // Returns the BioLang List (List[Record]) as []any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) UniprotSearch(query any, limit ...any) ([]any, error) {
