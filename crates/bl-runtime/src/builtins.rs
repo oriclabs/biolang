@@ -7128,7 +7128,10 @@ fn path_steps(path: &Value, func: &str) -> Result<Vec<PathStep>> {
             .iter()
             .map(|part| match part {
                 Value::Str(key) => Ok(PathStep::Key(key.clone())),
-                Value::Int(n) if *n >= 0 => Ok(PathStep::Position(*n as usize)),
+                // A whole Float counts too: R and JavaScript pass 0 as 0.0.
+                other if other.as_whole().is_some_and(|n| n >= 0) => Ok(PathStep::Position(
+                    other.as_whole().expect("just checked") as usize,
+                )),
                 other => Err(BioLangError::type_error(
                     format!(
                         "{func}(): a path is keys (Str) and positions (whole numbers from 0), got {}",
@@ -7208,6 +7211,18 @@ mod get_and_pluck_tests {
         assert_eq!(get(Value::Str("missing".into())), Value::Nil);
         let dotted = Value::List(vec![Value::Str("x.y".into())].into());
         assert_eq!(get(dotted), Value::Int(3));
+        // R sends positions as Floats.
+        let from_r = Value::List(
+            vec![
+                Value::Str("a".into()),
+                Value::Str("b".into()),
+                Value::Float(0.0),
+            ]
+            .into(),
+        );
+        assert_eq!(get(from_r), Value::Int(7));
+        let half = Value::List(vec![Value::Str("a".into()), Value::Float(0.5)].into());
+        assert!(call_builtin("get", vec![data.clone(), half]).is_err());
         assert!(call_builtin("get", vec![data.clone(), Value::Float(1.0)]).is_err());
     }
 

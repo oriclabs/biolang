@@ -357,6 +357,7 @@ genomic_bins
 genomic_inflation
 genorm_stability
 geometric_mean
+get
 glimpse
 glm
 glmer
@@ -695,6 +696,7 @@ plnorm
 plot
 plot_grid
 plot_spec
+pluck
 pnbinom
 pnorm
 pop
