@@ -1,5 +1,5 @@
 use bl_core::value::RecordMap;
-use bl_core::value::{single_line_cell, Table, Value};
+use bl_core::value::{table_cell, Table, Value};
 use bl_lexer::Lexer;
 use bl_parser::Parser;
 use bl_runtime::builtins::{all_builtin_names, flush_trailing_newline, set_output_sink};
@@ -2542,7 +2542,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("effective_dose", "Doses from a fit_dose_response curve with delta-method standard errors and intervals: ED50, ED90... as percentages of the effect, or {type: \"absolute\"} for response values."),
     ("back_calculate", "Read unknowns off a fitted standard curve: the concentration giving each response (an ELISA OD, say), with its standard error and interval; nil beyond the plateaus."),
     ("predict_dose_response", "The fitted dose-response curve at given doses, with a confidence interval."),
-    ("set_dataset_label", "Give the table a descriptive label, shown by codebook."),
+    ("set_dataset_label", "Give the table a descriptive label, shown when the table, its codebook or its glimpse is printed."),
     ("set_var_label", "Label one column, or pass a record of {column: label} in place of col to label several."),
     ("set_value_labels", "Name the codes of a column, as in {\"1\": \"Male\", \"2\": \"Female\"}. Summaries and table1 then show the names."),
     ("set_missing", "Declare codes that mean missing in a column, such as 99 or -1. Column summaries then leave them out."),
@@ -2572,7 +2572,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("count_where", "Count the rows filter_by would keep, without building them."),
     ("describe", "Summary statistics for each numeric column: count, mean, sample standard deviation, minimum and maximum. Declared missing codes are left out."),
     ("glimpse", "One line per column with its type and first values, as text."),
-    ("group_stats", "One statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max."),
+    ("group_stats", "One statistic of a column for each group from group_by, as a Table with columns key and value, groups in the order they first appear. stat is count, sum, mean, stdev, min or max."),
     ("col_values", "The values of one column."),
     ("col_mean", "Mean of a numeric column, leaving out nil and declared missing codes."),
     ("col_sum", "Sum of a numeric column, leaving out nil and declared missing codes."),
@@ -2754,7 +2754,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("fit_ic50", "Fits a four-parameter logistic curve by Levenberg-Marquardt (at least four distinct non-zero concentrations) and returns ic50, slope, top, bottom and r2."),
     ("flagstat", "Counts SAM flag categories over a list of AlignedRead values, like samtools flagstat; mapped_pct and duplicate_pct (percent) appear only when there are reads, and other items are skipped."),
     ("fpkm", "Returns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a gene without a length is an error."),
-    ("fragment_size_dist", "Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction."),
+    ("fragment_size_dist", "Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction; the overflow bin's bin_end is nil, as it has no upper end."),
     ("frip_score", "Fraction of reads in peaks: reads_in_peaks divided by total_reads."),
     ("fst_weir_cockerham", "Returns the Weir-Cockerham Fst between two populations, each given as a list of [n_ref, n_total] allele counts per variant (or a table whose first two columns hold them); can be slightly negative."),
     ("galaxy_to_bl", "Generates BioLang pipeline source from a Galaxy workflow record (name, annotation, params, steps with tool_id, inputs, outputs, params) and returns it as a string."),
@@ -2973,7 +2973,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("upgma", "Builds an ultrametric UPGMA tree from a list of labels and a square distance table (rows and columns in label order) and returns it as a Newick string with branch lengths."),
     ("vaf_to_ccf", "Converts a variant allele frequency to cancer cell fraction as vaf x (2(1 - purity) + purity x cn_total) / (purity x multiplicity), clamped to 0-1 (cn_total default 2, multiplicity default 1); returns 0 when purity is 0 or less."),
     ("validate", "Checks a FASTA, FASTQ, VCF, BED, GFF, SAM, BAM, MAF or bedGraph file (format from its extension) and returns whether it is valid, the format, a list of errors and lines checked."),
-    ("validate_seq", "Returns true when the sequence's letters are all valid DNA or all valid RNA bases (IUPAC codes allowed); a protein is false."),
+    ("validate_seq", "Returns true when every letter is valid for the sequence's kind, IUPAC codes allowed: a DNA, RNA or protein value is checked against its own alphabet, and a string as DNA or RNA, so \"EFILPQ\" is false while protein\"EFILPQ\" is true."),
     ("variant", "Returns a Variant from chrom, pos, ref and alt (alleles optional, IUPAC letters, . or *) or from a record with chrom, pos, id, ref, alt, quality, filter, info and genotype fields."),
     ("variant_stats", "Returns counts by variant class (per ALT allele), transitions, transversions, Ts/Tv ratio and multi-allelic sites, for a list of Variants or a table with ref and alt columns."),
     ("variant_type", "Returns the class of a Variant from its ref and first alt allele: Snp, Indel, Mnp or Other."),
@@ -3239,7 +3239,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("temp_file", "Creates a new empty file with a unique bl_<nanoseconds> name under the system temp directory and returns its path; it is not removed automatically."),
     ("unzip", "Extracts a zip archive into dest (created if needed) and returns the paths written; with prefix only members whose name starts with it; every file lands under its base name, flattening folders."),
     ("write_html", "Writes the value as a standalone HTML document (as to_html) to a file and returns the path."),
-    ("write_lines", "Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; no trailing newline is written."),
+    ("write_lines", "Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; every line ends in a newline, the last one too."),
     ("write_markdown", "Writes the value as Markdown (as to_markdown) to a file and returns the path."),
     ("write_text", "Writes the string to a file, creating it or replacing its contents, and returns nil."),
     // Hashing/Encoding
@@ -3554,7 +3554,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("next", "Returns the next item of a stream, consuming it, or nil when the stream is exhausted."),
     ("stream_batch", "Returns the results of calling fn on each successive batch of up to n items from a stream or list, consuming the stream."),
     ("stream_chunks", "Returns a lazy stream of lists of n consecutive items from a stream or list; the last list may be shorter."),
-    ("stream_concat", "Returns a stream of the items of a followed by the items of b, where each is a Stream or List; stream inputs are read in full first."),
+    ("stream_concat", "Returns a stream of the items of a followed by the items of b, where each is a Stream or List; streams are read lazily, as items are asked for, so neither has to fit in memory."),
     ("stream_lines", "Opens a text file and returns a lazy stream of its lines as strings, without line endings, so large files are not loaded into memory."),
     ("stream_skip", "Returns a stream of the remaining items after discarding the first n items of a stream or list."),
     ("stream_take", "Returns a list of the first n items of a stream or list (fewer if it ends), consuming them from the stream."),
@@ -3702,7 +3702,7 @@ const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
     ("median", "[1, 2, 3, 4, 5] |> median()  # → 3.0", "Float"),
     (
         "stdev",
-        "[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0",
+        "[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.138 (sample; the population SD is 2.0)",
         "Float",
     ),
     ("sum", "[1, 2, 3] |> sum()  # → 6 (Int); [1, 2.5] |> sum()  # → 3.5", "Int|Float"),
@@ -7557,7 +7557,7 @@ fn print_table(t: &Table) {
             let val = t.rows[ri].get(ci).cloned().unwrap_or(Value::Nil);
             // Widths are measured from these strings and the cells are padded
             // to match, so the newlines have to go before either happens.
-            cells.push(single_line_cell(&format!("{val}")));
+            cells.push(table_cell(&val));
         }
         col_cells.push(cells);
     }
@@ -7633,7 +7633,14 @@ fn print_table(t: &Table) {
     let bot_line = format!("└{}┘", line_parts.join("┴"));
 
     // Print header info
-    println!("{DIM}Table: {} rows × {} cols{RESET}", t.rows.len(), ncols);
+    match t.meta.as_ref().and_then(|m| m.dataset_label.as_deref()) {
+        Some(label) => println!(
+            "{DIM}Table: {} rows × {} cols, dataset label {label:?}{RESET}",
+            t.rows.len(),
+            ncols
+        ),
+        None => println!("{DIM}Table: {} rows × {} cols{RESET}", t.rows.len(), ncols),
+    }
 
     // Top border
     println!("{DIM}{top_line}{RESET}");
@@ -7672,7 +7679,7 @@ fn print_table(t: &Table) {
         let row_cells: Vec<String> = (0..ncols)
             .map(|ci| {
                 let val = t.rows[ri].get(ci).cloned().unwrap_or(Value::Nil);
-                let raw = single_line_cell(&format!("{val}"));
+                let raw = table_cell(&val);
                 let padded = pad(&raw, widths[ci], is_numeric[ci]);
                 colorize_cell(&val, &padded)
             })

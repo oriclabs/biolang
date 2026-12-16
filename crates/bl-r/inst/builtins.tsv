@@ -368,7 +368,7 @@ floor	floor(x) → Int	Returns the largest Int less than or equal to x.
 forest_plot	forest_plot(table, {label, estimate, lower, upper, weight, scale, reference, title, theme, names, format}?) → Str (SVG) | Record	Draws a forest plot of estimates with lower/upper intervals from a Table (label, estimate, lower, upper, optional weight) on a linear or log `scale` with a reference line (0, or 1 on log). Each row carries its label and interval, shown when the pointer rests on it (`names: false` for none). Returns SVG text; format "spec" returns a Record.	
 format	format(template, values...) → Str	Returns the template with each {0}, {1}, ... replaced by the value at that position and each remaining {} replaced by the next value in order.	
 fpkm	fpkm(counts, lengths, total_reads) → Table	Returns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a gene without a length is an error.	
-fragment_size_dist	fragment_size_dist(lengths) → Table	Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction.	
+fragment_size_dist	fragment_size_dist(lengths) → Table	Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction; the overflow bin's bin_end is nil, as it has no upper end.	
 frequencies	frequencies(items) → Record	Returns a record counting how often each distinct item occurs in a list, table (by row) or stream, keyed by the item's display text.	
 friedman_test	friedman_test(matrix) → Record{statistic, df, p_value, rank_sums, method}	friedman_test(matrix): rank test for three or more repeated conditions. Rows are subjects, columns conditions.	
 frip_score	frip_score(reads_in_peaks, total_reads) → Float	Fraction of reads in peaks: reads_in_peaks divided by total_reads.	
@@ -434,7 +434,7 @@ grep	grep(input, pattern, {invert, count, ignore_case, line_numbers}?) → List|
 grep_count	grep_count(input, pattern) → Int	Returns the number of lines matching a regex in a string, a list, or a file path.	
 group_apply	group_apply(data, key, fn) → List	Groups table rows, or a list of records, by the key column and returns a list of fn(key, rows) results, one per group; key is passed as text and group order is not fixed.	
 group_by	group_by(collection, key) → Map	Split a table, a list or a stream into groups: by the value of one column (or field), or by what a function gives for each item, for a table each row as a record.	
-group_stats	group_stats(groups, col, stat) → Table	One statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max.	
+group_stats	group_stats(groups, col, stat) → Table	One statistic of a column for each group from group_by, as a Table with columns key and value, groups in the order they first appear. stat is count, sum, mean, stdev, min or max.	
 grouped_bar_plot	grouped_bar_plot(categories, groups, {facets,...}?) → Str	Dodged group counts with optional small-multiple facets.	
 grouped_boxplot_plot	grouped_boxplot_plot(values, categories, groups, options?) → Str	Dodged grouped boxplots with Tukey whiskers, outliers, and a legend.	
 grouped_density_plot	grouped_density_plot(values, groups, options?) → Str	Overlaid density curves with grouped fill and an explicit missing-value legend level.	
@@ -1033,7 +1033,7 @@ semi_join	semi_join(left, right, key) → Table	Rows of the left table whose key
 seq_len	seq_len(seq) → Int	Length of a DNA, RNA or protein sequence. For lists, strings and tables, use len.	
 sequence_logo	sequence_logo(sequences, {title, width, height, format}?) → Str (SVG) | Nil	Draws an information-content sequence logo (bits) from a List of equal-length aligned DNA, RNA or protein sequences; the alphabet is DNA if the first sequence is all ACGTU, else protein. Returns SVG text.	
 set	set(list) → Set	Returns a Set of the list's distinct elements in first-seen order; a Set is returned as is.	
-set_dataset_label	set_dataset_label(table, label) → Table	Give the table a descriptive label, shown by codebook.	
+set_dataset_label	set_dataset_label(table, label) → Table	Give the table a descriptive label, shown when the table, its codebook or its glimpse is printed.	
 set_measure	set_measure(table, col, measure) → Table	Mark a column nominal, ordinal or scale, which decides how table1 and describe summarise it.	
 set_missing	set_missing(table, col, codes) → Table	Declare codes that mean missing in a column, such as 99 or -1. Column summaries then leave them out.	
 set_seed	set_seed(n) → Nil	Fix the random number generator so that random draws, samples and bootstraps repeat exactly.	
@@ -1129,14 +1129,14 @@ stats_transform_preview	stats_transform_preview(values, method, options?) → Re
 stats_uncertainty	stats_uncertainty(values, options?) → Record{estimate,lower,upper,seed,method}	Seeded bootstrap interval for a centre, spread, group difference or correlation.	stats_uncertainty(values, {statistic: "median", seed: 42})  # seeded, and the seed is returned
 stats_visualize	stats_visualize(report, options?) → Str	Render an exploration report's visual guide as SVG or terminal-safe ASCII.	stats_visualize(report, {format: "ascii"})
 stats_weighted_summary	stats_weighted_summary(values, weights, options?) → Record{weighted_mean,effective_sample_size}	Weighted moments with the weighting scheme and effective sample size disclosed.	stats_weighted_summary(values, weights)  # → weighted mean and effective sample size
-stdev	stdev(list) → Float	Sample standard deviation of a list of numbers (n - 1 in the denominator).	[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0
+stdev	stdev(list) → Float	Sample standard deviation of a list of numbers (n - 1 in the denominator).	[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.138 (sample; the population SD is 2.0)
 str	str(value) → Str	The text form of any value, as println shows it.	
 str_len	str_len(str) → Int	Returns the number of characters (Unicode scalar values, not bytes) in a string.	
 str_repeat	str_repeat(str, n) → Str	Returns the string repeated n times.	
 str_replace	str_replace(str, from, to) → Str	Returns the string with every occurrence of from replaced by to.	
 stream_batch	stream_batch(stream, n, fn) → List	Returns the results of calling fn on each successive batch of up to n items from a stream or list, consuming the stream.	
 stream_chunks	stream_chunks(stream, n) → Stream	Returns a lazy stream of lists of n consecutive items from a stream or list; the last list may be shorter.	
-stream_concat	stream_concat(a, b) → Stream	Returns a stream of the items of a followed by the items of b, where each is a Stream or List; stream inputs are read in full first.	
+stream_concat	stream_concat(a, b) → Stream	Returns a stream of the items of a followed by the items of b, where each is a Stream or List; streams are read lazily, as items are asked for, so neither has to fit in memory.	
 stream_lines	stream_lines(path) → Stream	Opens a text file and returns a lazy stream of its lines as strings, without line endings, so large files are not loaded into memory.	
 stream_skip	stream_skip(stream, n) → Stream	Returns a stream of the remaining items after discarding the first n items of a stream or list.	
 stream_take	stream_take(stream, n) → List	Returns a list of the first n items of a stream or list (fewer if it ends), consuming them from the stream.	
@@ -1262,7 +1262,7 @@ upset	upset(sets, {sets, title, width, height, format}?) → Str (SVG) | Nil	Dra
 upset_plot	upset_plot(sets, {sets, order_by, min_size, text_scale, max_intersections, title, width, height, format}?) → Str (SVG) | Nil	Draws an UpSet plot as UpSetR does: intersection sizes over a matrix of the sets, smallest set at the top, with set-size bars. The sets are a Record of named Lists or Sets, a Record of counts by region as fromExpression takes them ({a: 10, "a&b": 4}), or a Table of true/false columns such as interval_membership gives (sets names them). order_by freq (default) or degree; min_size hides smaller intersections; text_scale enlarges the text. Returns SVG text.	
 vaf_to_ccf	vaf_to_ccf(vaf, purity, cn_total?, multiplicity?) → Float	Converts a variant allele frequency to cancer cell fraction as vaf x (2(1 - purity) + purity x cn_total) / (purity x multiplicity), clamped to 0-1 (cn_total default 2, multiplicity default 1); returns 0 when purity is 0 or less.	
 validate	validate(path) → Record{valid, format, errors, lines_checked}	Checks a FASTA, FASTQ, VCF, BED, GFF, SAM, BAM, MAF or bedGraph file (format from its extension) and returns whether it is valid, the format, a list of errors and lines checked.	
-validate_seq	validate_seq(seq) → Bool	Returns true when the sequence's letters are all valid DNA or all valid RNA bases (IUPAC codes allowed); a protein is false.	
+validate_seq	validate_seq(seq) → Bool	Returns true when every letter is valid for the sequence's kind, IUPAC codes allowed: a DNA, RNA or protein value is checked against its own alphabet, and a string as DNA or RNA, so "EFILPQ" is false while protein"EFILPQ" is true.	
 value_counts	value_counts(table, col) → Table	How often each value of a column occurs, most frequent first.	
 values	values(map_or_record) → List	Returns the values of a map or record as a list, ordered by their keys sorted alphabetically.	
 variable_feature_plot	variable_feature_plot(data, {n, label, genes, highlight, y, mean_col, dispersion_col, gene_col, title, width, height}?) → Str (SVG)	Draws mean expression against dispersion per gene, highlighting the selected highly variable genes and labelling the top `label` (10), from a cells x genes matrix or a Table of mean, dispersion and gene. Returns SVG text.	
@@ -1308,7 +1308,7 @@ write_genbank	write_genbank(records, path, {format}?) → Int	Writes a record, o
 write_gff	write_gff(records, path) → Int	Writes a table or list of records with seqid (or chrom), source, type, start, end, score, strand, phase and attributes as GFF3 with a version header, and returns the number of features written.	
 write_html	write_html(value, path) → Str (path)	Writes the value as a standalone HTML document (as to_html) to a file and returns the path.	
 write_json	write_json(value, path) → Nil	Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects. A name ending in .gz is compressed.	
-write_lines	write_lines(path, lines) → Nil	Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; no trailing newline is written.	
+write_lines	write_lines(path, lines) → Nil	Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; every line ends in a newline, the last one too.	
 write_markdown	write_markdown(value, path) → Str (path)	Writes the value as Markdown (as to_markdown) to a file and returns the path.	
 write_parquet	write_parquet(data, path, {compression}?) → Record{rows, cols, output}	Writes a table or list of records to a Parquet file and returns {rows, cols, output}; compression is snappy (default), gzip, zstd, lz4 or none.	
 write_text	write_text(path, text) → Nil	Writes the string to a file, creating it or replacing its contents, and returns nil.	

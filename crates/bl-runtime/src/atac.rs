@@ -170,11 +170,12 @@ fn builtin_fragment_size_dist(args: Vec<Value>) -> Result<Value> {
             Value::Float(cnt as f64 / total),
         ]);
     }
-    // overflow bin
+    // The overflow bin has no upper end, so its bin_end is nil (it was
+    // i64::MAX, a number nobody could read as "open").
     let cnt = counts[n_bins];
     rows.push(vec![
         Value::Int(1000),
-        Value::Int(i64::MAX),
+        Value::Nil,
         Value::Int(cnt),
         Value::Float(cnt as f64 / total),
     ]);

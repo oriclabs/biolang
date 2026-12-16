@@ -391,7 +391,18 @@ fn builtin_codebook(args: Vec<Value>) -> Result<Value> {
             "value_labels".into(),
         ],
         rows,
-    )))
+    )
+    // The codebook carries the dataset label, so printing it shows the label.
+    .with_meta(dataset_label_only(table))))
+}
+
+/// A variable dictionary holding only `table`'s dataset label, if it has one.
+fn dataset_label_only(table: &Table) -> Option<std::sync::Arc<bl_core::value::TableMeta>> {
+    let label = table.meta.as_ref()?.dataset_label.clone()?;
+    Some(std::sync::Arc::new(bl_core::value::TableMeta {
+        dataset_label: Some(label),
+        columns: Default::default(),
+    }))
 }
 
 /// `col_meta(table, col)` -> Record with variable dictionary details for one column.

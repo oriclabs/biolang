@@ -2664,7 +2664,8 @@ fn builtin_cpm(args: Vec<Value>) -> Result<Value> {
 fn builtin_codon_usage(args: Vec<Value>) -> Result<Value> {
     let data = get_seq_data(&args[0], "codon_usage")?;
     let seq = data.to_uppercase();
-    let mut counts: HashMap<String, i64> = HashMap::new();
+    // Sorted by codon, so the record's key order is the same every run.
+    let mut counts: std::collections::BTreeMap<String, i64> = std::collections::BTreeMap::new();
 
     let bases = seq.as_bytes();
     let n_codons = bases.len() / 3;

@@ -349,7 +349,8 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "codon_usage" => {
             let seq = get_seq_data(&args[0], "codon_usage")?;
-            let mut usage: HashMap<String, i64> = HashMap::new();
+            // Sorted by codon, so the record's key order is the same every run.
+            let mut usage: BTreeMap<String, i64> = BTreeMap::new();
             let bytes = seq.as_bytes();
             let mut i = 0;
             while i + 3 <= bytes.len() {
@@ -3359,7 +3360,18 @@ fn builtin_read_pdf(args: &[Value]) -> Result<Value> {
 fn get_seq_data_or_str(val: &Value, func: &str) -> Result<String> {
     match val {
         Value::DNA(seq) | Value::RNA(seq) | Value::Protein(seq) => Ok(seq.data.clone()),
-        Value::Str(s) => Ok(s.to_uppercase()),
+        // Sequence letters are ASCII, and these builtins count positions in
+        // bytes: a letter such as "É" would put an index inside a character
+        // and end the process, so it is an error here instead.
+        Value::Str(s) => match s.chars().find(|c| !c.is_ascii()) {
+            Some(letter) => Err(BioLangError::type_error(
+                format!(
+                    "{func}() reads a sequence, and the text has '{letter}', which is not a sequence letter"
+                ),
+                None,
+            )),
+            None => Ok(s.to_uppercase()),
+        },
         other => Err(BioLangError::type_error(
             format!(
                 "{func}() requires a sequence type or Str, got {}",
@@ -3843,15 +3855,22 @@ fn builtin_kmer_index(args: Vec<Value>) -> Result<Value> {
         return Ok(Value::Record(RecordMap::new().into()));
     }
 
+    // In the order each k-mer first appears, the same every run.
+    let mut order: Vec<String> = Vec::new();
     let mut index: HashMap<String, Vec<i64>> = HashMap::new();
     for i in 0..=(seq.len() - k) {
         let kmer = seq[i..i + k].to_string();
-        index.entry(kmer).or_default().push(i as i64);
+        let positions = index.entry(kmer.clone()).or_default();
+        if positions.is_empty() {
+            order.push(kmer);
+        }
+        positions.push(i as i64);
     }
 
-    let result: RecordMap = index
+    let result: RecordMap = order
         .into_iter()
-        .map(|(kmer, positions)| {
+        .map(|kmer| {
+            let positions = index.remove(&kmer).unwrap_or_default();
             (
                 kmer,
                 Value::List(
@@ -4994,6 +5013,11 @@ fn builtin_tile_genome(args: Vec<Value>) -> Result<Value> {
                 Value::Int(bin_id),
             ]);
             bin_id += 1;
+            // The tile reached the chromosome's end: a next one would lie
+            // wholly inside this one (2400-2500 after 1600-2500).
+            if end == size {
+                break;
+            }
             start += step;
         }
     }

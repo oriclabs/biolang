@@ -3577,7 +3577,7 @@ func (s *Session) Fpkm(counts any, lengths any, totalReads any) (Table, error) {
 	return asTable("fpkm")(s.Call("fpkm", counts, lengths, totalReads))
 }
 
-// FragmentSizeDist calls the BioLang builtin fragment_size_dist. Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction.
+// FragmentSizeDist calls the BioLang builtin fragment_size_dist. Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction; the overflow bin's bin_end is nil, as it has no upper end.
 //
 //	fragment_size_dist(lengths) → Table
 //
@@ -4245,7 +4245,7 @@ func (s *Session) GroupBy(collection any, key any) (any, error) {
 	return s.Call("group_by", collection, key)
 }
 
-// GroupStats calls the BioLang builtin group_stats. One statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max.
+// GroupStats calls the BioLang builtin group_stats. One statistic of a column for each group from group_by, as a Table with columns key and value, groups in the order they first appear. stat is count, sum, mean, stdev, min or max.
 //
 //	group_stats(groups, col, stat) → Table
 //
@@ -10128,7 +10128,7 @@ func (s *Session) SetBuiltin(list any) (any, error) {
 	return s.Call("set", list)
 }
 
-// SetDatasetLabel calls the BioLang builtin set_dataset_label. Give the table a descriptive label, shown by codebook.
+// SetDatasetLabel calls the BioLang builtin set_dataset_label. Give the table a descriptive label, shown when the table, its codebook or its glimpse is printed.
 //
 //	set_dataset_label(table, label) → Table
 //
@@ -11278,7 +11278,7 @@ func (s *Session) StatsWeightedSummary(values any, weights any, options ...any) 
 //
 // Example, in BioLang:
 //
-//	[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0
+//	[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.138 (sample; the population SD is 2.0)
 //
 // Returns the BioLang Float as float64; an Int result is widened. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) Stdev(list any) (float64, error) {
@@ -11337,7 +11337,7 @@ func (s *Session) StreamChunks(stream any, n any) (any, error) {
 	return s.Call("stream_chunks", stream, n)
 }
 
-// StreamConcat calls the BioLang builtin stream_concat. Returns a stream of the items of a followed by the items of b, where each is a Stream or List; stream inputs are read in full first.
+// StreamConcat calls the BioLang builtin stream_concat. Returns a stream of the items of a followed by the items of b, where each is a Stream or List; streams are read lazily, as items are asked for, so neither has to fit in memory.
 //
 //	stream_concat(a, b) → Stream
 func (s *Session) StreamConcat(a any, b any) (any, error) {
@@ -12584,7 +12584,7 @@ func (s *Session) Validate(path any) (map[string]any, error) {
 	return asRecord("validate")(s.Call("validate", path))
 }
 
-// ValidateSeq calls the BioLang builtin validate_seq. Returns true when the sequence's letters are all valid DNA or all valid RNA bases (IUPAC codes allowed); a protein is false.
+// ValidateSeq calls the BioLang builtin validate_seq. Returns true when every letter is valid for the sequence's kind, IUPAC codes allowed: a DNA, RNA or protein value is checked against its own alphabet, and a string as DNA or RNA, so "EFILPQ" is false while protein"EFILPQ" is true.
 //
 //	validate_seq(seq) → Bool
 //
@@ -13053,7 +13053,7 @@ func (s *Session) WriteJson(value any, path any) (any, error) {
 	return s.Call("write_json", value, path)
 }
 
-// WriteLines calls the BioLang builtin write_lines. Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; no trailing newline is written.
+// WriteLines calls the BioLang builtin write_lines. Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; every line ends in a newline, the last one too.
 //
 //	write_lines(path, lines) → Nil
 func (s *Session) WriteLines(path any, lines any) (any, error) {

@@ -5520,13 +5520,13 @@
       "title": "fragment_size_dist",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction.",
-      "body": "# fragment_size_dist\n\nBins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction.\n\n## Signature\n\n```biolang\nfragment_size_dist(lengths) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction; the overflow bin's bin_end is nil, as it has no upper end.",
+      "body": "# fragment_size_dist\n\nBins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction; the overflow bin's bin_end is nil, as it has no upper end.\n\n## Signature\n\n```biolang\nfragment_size_dist(lengths) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "fragment_size_dist(lengths) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "fragment_size_dist fragment_size_dist(lengths) → table bio bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction."
+      "keywords": "fragment_size_dist fragment_size_dist(lengths) → table bio bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction; the overflow bin's bin_end is nil, as it has no upper end."
     },
     {
       "id": "builtin:frequencies",
@@ -6444,13 +6444,13 @@
       "title": "group_stats",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "One statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max.",
-      "body": "# group_stats\n\nOne statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max.\n\n## Signature\n\n```biolang\ngroup_stats(groups, col, stat) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 3, maximum 3",
+      "summary": "One statistic of a column for each group from group_by, as a Table with columns key and value, groups in the order they first appear. stat is count, sum, mean, stdev, min or max.",
+      "body": "# group_stats\n\nOne statistic of a column for each group from group_by, as a Table with columns key and value, groups in the order they first appear. stat is count, sum, mean, stdev, min or max.\n\n## Signature\n\n```biolang\ngroup_stats(groups, col, stat) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 3, maximum 3",
       "signature": "group_stats(groups, col, stat) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "group_stats group_stats(groups, col, stat) → table table one statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max."
+      "keywords": "group_stats group_stats(groups, col, stat) → table table one statistic of a column for each group from group_by, as a table with columns key and value, groups in the order they first appear. stat is count, sum, mean, stdev, min or max."
     },
     {
       "id": "builtin:grouped_bar_plot",
@@ -14830,13 +14830,13 @@
       "title": "set_dataset_label",
       "category": "table",
       "collection": "Runtime builtins",
-      "summary": "Give the table a descriptive label, shown by codebook.",
-      "body": "# set_dataset_label\n\nGive the table a descriptive label, shown by codebook.\n\n## Signature\n\n```biolang\nset_dataset_label(table, label) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Give the table a descriptive label, shown when the table, its codebook or its glimpse is printed.",
+      "body": "# set_dataset_label\n\nGive the table a descriptive label, shown when the table, its codebook or its glimpse is printed.\n\n## Signature\n\n```biolang\nset_dataset_label(table, label) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "set_dataset_label(table, label) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "set_dataset_label set_dataset_label(table, label) → table table give the table a descriptive label, shown by codebook."
+      "keywords": "set_dataset_label set_dataset_label(table, label) → table table give the table a descriptive label, shown when the table, its codebook or its glimpse is printed."
     },
     {
       "id": "builtin:set_measure",
@@ -16175,9 +16175,9 @@
       "category": "stats",
       "collection": "Runtime builtins",
       "summary": "Sample standard deviation of a list of numbers (n - 1 in the denominator).",
-      "body": "# stdev\n\nSample standard deviation of a list of numbers (n - 1 in the denominator).\n\n## Signature\n\n```biolang\nstdev(list) → Float\n```\n\n## Example\n\n```biolang\n[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "body": "# stdev\n\nSample standard deviation of a list of numbers (n - 1 in the denominator).\n\n## Signature\n\n```biolang\nstdev(list) → Float\n```\n\n## Example\n\n```biolang\n[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.138 (sample; the population SD is 2.0)\n```\n\n**Returns:** `Float`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "stdev(list) → Float",
-      "example": "[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0",
+      "example": "[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.138 (sample; the population SD is 2.0)",
       "returnType": "Float",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "stdev stdev(list) → float stats sample standard deviation of a list of numbers (n - 1 in the denominator)."
@@ -16272,13 +16272,13 @@
       "title": "stream_concat",
       "category": "stream",
       "collection": "Runtime builtins",
-      "summary": "Returns a stream of the items of a followed by the items of b, where each is a Stream or List; stream inputs are read in full first.",
-      "body": "# stream_concat\n\nReturns a stream of the items of a followed by the items of b, where each is a Stream or List; stream inputs are read in full first.\n\n## Signature\n\n```biolang\nstream_concat(a, b) → Stream\n```\n\n**Returns:** `Stream`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Returns a stream of the items of a followed by the items of b, where each is a Stream or List; streams are read lazily, as items are asked for, so neither has to fit in memory.",
+      "body": "# stream_concat\n\nReturns a stream of the items of a followed by the items of b, where each is a Stream or List; streams are read lazily, as items are asked for, so neither has to fit in memory.\n\n## Signature\n\n```biolang\nstream_concat(a, b) → Stream\n```\n\n**Returns:** `Stream`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "stream_concat(a, b) → Stream",
       "example": null,
       "returnType": "Stream",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "stream_concat stream_concat(a, b) → stream stream returns a stream of the items of a followed by the items of b, where each is a stream or list; stream inputs are read in full first."
+      "keywords": "stream_concat stream_concat(a, b) → stream stream returns a stream of the items of a followed by the items of b, where each is a stream or list; streams are read lazily, as items are asked for, so neither has to fit in memory."
     },
     {
       "id": "builtin:stream_lines",
@@ -18036,13 +18036,13 @@
       "title": "validate_seq",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Returns true when the sequence's letters are all valid DNA or all valid RNA bases (IUPAC codes allowed); a protein is false.",
-      "body": "# validate_seq\n\nReturns true when the sequence's letters are all valid DNA or all valid RNA bases (IUPAC codes allowed); a protein is false.\n\n## Signature\n\n```biolang\nvalidate_seq(seq) → Bool\n```\n\n**Returns:** `Bool`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "summary": "Returns true when every letter is valid for the sequence's kind, IUPAC codes allowed: a DNA, RNA or protein value is checked against its own alphabet, and a string as DNA or RNA, so \"EFILPQ\" is false while protein\"EFILPQ\" is true.",
+      "body": "# validate_seq\n\nReturns true when every letter is valid for the sequence's kind, IUPAC codes allowed: a DNA, RNA or protein value is checked against its own alphabet, and a string as DNA or RNA, so \"EFILPQ\" is false while protein\"EFILPQ\" is true.\n\n## Signature\n\n```biolang\nvalidate_seq(seq) → Bool\n```\n\n**Returns:** `Bool`\n\n**Arity:** exact, minimum 1, maximum 1",
       "signature": "validate_seq(seq) → Bool",
       "example": null,
       "returnType": "Bool",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "validate_seq validate_seq(seq) → bool bio returns true when the sequence's letters are all valid dna or all valid rna bases (iupac codes allowed); a protein is false."
+      "keywords": "validate_seq validate_seq(seq) → bool bio returns true when every letter is valid for the sequence's kind, iupac codes allowed: a dna, rna or protein value is checked against its own alphabet, and a string as dna or rna, so \"efilpq\" is false while protein\"efilpq\" is true."
     },
     {
       "id": "builtin:value_counts",
@@ -18680,13 +18680,13 @@
       "title": "write_lines",
       "category": "fs",
       "collection": "Runtime builtins",
-      "summary": "Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; no trailing newline is written.",
-      "body": "# write_lines\n\nWrites each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; no trailing newline is written.\n\n## Signature\n\n```biolang\nwrite_lines(path, lines) → Nil\n```\n\n**Returns:** `Nil`\n\n**Arity:** exact, minimum 2, maximum 2",
+      "summary": "Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; every line ends in a newline, the last one too.",
+      "body": "# write_lines\n\nWrites each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; every line ends in a newline, the last one too.\n\n## Signature\n\n```biolang\nwrite_lines(path, lines) → Nil\n```\n\n**Returns:** `Nil`\n\n**Arity:** exact, minimum 2, maximum 2",
       "signature": "write_lines(path, lines) → Nil",
       "example": null,
       "returnType": "Nil",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "write_lines write_lines(path, lines) → nil fs writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; no trailing newline is written."
+      "keywords": "write_lines write_lines(path, lines) → nil fs writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; every line ends in a newline, the last one too."
     },
     {
       "id": "builtin:write_markdown",

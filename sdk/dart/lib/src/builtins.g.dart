@@ -3509,7 +3509,7 @@ extension SessionBuiltins on Session {
   BlTable fpkm(Object? counts, Object? lengths, Object? totalReads) =>
       _table(this, 'fpkm', 3, [counts, lengths, totalReads]);
 
-  /// Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction.
+  /// Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction; the overflow bin's bin_end is nil, as it has no upper end.
   ///
   /// BioLang: `fragment_size_dist(lengths) → Table`
   ///
@@ -4128,7 +4128,7 @@ extension SessionBuiltins on Session {
   Object? groupBy(Object? collection, Object? key) =>
       _invoke(this, 'group_by', 2, [collection, key]);
 
-  /// One statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max.
+  /// One statistic of a column for each group from group_by, as a Table with columns key and value, groups in the order they first appear. stat is count, sum, mean, stdev, min or max.
   ///
   /// BioLang: `group_stats(groups, col, stat) → Table`
   ///
@@ -9658,7 +9658,7 @@ extension SessionBuiltins on Session {
   /// BioLang: `set(list) → Set`
   Object? setBuiltin(Object? list) => _invoke(this, 'set', 1, [list]);
 
-  /// Give the table a descriptive label, shown by codebook.
+  /// Give the table a descriptive label, shown when the table, its codebook or its glimpse is printed.
   ///
   /// BioLang: `set_dataset_label(table, label) → Table`
   ///
@@ -10779,7 +10779,7 @@ extension SessionBuiltins on Session {
   /// BioLang: `stdev(list) → Float`
   ///
   /// ```biolang
-  /// [2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0
+  /// [2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.138 (sample; the population SD is 2.0)
   /// ```
   ///
   /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
@@ -10829,7 +10829,7 @@ extension SessionBuiltins on Session {
   Object? streamChunks(Object? stream, Object? n) =>
       _invoke(this, 'stream_chunks', 2, [stream, n]);
 
-  /// Returns a stream of the items of a followed by the items of b, where each is a Stream or List; stream inputs are read in full first.
+  /// Returns a stream of the items of a followed by the items of b, where each is a Stream or List; streams are read lazily, as items are asked for, so neither has to fit in memory.
   ///
   /// BioLang: `stream_concat(a, b) → Stream`
   Object? streamConcat(Object? a, Object? b) =>
@@ -11968,7 +11968,7 @@ extension SessionBuiltins on Session {
   Map<String, Object?> validate(Object? path) =>
       _record(this, 'validate', 1, [path]);
 
-  /// Returns true when the sequence's letters are all valid DNA or all valid RNA bases (IUPAC codes allowed); a protein is false.
+  /// Returns true when every letter is valid for the sequence's kind, IUPAC codes allowed: a DNA, RNA or protein value is checked against its own alphabet, and a string as DNA or RNA, so "EFILPQ" is false while protein"EFILPQ" is true.
   ///
   /// BioLang: `validate_seq(seq) → Bool`
   ///
@@ -12407,7 +12407,7 @@ extension SessionBuiltins on Session {
   Object? writeJson(Object? value, Object? path) =>
       _invoke(this, 'write_json', 2, [value, path]);
 
-  /// Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; no trailing newline is written.
+  /// Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; every line ends in a newline, the last one too.
   ///
   /// BioLang: `write_lines(path, lines) → Nil`
   Object? writeLines(Object? path, Object? lines) =>

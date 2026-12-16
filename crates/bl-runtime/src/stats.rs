@@ -1543,7 +1543,7 @@ fn builtin_substr(args: Vec<Value>) -> Result<Value> {
     let length = bl_core::bio_rows::whole_number(&args[2], "substr")?;
     let chars: Vec<char> = s.chars().collect();
     let start = start.min(chars.len());
-    let end = (start + length).min(chars.len());
+    let end = start.saturating_add(length).min(chars.len());
     let result: String = chars[start..end].iter().collect();
     Ok(Value::Str(result))
 }
@@ -1761,6 +1761,9 @@ fn builtin_sign(args: Vec<Value>) -> Result<Value> {
         Value::Float(f) => {
             if f.is_nan() {
                 Ok(Value::Float(f64::NAN))
+            } else if *f == 0.0 {
+                // signum gives 1 for 0.0 and -1 for -0.0; zero has no sign.
+                Ok(Value::Float(0.0))
             } else {
                 Ok(Value::Float(f.signum()))
             }

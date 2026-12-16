@@ -588,10 +588,16 @@ fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
                 )
             })?;
 
-            let mut groups: HashMap<String, Vec<Vec<Value>>> = HashMap::new();
+            // Groups in the order their key first appears, the same every run.
+            let mut slot: HashMap<String, usize> = HashMap::new();
+            let mut groups: Vec<(String, Vec<Vec<Value>>)> = Vec::new();
             for row in table.rows.iter() {
                 let key = format!("{}", row[ci]);
-                groups.entry(key).or_default().push(row.clone());
+                let i = *slot.entry(key.clone()).or_insert_with(|| {
+                    groups.push((key, Vec::new()));
+                    groups.len() - 1
+                });
+                groups[i].1.push(row.clone());
             }
 
             let mut map = RecordMap::new();
@@ -607,7 +613,8 @@ fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
         }
         Value::List(items) => {
             // Group a List of Records/Variants/Maps by field name
-            let mut groups: HashMap<String, Vec<Value>> = HashMap::new();
+            let mut slot: HashMap<String, usize> = HashMap::new();
+            let mut groups: Vec<(String, Vec<Value>)> = Vec::new();
             for item in items.iter() {
                 let key = match item {
                     Value::Record(m) | Value::Map(m) => {
@@ -642,7 +649,11 @@ fn builtin_group_by(args: Vec<Value>) -> Result<Value> {
                     }
                     _ => format!("{item}"),
                 };
-                groups.entry(key).or_default().push(item.clone());
+                let i = *slot.entry(key.clone()).or_insert_with(|| {
+                    groups.push((key, Vec::new()));
+                    groups.len() - 1
+                });
+                groups[i].1.push(item.clone());
             }
             let mut map = RecordMap::new();
             for (key, vals) in groups {
@@ -1597,6 +1608,11 @@ fn builtin_describe(args: Vec<Value>) -> Result<Value> {
         } else {
             "mixed"
         };
+        // Numeric columns only, as the summary says: a text column's row was
+        // all nil statistics.
+        if dtype != "int" && dtype != "float" {
+            continue;
+        }
         bl_core::memory::room(&mut out_rows, "the result")?;
         out_rows.push(vec![
             Value::Str(col.clone()),
@@ -2364,7 +2380,9 @@ fn builtin_group_stats(args: Vec<Value>) -> Result<Value> {
         }
     };
 
-    let mut results = Vec::with_capacity(groups.len());
+    // One row per group, in group_by's order (the order keys first appear).
+    let mut keys = Vec::with_capacity(groups.len());
+    let mut values = Vec::with_capacity(groups.len());
     for (key, subtable) in groups.iter() {
         let vals = extract_col_floats(subtable, &col, "group_stats")?;
         let n = vals.len();
@@ -2405,12 +2423,14 @@ fn builtin_group_stats(args: Vec<Value>) -> Result<Value> {
                 ));
             }
         };
-        let mut rec = RecordMap::new();
-        rec.insert("key".to_string(), Value::Str(key.clone()));
-        rec.insert("value".to_string(), value);
-        results.push(Value::Record((rec).into()));
+        keys.push(Value::Str(key.clone()));
+        values.push(value);
     }
-    Ok(Value::List((results).into()))
+    let rows = keys.into_iter().zip(values).map(|(k, v)| vec![k, v]).collect();
+    Ok(Value::Table(Table::new(
+        vec!["key".to_string(), "value".to_string()],
+        rows,
+    )))
 }
 
 // ── Join operations ─────────────────────────────────────────────────
@@ -3669,10 +3689,12 @@ fn builtin_glimpse(args: Vec<Value>) -> Result<Value> {
         .max()
         .unwrap_or(0);
 
-    let mut lines = vec![
-        format!("Rows: {}", table.rows.len()),
-        format!("Columns: {}", table.columns.len()),
-    ];
+    let mut lines = Vec::new();
+    if let Some(label) = table.meta.as_ref().and_then(|m| m.dataset_label.as_deref()) {
+        lines.push(format!("Dataset: {label}"));
+    }
+    lines.push(format!("Rows: {}", table.rows.len()));
+    lines.push(format!("Columns: {}", table.columns.len()));
     for (index, name) in table.columns.iter().enumerate() {
         // Enough values to recognise the column, not so many that the line wraps.
         let preview: Vec<String> = table
