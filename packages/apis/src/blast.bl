@@ -2,7 +2,9 @@
 #
 # blast_remote submits a search and returns its request ID (RID) without
 # waiting for the results; status_url and results_url say where to look
-# for them. NCBI asks for no more than one submission every 10 seconds.
+# for them. NCBI asks for no more than one submission every 10 seconds and
+# one status check a minute per RID; api_post and api_get keep both gaps,
+# and never cache a BLAST answer.
 # The address can be changed with BIOLANG_BLAST_URL or the `blast` key in
 # ~/.biolang/apis.yaml.
 

@@ -51,10 +51,45 @@ pub(crate) fn min_gap(url: &str) -> Option<std::time::Duration> {
         return Some(std::time::Duration::from_millis(105));
     }
     // NCBI BLAST URL API: no more than one request every 10 seconds.
-    if host.eq_ignore_ascii_case("blast.ncbi.nlm.nih.gov") {
+    if is_blast(url) {
         return Some(std::time::Duration::from_secs(10));
     }
     None
+}
+
+pub(crate) fn is_blast(url: &str) -> bool {
+    authority(url).eq_ignore_ascii_case("blast.ncbi.nlm.nih.gov")
+}
+
+/// The value of query parameter `name` in `url` (names compared without
+/// case, the value as sent), or `None`.
+fn query_value<'a>(url: &'a str, name: &str) -> Option<&'a str> {
+    let query = url.split_once('?')?.1;
+    let query = query.split('#').next().unwrap_or(query);
+    query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value)
+}
+
+/// NCBI BLAST asks that a search's status be checked no more than once a
+/// minute per RID. A status check is `CMD=Get&FORMAT_OBJECT=SearchInfo&RID=...`;
+/// for one, the slot name and gap to keep besides the host's 10 seconds.
+pub(crate) fn blast_status_gap(url: &str) -> Option<(String, std::time::Duration)> {
+    if !is_blast(url) {
+        return None;
+    }
+    let is_get = query_value(url, "CMD").is_some_and(|v| v.eq_ignore_ascii_case("Get"));
+    let is_status =
+        query_value(url, "FORMAT_OBJECT").is_some_and(|v| v.eq_ignore_ascii_case("SearchInfo"));
+    let rid = query_value(url, "RID").filter(|rid| !rid.is_empty())?;
+    (is_get && is_status).then(|| {
+        (
+            format!("blast.ncbi.nlm.nih.gov RID {rid}"),
+            std::time::Duration::from_secs(60),
+        )
+    })
 }
 
 /// When the next request to each paced host may start. Shared by every client
@@ -65,29 +100,43 @@ static NEXT_SLOT: std::sync::Mutex<Option<std::collections::HashMap<String, std:
 
 /// Wait, if needed, so requests to a paced host keep the gap it asks for,
 /// or honor an earlier `X-RateLimit-Reset` backoff recorded for that host.
+/// When a request needing the slots `keys` may start: once every one of them
+/// is free. Each slot with a gap is then taken until start + gap.
+#[cfg(not(target_arch = "wasm32"))]
+fn reserve(
+    slots: &mut std::collections::HashMap<String, std::time::Instant>,
+    keys: Vec<(String, Option<std::time::Duration>)>,
+    now: std::time::Instant,
+) -> std::time::Instant {
+    let start = keys
+        .iter()
+        .filter_map(|(key, _)| slots.get(key).copied())
+        .filter(|slot| *slot > now)
+        .max()
+        .unwrap_or(now);
+    for (key, gap) in keys {
+        if let Some(gap) = gap {
+            slots.insert(key, start + gap);
+        }
+    }
+    start
+}
+
+/// A BLAST status check also keeps its RID's one-minute gap.
 #[cfg(not(target_arch = "wasm32"))]
 fn pace(url: &str) {
-    let gap = min_gap(url);
     let host = authority(url).to_ascii_lowercase();
+    let mut keys = vec![(host, min_gap(url))];
+    if let Some((rid, gap)) = blast_status_gap(url) {
+        keys.push((rid, Some(gap)));
+    }
     let wait = {
         let mut slots = NEXT_SLOT
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let slots = slots.get_or_insert_with(std::collections::HashMap::new);
         let now = std::time::Instant::now();
-        let reserved = slots.get(&host).copied().filter(|slot| *slot > now);
-        match (reserved, gap) {
-            (Some(slot), Some(gap)) => {
-                slots.insert(host, slot + gap);
-                slot.saturating_duration_since(now)
-            }
-            (None, Some(gap)) => {
-                slots.insert(host, now + gap);
-                std::time::Duration::ZERO
-            }
-            (Some(slot), None) => slot.saturating_duration_since(now),
-            (None, None) => std::time::Duration::ZERO,
-        }
+        reserve(slots, keys, now).saturating_duration_since(now)
     };
     if !wait.is_zero() {
         std::thread::sleep(wait);
@@ -1158,6 +1207,11 @@ mod pacing_tests {
         assert!(min_gap("https://rest.kegg.jp/get/hsa:7157").is_some());
         assert!(min_gap("https://rest.uniprot.org/uniprotkb/P04637").is_some());
         assert!(min_gap("https://example.org/data").is_none());
+        // NCBI BLAST: one request every 10 seconds.
+        assert_eq!(
+            min_gap("https://blast.ncbi.nlm.nih.gov/blast/Blast.cgi"),
+            Some(Duration::from_secs(10))
+        );
 
         let started = Instant::now();
         for _ in 0..3 {
@@ -1168,6 +1222,56 @@ mod pacing_tests {
             "{:?}",
             started.elapsed()
         );
+    }
+
+    #[test]
+    fn a_blast_status_check_keeps_a_minute_per_rid() {
+        let status = "https://blast.ncbi.nlm.nih.gov/blast/Blast.cgi?CMD=Get&FORMAT_OBJECT=SearchInfo&RID=AB12CD34016";
+        let (slot, gap) = super::blast_status_gap(status).unwrap();
+        assert_eq!(gap, Duration::from_secs(60));
+        assert!(slot.ends_with("AB12CD34016"));
+        let other = super::blast_status_gap(
+            "https://blast.ncbi.nlm.nih.gov/blast/Blast.cgi?cmd=get&format_object=searchinfo&rid=ZZ9",
+        )
+        .unwrap();
+        assert_ne!(slot, other.0);
+        // Fetching the results, a submission and other hosts keep only the host's gap.
+        for url in [
+            "https://blast.ncbi.nlm.nih.gov/blast/Blast.cgi?CMD=Get&FORMAT_TYPE=Text&RID=AB12CD34016",
+            "https://blast.ncbi.nlm.nih.gov/blast/Blast.cgi",
+            "https://blast.ncbi.nlm.nih.gov/blast/Blast.cgi?CMD=Get&FORMAT_OBJECT=SearchInfo",
+            "https://example.org/x?CMD=Get&FORMAT_OBJECT=SearchInfo&RID=AB12CD34016",
+        ] {
+            assert!(super::blast_status_gap(url).is_none(), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_request_starts_when_every_slot_it_needs_is_free() {
+        let mut slots = std::collections::HashMap::new();
+        let now = Instant::now();
+        let ten = Some(Duration::from_secs(10));
+        let minute = Some(Duration::from_secs(60));
+        let check = || {
+            vec![
+                ("blast".to_string(), ten),
+                ("blast RID A".to_string(), minute),
+            ]
+        };
+        // The first status check goes at once and takes both slots.
+        assert_eq!(super::reserve(&mut slots, check(), now), now);
+        // A submission waits only for the host's 10 seconds...
+        let submit = super::reserve(&mut slots, vec![("blast".to_string(), ten)], now);
+        assert_eq!(submit, now + Duration::from_secs(10));
+        // ...and the next check of RID A for its minute.
+        let again = super::reserve(&mut slots, check(), now);
+        assert_eq!(again, now + Duration::from_secs(60));
+        assert_eq!(slots["blast"], now + Duration::from_secs(70));
+        // A host without a gap waits for a reset hint but takes no slot.
+        slots.insert("hinted".to_string(), now + Duration::from_secs(5));
+        let hinted = super::reserve(&mut slots, vec![("hinted".to_string(), None)], now);
+        assert_eq!(hinted, now + Duration::from_secs(5));
+        assert_eq!(slots["hinted"], now + Duration::from_secs(5));
     }
 
     #[test]

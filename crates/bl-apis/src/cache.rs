@@ -79,6 +79,11 @@ pub(crate) fn is_cacheable(url: &str, headers: &[(&str, &str)]) -> bool {
     if is_loopback(url) {
         return false;
     }
+    // A BLAST answer is about one search, and says "WAITING" until it is
+    // done: a cached one would never move on.
+    if crate::client::is_blast(url) {
+        return false;
+    }
     if headers.iter().any(|(name, _)| is_credential(name)) {
         return false;
     }
@@ -602,6 +607,10 @@ mod tests {
         assert!(is_loopback("http://[::1]:9000/x"));
         assert!(!is_loopback("https://rest.ensembl.org/info/ping"));
         assert!(!is_cacheable("http://127.0.0.1:8080/test", &[]));
+        assert!(!is_cacheable(
+            "https://blast.ncbi.nlm.nih.gov/blast/Blast.cgi?CMD=Get&FORMAT_OBJECT=SearchInfo&RID=X",
+            &[]
+        ));
         assert!(!is_cacheable(
             "https://rest.ensembl.org/info/ping",
             &[("Authorization", "Bearer secret")]
