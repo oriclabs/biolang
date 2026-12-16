@@ -50,7 +50,9 @@ RUN Rscript -e 'BiocManager::install("Biostrings", ask = FALSE, update = FALSE)'
     Rscript -e 'suppressPackageStartupMessages(library(Biostrings)); cat("Biostrings", as.character(packageVersion("Biostrings")), "\n")'
 
 WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
+# Cargo.lock is not committed (.gitignore), so it is optional here: a source
+# build resolves one, and a release install does not need it.
+COPY Cargo.toml Cargo.lock* ./
 COPY crates ./crates
 # Rust only for a source build: rather than trusting a copied binary that may
 # have been built against a different libc.
