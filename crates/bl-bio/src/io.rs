@@ -1789,6 +1789,10 @@ pub(crate) struct BamWindow {
     /// 1-based, both ends included.
     pub first: usize,
     pub last: usize,
+    /// Whether a read past the region means every later one is past it too:
+    /// true for an indexed file, which is sorted, false when the whole file
+    /// is read for want of an index.
+    pub sorted: bool,
 }
 
 struct BamIter {
@@ -1840,8 +1844,9 @@ impl BamIter {
             };
             // The file is sorted, or it could not have been indexed: a read
             // past the region means every later one is past it too.
-            if reference > window.reference
-                || (reference == window.reference && start > window.last)
+            if window.sorted
+                && (reference > window.reference
+                    || (reference == window.reference && start > window.last))
             {
                 window.chunks = Vec::new().into_iter();
                 // And leave the chunk being read, or the next call would
@@ -1850,7 +1855,7 @@ impl BamIter {
                 return Ok(false);
             }
             let end = record_buf.alignment_end().map(usize::from).unwrap_or(start);
-            if reference == window.reference && end >= window.first {
+            if reference == window.reference && start <= window.last && end >= window.first {
                 return Ok(true);
             }
         }

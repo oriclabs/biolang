@@ -120,13 +120,10 @@ fn a_bam_region_holds_exactly_the_reads_that_overlap_it() {
 }
 
 #[test]
-fn a_bam_region_explains_a_missing_index_and_a_wrong_name() {
+fn a_bam_region_explains_a_wrong_name_and_a_wrong_index() {
     let dir = dir("bam_errors");
     let bam = dir.join("reads.bam");
     write_bam(&bam, true);
-    let missing = message(read_bam_region(&s(&bam), "chr1:1-10"));
-    assert!(missing.contains("index_file("), "{missing}");
-
     index_file(&s(&bam)).unwrap();
     let wrong = message(read_bam_region(&s(&bam), "1:1-10"));
     assert!(wrong.contains("calls it 'chr1'"), "{wrong}");
@@ -137,6 +134,94 @@ fn a_bam_region_explains_a_missing_index_and_a_wrong_name() {
     write_bam(&unsorted, false);
     let refused = message(index_file(&s(&unsorted)));
     assert!(refused.contains("not sorted"), "{refused}");
+
+    // An index made for a file with other sequences.
+    let other = dir.join("other.bam");
+    write_bam(&other, true);
+    index_file(&s(&other)).unwrap();
+    std::fs::copy(
+        format!("{}.bai", s(&other)),
+        format!("{}.bai", s(&unsorted)),
+    )
+    .unwrap();
+    let header_only = dir.join("one.bam");
+    write_one_sequence_bam(&header_only);
+    std::fs::copy(
+        format!("{}.bai", s(&other)),
+        format!("{}.bai", s(&header_only)),
+    )
+    .unwrap();
+    let wrong_index = message(read_bam_region(&s(&header_only), "chr1:1-10"));
+    assert!(wrong_index.contains("is not the index of"), "{wrong_index}");
+}
+
+/// A sorted BAM with only chr1 in its header and no reads.
+fn write_one_sequence_bam(path: &std::path::Path) {
+    let header = "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr1\tLN:20000\n"
+        .parse::<sam::Header>()
+        .unwrap();
+    let mut writer = noodles_bam::io::Writer::new(std::fs::File::create(path).unwrap());
+    writer.write_header(&header).unwrap();
+    writer.try_finish().unwrap();
+}
+
+#[test]
+fn a_region_of_a_file_with_no_index_is_what_an_index_gives() {
+    let dir = dir("no_index");
+    let bam = dir.join("reads.bam");
+    write_bam(&bam, true);
+    let plain = dir.join("plain.bam");
+    std::fs::copy(&bam, &plain).unwrap();
+    index_file(&s(&bam)).unwrap();
+    let unsorted = dir.join("unsorted.bam");
+    write_bam(&unsorted, false);
+    for region in [
+        "chr1:1000-1100",
+        "chr2:5,990-6,060",
+        "chr1",
+        "chr1:19000-19500",
+    ] {
+        let names = |path: &std::path::Path| -> Vec<String> {
+            let mut names: Vec<String> = table(read_bam_region(&s(path), region).unwrap())
+                .rows
+                .iter()
+                .map(|r| text(&r[0]))
+                .collect();
+            names.sort();
+            names
+        };
+        let indexed = names(&bam);
+        assert_eq!(names(&plain), indexed, "{region}");
+        assert_eq!(names(&unsorted), indexed, "{region} unsorted");
+        let streamed: Vec<String> = stream_of("bam", &s(&plain), Value::Str(region.into()))
+            .iter()
+            .map(|r| text(&field(r, "qname")))
+            .collect();
+        let mut streamed = streamed;
+        streamed.sort();
+        assert_eq!(streamed, indexed, "{region} stream");
+    }
+
+    let vcf = "##fileformat=VCFv4.2\n##contig=<ID=chr1>\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\nchr1\t500\t.\tA\tG\t50\tPASS\t.\nchr1\t100\t.\tA\tG\t50\tPASS\t.\nchr1\t300\t.\tACGT\tA\t50\tPASS\t.\n";
+    let unsorted_vcf = dir.join("unsorted.vcf");
+    std::fs::write(&unsorted_vcf, vcf).unwrap();
+    let got = positions(read_vcf_region(&s(&unsorted_vcf), "chr1:302-600").unwrap());
+    assert_eq!(
+        got,
+        vec![("chr1".to_string(), 500), ("chr1".to_string(), 300)]
+    );
+}
+
+#[test]
+fn a_tabix_index_of_another_vcf_is_refused() {
+    let dir = dir("wrong_tbi");
+    let mine = "##fileformat=VCFv4.2\n##contig=<ID=chr1>\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\nchr1\t100\t.\tA\tG\t50\tPASS\t.\n";
+    let theirs = "##fileformat=VCFv4.2\n##contig=<ID=chr7>\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\nchr7\t100\t.\tA\tG\t50\tPASS\t.\n";
+    let mine = indexed(&dir, "mine.vcf", mine);
+    let theirs = indexed(&dir, "theirs.vcf", theirs);
+    std::fs::copy(format!("{theirs}.tbi"), format!("{mine}.tbi")).unwrap();
+    let refused = message(read_vcf_region(&mine, "chr1:1-1000"));
+    assert!(refused.contains("is not the index of"), "{refused}");
 }
 
 /// Write `text` bgzip-compressed and indexed, returning the .gz path.
@@ -348,8 +433,11 @@ fn an_index_is_refused_for_files_that_cannot_be_seeked_into() {
     let not_bgzf = message(index_file(&s(&gzip)));
     assert!(not_bgzf.contains("bgzip"), "{not_bgzf}");
 
-    let no_index = message(read_vcf_region(&gz, "chr1:1-1000"));
-    assert!(no_index.contains("index_file("), "{no_index}");
+    // With no index the region is still found, by reading every line.
+    assert_eq!(
+        positions(read_vcf_region(&gz, "chr1:1-1000").unwrap()).len(),
+        2
+    );
 }
 
 #[test]

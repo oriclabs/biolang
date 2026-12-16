@@ -3,7 +3,7 @@
 // what a page relies on.
 //   node tests-browser/worker.browser.mjs [--all | chromium firefox webkit]
 import assert from "node:assert/strict";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +23,18 @@ const server = http.createServer((request, response) => {
 }).listen(0, "127.0.0.1");
 await new Promise((resolve) => server.on("listening", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
+
+// Files from the engine's own tests, handed to the page as bytes.
+const repo = path.resolve(root, "..");
+const fixture = (relative) => [...readFileSync(path.join(repo, relative))];
+const regionFiles = {
+  "sorted.bam": fixture("crates/bl-runtime/tests/fixtures/files/sorted.bam"),
+  "multiref.cram": fixture("crates/bl-bio/tests/fixtures/cram/multiref.cram"),
+  "multiref.cram.crai": fixture("crates/bl-bio/tests/fixtures/cram/multiref.cram.crai"),
+  "ref.fa": fixture("crates/bl-bio/tests/fixtures/cram/ref.fa"),
+  // bgzipped by bl 1.9.1; the browser has no bgzip of its own.
+  "calls.vcf.gz": fixture("npm/tests-browser/fixtures/calls.vcf.gz"),
+};
 
 const engines = { chromium, firefox, webkit };
 const asked = process.argv.slice(2);
@@ -141,6 +153,45 @@ const checks = {
     });
     assert.equal(result.value, 42);
     assert.ok(result.functions.includes("twice"));
+  },
+
+  // The answers are the desktop's (bl 1.9.1 on the same files): a region
+  // read gives the same reads with an index, without one, and in a stream.
+  async "region reads give what the desktop gives"(page) {
+    const result = await page.evaluate(async (files) => {
+      const bl = await BioLangWorker.create({ onOutput: () => {} });
+      for (const [name, bytes] of Object.entries(files)) {
+        await bl.mountFile(name, new File([new Uint8Array(bytes)], name));
+      }
+      const vcf = "##fileformat=VCFv4.2\n##contig=<ID=chr1>\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+        + Array.from({ length: 40 }, (_, i) => `chr1\t${(i + 1) * 1000}\tv${i + 1}\tA\tG\t50\tPASS\t.\n`).join("");
+      await bl.mountFile("calls.vcf", new File([vcf], "calls.vcf"));
+      const ask = (code) => bl.evalValue(code);
+      const out = {
+        bamWithout: await ask(`read_bam("sorted.bam", "chr1:550-20000") |> nrow()`),
+        bamIndex: await ask(`index_file("sorted.bam")`),
+        bamWith: await ask(`read_bam("sorted.bam", "chr1:550-20000") |> select("pos") |> collect()`),
+        bamStream: await ask(`bam("sorted.bam", {region: "chr1:550-20000"}) |> map(|r| r.pos) |> collect()`),
+        vcfWithout: await ask(`read_vcf("calls.vcf", "chr1:5000-9000") |> map(|v| v.pos)`),
+        vcfIndexed: await ask(`index_file("calls.vcf.gz")\nread_vcf("calls.vcf.gz", "chr1:5000-9000") |> map(|v| v.pos)`),
+        vcfStream: await ask(`vcf("calls.vcf.gz", {region: "chr2:1000-2000"}) |> map(|v| v.pos) |> collect()`),
+        fai: await ask(`index_file("ref.fa")`),
+        cram: await ask(`nrow(read_cram("multiref.cram", {reference: "ref.fa"}))`),
+        cramRegion: await ask(`read_cram("multiref.cram", {reference: "ref.fa", region: "chr2"}) |> nrow()`),
+      };
+      bl.dispose();
+      return out;
+    }, regionFiles);
+    assert.equal(result.bamWithout, 4);
+    assert.equal(result.bamIndex, "sorted.bam.bai");
+    assert.deepEqual(result.bamWith.rows.flat(), [600, 700, 10000, 20000]);
+    assert.deepEqual(result.bamStream, [600, 700, 10000, 20000]);
+    assert.deepEqual(result.vcfWithout, [5000, 6000, 7000, 8000, 9000]);
+    assert.deepEqual(result.vcfIndexed, [5000, 6000, 7000, 8000, 9000]);
+    assert.deepEqual(result.vcfStream, [1000, 1500, 2000]);
+    assert.equal(result.fai, "ref.fa.fai");
+    assert.equal(result.cram, 470);
+    assert.equal(result.cramRegion, 159);
   },
 };
 

@@ -30,6 +30,20 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The browser module has `set_memory_limit()` and `memory_held()`, and
   `BioLang.create()` takes `files`, readers for files the page holds.
 
+### Changed: a region of a file with no index
+
+- `read_bam`, `bam`, `read_vcf`, `vcf`, `read_bed` and `read_gff` with a
+  region no longer refuse a file that has no index: they read the whole file
+  and return the same records an index gives, in any order the file is in,
+  and say once that `index_file()` would make later reads faster. Plain
+  (not bgzipped) VCF, BED and GFF files can be asked for a region too.
+- An index made for another file is refused instead of giving wrong
+  answers: a BAM index with a different number of sequences, or a tabix
+  index naming a sequence the VCF's header does not list.
+- In the browser (biolang/worker, or files handed to the npm package),
+  region reads through `.bai`, `.csi` and `.tbi`, `index_file()` and CRAM with
+  a reference give what the desktop gives; the browser tests compare them.
+
 ### Changed: the database clients are a package
 
 - The clients for public databases (NCBI, Ensembl, UniProt, GO, KEGG,
