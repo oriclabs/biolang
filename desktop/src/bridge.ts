@@ -6,6 +6,7 @@ import {
   browserQcMetrics,
   evaluateBrowserSource,
   importBrowserSource,
+  onBrowserFileWritten,
   resetBrowserConsole,
   setBrowserRuntimeWorkspace,
   stopBrowserRuntime,
@@ -36,6 +37,7 @@ import type {
   JobOutputEvent,
   JobResultEvent,
   JobTraceEvent,
+  JobArtifact,
   JobArtifactsEvent,
   PackageInfo,
   ReferenceBuild,
@@ -85,6 +87,59 @@ async function storeBrowserFile(path: string, content: string | Uint8Array | Blo
   demoFiles[path] = text;
   delete demoBlobs[path];
   return content instanceof Blob ? content.size : new TextEncoder().encode(text).byteLength;
+}
+
+/** Creates each missing folder of `parent` in the browser workspace tree. */
+function ensureDemoDirectory(parent: string) {
+  let cursor = "";
+  for (const part of parent.split("/").filter(Boolean)) {
+    const next = cursor ? `${cursor}/${part}` : part;
+    try {
+      findDemoDirectory(next);
+    } catch {
+      const siblings = findDemoDirectory(cursor);
+      if (!siblings.some((entry) => entry.name === part)) {
+        siblings.push({ name: part, path: next, kind: "directory", size: 0, children: [] });
+      }
+    }
+    cursor = next;
+  }
+}
+
+// The files the running script wrote, reported as its artifacts when it ends.
+let writingJob: { jobId: number; artifacts: JobArtifact[] } | undefined;
+// Written files are stored in order, and a run ends only after its own are in.
+let pendingWrites: Promise<void> = Promise.resolve();
+
+/**
+ * A file a BioLang script wrote goes into the workspace, as on the desktop
+ * where it lands on disk: listed in the explorer, kept between visits, and
+ * readable by the next run.
+ */
+async function keepWrittenFile(path: string, blob: Blob): Promise<void> {
+  const normalized = path.replaceAll("\\", "/").replace(/^(\.\/)+/, "").replace(/^\/+/, "");
+  if (!normalized || normalized.split("/").includes("..")) return;
+  await restoreBrowserWorkspace();
+  const separator = normalized.lastIndexOf("/");
+  const parent = separator >= 0 ? normalized.slice(0, separator) : "";
+  const name = separator >= 0 ? normalized.slice(separator + 1) : normalized;
+  ensureDemoDirectory(parent);
+  const entries = findDemoDirectory(parent);
+  const size = await storeBrowserFile(normalized, blob);
+  const existing = entries.find((entry) => entry.path === normalized);
+  if (existing) existing.size = size;
+  else entries.push({ name, path: normalized, kind: "file", size, children: [] });
+  await persistBrowserWorkspace();
+  writingJob?.artifacts.push({ name, path: normalized, size, ...(blob.type ? { mediaType: blob.type } : {}) });
+  window.dispatchEvent(new CustomEvent("demo-workspace-changed", { detail: { path: normalized } }));
+}
+
+if (!isDesktop) {
+  onBrowserFileWritten((path, blob) => {
+    pendingWrites = pendingWrites
+      .then(() => keepWrittenFile(path, blob))
+      .catch((error) => console.warn(`BioLang wrote ${path}, but it could not be kept`, error));
+  });
 }
 
 function binaryFileError(path: string) {
@@ -297,6 +352,21 @@ function dispatchBrowserJobResult(
 }
 
 function finishBrowserJob(jobId: number, exitCode: number | null, startedAt: number) {
+  // The files the run wrote are stored before it is reported as finished.
+  void pendingWrites.then(() => {
+    if (writingJob?.jobId === jobId) {
+      if (writingJob.artifacts.length) {
+        window.dispatchEvent(new CustomEvent("demo-job-artifacts", {
+          detail: { jobId, artifacts: writingJob.artifacts },
+        }));
+      }
+      writingJob = undefined;
+    }
+    dispatchBrowserJobFinished(jobId, exitCode, startedAt);
+  });
+}
+
+function dispatchBrowserJobFinished(jobId: number, exitCode: number | null, startedAt: number) {
   window.dispatchEvent(new CustomEvent("demo-job-finished", {
     detail: {
       jobId,
@@ -310,6 +380,7 @@ function runBrowserSource(source: string): number {
   const jobId = ++demoJobId;
   const startedAt = performance.now();
   window.setTimeout(() => {
+    writingJob = { jobId, artifacts: [] };
     void evaluateBrowserSource(source, true)
       .then((result) => {
         if (cancelledBrowserJobs.delete(jobId)) {
@@ -663,22 +734,7 @@ export const bridge = {
     const separator = normalized.lastIndexOf("/");
     const parent = separator >= 0 ? normalized.slice(0, separator) : "";
     const name = separator >= 0 ? normalized.slice(separator + 1) : normalized;
-    if (parent) {
-      const parts = parent.split("/").filter(Boolean);
-      let cursor = "";
-      for (const part of parts) {
-        const next = cursor ? `${cursor}/${part}` : part;
-        try {
-          findDemoDirectory(next);
-        } catch {
-          const siblings = findDemoDirectory(cursor);
-          if (!siblings.some((entry) => entry.name === part)) {
-            siblings.push({ name: part, path: next, kind: "directory", size: 0, children: [] });
-          }
-        }
-        cursor = next;
-      }
-    }
+    ensureDemoDirectory(parent);
     const entries = findDemoDirectory(parent);
     if (entries.some((entry) => entry.name === name)) throw new Error(`${path} already exists`);
     const size = await storeBrowserFile(normalized, content);
@@ -1298,7 +1354,16 @@ export async function onJobTrace(callback: (event: JobTraceEvent) => void): Prom
 
 export async function onJobArtifacts(callback: (event: JobArtifactsEvent) => void): Promise<UnlistenFn> {
   if (isDesktop) return listen<JobArtifactsEvent>("job-artifacts", ({ payload }) => callback(payload));
-  return () => undefined;
+  const handler = (event: Event) => callback((event as CustomEvent<JobArtifactsEvent>).detail);
+  window.addEventListener("demo-job-artifacts", handler);
+  return () => window.removeEventListener("demo-job-artifacts", handler);
+}
+
+/** A file in the browser workspace changed outside the editor: a script wrote it. */
+export async function onWorkspaceFilesChanged(callback: () => void): Promise<UnlistenFn> {
+  if (isDesktop) return () => undefined;
+  window.addEventListener("demo-workspace-changed", callback);
+  return () => window.removeEventListener("demo-workspace-changed", callback);
 }
 
 export async function onJobFinished(

@@ -69,6 +69,12 @@ let binaries: Record<string, Blob> = {};
 // Each workspace file as the worker last received it: text, or the File.
 const sent = new Map<string, string | Blob>();
 let consoleResponseId = 0;
+let fileWritten: ((path: string, blob: Blob) => void) | undefined;
+
+/** Called with each file a BioLang script writes, to keep it in the workspace. */
+export function onBrowserFileWritten(callback: (path: string, blob: Blob) => void) {
+  fileWritten = callback;
+}
 
 /**
  * The workspace's text files and binary files (BAM, CRAM, gzip, indexes),
@@ -87,6 +93,11 @@ async function runtime(): Promise<BioLangWorker> {
       wasmUrl: new URL("bl_wasm.js", base).href,
       workerUrl: new URL("npm/worker-runtime.js", base).href,
       onOutput: () => {},
+      onFile: (path: string, blob: Blob) => {
+        // The worker holds the file already; this is the copy it has.
+        sent.set(path, blob);
+        fileWritten?.(path, blob);
+      },
     });
   })().catch((error) => {
     runtimePromise = undefined;

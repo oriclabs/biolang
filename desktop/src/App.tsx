@@ -67,6 +67,7 @@ import {
   installedPackVersion,
   installPackIntoWorkspace,
   isDesktop,
+  onWorkspaceFilesChanged,
 } from "./bridge";
 import {
   fetchPackBundle,
@@ -1885,6 +1886,25 @@ export function App() {
     }
     if (added) await refreshWorkspace();
   }, [confirmChoice, refreshWorkspace]);
+
+  // Files a script writes in the browser appear in the explorer as it runs.
+  useEffect(() => {
+    let timer: number | undefined;
+    let dispose: (() => void) | undefined;
+    let disposed = false;
+    void onWorkspaceFilesChanged(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void refreshWorkspace(), 100);
+    }).then((unlisten) => {
+      if (disposed) unlisten();
+      else dispose = unlisten;
+    });
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      dispose?.();
+    };
+  }, [refreshWorkspace]);
 
   const importWorkspaceFiles = useCallback(async () => {
     try {

@@ -67,3 +67,31 @@ test("the chosen index is saved where BioLang looks for it, and an imported inde
   await expect(page.locator('.tree-row[data-path="data/paired.vcf.gz.tbi"]')).toBeVisible();
   await expect(dialog).toBeHidden();
 });
+
+test("files a script writes appear in the workspace, kept as text or binary, for the next run", async ({ page }) => {
+  await openWorkspace(page);
+  await page.evaluate(() => localStorage.setItem("biolang.workbench.ask-index", "no"));
+  await importData(page, [{ name: "calls.vcf.gz", buffer: callsVcf }]);
+  await expect(page.locator('.tree-row[data-path="data/calls.vcf.gz"]')).toBeVisible();
+
+  const run = async (source: string) => {
+    await page.locator('.tree-row[data-path="analysis.bl"]').click();
+    await page.locator(".monaco-editor").first().click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.insertText(source);
+    await page.getByLabel("Run active BioLang file").click();
+  };
+
+  await run('write_text("results/note.txt", "hello from BioLang")\nwrite_vcf(read_vcf("data/calls.vcf.gz"), "results/copy.vcf.gz")\nprintln("wrote")\n');
+  await expect(page.locator(".output-view")).toContainText("Process completed", { timeout: 20_000 });
+  await expect(page.locator('.tree-row[data-path="results/note.txt"]')).toBeVisible();
+  await expect(page.locator('.tree-row[data-path="results/copy.vcf.gz"]')).toBeVisible();
+
+  // The compressed copy was kept as bytes: a later run reads it back whole.
+  await run('println("copied", len(read_vcf("results/copy.vcf.gz")))\n');
+  await expect(page.locator(".output-view")).toContainText("copied 50", { timeout: 20_000 });
+
+  // The text file opens in the editor with what the script wrote.
+  await page.locator('.tree-row[data-path="results/note.txt"]').click();
+  await expect(page.locator(".monaco-editor").first()).toContainText("hello from BioLang");
+});
