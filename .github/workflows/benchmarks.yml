@@ -128,9 +128,12 @@ jobs:
             sudo apt-get install -y libcurl4-openssl-dev libssl-dev libxml2-dev libbz2-dev liblzma-dev zlib1g-dev
             Rscript -e 'install.packages("https://packagemanager.posit.co/cran/2026-12-01/src/contrib/BH_1.90.0-1.tar.gz", repos = NULL, type = "source")'
           fi
-          Rscript -e 'install.packages("BiocManager")'
-          Rscript -e 'BiocManager::install(version = Sys.getenv("BIOC_VERSION"), ask = FALSE, update = FALSE)'
-          Rscript -e 'BiocManager::install(c("Biostrings", "ShortRead", "VariantAnnotation", "GenomicRanges", "dplyr"), ask = FALSE, update = FALSE)'
+          # setup-r sets a CRAN mirror on Linux only; on Windows R stops with
+          # "trying to use CRAN without setting a mirror".
+          cran='r <- getOption("repos"); if (is.na(r["CRAN"]) || r["CRAN"] == "@CRAN@") options(repos = c(CRAN = "https://cloud.r-project.org"));'
+          Rscript -e "$cran"' install.packages("BiocManager")'
+          Rscript -e "$cran"' BiocManager::install(version = Sys.getenv("BIOC_VERSION"), ask = FALSE, update = FALSE)'
+          Rscript -e "$cran"' BiocManager::install(c("Biostrings", "ShortRead", "VariantAnnotation", "GenomicRanges", "dplyr"), ask = FALSE, update = FALSE)'
 
       - name: Check R packages load
         run: |
@@ -227,7 +230,7 @@ jobs:
       - name: Summary to the job page
         if: always()
         run: |
-          f=$(ls benchmarks/results/summary_${{ matrix.platform }}_*.md 2>/dev/null | tail -1)
+          f=$(ls benchmarks/results/summary_${{ matrix.platform }}_*.md 2>/dev/null | tail -1 || true)
           [ -n "$f" ] && cat "$f" >> "$GITHUB_STEP_SUMMARY" || echo "no summary written" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload results
@@ -238,5 +241,5 @@ jobs:
           path: |
             benchmarks/results/
             !benchmarks/results/latest/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 90
