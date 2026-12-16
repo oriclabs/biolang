@@ -2560,13 +2560,13 @@ export interface BioLangSessionBuiltinMethods {
    */
   "gseaScore"(ranked_genes: unknown, gene_set: unknown): number;
   /**
-   * Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}. Kept for compatibility; the documented form is apis.gtex_eqtls.
+   * Returns every significant GTEx single-tissue eQTL for a gene (versioned GENCODE ID; a symbol or unversioned Ensembl ID is resolved first, and an unknown one is an error) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}. Kept for compatibility; the documented form is apis.gtex_eqtls.
    * BioLang: `gtex_eqtls(gencode_id, tissue) -> List[Record]`
    * @category apis
    */
   "gtexEqtls"(gencode_id: unknown, tissue: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first. Kept for compatibility; the documented form is apis.gtex_expression.
+   * Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first, and a gene or version GTEx does not have is an error. Kept for compatibility; the documented form is apis.gtex_expression.
    * BioLang: `gtex_expression(gene) -> List[Record]`
    * @category apis
    */
@@ -4949,7 +4949,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "pt"(t: unknown, df: unknown): number;
   /**
-   * Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract. Kept for compatibility; the documented form is apis.pubmed_abstract.
+   * Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract; a PMID PubMed does not have is an error. Kept for compatibility; the documented form is apis.pubmed_abstract.
    * BioLang: `pubmed_abstract(pmid) -> Str`
    * @category apis
    */

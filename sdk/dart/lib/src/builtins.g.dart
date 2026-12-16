@@ -4286,7 +4286,7 @@ extension SessionBuiltins on Session {
   double gseaScore(Object? rankedGenes, Object? geneSet) =>
       _float(this, 'gsea_score', 2, [rankedGenes, geneSet]);
 
-  /// Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}. Kept for compatibility; the documented form is apis.gtex_eqtls.
+  /// Returns every significant GTEx single-tissue eQTL for a gene (versioned GENCODE ID; a symbol or unversioned Ensembl ID is resolved first, and an unknown one is an error) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}. Kept for compatibility; the documented form is apis.gtex_eqtls.
   ///
   /// BioLang: `gtex_eqtls(gencode_id, tissue) -> List[Record]`
   ///
@@ -4294,7 +4294,7 @@ extension SessionBuiltins on Session {
   List<Object?> gtexEqtls(Object? gencodeId, Object? tissue) =>
       _list(this, 'gtex_eqtls', 2, [gencodeId, tissue]);
 
-  /// Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first. Kept for compatibility; the documented form is apis.gtex_expression.
+  /// Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first, and a gene or version GTEx does not have is an error. Kept for compatibility; the documented form is apis.gtex_expression.
   ///
   /// BioLang: `gtex_expression(gene) -> List[Record]`
   ///
@@ -7989,7 +7989,7 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   double pt(Object? t, Object? df) => _float(this, 'pt', 2, [t, df]);
 
-  /// Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract. Kept for compatibility; the documented form is apis.pubmed_abstract.
+  /// Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract; a PMID PubMed does not have is an error. Kept for compatibility; the documented form is apis.pubmed_abstract.
   ///
   /// BioLang: `pubmed_abstract(pmid) -> Str`
   ///

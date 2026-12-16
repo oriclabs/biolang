@@ -4393,7 +4393,7 @@ func (s *Session) GseaScore(rankedGenes any, geneSet any) (float64, error) {
 	return asFloat("gsea_score")(s.Call("gsea_score", rankedGenes, geneSet))
 }
 
-// GtexEqtls calls the BioLang builtin gtex_eqtls. Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}. Kept for compatibility; the documented form is apis.gtex_eqtls.
+// GtexEqtls calls the BioLang builtin gtex_eqtls. Returns every significant GTEx single-tissue eQTL for a gene (versioned GENCODE ID; a symbol or unversioned Ensembl ID is resolved first, and an unknown one is an error) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}. Kept for compatibility; the documented form is apis.gtex_eqtls.
 //
 //	gtex_eqtls(gencode_id, tissue) -> List[Record]
 //
@@ -4402,7 +4402,7 @@ func (s *Session) GtexEqtls(gencodeId any, tissue any) ([]any, error) {
 	return asList("gtex_eqtls")(s.Call("gtex_eqtls", gencodeId, tissue))
 }
 
-// GtexExpression calls the BioLang builtin gtex_expression. Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first. Kept for compatibility; the documented form is apis.gtex_expression.
+// GtexExpression calls the BioLang builtin gtex_expression. Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first, and a gene or version GTEx does not have is an error. Kept for compatibility; the documented form is apis.gtex_expression.
 //
 //	gtex_expression(gene) -> List[Record]
 //
@@ -8356,7 +8356,7 @@ func (s *Session) Pt(t any, df any) (float64, error) {
 	return asFloat("pt")(s.Call("pt", t, df))
 }
 
-// PubmedAbstract calls the BioLang builtin pubmed_abstract. Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract. Kept for compatibility; the documented form is apis.pubmed_abstract.
+// PubmedAbstract calls the BioLang builtin pubmed_abstract. Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract; a PMID PubMed does not have is an error. Kept for compatibility; the documented form is apis.pubmed_abstract.
 //
 //	pubmed_abstract(pmid) -> Str
 //

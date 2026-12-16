@@ -18358,13 +18358,13 @@
       "title": "gtex_eqtls",
       "category": "apis",
       "collection": "Runtime builtins",
-      "summary": "Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.",
-      "body": "# gtex_eqtls\n\nReturns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.\n\nFrom the `apis` package, imported the first time a script calls it.\n\n## Signature\n\n```biolang\ngtex_eqtls(gencode_id, tissue) -> List[Record]\n```\n\n**Returns:** `List[Record]`",
+      "summary": "Returns every significant GTEx single-tissue eQTL for a gene (versioned GENCODE ID; a symbol or unversioned Ensembl ID is resolved first, and an unknown one is an error) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.",
+      "body": "# gtex_eqtls\n\nReturns every significant GTEx single-tissue eQTL for a gene (versioned GENCODE ID; a symbol or unversioned Ensembl ID is resolved first, and an unknown one is an error) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.\n\nFrom the `apis` package, imported the first time a script calls it.\n\n## Signature\n\n```biolang\ngtex_eqtls(gencode_id, tissue) -> List[Record]\n```\n\n**Returns:** `List[Record]`",
       "signature": "gtex_eqtls(gencode_id, tissue) -> List[Record]",
       "example": null,
       "returnType": "List[Record]",
       "sourcePath": "packages/apis/src/mod.bl",
-      "keywords": "gtex_eqtls gtex_eqtls(gencode_id, tissue) -> list[record] apis returns significant gtex single-tissue eqtls for a gene (versioned gencode id) in a tissue (e.g. whole_blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}."
+      "keywords": "gtex_eqtls gtex_eqtls(gencode_id, tissue) -> list[record] apis returns every significant gtex single-tissue eqtl for a gene (versioned gencode id; a symbol or unversioned ensembl id is resolved first, and an unknown one is an error) in a tissue (e.g. whole_blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}."
     },
     {
       "id": "builtin:gtex_expression",
@@ -18372,13 +18372,13 @@
       "title": "gtex_expression",
       "category": "apis",
       "collection": "Runtime builtins",
-      "summary": "Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first.",
-      "body": "# gtex_expression\n\nReturns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first.\n\nFrom the `apis` package, imported the first time a script calls it.\n\n## Signature\n\n```biolang\ngtex_expression(gene) -> List[Record]\n```\n\n**Returns:** `List[Record]`",
+      "summary": "Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first, and a gene or version GTEx does not have is an error.",
+      "body": "# gtex_expression\n\nReturns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first, and a gene or version GTEx does not have is an error.\n\nFrom the `apis` package, imported the first time a script calls it.\n\n## Signature\n\n```biolang\ngtex_expression(gene) -> List[Record]\n```\n\n**Returns:** `List[Record]`",
       "signature": "gtex_expression(gene) -> List[Record]",
       "example": null,
       "returnType": "List[Record]",
       "sourcePath": "packages/apis/src/mod.bl",
-      "keywords": "gtex_expression gtex_expression(gene) -> list[record] apis returns the median tpm of a gene in every gtex tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned ensembl id is resolved to its gencode id first."
+      "keywords": "gtex_expression gtex_expression(gene) -> list[record] apis returns the median tpm of a gene in every gtex tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned ensembl id is resolved to its gencode id first, and a gene or version gtex does not have is an error."
     },
     {
       "id": "builtin:gtex_tissues",
@@ -18764,13 +18764,13 @@
       "title": "pubmed_abstract",
       "category": "apis",
       "collection": "Runtime builtins",
-      "summary": "Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract.",
-      "body": "# pubmed_abstract\n\nFetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract.\n\nFrom the `apis` package, imported the first time a script calls it.\n\n## Signature\n\n```biolang\npubmed_abstract(pmid) -> Str\n```\n\n**Returns:** `Str`",
+      "summary": "Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract; a PMID PubMed does not have is an error.",
+      "body": "# pubmed_abstract\n\nFetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract; a PMID PubMed does not have is an error.\n\nFrom the `apis` package, imported the first time a script calls it.\n\n## Signature\n\n```biolang\npubmed_abstract(pmid) -> Str\n```\n\n**Returns:** `Str`",
       "signature": "pubmed_abstract(pmid) -> Str",
       "example": null,
       "returnType": "Str",
       "sourcePath": "packages/apis/src/mod.bl",
-      "keywords": "pubmed_abstract pubmed_abstract(pmid) -> str apis fetches a pubmed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract."
+      "keywords": "pubmed_abstract pubmed_abstract(pmid) -> str apis fetches a pubmed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract; a pmid pubmed does not have is an error."
     },
     {
       "id": "builtin:pubmed_search",

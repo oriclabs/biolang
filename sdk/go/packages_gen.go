@@ -390,7 +390,7 @@ func (p ApisPackage) GoTerm(goId any) (map[string]any, error) {
 	return asRecord("apis.go_term")(p.s.callPackage("apis", "go_term", goId))
 }
 
-// GtexEqtls calls the BioLang function apis.gtex_eqtls. Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.
+// GtexEqtls calls the BioLang function apis.gtex_eqtls. Returns every significant GTEx single-tissue eQTL for a gene (versioned GENCODE ID; a symbol or unversioned Ensembl ID is resolved first, and an unknown one is an error) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.
 //
 //	gtex_eqtls(gencode_id, tissue) -> List[Record]
 //
@@ -399,7 +399,7 @@ func (p ApisPackage) GtexEqtls(gencodeId any, tissue any) ([]any, error) {
 	return asList("apis.gtex_eqtls")(p.s.callPackage("apis", "gtex_eqtls", gencodeId, tissue))
 }
 
-// GtexExpression calls the BioLang function apis.gtex_expression. Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first.
+// GtexExpression calls the BioLang function apis.gtex_expression. Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first, and a gene or version GTEx does not have is an error.
 //
 //	gtex_expression(gene) -> List[Record]
 //
@@ -667,7 +667,7 @@ func (p ApisPackage) PdbSequence(pdbId any, entityId any) (any, error) {
 	return p.s.callPackage("apis", "pdb_sequence", pdbId, entityId)
 }
 
-// PubmedAbstract calls the BioLang function apis.pubmed_abstract. Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract.
+// PubmedAbstract calls the BioLang function apis.pubmed_abstract. Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract; a PMID PubMed does not have is an error.
 //
 //	pubmed_abstract(pmid) -> Str
 //

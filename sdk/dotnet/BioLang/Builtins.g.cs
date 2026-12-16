@@ -4979,7 +4979,7 @@ public sealed partial class Session
     public double GseaScore(JsonNode? rankedGenes, JsonNode? geneSet) =>
         ReturnType.Float("gsea_score", InvokeBuiltin("gsea_score", 2, [rankedGenes, geneSet]));
 
-    /// <summary>Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}. Kept for compatibility; the documented form is apis.gtex_eqtls.</summary>
+    /// <summary>Returns every significant GTEx single-tissue eQTL for a gene (versioned GENCODE ID; a symbol or unversioned Ensembl ID is resolved first, and an unknown one is an error) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}. Kept for compatibility; the documented form is apis.gtex_eqtls.</summary>
     /// <remarks>
     /// <para>BioLang: <c>gtex_eqtls(gencode_id, tissue) -&gt; List[Record]</c></para>
     /// </remarks>
@@ -4990,7 +4990,7 @@ public sealed partial class Session
     public JsonArray GtexEqtls(JsonNode? gencodeId, JsonNode? tissue) =>
         ReturnType.List("gtex_eqtls", InvokeBuiltin("gtex_eqtls", 2, [gencodeId, tissue]));
 
-    /// <summary>Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first. Kept for compatibility; the documented form is apis.gtex_expression.</summary>
+    /// <summary>Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first, and a gene or version GTEx does not have is an error. Kept for compatibility; the documented form is apis.gtex_expression.</summary>
     /// <remarks>
     /// <para>BioLang: <c>gtex_expression(gene) -&gt; List[Record]</c></para>
     /// </remarks>
@@ -9491,7 +9491,7 @@ public sealed partial class Session
     public double Pt(JsonNode? t, JsonNode? df) =>
         ReturnType.Float("pt", InvokeBuiltin("pt", 2, [t, df]));
 
-    /// <summary>Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract. Kept for compatibility; the documented form is apis.pubmed_abstract.</summary>
+    /// <summary>Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract; a PMID PubMed does not have is an error. Kept for compatibility; the documented form is apis.pubmed_abstract.</summary>
     /// <remarks>
     /// <para>BioLang: <c>pubmed_abstract(pmid) -&gt; Str</c></para>
     /// </remarks>
