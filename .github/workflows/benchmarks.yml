@@ -1,0 +1,242 @@
+name: Benchmarks
+
+# The 32-task suite (benchmarks/run_all.sh, benchmarks/run_all.ps1): BioLang
+# against Python + Biopython and R + Bioconductor, every tool on the same
+# GitHub-hosted runner, one job per platform. The Linux job also runs the
+# per-operation harness (bench/harness.py in bench/Dockerfile, median of 10).
+#
+# BioLang is the released binary of `bl_version`, checked against the
+# release's checksums.sha256 — never built here — so the figures are for what
+# users download. Python, Biopython, NumPy, R and Bioconductor are pinned
+# below; every version lands in the summary header and in versions-*.txt.
+#
+# Results are uploaded as the artifact bench-<platform>-<bl_version>. Nothing
+# is committed: publishing a run is a reviewed change to benchmarks/results/.
+#
+# Started by hand, or by pushing to a bench-run/** branch (which takes the
+# defaults below), so a change to this file can be tried before it is on main.
+on:
+  workflow_dispatch:
+    inputs:
+      bl_version:
+        description: Released BioLang version to measure (no leading v)
+        type: string
+        default: "1.9.1"
+      repeats:
+        description: Runs per task; the suite reports the best
+        type: number
+        default: 3
+  push:
+    branches: ['bench-run/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmarks-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  BL_VERSION: ${{ inputs.bl_version || '1.9.1' }}
+  BENCH_RUNS: ${{ inputs.repeats || 3 }}
+  PYTHON_VERSION: "3.12"
+  BIOPYTHON_VERSION: "1.88"
+  NUMPY_VERSION: "2.2.6"
+  # R 4.6.2 with Bioconductor 3.24, the current release pair. bench/Dockerfile
+  # uses the matching image (bioconductor_docker:RELEASE_3_24-R-4.6.2).
+  R_VERSION: "4.6.2"
+  BIOC_VERSION: "3.24"
+  PYTHONUTF8: "1"
+
+jobs:
+  suite:
+    name: suite (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-24.04
+            asset: biolang-linux-x86_64.tar.gz
+          - platform: windows
+            os: windows-2025
+            asset: biolang-windows-x86_64.zip
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install BioLang ${{ env.BL_VERSION }} from the release
+        env:
+          ASSET: ${{ matrix.asset }}
+        run: |
+          dir="$RUNNER_TEMP/biolang"
+          mkdir -p "$dir" && cd "$dir"
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${BL_VERSION}"
+          curl -fsSLO "$base/$ASSET"
+          curl -fsSLO "$base/checksums.sha256"
+          # The asset must be listed, and must match; a missing line is a failure too.
+          line=$(tr -d '\r' < checksums.sha256 | awk -v a="$ASSET" '$2 == a || $2 == "*" a')
+          [ -n "$line" ] || { echo "::error::$ASSET is not in checksums.sha256"; exit 1; }
+          echo "$line" | sha256sum -c -
+          case "$ASSET" in
+            *.zip) unzip -q "$ASSET" || 7z x -y "$ASSET" > /dev/null ;;
+            *) tar xzf "$ASSET" ;;
+          esac
+          if [ "$RUNNER_OS" = "Windows" ]; then cygpath -w "$dir" >> "$GITHUB_PATH"; else echo "$dir" >> "$GITHUB_PATH"; fi
+          got=$(./bl --version | tr -d '\r')
+          echo "$got"
+          case "$got" in
+            *"$BL_VERSION"*) ;;
+            *) echo "::error::expected bl $BL_VERSION, got: $got"; exit 1 ;;
+          esac
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Python packages
+        run: |
+          python -m pip install --disable-pip-version-check -q \
+            "biopython==${BIOPYTHON_VERSION}" "numpy==${NUMPY_VERSION}"
+          python -c "import Bio, numpy, sys; print('Python', sys.version.split()[0], '| Biopython', Bio.__version__, '| NumPy', numpy.__version__)"
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: ${{ env.R_VERSION }}
+          use-public-rspm: true
+
+      - name: Cache the R library
+        id: r-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.R_LIBS_USER }}
+          # Bump the trailing number to force a fresh install.
+          key: bench-rlib-${{ runner.os }}-r${{ env.R_VERSION }}-bioc${{ env.BIOC_VERSION }}-1
+
+      - name: Bioconductor packages
+        if: steps.r-cache.outputs.cache-hit != 'true'
+        # The same install as correctness.yml. On Linux Bioconductor builds from
+        # source: BiocParallel (needed by ShortRead) does not compile with BH
+        # 1.93.0, so BH 1.90.0 goes in first, as it does there.
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get update
+            sudo apt-get install -y libcurl4-openssl-dev libssl-dev libxml2-dev libbz2-dev liblzma-dev zlib1g-dev
+            Rscript -e 'install.packages("https://packagemanager.posit.co/cran/2026-12-01/src/contrib/BH_1.90.0-1.tar.gz", repos = NULL, type = "source")'
+          fi
+          Rscript -e 'install.packages("BiocManager")'
+          Rscript -e 'BiocManager::install(version = Sys.getenv("BIOC_VERSION"), ask = FALSE, update = FALSE)'
+          Rscript -e 'BiocManager::install(c("Biostrings", "ShortRead", "VariantAnnotation", "GenomicRanges", "dplyr"), ask = FALSE, update = FALSE)'
+
+      - name: Check R packages load
+        run: |
+          Rscript -e 'for (p in c("Biostrings", "ShortRead", "VariantAnnotation", "GenomicRanges", "dplyr")) if (!requireNamespace(p, quietly = TRUE)) stop(p, " did not install")'
+
+      - name: Cache real-world data
+        uses: actions/cache@v4
+        with:
+          path: benchmarks/data_real
+          key: bench-data-real-${{ runner.os }}-${{ hashFiles('benchmarks/download_data.py') }}
+
+      - name: Data
+        working-directory: benchmarks
+        env:
+          # gene_annotations.csv assigns pathways with hash(); a fixed seed
+          # makes the file the same on every download.
+          PYTHONHASHSEED: "0"
+        run: |
+          python download_data.py
+          python generate_data.py
+
+      - name: Runner and versions
+        id: versions
+        run: |
+          mkdir -p benchmarks/results
+          out="benchmarks/results/versions-${{ matrix.platform }}.txt"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            cpu=$(lscpu | sed -n 's/^Model name: *//p' | head -1)
+            cores=$(nproc)
+            ram=$(free -g | awk '/^Mem:/{print $2" GB"}')
+          else
+            cpu=$(powershell -NoProfile -Command '(Get-CimInstance Win32_Processor).Name.Trim()' | tr -d '\r')
+            cores=$(powershell -NoProfile -Command '$p = Get-CimInstance Win32_Processor; "$($p.NumberOfCores) cores / $($p.NumberOfLogicalProcessors) threads"' | tr -d '\r')
+            ram=$(powershell -NoProfile -Command '[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)' | tr -d '\r')" GB"
+          fi
+          runner="GitHub Actions ${{ matrix.os }} (image ${ImageOS:-?} ${ImageVersion:-?})"
+          bl=$(bl --version | tr -d '\r')
+          py=$(python -c "import Bio, numpy, sys; print(f'Python {sys.version.split()[0]}; Biopython {Bio.__version__}; NumPy {numpy.__version__}')" | tr -d '\r')
+          bioc=$(Rscript -e 'v <- function(p) as.character(packageVersion(p)); cat(sprintf("R %s; Bioconductor %s (Biostrings %s, ShortRead %s, VariantAnnotation %s, GenomicRanges %s); dplyr %s", getRversion(), BiocManager::version(), v("Biostrings"), v("ShortRead"), v("VariantAnnotation"), v("GenomicRanges"), v("dplyr")))' | tr -d '\r')
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          {
+            echo "runner: $runner"
+            echo "cpu: $cpu"
+            echo "cores: $cores"
+            echo "ram: $ram"
+            echo "biolang: $bl (release asset ${{ matrix.asset }}, sha256 checked)"
+            echo "python: $py"
+            echo "r: $bioc"
+            echo "repeats: $BENCH_RUNS (best of)"
+            echo "commit: $GITHUB_SHA"
+            echo "run: $run_url"
+          } | tee "$out"
+          # Rows added to the summary's Platform table (run_all.* read this).
+          {
+            echo "BENCH_PLATFORM_EXTRA<<EOF_BENCH_PLATFORM_EXTRA"
+            echo "Runner=$runner"
+            echo "Python libraries=Biopython $(python -c 'import Bio; print(Bio.__version__)'); NumPy $(python -c 'import numpy; print(numpy.__version__)')"
+            echo "R libraries=${bioc#*; }"
+            echo "BioLang binary=release v${BL_VERSION} ${{ matrix.asset }}, sha256 checked"
+            echo "Workflow run=$run_url"
+            echo "EOF_BENCH_PLATFORM_EXTRA"
+          } >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = "Linux" ]; then lscpu > "benchmarks/results/lscpu-linux.txt"; fi
+
+      - name: Suite (Linux)
+        if: runner.os == 'Linux'
+        working-directory: benchmarks
+        timeout-minutes: 120
+        run: |
+          command -v bc >/dev/null || { sudo apt-get update && sudo apt-get install -y bc; }
+          bash run_all.sh 2>&1 | tee "results/console-linux.log"
+
+      - name: Suite (Windows)
+        if: runner.os == 'Windows'
+        working-directory: benchmarks
+        timeout-minutes: 120
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\run_all.ps1 *>&1 | Tee-Object -FilePath results\console-windows.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Per-operation harness (bench/Dockerfile, median of 10)
+        if: runner.os == 'Linux'
+        timeout-minutes: 60
+        run: |
+          docker build -f bench/Dockerfile --build-arg BL_VERSION="$BL_VERSION" -t biolang-bench .
+          out="benchmarks/results/per-operation"
+          mkdir -p "$out"
+          docker run --rm -v "$PWD/$out:/out" biolang-bench \
+            python3 bench/harness.py --repeats 10 --json /out/results-container.json 2>&1 | tee "$out/harness-console.log"
+          docker run --rm biolang-bench sh -c './target/release/bl --version; python3 -c "import sys, Bio, numpy; print(\"Python\", sys.version.split()[0], \"Biopython\", Bio.__version__, \"NumPy\", numpy.__version__)"; Rscript -e "cat(\"R\", as.character(getRversion()), \"Bioconductor\", as.character(BiocManager::version()), \"Biostrings\", as.character(packageVersion(\"Biostrings\")), \"\n\")"' | tee "$out/versions-container.txt"
+          docker image inspect bioconductor/bioconductor_docker:RELEASE_3_24-R-4.6.2 --format '{{index .RepoDigests 0}}' | tee -a "$out/versions-container.txt"
+
+      - name: Summary to the job page
+        if: always()
+        run: |
+          f=$(ls benchmarks/results/summary_${{ matrix.platform }}_*.md 2>/dev/null | tail -1)
+          [ -n "$f" ] && cat "$f" >> "$GITHUB_STEP_SUMMARY" || echo "no summary written" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ matrix.platform }}-${{ env.BL_VERSION }}
+          path: |
+            benchmarks/results/
+            !benchmarks/results/latest/
+          if-no-files-found: error
+          retention-days: 90

@@ -8,7 +8,8 @@
 
 set -euo pipefail
 
-RUNS=3
+# Best of N. BENCH_RUNS overrides it (the CI workflow passes its `repeats` input).
+RUNS="${BENCH_RUNS:-3}"
 CATEGORY_FILTER="${1:-all}"
 
 cd "$(dirname "$0")"
@@ -78,6 +79,17 @@ collect_platform() {
   echo "python=$(python3 --version 2>/dev/null | sed 's/Python //' || echo 'not found')"
   echo "r=$(Rscript --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || echo 'not found')"
   echo "rustc=$(rustc --version 2>/dev/null | sed 's/rustc //' || echo 'not found')"
+}
+
+# Extra platform rows, one "Field=Value" per line in BENCH_PLATFORM_EXTRA. The
+# CI workflow uses it for the runner image and the library versions (Biopython,
+# Bioconductor); a local run leaves it empty and the header is as before.
+extra_platform_rows() {
+  [[ -z "${BENCH_PLATFORM_EXTRA:-}" ]] && return 0
+  while IFS= read -r line; do
+    [[ "$line" == *=* ]] || continue
+    echo "| ${line%%=*} | ${line#*=} |"
+  done <<< "$BENCH_PLATFORM_EXTRA"
 }
 
 loc() {
@@ -399,8 +411,9 @@ SUMMARY_FILE="results/summary_${PLATFORM_TAG}_${TIMESTAMP}.md"
 | R | ${PLAT[r]} |
 | Rust | ${PLAT[rustc]} |
 | Runs | $RUNS (best of) |
-
 HEADER
+  extra_platform_rows
+  echo ""
 
   for cat_id in "${SUMMARY_CATS[@]}"; do
     cat_name="${SUMMARY_DATA["${cat_id}|_name"]}"
@@ -435,10 +448,10 @@ HEADER
     echo ""
   done
 
-  cat << 'METHODOLOGY'
+  cat << 'METHODOLOGY' | sed "s/RUNS_PLACEHOLDER/$RUNS/"
 ## Methodology
 
-- **Time**: Wall-clock via `time` builtin, best of 3 consecutive runs
+- **Time**: Wall-clock via `time` builtin, best of RUNS_PLACEHOLDER consecutive runs
 - **LOC**: Non-blank, non-comment lines (idiomatic code per language)
 - **Data**: Synthetic is reproducible (seed=42); real-world from public databases
 - **Conditions**: All tasks ran sequentially, no other heavy processes
