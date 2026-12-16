@@ -3329,6 +3329,8 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("zip", "Returns a list of [a, b] pairs from two lists (tables become lists of row records), stopping at the shorter one."),
     // Map/Record
     ("has_key", "Returns true if the map or record has the given key."),
+    ("get", "Reads a value at a path such as \"a.b.0\" (or [\"a\", \"b\", 0] for keys with dots) inside records, maps and lists, and gives `default` (nil if not given) when a step is missing, lands on another kind of value, or the value is nil. It never fails on the data's shape, so it suits answers whose fields may be absent."),
+    ("pluck", "Reads the same path from every item of a list, as get does, and returns the list of values, with `default` (nil if not given) where an item lacks it."),
     ("keys", "Returns the keys of a map or record as a list of strings, sorted alphabetically."),
     ("remove_key", "Returns a copy of the map or record without the given key; a missing key leaves it unchanged."),
     ("values", "Returns the values of a map or record as a list, ordered by their keys sorted alphabetically."),
@@ -5277,6 +5279,8 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("values", "values(map_or_record) → List", "map"),
     ("merge", "merge(a, b) → Map|Record", "map"),
     ("has_key", "has_key(map, key) → Bool", "map"),
+    ("get", "get(value, path, default?) → Any", "map"),
+    ("pluck", "pluck(list, path, default?) → List", "map"),
     ("remove_key", "remove_key(map_or_record, key) → Map|Record", "map"),
     // Table
     ("table", "table(records) → Table", "table"),

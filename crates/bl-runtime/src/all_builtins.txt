@@ -27,7 +27,12 @@ anova_rm
 anova_two_way
 anti_join
 any
+api_check
 api_endpoints
+api_get
+api_key
+api_post
+api_url
 append_text
 apply_missing
 argmax
@@ -91,6 +96,7 @@ biocontainers_info
 biocontainers_popular
 biocontainers_search
 biocontainers_versions
+biolang_version
 biomart_query
 bland_altman
 blast
@@ -414,6 +420,7 @@ geo_samples
 geo_search
 geo_series
 geometric_mean
+get
 gff
 glimpse
 glm
@@ -818,6 +825,7 @@ plnorm
 plot
 plot_grid
 plot_spec
+pluck
 pnbinom
 pnorm
 pop
@@ -1261,6 +1269,7 @@ upload
 upper
 upset
 upset_plot
+url_encode
 vaf_to_ccf
 validate
 validate_seq
