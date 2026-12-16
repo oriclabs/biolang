@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The BioLang package: the managed BioLang.dll, and a dependency on the
+  native engine for the platforms the app's target framework can run on.
+  BioLang.csproj packs from this file and fills in the $values$.
+
+  NuGet chooses dependencies by target framework, never by runtime
+  identifier: a plain net8.0 app is built once and runs on any desktop
+  platform, so it gets all five desktop libraries. Apps whose target
+  framework names a platform get only that platform's:
+
+    net8.0              Windows x64, Linux x64 and arm64, macOS x64 and arm64
+    net8.0-windows      Windows x64 (WPF, WinForms, WinUI, MAUI's Windows head)
+    net8.0-macos        macOS x64 and arm64 (.NET for macOS)
+    net8.0-maccatalyst  nothing: no BioLang library runs under Mac Catalyst yet
+    net8.0-android      Android arm64, arm and x64 (.NET for Android, MAUI)
+    net8.0-ios          the iOS XCFramework (.NET for iOS, MAUI)
+
+  NuGet takes the nearest group, so a net10.0-ios app gets net8.0-ios's.
+  NuGet wants a platform version in each group; they are low ones (below
+  any SDK's target platform version), so every app of that platform
+  matches its group.
+  The native packages are versioned with this one and required exactly,
+  as the managed code and the library must speak the same interface.
+-->
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>$id$</id>
+    <version>$version$</version>
+    <authors>$authors$</authors>
+    <license type="expression">MIT</license>
+    <readme>README.md</readme>
+    <projectUrl>$projectUrl$</projectUrl>
+    <description>$description$</description>
+    <tags>bioinformatics genomics dna biolang</tags>
+    <repository type="git" url="$repositoryUrl$" commit="$commit$" />
+    <dependencies>
+      <group targetFramework="net8.0">
+        <dependency id="BioLang.Native.win-x64" version="[$version$]" />
+        <dependency id="BioLang.Native.linux-x64" version="[$version$]" />
+        <dependency id="BioLang.Native.linux-arm64" version="[$version$]" />
+        <dependency id="BioLang.Native.osx-x64" version="[$version$]" />
+        <dependency id="BioLang.Native.osx-arm64" version="[$version$]" />
+      </group>
+      <group targetFramework="net8.0-windows7.0">
+        <dependency id="BioLang.Native.win-x64" version="[$version$]" />
+      </group>
+      <group targetFramework="net8.0-macos10.15">
+        <dependency id="BioLang.Native.osx-x64" version="[$version$]" />
+        <dependency id="BioLang.Native.osx-arm64" version="[$version$]" />
+      </group>
+      <group targetFramework="net8.0-maccatalyst13.1" />
+      <group targetFramework="net8.0-android21.0">
+        <dependency id="BioLang.Native.android" version="[$version$]" />
+      </group>
+      <group targetFramework="net8.0-ios13.0">
+        <dependency id="BioLang.Native.ios" version="[$version$]" />
+      </group>
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="$output$BioLang.dll" target="lib\net8.0" />
+    <file src="$output$BioLang.xml" target="lib\net8.0" />
+    <file src="README.md" />
+    <file src="$repository$LICENSE" />
+    <file src="$repository$THIRD_PARTY_NOTICES.md" />
+    <!-- Made for each build by scripts/dependency-licences.mjs; sdk-builds checks that it is in the package. A pattern, so a local pack without it still works. NuGet matched nothing for a pattern starting ../, so the folder is given whole, as $repository$. -->
+    <file src="$repository$THIRD_PARTY_LICENSES*.txt" />
+  </files>
+</package>

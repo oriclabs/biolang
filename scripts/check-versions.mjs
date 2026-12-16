@@ -37,6 +37,7 @@ export const DECLARED = [
   ["sdk/dart/CHANGELOG.md", match(/^## (\S+)/m)],
   ["sdk/dart/hook/prebuilt.json", json((m) => m.base_url?.match(/\/v([^/]+)\/$/)?.[1])],
   ["sdk/dotnet/BioLang/BioLang.csproj", match(/<Version>([^<]+)<\/Version>/)],
+  ["sdk/dotnet/BioLang.Native/BioLang.Native.csproj", match(/<Version>([^<]+)<\/Version>/)],
   ["sdk/dotnet/samples/MobileCheck/Android/MobileCheck.Android.csproj", match(/<BioLangVersion[^>]*>([^<]+)</)],
   ["sdk/dotnet/samples/MobileCheck/iOS/MobileCheck.iOS.csproj", match(/<BioLangVersion[^>]*>([^<]+)</)],
   ["crates/bl-r/DESCRIPTION", match(/^Version:\s*(\S+)/m)],

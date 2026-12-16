@@ -1,11 +1,10 @@
 # BioLang for .NET
 
 Bioinformatics functions for .NET, from the BioLang engine: sequences, file
-formats, intervals, statistics and more, called as methods. The package
-carries the engine's native library for Windows (x64), Linux (x64, arm64),
-macOS (x64, arm64), Android (arm64, arm, x64) and iOS (device arm64, simulator
-arm64 and x64), so it also works in .NET MAUI, .NET for Android and .NET for
-iOS apps.
+formats, intervals, statistics and more, called as methods. The engine's
+native library comes for Windows (x64), Linux (x64, arm64), macOS (x64, arm64),
+Android (arm64, arm, x64) and iOS (device arm64, simulator arm64 and x64), so
+it also works in .NET MAUI, .NET for Android and .NET for iOS apps.
 
 ```csharp
 using BioLang;
@@ -105,10 +104,41 @@ or BAM in batches, call `session.ReleaseAll(batch)` after each one.
 dotnet add package BioLang
 ```
 
-The package carries the engine for Windows x64, Linux x64 and arm64, macOS
-(Intel and Apple silicon), Android (arm64-v8a, armeabi-v7a, x86_64) and iOS. Each [GitHub release](https://github.com/oriclabs/biolang/releases/latest) also
-has `BioLang.<version>.nupkg`, with its SHA-256 in `sdk-checksums.sha256`;
-`dotnet add package BioLang --source path/to/its/folder` installs that file.
+`BioLang` holds the managed code. The engine's native library is in a
+package for each platform, `BioLang.Native.<platform>`, at the same version,
+and NuGet adds the ones your app's target framework can use:
+
+| App's target framework | Native packages it gets | Download |
+|---|---|---|
+| `net8.0` and later (console, ASP.NET, libraries) | `win-x64`, `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64` | 91 MB |
+| `net8.0-windows` (WPF, WinForms, WinUI, MAUI on Windows) | `win-x64` | 18 MB |
+| `net8.0-macos` | `osx-x64`, `osx-arm64` | 35 MB |
+| `net8.0-android` (.NET for Android, MAUI) | `android` (arm64-v8a, armeabi-v7a, x86_64) | 49 MB |
+| `net8.0-ios` (.NET for iOS, MAUI) | `ios` (a static XCFramework) | 77 MB |
+
+(Sizes of 1.9.1. Before the split one package carried all of them, 217 MB.)
+A later version of a framework (`net10.0-ios`) gets the same. A plain
+`net8.0` app gets all five desktop libraries even when built for one runtime
+(`-r win-x64`), because NuGet chooses dependencies by target framework, not
+by runtime identifier. To leave the others out of such an app, list them in
+the project as packages to prune (the .NET 9.0.200 SDK or later):
+
+```xml
+<PropertyGroup>
+  <RestoreEnablePackagePruning>true</RestoreEnablePackagePruning>
+</PropertyGroup>
+<ItemGroup>
+  <!-- A Windows-only app. Versions up to this one are pruned: keep it at BioLang's. -->
+  <PrunePackageReference Include="BioLang.Native.linux-x64;BioLang.Native.linux-arm64;BioLang.Native.osx-x64;BioLang.Native.osx-arm64" Version="1.9.1" />
+</ItemGroup>
+```
+
+Each [GitHub release](https://github.com/oriclabs/biolang/releases/latest)
+also has `BioLang.<version>.nupkg` and the seven
+`BioLang.Native.<platform>.<version>.nupkg`, with their SHA-256 in
+`sdk-checksums.sha256`. Put them in one folder; `dotnet add package BioLang
+--source path/to/that/folder` installs from it. For one platform, the
+`BioLang` file and that platform's native file are enough.
 
 https://biolang.dev
 
@@ -125,16 +155,17 @@ different interface version.
 ## iOS and MAUI
 
 iOS apps cannot load a native library at run time, so on iOS the engine is a
-static library linked into the app. The package carries it as
-`native/ios/BioLang.xcframework`, and its `buildTransitive/BioLang.targets`
-adds it to any iOS app (a MAUI app's iOS head included) as a static
+static library linked into the app. The package `BioLang.Native.ios` carries
+it as `native/ios/BioLang.xcframework`, and its
+`buildTransitive/BioLang.Native.ios.targets` adds it to any iOS app (a MAUI
+app's iOS head included) as a static
 `NativeReference`, with libc++ and CoreFoundation, and keeps its symbols; the
 SDK then finds the engine in the app itself. Nothing to set up: `dotnet add
 package BioLang` is enough, with Mono (the default) or Native AOT. Building
 for iOS needs a Mac, as any iOS build does. Android apps get `libbiolang.so`
-for their ABIs from `runtimes/android-*/native`, as usual.
+for their ABIs from `BioLang.Native.android`'s `runtimes/android-*/native`, as usual.
 
-On Windows the package's native library is `runtimes/win-x64/native/biolang_native.dll`,
+On Windows the native library is `runtimes/win-x64/native/biolang_native.dll` (in `BioLang.Native.win-x64`),
 not `biolang.dll`: Windows file names ignore case, and a build for a runtime
 identifier (`dotnet publish -r win-x64`, any MAUI or WinUI app) puts the
 native library in the same folder as the managed `BioLang.dll`. The SDK

@@ -1,11 +1,13 @@
 <Project>
   <!--
     iOS, for .NET for iOS and MAUI apps: the engine as a static library,
-    linked into the app's executable, as iOS wants native code. The package
+    linked into the app's executable, as iOS wants native code. This package,
+    BioLang.Native.ios, which BioLang depends on for iOS target frameworks,
     carries it as native/ios/BioLang.xcframework (device arm64; simulator
     arm64 and x86_64), and the iOS build picks the slice for the app's
     runtime identifier. The P/Invokes then find "biolang" in the app itself
-    (Native.cs). Other platforms load runtimes/<rid>/native as usual.
+    (Native.cs). Other platforms load runtimes/<rid>/native from their own
+    BioLang.Native.<platform> package.
   -->
   <PropertyGroup>
     <_BioLangXCFramework>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'native', 'ios', 'BioLang.xcframework'))</_BioLangXCFramework>

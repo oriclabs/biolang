@@ -201,7 +201,7 @@ registry.
 | `biolang-c-android` | `jniLibs/<abi>/libbiolang.so` for arm64-v8a, armeabi-v7a, x86_64; API 24 and later |
 | `biolang-c-ios` | `BioLang.xcframework` of static libraries (the App Store refuses a bare dylib): device, and simulator for Apple Silicon and Intel; link with `-lc++` |
 | `python-wheel-<platform>` | one abi3 wheel per platform, for Python 3.9 and later |
-| `nuget` | `BioLang.<version>.nupkg`, with the library for every desktop platform, Android and iOS |
+| `nuget` | `BioLang.<version>.nupkg` (managed code), and `BioLang.Native.<platform>.<version>.nupkg` with the library for win-x64, linux-x64, linux-arm64, osx-x64, osx-arm64, android and ios |
 | `r-binary-<platform>` | an R binary package: `.zip` for Windows, `.tgz` for macOS, `.tar.gz` for Linux; built for the R version current at build time |
 | `r-source-package` | `biolang_<version>.tar.gz`, which installs offline wherever Rust is |
 

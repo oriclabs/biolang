@@ -12,7 +12,7 @@ internal static partial class Native
     private const string Library = "biolang";
 
     /// <summary>
-    /// The library's file name on Windows in the NuGet package
+    /// The library's file name in the NuGet package BioLang.Native.win-x64
     /// (runtimes/win-*/native/biolang_native.dll). Windows file names ignore
     /// case, so a native biolang.dll would replace the managed BioLang.dll
     /// wherever a build copies both into one folder, as a build for a runtime
@@ -30,9 +30,9 @@ internal static partial class Native
     internal static void FindLibrary()
     {
         // On iOS the engine is a static library linked into the app itself
-        // (the package's buildTransitive/BioLang.targets links it), so the
-        // library "biolang" is the app's own executable. Mac Catalyst reports
-        // IsIOS too, but the package carries nothing for it.
+        // (BioLang.Native.ios.targets in the BioLang.Native.ios package links
+        // it), so the library "biolang" is the app's own executable. Mac
+        // Catalyst reports IsIOS too, but no package carries it.
         if (OperatingSystem.IsIOS() && !OperatingSystem.IsMacCatalyst())
         {
             SetResolver((name, _, _) =>

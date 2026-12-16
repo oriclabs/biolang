@@ -177,6 +177,14 @@ them:
   an exponent: `1e-200`, and not two hundred zeros.
 - A decorator that does not exist, such as `@paralel`, is named in a warning. It
   was ignored without a word.
+- The NuGet package `BioLang` no longer carries the engine for every platform
+  (217 MB in 1.9.1, close to nuget.org's 250 MB limit). The engine is in
+  `BioLang.Native.win-x64`, `.linux-x64`, `.linux-arm64`, `.osx-x64`,
+  `.osx-arm64`, `.android` and `.ios`, at the same version, and `BioLang`
+  depends on the ones the app's target framework can use: a Windows-only app
+  downloads 18 MB, an Android app 49 MB, an iOS app 77 MB, and a plain `net8.0`
+  app the five desktop libraries, 91 MB. `dotnet add package BioLang` installs
+  as before, and iOS and Android apps build as before.
 
 ### Fixed
 - The shrunken changes of `nb_shrink` no longer depend on the last bit of the arithmetic: near the peak the search went on or stopped as rounding fell, so the packages for other languages could differ from BioLang in the seventh digit. It now goes on to where the slope is zero.

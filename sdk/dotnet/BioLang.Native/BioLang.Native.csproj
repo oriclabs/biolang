@@ -1,0 +1,87 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The engine's native library for one platform, as the NuGet package
+    BioLang.Native.<platform>. Users install BioLang, which depends on the
+    ones their target framework needs (see ../BioLang/BioLang.nuspec), so a
+    Windows or iOS app does not download the libraries of every platform.
+    No code: the build output is left out of the package.
+
+    Pack it once per platform, after placing the files (CI's sdk-builds
+    workflow does both):
+
+      dotnet pack sdk/dotnet/BioLang.Native -c Release -o nupkg -p:BioLangPlatform=win-x64
+
+      win-x64      runtimes/win-x64/native/biolang_native.dll
+      linux-x64    runtimes/linux-x64/native/libbiolang.so
+      linux-arm64  runtimes/linux-arm64/native/libbiolang.so
+      osx-x64      runtimes/osx-x64/native/libbiolang.dylib
+      osx-arm64    runtimes/osx-arm64/native/libbiolang.dylib
+      android      runtimes/android-arm64, android-arm and android-x64/native/libbiolang.so
+      ios          native/ios/BioLang.xcframework, linked by buildTransitive/BioLang.Native.ios.targets
+
+    On Windows the library is the C library's biolang.dll renamed
+    biolang_native.dll: Windows file names ignore case, and a build for a
+    runtime identifier copies the native library into the folder of the
+    managed BioLang.dll, which a biolang.dll would replace. Native.cs looks
+    for biolang_native first on Windows.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Native files only, no lib/ folder: intended. -->
+    <NoWarn>$(NoWarn);NU5128;NU5100</NoWarn>
+
+    <PackageId>BioLang.Native.$(BioLangPlatform)</PackageId>
+    <!-- The same version as BioLang, which requires exactly this one (scripts/check-versions.mjs checks both). -->
+    <Version>1.9.1</Version>
+    <Authors>Raj Bandi</Authors>
+    <Description>The BioLang engine's native library for $(BioLangPlatform). Install the BioLang package rather than this one: it depends on the native package each platform needs.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://biolang.dev</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/oriclabs/biolang</RepositoryUrl>
+    <PackageTags>bioinformatics;genomics;dna;biolang;native</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\..\LICENSE" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="..\..\..\THIRD_PARTY_NOTICES.md" Pack="true" PackagePath="\" Visible="false" />
+    <!-- Made for each build by scripts/dependency-licences.mjs; sdk-builds checks that it is in the package. -->
+    <None Include="..\..\..\THIRD_PARTY_LICENSES.txt" Condition="Exists('..\..\..\THIRD_PARTY_LICENSES.txt')" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+  <!-- Pack adds each file's folder below the first wildcard to its PackagePath. -->
+  <ItemGroup Condition="'$(BioLangPlatform)' == 'android'">
+    <_BioLangNative Include="runtimes\android-*\native\*" PackagePath="runtimes" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(BioLangPlatform)' == 'ios'">
+    <_BioLangNative Include="native\ios\BioLang.xcframework\**\*" PackagePath="native\ios\BioLang.xcframework" />
+    <None Include="buildTransitive\BioLang.Native.ios.targets" Pack="true" PackagePath="buildTransitive;build" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(BioLangPlatform)' != 'android' And '$(BioLangPlatform)' != 'ios'">
+    <_BioLangNative Include="runtimes\$(BioLangPlatform)\native\*" PackagePath="runtimes\$(BioLangPlatform)\native" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="@(_BioLangNative)" Pack="true" />
+  </ItemGroup>
+
+  <Target Name="_BioLangCheckNativeFiles" BeforeTargets="GenerateNuspec">
+    <PropertyGroup>
+      <_BioLangKnownPlatform Condition="'$(BioLangPlatform)' == 'win-x64' Or '$(BioLangPlatform)' == 'linux-x64' Or '$(BioLangPlatform)' == 'linux-arm64' Or '$(BioLangPlatform)' == 'osx-x64' Or '$(BioLangPlatform)' == 'osx-arm64' Or '$(BioLangPlatform)' == 'android' Or '$(BioLangPlatform)' == 'ios'">true</_BioLangKnownPlatform>
+    </PropertyGroup>
+    <ItemGroup>
+      <_BioLangMisnamedLibrary Include="runtimes\win-*\native\biolang.dll" />
+    </ItemGroup>
+    <Error Condition="'$(_BioLangKnownPlatform)' != 'true'"
+           Text="Set BioLangPlatform to win-x64, linux-x64, linux-arm64, osx-x64, osx-arm64, android or ios (it was '$(BioLangPlatform)')." />
+    <Error Condition="'@(_BioLangNative)' == ''"
+           Text="No native files for $(BioLangPlatform) in $(MSBuildProjectDirectory): place them first (see the comment at the top of BioLang.Native.csproj)." />
+    <Error Condition="'@(_BioLangMisnamedLibrary)' != ''"
+           Text="Rename @(_BioLangMisnamedLibrary) to biolang_native.dll: on Windows a native biolang.dll overwrites the managed BioLang.dll when an app is built for a runtime identifier." />
+  </Target>
+
+</Project>
