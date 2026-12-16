@@ -17,6 +17,16 @@ use std::sync::{Arc, Mutex};
 /// order: `{a: 1, b: 2} == {b: 2, a: 1}`.
 pub type RecordMap = indexmap::IndexMap<String, Value>;
 
+/// An open database a builtin hands out (sqlite()). The language sees it as
+/// an opaque value of type `Database`; it travels in `Value::CompiledClosure`,
+/// the one variant that holds any Rust value, and `inner` is the connection
+/// the builtin that made it reads back.
+pub struct DatabaseHandle {
+    /// The file it was opened from, or ":memory:".
+    pub path: String,
+    pub inner: Box<dyn Any + Send + Sync>,
+}
+
 #[derive(Debug, Clone)]
 pub enum Value {
     Nil,
@@ -1166,6 +1176,7 @@ impl Value {
             Value::Future(_) => Type::Future,
             Value::Kmer(_) => Type::Kmer,
             Value::SparseMatrix(_) => Type::SparseMatrix,
+            Value::CompiledClosure(h) if h.is::<DatabaseHandle>() => Type::Database,
             Value::CompiledClosure(_) => Type::Function,
             Value::Gene(_) => Type::Gene,
             Value::Variant(_) => Type::Variant,
@@ -1579,7 +1590,10 @@ impl fmt::Display for Value {
                 }
                 write!(f, ")")
             }
-            Value::CompiledClosure(_) => write!(f, "<compiled fn>"),
+            Value::CompiledClosure(h) => match h.downcast_ref::<DatabaseHandle>() {
+                Some(db) => write!(f, "<Database {}>", db.path),
+                None => write!(f, "<compiled fn>"),
+            },
             Value::Gene(gene_) => {
                 let GeneValue {
                     symbol,
@@ -1591,7 +1605,11 @@ impl fmt::Display for Value {
                     ..
                 } = &**gene_;
                 // An unknown strand shows as ".", as in BED and GFF.
-                let strand = if strand.is_empty() { "." } else { strand.as_str() };
+                let strand = if strand.is_empty() {
+                    "."
+                } else {
+                    strand.as_str()
+                };
                 write!(
                     f,
                     "Gene({symbol} {chrom}:{start}-{end}:{strand} [{biotype}])"
