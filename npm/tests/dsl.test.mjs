@@ -188,3 +188,10 @@ test("a pipe used as an operand keeps its grouping", async () => {
     bl.dispose();
   }
 });
+
+test("the database clients keep their wrappers as package functions", async () => {
+  const generated = await import("../generated-builtins.js");
+  assert.ok(generated.PACKAGE_FUNCTION_NAMES.includes("ncbi_gene"));
+  assert.ok(!generated.WASM_BUILTIN_NAMES.includes("ncbi_gene"));
+  assert.equal(generated.ncbi_gene("TP53").toBioLang(), 'ncbi_gene("TP53")');
+});

@@ -1,4 +1,5 @@
 import { call, let_, program, ref, sourceOf } from "./dsl.js";
+import { PACKAGE_FUNCTION_NAMES } from "./generated-builtins.js";
 import { matrixValue, sequenceValue, tableFromCsv, tableValue } from "./objects.js";
 import {
   BioMatrixValue,
@@ -322,11 +323,17 @@ export class BioLangSession {
   #callDynamic(name, args) {
     try {
       const resolved = this.supports(name) ? name : bioLangBuiltinName(name);
-      return this.callValue(this.supports(resolved) ? resolved : name, args);
+      // ncbiGene is the apis package's ncbi_gene, which the engine imports
+      // the first time it is called by name.
+      const known = this.supports(resolved) || PACKAGE_FUNCTION_NAMES.includes(resolved);
+      return this.callValue(known ? resolved : name, args);
     } catch (error) {
       const message = String(error?.message ?? error ?? "");
       if (!/undefined (?:variable|function)/i.test(message)) throw error;
-      const suggestion = closestBuiltin(bioLangBuiltinName(name), this.builtins().map((builtin) => builtin.name));
+      const suggestion = closestBuiltin(
+        bioLangBuiltinName(name),
+        [...this.builtins().map((builtin) => builtin.name), ...PACKAGE_FUNCTION_NAMES],
+      );
       const suffix = suggestion ? ` Did you mean '${javascriptBuiltinName(suggestion)}'?` : "";
       throw new TypeError(`Unknown BioLang builtin or function '${name}'.${suffix}`, {
         cause: error,

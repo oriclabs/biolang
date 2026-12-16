@@ -346,7 +346,13 @@ export class BioLangSession {
   reset(): void;
   /** Every builtin of the WebAssembly module, by name, with its arity. */
   builtins(): Builtin[];
-  /** Whether the WebAssembly module has the builtin `name` (in snake_case). */
+  /**
+   * Whether the WebAssembly module has the builtin `name` (in snake_case).
+   * The database clients (`ncbi_gene`, `uniprot_entry`, ...) are functions of
+   * the bundled `apis` package, not builtins, so this is false for them; they
+   * are still called as `bl.ncbiGene(...)`, and are listed in
+   * PACKAGE_FUNCTION_NAMES (from "biolang/expressions").
+   */
   supports(name: string): boolean;
   /**
    * The variables the session code defined, each with its name, type, a short

@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { PACKAGES } from "../../scripts/lib/builtin-shapes.mjs";
 
 const desktopRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const configuredSourceRoot = process.env.BIOLANG_SOURCE_ROOT;
@@ -397,6 +398,47 @@ function sourceFunctions(source, sourcePath) {
   return functions;
 }
 
+/**
+ * Help for the functions of the packages called by their plain names (the
+ * `flat` PACKAGES: `apis`, whose database clients were builtins until 1.10
+ * and are imported on first use), so they are found as the builtins were.
+ * A builtin of the same name keeps its own entry.
+ */
+function flatPackageEntries(packages, builtinNames) {
+  const flat = new Set(PACKAGES.filter((pkg) => pkg.flat).map((pkg) => pkg.name));
+  return packages.packages
+    .filter((pkg) => flat.has(pkg.name))
+    .flatMap((pkg) => pkg.exports
+      .filter((fn) => !builtinNames.has(fn.name))
+      .map((fn) => ({
+        id: `builtin:${fn.name}`,
+        kind: "builtin",
+        title: fn.name,
+        category: pkg.name,
+        collection: "Runtime builtins",
+        summary: fn.summary,
+        body: [
+          `# ${fn.name}`,
+          "",
+          fn.summary,
+          "",
+          `From the \`${pkg.name}\` package, imported the first time a script calls it.`,
+          "",
+          "## Signature",
+          "",
+          "```biolang",
+          fn.signature,
+          "```",
+          ...(fn.returnType ? ["", `**Returns:** \`${fn.returnType}\``] : []),
+        ].join("\n"),
+        signature: fn.signature,
+        example: null,
+        returnType: fn.returnType ?? null,
+        sourcePath: fn.sourcePath,
+        keywords: `${fn.name} ${fn.signature} ${pkg.name} ${fn.summary}`.toLowerCase(),
+      })));
+}
+
 async function packageMetadata() {
   const root = path.join(repositoryRoot, "packages");
   const packages = [];
@@ -464,10 +506,11 @@ const language = await summaryEntries({
   kind: "language",
   collection: "BioLang Language Guide",
 });
-const builtins = await builtinEntries();
+const packages = await packageMetadata();
+const builtins = [...await builtinEntries()];
+builtins.push(...flatPackageEntries(packages, new Set(builtins.map((entry) => entry.title))));
 const examples = await exampleEntries();
 const entries = [...language, ...builtins, ...examples];
-const packages = await packageMetadata();
 
 await mkdir(path.dirname(outputPath), { recursive: true });
 const output = `${JSON.stringify({

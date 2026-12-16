@@ -8,6 +8,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { flatFunctions } from "./lib/builtin-shapes.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const wasmRoot = path.join(root, "desktop", "public", "wasm");
@@ -26,6 +27,10 @@ if (metadata.languageVersion !== packageVersion) {
     `builtin metadata version ${metadata.languageVersion} does not match npm ${packageVersion}`,
   );
 }
+const packageMetadata = JSON.parse(readFileSync(
+  path.join(root, "desktop", "src", "generated", "package-metadata.json"),
+  "utf8",
+));
 const metadataByName = new Map(metadata.builtins.map((builtin) => [builtin.name, builtin]));
 
 globalThis.window = globalThis;
@@ -46,8 +51,30 @@ const builtins = (await listBuiltins())
   .map(({ name, arity }) => ({ name, arity }))
   .sort((left, right) => left.name.localeCompare(right.name));
 
+// The functions of the `apis` package, builtins before 1.10, keep their
+// wrappers and session methods under their plain names (flat: true in
+// scripts/lib/builtin-shapes.mjs): the engine imports the package the first
+// time one is called by name. wasm-builtins.json still lists the module's
+// own builtins only.
+const flat = flatFunctions(packageMetadata, metadata.builtins)
+  .filter((fn) => !builtins.some(({ name }) => name === fn.name))
+  .map((fn) => {
+    metadataByName.set(fn.name, {
+      ...fn,
+      category: fn.flatOf,
+      parameters: fn.signature.slice(fn.signature.indexOf("(") + 1, fn.signature.lastIndexOf(")"))
+        .split(",").map((part) => part.trim()).filter(Boolean)
+        .map((part) => part.replace(/\s*=.*$/, "?")),
+    });
+    const { kind, minimum, maximum } = fn.arity;
+    const arity = kind === "exact" ? `Exact(${minimum})`
+      : kind === "range" ? `Range(${minimum}, ${maximum})` : `AtLeast(${minimum})`;
+    return { name: fn.name, arity };
+  });
+const exported = [...builtins, ...flat].sort((left, right) => left.name.localeCompare(right.name));
+
 const names = new Set();
-for (const builtin of builtins) {
+for (const builtin of exported) {
   if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(builtin.name)) {
     throw new Error(`WASM builtin '${builtin.name}' is not exportable as a JavaScript name`);
   }
@@ -91,7 +118,7 @@ const sessionDts = [
 ];
 const javascriptName = name => name.replace(/_([a-z0-9])/g, (_, character) => character.toUpperCase());
 
-for (const { name, arity } of builtins) {
+for (const { name, arity } of exported) {
   const local = reserved.has(name) ? `builtin_${name}` : name;
   js.push(`const ${local} = (...args) => call(${JSON.stringify(name)}, ...args);`);
   dts.push(`declare const ${local}: BioBuiltin;`);
@@ -116,7 +143,12 @@ js.push(
   "",
   `export const WASM_BUILTIN_NAMES = Object.freeze(${JSON.stringify(builtins.map(({ name }) => name))});`,
 );
+js.push(
+  `export const PACKAGE_FUNCTION_NAMES = Object.freeze(${JSON.stringify(flat.map(({ name }) => name))});`,
+);
 dts.push("", "export const WASM_BUILTIN_NAMES: readonly string[];");
+dts.push("/** Functions of the bundled packages called by their plain names (ncbi_gene). */");
+dts.push("export const PACKAGE_FUNCTION_NAMES: readonly string[];");
 sessionDts.push("}");
 
 writeFileSync(path.join(packageRoot, "generated-builtins.js"), `${js.join("\n")}\n`);
