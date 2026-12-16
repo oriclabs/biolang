@@ -135,6 +135,7 @@ pub mod notify;
 pub mod options;
 #[cfg(feature = "native")]
 pub mod package;
+pub mod package_bundle;
 #[cfg(feature = "native")]
 pub mod parquet;
 #[cfg(feature = "native")]

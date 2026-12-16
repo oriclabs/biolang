@@ -268,3 +268,108 @@ fn a_path_that_climbs_out_of_the_package_is_not_its_own() {
     .unwrap_err();
     assert_eq!(error.kind, bl_core::error::ErrorKind::PermissionDenied);
 }
+
+fn run_in(
+    interpreter: &mut bl_runtime::interpreter::Interpreter,
+    source: &str,
+) -> Result<Value, bl_core::error::BioLangError> {
+    let tokens = bl_lexer::Lexer::new(source).tokenize().unwrap();
+    let parsed = bl_parser::Parser::new(tokens).parse().unwrap();
+    interpreter.run(&parsed.program)
+}
+
+fn bundle(name: &str, capabilities: &str, modules: &[(&str, &str)]) -> String {
+    let modules: serde_json::Map<String, serde_json::Value> = modules
+        .iter()
+        .map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string())))
+        .collect();
+    let mut value = serde_json::json!({
+        "schema": 1, "name": name, "version": "0.1.0", "modules": modules
+    });
+    if !capabilities.is_empty() {
+        value["capabilities"] = serde_json::from_str(capabilities).unwrap();
+    }
+    value.to_string()
+}
+
+#[test]
+fn a_registered_bundle_is_imported_by_name_and_limited() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = data_file(dir.path());
+    let mut interp = bl_runtime::interpreter::Interpreter::new();
+    let name = interp
+        .register_package(&bundle(
+            "pgx",
+            "[]",
+            &[
+                ("pgx", "import \"pgx/src/alleles\" as a\nfn star() { a.star() }\nfn peek(p) { read_text(p) }\n"),
+                ("pgx/src/alleles", "fn star() { \"*1/*2\" }\n"),
+            ],
+        ))
+        .unwrap();
+    assert_eq!(name, "pgx");
+    assert_eq!(
+        run_in(&mut interp, "import \"pgx\" as p\np.star()\n").unwrap(),
+        Value::Str("*1/*2".into())
+    );
+    let error = run_in(
+        &mut interp,
+        &format!("import \"pgx\" as p\np.peek(\"{file}\")\n"),
+    )
+    .unwrap_err();
+    assert_eq!(error.kind, bl_core::error::ErrorKind::PermissionDenied);
+}
+
+#[test]
+fn registering_a_package_again_replaces_it() {
+    let mut interp = bl_runtime::interpreter::Interpreter::new();
+    interp
+        .register_package(&bundle("calc", "[]", &[("calc", "fn v() { 1 }\n")]))
+        .unwrap();
+    assert_eq!(
+        run_in(&mut interp, "import \"calc\" as c\nc.v()\n").unwrap(),
+        Value::Int(1)
+    );
+    interp
+        .register_package(&bundle("calc", "[]", &[("calc", "fn v() { 2 }\n")]))
+        .unwrap();
+    assert_eq!(
+        run_in(&mut interp, "import \"calc\" as c\nc.v()\n").unwrap(),
+        Value::Int(2)
+    );
+}
+
+#[test]
+fn a_bundle_that_is_not_well_formed_is_refused() {
+    let mut interp = bl_runtime::interpreter::Interpreter::new();
+    // A module outside the package's own keys.
+    let error = interp
+        .register_package(&bundle("calc", "", &[("calc", "1"), ("other", "2")]))
+        .unwrap_err();
+    assert!(error.contains("not inside the package"), "{error}");
+    // No entry module.
+    assert!(interp
+        .register_package(&bundle("calc", "", &[("calc/src/x", "1")]))
+        .unwrap_err()
+        .contains("no module"));
+    // A name that is not one.
+    assert!(interp
+        .register_package(&bundle("../x", "", &[("../x", "1")]))
+        .is_err());
+    // An unknown capability.
+    assert!(interp
+        .register_package(&bundle("calc", "[\"everything\"]", &[("calc", "1")]))
+        .unwrap_err()
+        .contains("'everything'"));
+    // A newer BioLang.
+    let newer =
+        r#"{"schema":1,"name":"calc","version":"1.0.0","biolang":">=99","modules":{"calc":"1"}}"#;
+    assert!(interp
+        .register_package(newer)
+        .unwrap_err()
+        .contains("needs BioLang"));
+    // A field the engine does not know (a misspelled "capabilities").
+    let misspelled =
+        r#"{"schema":1,"name":"calc","version":"1.0.0","capabilites":[],"modules":{"calc":"1"}}"#;
+    assert!(interp.register_package(misspelled).is_err());
+}

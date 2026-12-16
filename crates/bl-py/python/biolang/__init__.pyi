@@ -4,7 +4,7 @@
 # names (ncbi_gene) for compatibility; the documented form is apis.ncbi_gene (apis.py).
 # A result is Any where it depends on what was given.
 
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List, Optional, Union
 
 from ._native import Session as Session, Value as Value, version as version
 from ._values import (
@@ -29,6 +29,16 @@ def eval(source: str) -> Any:
 
 def call(function: str, /, *args: Any, **options: Any) -> Any:
     """Calls a builtin by name in the shared session."""
+
+class Package:
+    """A BioLang package's functions, as methods: ``bl.use("pgx").star(calls)``."""
+    def __getattr__(self, function: str) -> Callable[..., Any]: ...
+
+def use(name: str, session: Optional[Session] = None) -> Package:
+    """A BioLang package, its functions as methods: installed, bundled (``apis``) or registered."""
+
+def register_package(bundle: Union[str, Dict[str, Any]], session: Optional[Session] = None) -> str:
+    """Registers a package bundle (JSON text or a dict), so ``use`` and ``import`` find it by name."""
 
 def _package_call(package: str, function: str, required: int, *arguments: Any) -> Any:
     """Calls a function of a bundled package (bl.apis) in the shared session."""

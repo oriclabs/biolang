@@ -539,6 +539,44 @@ impl Interpreter {
         paths
     }
 
+    /// Register a package bundle (see [`crate::package_bundle`]): its modules
+    /// become importable by their keys, and its code runs within the
+    /// capabilities it declares. A package registered again replaces the
+    /// earlier one, and the next import loads the new code. Returns the
+    /// package's name.
+    pub fn register_package(&mut self, bundle: &str) -> std::result::Result<String, String> {
+        let (bundle, limit) = crate::package_bundle::read_bundle(bundle)?;
+        let name = bundle.name.clone();
+        let mine = |key: &str| key == name || key.starts_with(&format!("{name}/"));
+        // The earlier registration's modules, and what importing them made.
+        self.virtual_modules.retain(|key, _| !mine(key));
+        let stale: Vec<PathBuf> = self
+            .loaded_modules
+            .keys()
+            .filter(|path| {
+                bundle
+                    .modules
+                    .keys()
+                    .any(|key| **path == virtual_module_path(key))
+            })
+            .cloned()
+            .collect();
+        for path in stale {
+            self.loaded_modules.remove(&path);
+        }
+        self.virtual_limits.remove(&name);
+        if name == "apis" {
+            self.apis_autoload = None;
+        }
+        for (key, source) in bundle.modules {
+            self.virtual_modules.insert(key, source);
+        }
+        if let Some(limit) = limit {
+            self.virtual_limits.insert(name.clone(), limit);
+        }
+        Ok(name)
+    }
+
     /// Register an in-memory BioLang module. Registrations survive `reset`;
     /// evaluated exports and user variables do not.
     pub fn register_virtual_module(&mut self, path: &str, source: &str) {

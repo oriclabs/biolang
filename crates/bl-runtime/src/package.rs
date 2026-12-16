@@ -112,54 +112,7 @@ pub fn package_limit(
     })))
 }
 
-/// Whether `version` meets `requirement`: comparisons such as ">=1.10.0" or
-/// ">=1.10, <2", joined by commas; a bare version means at least that one.
-pub fn version_satisfies(version: &str, requirement: &str) -> Result<bool, String> {
-    let have = version_numbers(version);
-    for part in requirement
-        .split(',')
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-    {
-        let (op, rest) = ["^>=", ">=", "<=", "==", ">", "<", "=", "^"]
-            .iter()
-            .find_map(|op| part.strip_prefix(op).map(|rest| (*op, rest.trim())))
-            .unwrap_or((">=", part));
-        if rest.is_empty() || !rest.chars().all(|c| c.is_ascii_digit() || c == '.') {
-            return Err(format!(
-                "'{requirement}' is not a version requirement such as \">=1.10.0\""
-            ));
-        }
-        let want = version_numbers(rest);
-        let ok = match op {
-            ">=" | "^>=" => have >= want,
-            ">" => have > want,
-            "<=" => have <= want,
-            "<" => have < want,
-            "=" | "==" => have == want,
-            // ^1.10: at least 1.10 and below 2.
-            _ => have >= want && have.first() == want.first(),
-        };
-        if !ok {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
-/// "1.10.2" as three numbers; missing parts count as 0, and anything after a
-/// '-' or '+' is left out.
-fn version_numbers(version: &str) -> [u64; 3] {
-    let core = version.split(['-', '+']).next().unwrap_or("");
-    let mut parts = core
-        .split('.')
-        .map(|p| p.trim().parse::<u64>().unwrap_or(0));
-    [
-        parts.next().unwrap_or(0),
-        parts.next().unwrap_or(0),
-        parts.next().unwrap_or(0),
-    ]
-}
+pub use crate::package_bundle::version_satisfies;
 
 /// Initialize a new package in the given directory.
 pub fn init_package(dir: &Path, name: &str) -> Result<PathBuf, String> {

@@ -670,3 +670,44 @@ func TestReleaseAll(t *testing.T) {
 		t.Fatalf("released %d (%v)", n, err)
 	}
 }
+
+func TestPackages(t *testing.T) {
+	s, _ := openSession(t)
+	name, err := s.RegisterPackage(map[string]any{
+		"schema": 1, "name": "go_calc", "version": "0.1.0", "capabilities": []string{},
+		"modules": map[string]string{
+			"go_calc":       "import \"go_calc/src/h\" as h\nfn twice(x) { h.dbl(x) }\nfn peek(p) { read_text(p) }\n",
+			"go_calc/src/h": "fn dbl(x) { x * 2 }\n",
+		},
+	})
+	if err != nil || name != "go_calc" {
+		t.Fatalf("RegisterPackage: %q, %v", name, err)
+	}
+	calc, err := s.Use("go_calc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := calc.Call("twice", 21); err != nil || v != int64(42) {
+		t.Fatalf("twice(21) = %v, %v", v, err)
+	}
+	if names, err := calc.Functions(); err != nil || strings.Join(names, ",") != "twice,peek" && strings.Join(names, ",") != "peek,twice" {
+		t.Fatalf("Functions() = %v, %v", names, err)
+	}
+	var denied *Error
+	if _, err := calc.Call("peek", "biolang.go"); !errors.As(err, &denied) || denied.Kind != "PermissionDenied" {
+		t.Fatalf("peek: %v", err)
+	}
+	if _, err := s.RegisterPackage(`{"schema":1,"name":"go_calc","version":"0.2.0","modules":{"go_calc":"fn twice(x) { x * 3 }"}}`); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := calc.Call("twice", 2); err != nil || v != int64(6) {
+		t.Fatalf("after registering again, twice(2) = %v, %v", v, err)
+	}
+	var refused *Error
+	if _, err := s.RegisterPackage(`{"schema":1,"name":"go_new","version":"1","biolang":">=99","modules":{"go_new":"1"}}`); !errors.As(err, &refused) || refused.Kind != "PackageError" {
+		t.Fatalf("a bundle for a newer BioLang: %v", err)
+	}
+	if _, err := s.Use(`apis" as x`); err == nil {
+		t.Fatal("a bad package name was accepted")
+	}
+}

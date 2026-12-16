@@ -221,6 +221,7 @@ export const WASM_API_COVERAGE = Object.freeze({
   list_variables: "BioLangSession.variables",
   qc_metrics: "BioLangSession.qcMetrics",
   register_module: "BioLangSession.registerModule",
+  register_package: "BioLangSession.registerPackage",
   register_file: "BioLangSession.registerFile",
   unregister_file: "BioLangSession.unregisterFile",
   clear_files: "BioLangSession.clearFiles",
@@ -255,6 +256,8 @@ export class BioLangSession {
   // Closes what the host holds open for this session.
   #release;
   #builtins;
+  // Package name to the functions bound to private names (use()).
+  #packagesImported = new Map();
   #disposed;
   #callbacks;
   #callbackHandles;
@@ -828,6 +831,7 @@ export class BioLangSession {
 
   reset() {
     this.#call(() => this.#session.reset());
+    this.#packagesImported.clear();
     this.#builtins = null;
     this.#callbacks.clear();
     this.#callbackHandles = new WeakMap();
@@ -866,6 +870,74 @@ export class BioLangSession {
 
   registerModule(path, source) {
     this.#call(() => this.#session.register_module(path, source));
+  }
+
+  /**
+   * Register a package bundle: a whole package as JSON (text or an object)
+   * with its name, version, the BioLang it needs, the capabilities it
+   * declares and its modules' sources. `use(name)` and `import` then find
+   * it, and its code runs with only the capabilities it declares.
+   * Registering the same name again replaces it. Returns the name.
+   */
+  registerPackage(bundle) {
+    const text = typeof bundle === "string" ? bundle : JSON.stringify(bundle);
+    let name;
+    try {
+      name = this.#call(() => this.#session.register_package(text));
+    } catch (error) {
+      // The engine refuses a bundle with a message alone.
+      if (typeof error === "string") throw new BioLangError("PackageError", error);
+      if (error instanceof BioLangError && error.kind === null) {
+        throw new BioLangError("PackageError", error.message, error.hint, { cause: error });
+      }
+      throw error;
+    }
+    this.#packagesImported.delete(name);
+    return name;
+  }
+
+  /**
+   * A BioLang package, its functions as methods: `session.use("pgx").star(calls)`.
+   * A registered bundle, or `apis`. It is imported the first time one of
+   * its functions is called; `functions()` lists them.
+   */
+  use(name) {
+    if (typeof name !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(name)) {
+      throw new TypeError(`'${name}' is not a package name: lowercase letters, digits, '_' and '-', starting with a letter`);
+    }
+    const alias = `__bl_${name.replaceAll("-", "_")}`;
+    // The session calls plain names only, so each function is bound once to
+    // a private variable of its own: __bl_pgx__star.
+    const imported = () => {
+      if (!this.#packagesImported.has(name)) {
+        this.evalValue(`import "${name}" as ${alias}`);
+        this.#packagesImported.set(name, new Set());
+      }
+      return alias;
+    };
+    const bound = (fn) => {
+      imported();
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(fn)) throw new TypeError(`'${fn}' is not a function name`);
+      const functionsBound = this.#packagesImported.get(name);
+      const local = `${alias}__${fn}`;
+      if (!functionsBound.has(fn)) {
+        this.evalValue(`let ${local} = ${alias}.${fn}\nnil`);
+        functionsBound.add(fn);
+      }
+      return local;
+    };
+    const functions = () => {
+      const a = imported();
+      return this.evalValue(`${a} |> keys() |> filter(|k| type(${a}[k]) == "Function")`);
+    };
+    return new Proxy(Object.freeze({ name }), {
+      get: (target, property) => {
+        if (property === "name") return name;
+        if (property === "functions") return functions;
+        if (typeof property !== "string" || property === "then") return undefined;
+        return (...args) => this.callValue(bound(property), args);
+      },
+    });
   }
 
   /**

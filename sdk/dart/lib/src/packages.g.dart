@@ -18,16 +18,10 @@
 import 'session.dart';
 import 'values.dart';
 
-// The packages each session has imported under their private names.
-final _importedPackages = Expando<Set<String>>('BioLang packages imported');
-
-/// [session], once it has imported [package] as __bl_[package].
+/// [session], once it has imported [package] as __bl_[package]; the
+/// session keeps track, as it does for [Session.use].
 Session _withPackage(Session session, String package) {
-  final done = _importedPackages[session] ??= <String>{};
-  if (!done.contains(package)) {
-    session.eval('import "$package" as __bl_$package');
-    done.add(package);
-  }
+  session.use(package).load();
   return session;
 }
 

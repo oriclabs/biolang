@@ -81,6 +81,16 @@ char *bl_eval(uint64_t session, const char *source);
  * loads the package on first use); the import is the documented form. */
 char *bl_call(uint64_t session, const char *name, const char *arguments);
 
+/* Registers a package bundle, a package given whole as JSON:
+ *
+ *   {"schema": 1, "name": "pgx", "version": "0.3.0", "biolang": ">=1.10.0",
+ *    "capabilities": [], "modules": {"pgx": "<mod.bl>", "pgx/src/x": "..."}}
+ *
+ * The session then imports it by name (bl_eval(s, "import \"pgx\" as p")),
+ * and its code runs with only the capabilities it declares. Registering the
+ * same name again replaces the package. The result's value is its name. */
+char *bl_register_package(uint64_t session, const char *bundle);
+
 /* A session variable's value. */
 char *bl_get(uint64_t session, const char *name);
 

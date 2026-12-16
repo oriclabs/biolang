@@ -183,11 +183,69 @@ public sealed partial class Session : IDisposable
         {
             if (!_importedPackages.Contains(package))
             {
-                Returned(Eval($"import \"{package}\" as __bl_{package}"));
+                Returned(Eval($"import \"{package}\" as {Alias(package)}"));
                 _importedPackages.Add(package);
             }
         }
         return this;
+    }
+
+    private static string Alias(string package) => "__bl_" + package.Replace('-', '_');
+
+    internal JsonNode? CallPackage(string package, string function, JsonNode?[] arguments) =>
+        Returned(Imported(package).Call($"{Alias(package)}.{function}", arguments));
+
+    internal IReadOnlyList<string> PackageFunctions(string package)
+    {
+        var alias = Alias(package);
+        var value = Returned(Imported(package).Eval($"{alias} |> keys() |> filter(|k| type({alias}[k]) == \"Function\")"));
+        return value is JsonArray names ? [.. names.Select(n => n?.GetValue<string>() ?? "")] : [];
+    }
+
+    /// <summary>
+    /// A BioLang package by name: one installed with <c>bl install</c>, one in
+    /// <c>./packages</c>, a bundled one (<c>apis</c>), or one registered with
+    /// <see cref="RegisterPackage"/>. It is imported the first time one of its
+    /// functions is called.
+    /// </summary>
+    /// <exception cref="ArgumentException">When the name is not a package name.</exception>
+    public Package Use(string name)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(name, "^[a-z][a-z0-9_-]{0,63}$"))
+        {
+            throw new ArgumentException(
+                $"'{name}' is not a package name: lowercase letters, digits, '_' and '-', starting with a letter",
+                nameof(name));
+        }
+        return new Package(this, name);
+    }
+
+    /// <summary>
+    /// Registers a package bundle, a whole package as JSON: its name, version,
+    /// the BioLang it needs, the capabilities it declares and its modules'
+    /// sources. <see cref="Use"/> and <c>import</c> then find it by name, and
+    /// its code runs with only the capabilities it declares. Registering the
+    /// same name again replaces it. The value is the package's name; a bundle
+    /// that is not valid, or needs a newer BioLang, fails with kind
+    /// <c>PackageError</c>.
+    /// </summary>
+    public Result RegisterPackage(string bundle)
+    {
+        Result result;
+        try
+        {
+            result = Run(id => Native.RegisterPackage(id, bundle));
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return new(false, null, "", "PackageError", "this BioLang library is older than package bundles (1.10)");
+        }
+        if (result.Ok && result.Value?.GetValue<string>() is { } name)
+        {
+            // Registered again, the code is new: import it afresh.
+            lock (_importedPackages) _importedPackages.Remove(name);
+        }
+        return result;
     }
 
     // A method returns only the value, so what the call printed goes to the
@@ -839,4 +897,41 @@ internal static partial class Native
 {
     [LibraryImport(Library, EntryPoint = "bl_handle_release")]
     internal static partial int HandleRelease(ulong session, ulong handle);
+
+    // Not in a library older than 1.10: calling it then throws
+    // EntryPointNotFoundException, which RegisterPackage turns into a result.
+    [LibraryImport(Library, EntryPoint = "bl_register_package", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial IntPtr RegisterPackage(ulong session, string bundle);
+}
+
+/// <summary>
+/// A BioLang package in a session, from <see cref="Session.Use"/>: an
+/// installed package, a bundled one (<c>apis</c>) or a registered bundle.
+/// </summary>
+public sealed class Package
+{
+    private readonly Session _session;
+
+    internal Package(Session session, string name)
+    {
+        _session = session;
+        Name = name;
+    }
+
+    /// <summary>The package's name.</summary>
+    public string Name { get; }
+
+    /// <summary>
+    /// Calls one of the package's functions with wire values; the first call
+    /// imports the package.
+    /// </summary>
+    /// <exception cref="BioLangException">When the call fails.</exception>
+    public JsonNode? Call(string function, params JsonNode?[] arguments) =>
+        _session.CallPackage(Name, function, arguments);
+
+    /// <summary>The package's function names.</summary>
+    public IReadOnlyList<string> Functions() => _session.PackageFunctions(Name);
+
+    /// <inheritdoc/>
+    public override string ToString() => $"<BioLang package {Name}>";
 }

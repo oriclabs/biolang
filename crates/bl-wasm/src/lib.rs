@@ -1007,6 +1007,18 @@ impl WasmSession {
         register_module_in(&self.interpreter, path, source);
     }
 
+    /// Registers a package bundle (JSON): the session imports it by name,
+    /// and its code runs with only the capabilities it declares. Returns the
+    /// package's name; throws when the bundle is not a valid one or is for a
+    /// newer BioLang.
+    pub fn register_package(&self, bundle: &str) -> Result<String, JsValue> {
+        let mut slot = self.interpreter.borrow_mut();
+        let interpreter = slot.get_or_insert_with(browser_interpreter);
+        interpreter
+            .register_package(bundle)
+            .map_err(|message| JsValue::from_str(&message))
+    }
+
     pub fn list_variables(&self) -> String {
         list_variables_in(&self.interpreter)
     }

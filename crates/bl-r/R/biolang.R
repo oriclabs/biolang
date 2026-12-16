@@ -3,6 +3,7 @@
 # .bl_result() turns those into a value, R warnings, and a classed error.
 
 .bl_state <- new.env(parent = emptyenv())
+.bl_state$bundles <- list()
 
 # Before anything else reaches the Rust half: see prepare() in
 # src/rust/src/lib.rs. Without it, the package's first native call could
@@ -375,15 +376,129 @@ print.bl_builtins <- function(x, ...) {
   run
 }
 
-# The session, once it has imported the package as __bl_<package>.
+# The session, once it has imported the package as __bl_<package>. The
+# shared session, if it was reopened, gets the bundles registered into it
+# again first.
 .bl_package_session <- function(session, package) {
-  if (is.null(session)) session <- bl_default_session()
+  shared <- is.null(session)
+  if (shared) session <- bl_default_session()
   pointer <- .bl_pointer(session)
   if (!package %in% session$imported) {
-    .bl_result(session_eval(pointer, sprintf('import "%s" as __bl_%s', package, package)))
+    if (shared && !is.null(.bl_state$bundles[[package]])) {
+      .bl_result(session_register_package(pointer, .bl_state$bundles[[package]]))
+    }
+    .bl_result(session_eval(pointer, sprintf('import "%s" as %s', package, .bl_alias(package))))
     session$imported <- c(session$imported, package)
   }
   session
+}
+
+.bl_alias <- function(package) paste0("__bl_", gsub("-", "_", package, fixed = TRUE))
+
+.bl_check_package_name <- function(name) {
+  if (!is.character(name) || length(name) != 1 || is.na(name) ||
+      !grepl("^[a-z][a-z0-9_-]{0,63}$", name)) {
+    stop("a package name is lowercase letters, digits, '_' and '-', starting with a letter",
+      call. = FALSE)
+  }
+  name
+}
+
+#' Use a BioLang package from R
+#'
+#' A package's functions as R functions: `pgx <- bl_use("pgx")`, then
+#' `pgx$star_alleles(calls)`. The package is one installed with
+#' `bl install`, one in `./packages`, a bundled one (`apis`), or one
+#' registered with bl_register_package(). It is imported the first time one
+#' of its functions is called. Arguments go by place; named arguments are
+#' gathered into the record of options a function takes last.
+#' @param name The package's name.
+#' @param session A session from bl_session(); by default the shared one.
+#' @return The package (class `bl_use`); `$name` is one of its functions.
+#' @examples
+#' \dontrun{
+#' apis <- bl_use("apis")
+#' apis$ncbi_gene("TP53")             # needs the network
+#' }
+#' @export
+bl_use <- function(name, session = NULL) {
+  structure(list(), class = "bl_use", package = .bl_check_package_name(name), session = session)
+}
+
+#' A function of a package from bl_use(): `pgx$star_alleles`
+#' @param x A package from bl_use().
+#' @param name The function's name.
+#' @return A function that calls the package's function with R values.
+#' @export
+`$.bl_use` <- function(x, name) {
+  package <- attr(x, "package")
+  given <- attr(x, "session")
+  if (!name %in% .bl_use_functions(x)) {
+    stop(sprintf("the BioLang package '%s' has no function named '%s'", package, name), call. = FALSE)
+  }
+  call_name <- sprintf("%s.%s", .bl_alias(package), name)
+  function(...) {
+    arguments <- list(...)
+    named <- names(arguments)
+    if (!is.null(named) && any(named != "")) {
+      arguments <- c(unname(arguments[named == ""]), list(arguments[named != ""]))
+    }
+    session <- .bl_package_session(given, package)
+    .bl_result(session_call(session$pointer, call_name, arguments))
+  }
+}
+
+.bl_use_functions <- function(x) {
+  package <- attr(x, "package")
+  session <- .bl_package_session(attr(x, "session"), package)
+  alias <- .bl_alias(package)
+  unlist(.bl_result(session_eval(session$pointer,
+    sprintf('%s |> keys() |> filter(|k| type(%s[k]) == "Function")', alias, alias))))
+}
+
+#' Completes a package's `$` to its function names
+#' @param x A package from bl_use().
+#' @param pattern The text typed so far, as a regular expression.
+#' @return The function names that match.
+#' @export
+.DollarNames.bl_use <- function(x, pattern = "") {
+  grep(pattern, .bl_use_functions(x), value = TRUE)
+}
+
+#' Prints a package from bl_use()
+#' @param x A package from bl_use().
+#' @param ... Not used.
+#' @return `x`, invisibly.
+#' @export
+print.bl_use <- function(x, ...) {
+  cat(sprintf("<BioLang package %s>\n", attr(x, "package")))
+  invisible(x)
+}
+
+#' Register a package bundle
+#'
+#' A bundle is a whole package as JSON: its name, version, the BioLang it
+#' needs, the capabilities it declares, and its modules' sources. Once
+#' registered, bl_use() and `import` find it by name, and its code runs with
+#' only the capabilities it declares. Registering the same name again
+#' replaces it. The shared session keeps its bundles if it is reopened.
+#' @param bundle The bundle's JSON text, as one string or as lines.
+#' @param session A session from bl_session(); by default the shared one.
+#' @return The package's name.
+#' @examples
+#' bl_register_package('{"schema": 1, "name": "calc", "version": "0.1.0",
+#'   "capabilities": [], "modules": {"calc": "fn twice(x) { x * 2 }"}}')
+#' bl_use("calc")$twice(21)  # 42
+#' @export
+bl_register_package <- function(bundle, session = NULL) {
+  text <- paste(bundle, collapse = "\n")
+  shared <- is.null(session)
+  if (shared) session <- bl_default_session()
+  name <- .bl_result(session_register_package(.bl_pointer(session), text))
+  if (shared) .bl_state$bundles[[name]] <- text
+  # Registered again, the code is new: import it afresh.
+  session$imported <- setdiff(session$imported, name)
+  name
 }
 
 #' Completes `bl$apis$` to the package's function names

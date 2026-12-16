@@ -56,6 +56,19 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   package that declares `[]` reads no files, makes no requests and sees no
   API keys. It still imports its own modules and reads the files it ships.
   The `apis` package declares `net-read`, `net-write` and `env`.
+- Every SDK uses any BioLang package by name, as it already used `apis`:
+  `bl.use("pgx").star_alleles(calls)` in Python, `bl_use("pgx")$star_alleles`
+  in R, `session.use("pgx")` in JavaScript, React Native and Dart, and
+  `Use("pgx")` in Go and .NET. The package is imported on first use under a
+  private name, and lists its functions (`dir()`, `functions()`).
+- Hosts without a packages folder (the browser, phones, apps that ship their
+  packages) register a package whole: `registerPackage(bundle)`
+  (`register_package`, `bl_register_package`, `RegisterPackage`) takes JSON
+  with the package's name, version, the BioLang it needs, its capabilities
+  and its modules' sources. `import` and `use` then find it, and its code
+  runs within the capabilities it declares. Registering again replaces it.
+  The C interface has `bl_register_package`; an SDK given an older library
+  says so instead of failing to load.
 
 - `nb_fit(counts, design, {gene_dispersions: ...})` starts from given gene-wise
   estimates, such as DESeq2's, and still fits the curve and shrinks towards it.

@@ -32,6 +32,7 @@ export function loadNative() {
   const callRaw = fn('void *bl_call(uint64_t, const char *, const char *)');
   const getRaw = fn('void *bl_get(uint64_t, const char *)');
   const setRaw = fn('void *bl_set(uint64_t, const char *, const char *)');
+  const registerRaw = fn('void *bl_register_package(uint64_t, const char *)');
   const free = fn('void bl_string_free(void *)');
   const take = (pointer) => {
     const text = koffi.decode(pointer, 'char', -1);
@@ -53,6 +54,7 @@ export function loadNative() {
       callFunction: (s, name, args) => take(callRaw(id(s), name, args)),
       getVariable: (s, name) => take(getRaw(id(s), name)),
       setVariable: (s, name, value) => take(setRaw(id(s), name, value)),
+      registerPackage: (s, bundle) => take(registerRaw(id(s), bundle)),
       evaluateAsync: (s, source) => later(evalRaw, id(s), source),
       callFunctionAsync: (s, name, args) => later(callRaw, id(s), name, args),
       interrupt: (s) => interrupt(id(s)),

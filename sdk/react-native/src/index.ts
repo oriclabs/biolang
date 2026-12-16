@@ -10,6 +10,8 @@ export {
   INTERFACE_VERSION,
   type BioLangNative,
   type BioLangOptions,
+  type BioLangPackage,
+  type PackageBundle,
   type RunResult,
 } from './session';
 export type { BioLangBuiltins } from './builtins.g';

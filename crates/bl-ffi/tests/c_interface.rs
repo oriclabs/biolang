@@ -5,8 +5,8 @@ use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::Mutex;
 
 use biolang::{
-    bl_call, bl_eval, bl_get, bl_handle_release, bl_interface_version, bl_session_close,
-    bl_session_open, bl_session_set_output, bl_set, bl_string_free, bl_version,
+    bl_call, bl_eval, bl_get, bl_handle_release, bl_interface_version, bl_register_package,
+    bl_session_close, bl_session_open, bl_session_set_output, bl_set, bl_string_free, bl_version,
 };
 use serde_json::Value as Json;
 
@@ -354,4 +354,23 @@ fn a_callback_is_not_called_once_its_session_is_closed() {
         !late,
         "the callback was called after bl_session_close returned"
     );
+}
+
+#[test]
+fn a_registered_package_is_imported_by_name() {
+    let session = bl_session_open();
+    let bundle = serde_json::json!({
+        "schema": 1, "name": "calc", "version": "0.1.0", "capabilities": [],
+        "modules": {"calc": "fn twice(x) { x * 2 }\n"}
+    })
+    .to_string();
+    let registered = result(unsafe { bl_register_package(session, c(&bundle).as_ptr()) });
+    assert_eq!(registered["ok"], true, "{registered}");
+    assert_eq!(registered["value"], "calc");
+    let value = eval(session, "import \"calc\" as c\nc.twice(21)");
+    assert_eq!(value["value"], 42, "{value}");
+    let refused = result(unsafe { bl_register_package(session, c("{}").as_ptr()) });
+    assert_eq!(refused["ok"], false);
+    assert_eq!(refused["error"]["kind"], "PackageError", "{refused}");
+    bl_session_close(session);
 }

@@ -169,4 +169,30 @@ stopifnot(as.numeric(difftime(Sys.time(), started, units = "secs")) < 30)
 stopifnot(identical(bl_eval("1 + 1", session = s), 2L))
 bl_close(s)
 
+# Packages: any package by name, and bundles registered from R.
+s <- bl_session()
+name <- bl_register_package(c(
+  '{"schema": 1, "name": "r_calc", "version": "0.1.0", "capabilities": [],',
+  ' "modules": {"r_calc": "import \\"r_calc/src/h\\" as h\\nfn twice(x) { h.dbl(x) }\\nfn option(x, o) { o.k }\\nfn peek(p) { read_text(p) }",',
+  '             "r_calc/src/h": "fn dbl(x) { x * 2 }"}}'), session = s)
+stopifnot(identical(name, "r_calc"))
+calc <- bl_use("r_calc", session = s)
+stopifnot(identical(calc$twice(21), 42L))
+stopifnot(identical(calc$option(1, k = 5), 5L))
+stopifnot(identical(sort(.DollarNames(calc)), c("option", "peek", "twice")))
+expect_kind(calc$peek("biolang.R"), "PermissionDenied")
+stopifnot(inherits(tryCatch(calc$missing, error = function(e) e), "error"))
+bl_register_package('{"schema": 1, "name": "r_calc", "version": "0.2.0", "modules": {"r_calc": "fn twice(x) { x * 3 }"}}', session = s)
+stopifnot(identical(calc$twice(2), 6L))
+expect_kind(bl_register_package('{"schema": 1, "name": "r_new", "version": "1", "biolang": ">=99", "modules": {"r_new": "1"}}', session = s), "PackageError")
+stopifnot(inherits(tryCatch(bl_use('apis" as x'), error = function(e) e), "error"))
+bl_close(s)
+# The shared session keeps a registered bundle when it is reopened.
+bl_register_package('{"schema": 1, "name": "r_kept", "version": "1", "modules": {"r_kept": "fn v() { 3 }"}}')
+kept <- bl_use("r_kept")
+stopifnot(identical(kept$v(), 3L))
+bl_close(bl_default_session())
+stopifnot(identical(kept$v(), 3L))
+stopifnot("ncbi_gene" %in% .DollarNames(bl_use("apis")))
+
 cat("all R package checks passed\n")

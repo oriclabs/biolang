@@ -19,5 +19,5 @@ library;
 
 export 'src/builtins.g.dart' show SessionBuiltins;
 export 'src/packages.g.dart';
-export 'src/session.dart' show BioLang, Session;
+export 'src/session.dart' show BioLang, BioLangPackage, Session;
 export 'src/values.dart';
