@@ -85,6 +85,18 @@ export function versionProblems({ tag = null, root = repository } = {}) {
         fix: `head the section "## [${version}] - YYYY-MM-DD", with the release date`,
       });
     }
+    // A release without a registry key could install nothing from the
+    // registry: bl install would refuse every package.
+    const keys = read("crates/bl-runtime/src/registry-keys.txt")
+      .split(/\r?\n/)
+      .filter((line) => /^[0-9a-f]{16}\s+\S{43}=$/.test(line.trim()));
+    if (!keys.length) {
+      problems.push({
+        what: "crates/bl-runtime/src/registry-keys.txt has no registry signing key",
+        file: "crates/bl-runtime/src/registry-keys.txt",
+        fix: "run node scripts/registry/make-signing-key.mjs and commit the key it adds",
+      });
+    }
   }
   return problems;
 }

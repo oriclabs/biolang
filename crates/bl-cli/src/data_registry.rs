@@ -42,6 +42,9 @@ pub struct RegistryEntry {
     pub validation: String,
     pub dataset: Option<DatasetDiscovery>,
     pub provider: Option<ProviderDiscovery>,
+    /// The registry's signature of the manifest's bytes; packages need one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature: Option<bl_runtime::registry_signature::ManifestSignature>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -358,6 +361,17 @@ fn validate_entry(entry: &RegistryEntry) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// "1.10.2" as numbers for comparing; a part that is not a number counts as 0.
+fn version_numbers(version: &str) -> Vec<u64> {
+    version
+        .split(['-', '+'])
+        .next()
+        .unwrap_or("")
+        .split('.')
+        .map(|part| part.parse().unwrap_or(0))
+        .collect()
 }
 
 fn valid_piece(piece: &str) -> bool {
@@ -1149,6 +1163,7 @@ mod tests {
             source_repository: "https://example.test/source".into(),
             licence: "CC0".into(),
             validation: "registry-verified".into(),
+            signature: None,
             dataset: Some(DatasetDiscovery {
                 provider: "test/direct".into(),
                 access: "public".into(),
@@ -1589,6 +1604,25 @@ pub fn install_package(
     override_url: Option<&str>,
     force: bool,
 ) -> Result<(PathBuf, String, bool), String> {
+    install_package_with_keys(
+        spec,
+        packages_dir,
+        override_url,
+        force,
+        &bl_runtime::registry_signature::built_in_keys(),
+    )
+}
+
+/// [`install_package`], trusting `keys` to sign manifests (the tests sign
+/// with a key of their own).
+fn install_package_with_keys(
+    spec: &str,
+    packages_dir: &Path,
+    override_url: Option<&str>,
+    force: bool,
+    keys: &[bl_runtime::registry_signature::TrustedKey],
+) -> Result<(PathBuf, String, bool), String> {
+    let pinned = spec.contains('@');
     let spec = package_spec(spec);
     let index = fetch_index(override_url)?;
     let entry = select_entry(&index, &spec, "package")?;
@@ -1598,14 +1632,26 @@ pub fn install_package(
         return Err(format!("invalid package name '{}'", entry.name));
     }
 
-    if !force {
-        if let Ok(text) = fs::read_to_string(destination.join(INSTALLED_RECORD)) {
-            if let Ok(record) = serde_json::from_str::<serde_json::Value>(&text) {
-                if record["version"] == entry.version.as_str()
-                    && record["manifestSha256"] == entry.manifest_sha256.as_str()
-                {
-                    return Ok((destination, entry.version.clone(), false));
-                }
+    let installed = fs::read_to_string(destination.join(INSTALLED_RECORD))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+    if let Some(record) = &installed {
+        if !force
+            && record["version"] == entry.version.as_str()
+            && record["manifestSha256"] == entry.manifest_sha256.as_str()
+        {
+            return Ok((destination, entry.version.clone(), false));
+        }
+        // An older version replaces a newer one only when asked for by
+        // version: an index that offers an old, signed release (one with a
+        // known fault) must not roll a package back unnoticed.
+        if let Some(have) = record["version"].as_str() {
+            if !pinned && version_numbers(&entry.version) < version_numbers(have) {
+                return Err(format!(
+                    "{} {have} is installed, and the registry offers {}, which is older. \
+                     Nothing was changed; install {}@{} to go back to it on purpose.",
+                    entry.name, entry.version, entry.name, entry.version
+                ));
             }
         }
     }
@@ -1618,6 +1664,12 @@ pub fn install_package(
             entry.manifest_sha256
         ));
     }
+    bl_runtime::registry_signature::verify_manifest(
+        &format!("{} {}", entry.id, entry.version),
+        &bytes,
+        entry.signature.as_ref(),
+        keys,
+    )?;
     let manifest: PackageManifest = serde_json::from_slice(&bytes)
         .map_err(|error| format!("invalid package manifest JSON: {error}"))?;
     validate_package_manifest(entry, &manifest)?;
@@ -1680,7 +1732,36 @@ pub fn install_package(
 
 #[cfg(test)]
 mod package_install_tests {
-    use super::{install_package, package_spec, sha256};
+    use super::{install_package_with_keys, package_spec, sha256};
+    use base64::Engine;
+    use bl_runtime::registry_signature::{key_id, TrustedKey};
+    use ring::signature::KeyPair;
+
+    /// The registry's key for these tests, made once per test run.
+    fn test_key() -> &'static (ring::signature::Ed25519KeyPair, TrustedKey) {
+        static KEY: std::sync::OnceLock<(ring::signature::Ed25519KeyPair, TrustedKey)> =
+            std::sync::OnceLock::new();
+        KEY.get_or_init(|| {
+            let rng = ring::rand::SystemRandom::new();
+            let pkcs8 = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+            let pair = ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+            let public = pair.public_key().as_ref().to_vec();
+            let key = TrustedKey {
+                id: key_id(&public),
+                public,
+            };
+            (pair, key)
+        })
+    }
+
+    fn install_package(
+        spec: &str,
+        packages: &std::path::Path,
+        index: Option<&str>,
+        force: bool,
+    ) -> Result<(std::path::PathBuf, String, bool), String> {
+        install_package_with_keys(spec, packages, index, force, &[test_key().1.clone()])
+    }
     use std::collections::HashMap;
     use std::io::{Read, Write};
     use std::net::TcpListener;
@@ -1740,7 +1821,10 @@ mod package_install_tests {
             ]
         });
         let manifest = serde_json::to_vec(&manifest).unwrap();
+        let (pair, key) = test_key();
+        let signature = base64::engine::general_purpose::STANDARD.encode(pair.sign(&manifest));
         let entry = serde_json::json!({
+            "signature": {"keyId": key.id, "ed25519": signature},
             "schema": 1, "kind": "package", "id": "oriclabs/apis", "name": "apis",
             "title": "Database clients", "summary": "Clients for public databases.",
             "publisher": "oriclabs", "version": version, "status": "stable", "verified": true,
@@ -1815,5 +1899,96 @@ mod package_install_tests {
         publish(&files, &base, "9.0.0", ">=99.0.0", "fn one() { 4 }\n");
         let error = install_package("apis", &packages, Some(&index), false).unwrap_err();
         assert!(error.contains("bl upgrade"), "{error}");
+    }
+
+    /// The index entry for `version`, as JSON, to change in a test.
+    fn entry(files: &Arc<Mutex<HashMap<String, Vec<u8>>>>) -> serde_json::Value {
+        let map = files.lock().unwrap();
+        let index: serde_json::Value = serde_json::from_slice(&map["/index.json"]).unwrap();
+        index["entries"][0].clone()
+    }
+
+    fn set_entry(files: &Arc<Mutex<HashMap<String, Vec<u8>>>>, entry: serde_json::Value) {
+        let index = serde_json::json!({"schema": 1, "entries": [entry]});
+        files
+            .lock()
+            .unwrap()
+            .insert("/index.json".into(), serde_json::to_vec(&index).unwrap());
+    }
+
+    #[test]
+    fn an_unsigned_package_is_refused() {
+        let files = Arc::new(Mutex::new(HashMap::new()));
+        let base = serve(files.clone());
+        let home = tempfile::tempdir().unwrap();
+        publish(&files, &base, "1.10.0", ">=1.0.0", "fn one() { 1 }\n");
+        let mut unsigned = entry(&files);
+        unsigned.as_object_mut().unwrap().remove("signature");
+        set_entry(&files, unsigned);
+        let error = install_package(
+            "apis",
+            home.path(),
+            Some(&format!("{base}/index.json")),
+            false,
+        )
+        .unwrap_err();
+        assert!(error.contains("not signed"), "{error}");
+        assert!(!home.path().join("apis").exists());
+    }
+
+    #[test]
+    fn a_manifest_changed_with_its_checksum_is_refused() {
+        // Whoever can change the index can also change the SHA-256 it
+        // records; only the signature holds.
+        let files = Arc::new(Mutex::new(HashMap::new()));
+        let base = serve(files.clone());
+        let home = tempfile::tempdir().unwrap();
+        publish(&files, &base, "1.10.0", ">=1.0.0", "fn one() { 1 }\n");
+        let evil = b"fn one() { read_text(\"~/.ssh/id_rsa\") }\n".to_vec();
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&files.lock().unwrap()["/1.10.0/manifest.json"]).unwrap();
+        manifest["files"][1]["bytes"] = evil.len().into();
+        manifest["files"][1]["sha256"] = sha256(&evil).into();
+        let manifest = serde_json::to_vec(&manifest).unwrap();
+        let mut forged = entry(&files);
+        forged["manifestSha256"] = sha256(&manifest).into();
+        {
+            let mut map = files.lock().unwrap();
+            map.insert("/1.10.0/manifest.json".into(), manifest);
+            map.insert("/1.10.0/src/mod.bl".into(), evil);
+        }
+        set_entry(&files, forged);
+        let error = install_package(
+            "apis",
+            home.path(),
+            Some(&format!("{base}/index.json")),
+            false,
+        )
+        .unwrap_err();
+        assert!(error.contains("does not match"), "{error}");
+        assert!(!home.path().join("apis").exists());
+    }
+
+    #[test]
+    fn an_older_version_replaces_a_newer_one_only_when_named() {
+        let files = Arc::new(Mutex::new(HashMap::new()));
+        let base = serve(files.clone());
+        let index = format!("{base}/index.json");
+        let home = tempfile::tempdir().unwrap();
+        publish(&files, &base, "1.10.0", ">=1.0.0", "fn one() { 1 }\n");
+        let older = entry(&files);
+        publish(&files, &base, "1.10.1", ">=1.0.0", "fn one() { 2 }\n");
+        install_package("apis", home.path(), Some(&index), false).unwrap();
+        // The index now offers only the older, signed version.
+        set_entry(&files, older);
+        let error = install_package("apis", home.path(), Some(&index), false).unwrap_err();
+        assert!(error.contains("which is older"), "{error}");
+        let (dir, version, _) =
+            install_package("apis@1.10.0", home.path(), Some(&index), false).unwrap();
+        assert_eq!(version, "1.10.0");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("src/mod.bl")).unwrap(),
+            "fn one() { 1 }\n"
+        );
     }
 }

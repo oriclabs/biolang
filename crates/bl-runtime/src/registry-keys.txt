@@ -1,0 +1,6 @@
+# The keys that sign the BioLang Registry's package manifests, one per line:
+#   <key id> <Ed25519 public key, 32 bytes, base64>
+# The key id is the first 16 hex digits of the SHA-256 of the public key.
+# A new key is added here before a release signs with it, and an old one is
+# removed only after every release that trusted it is out of support.
+# scripts/registry/make-signing-key.mjs makes a pair and adds its line.

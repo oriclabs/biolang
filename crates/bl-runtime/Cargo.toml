@@ -29,7 +29,7 @@ apis = ["dep:bl-apis"]
 # Reading spreadsheets alone (the browser build); `excel` adds writing.
 excel-read = ["dep:calamine"]
 excel = ["excel-read", "dep:rust_xlsxwriter"]
-native = ["full-builtins", "files", "apis", "excel", "dep:bl-refs", "dep:zip", "dep:lzma-sys", "dep:glob", "dep:ureq", "dep:suppaftp", "dep:toml", "dep:dirs", "dep:rusqlite", "dep:parquet", "dep:pdf-extract", "dep:lz4_flex", "dep:ruzstd", "dep:resvg", "dep:svg2pdf"]
+native = ["full-builtins", "files", "apis", "excel", "dep:ring", "dep:bl-refs", "dep:zip", "dep:lzma-sys", "dep:glob", "dep:ureq", "dep:suppaftp", "dep:toml", "dep:dirs", "dep:rusqlite", "dep:parquet", "dep:pdf-extract", "dep:lz4_flex", "dep:ruzstd", "dep:resvg", "dep:svg2pdf"]
 gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
 bytecode = ["dep:bl-compiler", "dep:bl-jit"]
 jit = ["bytecode", "bl-jit/jit"]
@@ -55,6 +55,8 @@ roxmltree = "0.21"
 quick-xml = "0.42"
 regex = "1"
 ureq = { version = "2", optional = true }
+# Ed25519 checks of registry signatures (already built for HTTPS).
+ring = { version = "0.17", optional = true }
 flate2 = { version = "1", optional = true }
 # .h5ad and Cell Ranger .h5: a pure-Rust HDF5 reader, so the browser build has it too.
 hdf5-reader = "0.13"

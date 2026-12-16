@@ -44,6 +44,18 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   web answers whose fields may be absent, without a helper per field.
 - `bl install <name>` installs a package from the BioLang Registry, every
   file checked against its SHA-256 before the installed copy is replaced.
+  The registry signs each package's manifest (Ed25519), and BioLang checks
+  the signature with a key built into it, so a changed index, mirror or
+  manifest cannot install code: an unsigned or altered package is refused.
+  An older version does not replace a newer one unless asked for by version
+  (`bl install apis@1.10.0`).
+- A package's `biolang.toml` can say which BioLang it is for
+  (`biolang = ">=1.10.0"`) and what its code may do
+  (`capabilities = ["net-read", "env"]`). Its code then runs with only what
+  both the script and the package allow, wherever it is called from; a
+  package that declares `[]` reads no files, makes no requests and sees no
+  API keys. It still imports its own modules and reads the files it ships.
+  The `apis` package declares `net-read`, `net-write` and `env`.
 
 - `nb_fit(counts, design, {gene_dispersions: ...})` starts from given gene-wise
   estimates, such as DESeq2's, and still fits the curve and shrinks towards it.

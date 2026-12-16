@@ -15,17 +15,19 @@
 // The registry's own scripts then rebuild index.json, which records the
 // manifest's SHA-256, so a changed manifest is refused by every client.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
 // Options may come anywhere; `--needs` takes the next argument as its value.
 const positional = [];
 let needsOption = null;
+let unsigned = false;
 for (let i = 2; i < process.argv.length; i += 1) {
   const arg = process.argv[i];
   if (arg === "--needs") needsOption = process.argv[++i];
   else if (arg.startsWith("--needs=")) needsOption = arg.slice("--needs=".length);
+  else if (arg === "--unsigned") unsigned = true;
   else if (arg.startsWith("--")) {
     console.error(`unknown option ${arg}`);
     process.exit(2);
@@ -33,7 +35,7 @@ for (let i = 2; i < process.argv.length; i += 1) {
 }
 const [commit, outDir] = positional;
 if (!commit || !outDir || positional.length > 2 || (needsOption !== null && !/^\d+\.\d+\.\d+/.test(needsOption ?? ""))) {
-  console.error("usage: registry-manifest.mjs <commit> <out-dir> [--needs <biolang version>]");
+  console.error("usage: registry-manifest.mjs <commit> <out-dir> [--needs <biolang version>] [--unsigned]");
   process.exit(2);
 }
 
@@ -98,7 +100,26 @@ const entry = {
   validation: "Package tests offline; every client called live once a day (api-health)",
 };
 
+// The registry's signature over the manifest's bytes. The private key is
+// the release workflow's secret BIOLANG_REGISTRY_SIGNING_KEY (PKCS#8 PEM);
+// BioLang checks the signature with the public half it has built in
+// (crates/bl-runtime/src/registry-keys.txt). Without the key the script
+// stops, unless --unsigned asks for a manifest to try locally, which no
+// BioLang will install.
+const secret = process.env.BIOLANG_REGISTRY_SIGNING_KEY;
+if (secret) {
+  const privateKey = createPrivateKey(secret);
+  const raw = createPublicKey(privateKey).export({ format: "der", type: "spki" }).subarray(-32);
+  entry.signature = {
+    keyId: createHash("sha256").update(raw).digest("hex").slice(0, 16),
+    ed25519: sign(null, Buffer.from(manifestText), privateKey).toString("base64"),
+  };
+} else if (!unsigned) {
+  console.error("BIOLANG_REGISTRY_SIGNING_KEY is not set: no signature, so no BioLang would install this. Pass --unsigned for a local trial.");
+  process.exit(2);
+}
+
 fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, manifestName), manifestText);
 fs.writeFileSync(path.join(outDir, "oriclabs.apis.json"), `${JSON.stringify(entry, null, 2)}\n`);
-console.log(`apis ${version} at ${full.slice(0, 12)}: ${manifest.files.length} files, manifest ${entry.manifestSha256.slice(0, 12)}`);
+console.log(`apis ${version} at ${full.slice(0, 12)}: ${manifest.files.length} files, manifest ${entry.manifestSha256.slice(0, 12)}, ${entry.signature ? `signed with key ${entry.signature.keyId}` : "UNSIGNED"}`);

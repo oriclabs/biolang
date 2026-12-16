@@ -142,6 +142,8 @@ pub mod plugins;
 #[cfg(feature = "native")]
 pub mod references;
 #[cfg(feature = "native")]
+pub mod registry_signature;
+#[cfg(feature = "native")]
 pub mod sqlite;
 #[cfg(feature = "native")]
 pub mod transfer;
