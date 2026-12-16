@@ -701,7 +701,6 @@ fn smtp_command<S: std::io::Read + std::io::Write>(
     conn: &mut std::io::BufReader<S>,
     cmd: &str,
 ) -> Result<(String, Vec<String>)> {
-    use std::io::Write;
     let writer = conn.get_mut();
     writer
         .write_all(format!("{cmd}\r\n").as_bytes())

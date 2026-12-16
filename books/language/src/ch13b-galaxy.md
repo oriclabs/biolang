@@ -184,9 +184,15 @@ BioLang pipeline code via the `galaxy_to_bl` builtin. This is useful when
 migrating from Galaxy to a script-based workflow, or when you want to use a
 Galaxy workflow as a starting point for a BioLang pipeline.
 
-`galaxy_to_bl` takes a record that represents a Galaxy workflow and returns a
-string of BioLang code. The expected input format mirrors the structure of a
-Galaxy workflow export.
+`galaxy_to_bl` takes a Galaxy workflow and returns a string of BioLang code.
+The workflow can be a `.ga` file exported from Galaxy, given by its path or
+as the record `read_json` returns for it, or a record you write yourself:
+
+```biolang
+# From a workflow exported from Galaxy
+let bl_code = galaxy_to_bl("quality_control.ga")
+println(bl_code)
+```
 
 ```biolang
 # Construct a Galaxy workflow record
@@ -206,11 +212,16 @@ println(bl_code)
 ```
 
 The generated code is a `pipeline` block named after the workflow, with one
-stage per Galaxy step: `stage fast_qc -> { tool: ..., inputs: [...],
-outputs: [...] }`, named after the step in snake case. Each stage is a record
-of the step's tool, inputs and outputs, so the data flow between steps stays
-visible, and the code parses and runs as it is. You can write it
-directly to a file and use it as a starting point for further customization.
+stage per Galaxy step, inputs first. A stage is named after the step's label,
+else its name, else its tool, in snake case; a second step of the same name
+gets `_2`. An input step is a record whose `path` you fill in. A tool step is
+a record of the tool id, its version, its inputs (in a `.ga` file, which
+step's output feeds each input, such as `input_file: "reads_2.output"`), its
+outputs and settings, and `run`: a function calling `tool()` with the tool's
+BioContainers name (`fastqc`, `star` for Galaxy's `rna_star`), whose command
+line a TODO comment asks you to complete. The code parses and runs as it is
+(running it builds the records and calls no tool), but it is a starting point,
+not a pipeline that runs unmodified.
 
 ```biolang
 # Save the generated code
