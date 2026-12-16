@@ -60,6 +60,16 @@ pub fn key_id(public: &[u8]) -> String {
     digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
+/// Whether `signature` (base64) is `key`'s Ed25519 signature of `message`.
+pub fn ed25519_verifies(key: &TrustedKey, message: &[u8], signature: &str) -> bool {
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(signature.trim()) else {
+        return false;
+    };
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, &key.public)
+        .verify(message, &bytes)
+        .is_ok()
+}
+
 /// Check that `signature` is a valid signature of `manifest` by one of
 /// `keys`. The error says what is wrong in words a user can act on.
 pub fn verify_manifest(

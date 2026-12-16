@@ -97,6 +97,17 @@ export function versionProblems({ tag = null, root = repository } = {}) {
         fix: "run node scripts/registry/make-signing-key.mjs and commit the key it adds",
       });
     }
+    // Nor without a release key: bl update would refuse the next release.
+    const releaseKeys = read("crates/bl-cli/src/release-keys.txt")
+      .split(/\r?\n/)
+      .filter((line) => /^[0-9a-f]{16}\s+\S{43}=$/.test(line.trim()));
+    if (!releaseKeys.length) {
+      problems.push({
+        what: "crates/bl-cli/src/release-keys.txt has no release signing key",
+        file: "crates/bl-cli/src/release-keys.txt",
+        fix: "run node scripts/registry/make-signing-key.mjs --release and commit the key it adds",
+      });
+    }
   }
   return problems;
 }

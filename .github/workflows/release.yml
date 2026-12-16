@@ -179,7 +179,16 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+      # GitHub's build attestations: a signed record, in Sigstore's public
+      # log, that this workflow built each archive from this commit.
+      id-token: write
+      attestations: write
     steps:
+      # The signing script and the list of trusted release keys.
+      - uses: actions/checkout@v4
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
@@ -201,6 +210,23 @@ jobs:
             done | sort -k2 >> checksums.sha256
           cat checksums.sha256
 
+      # bl update installs a release only when checksums.sha256.sig is a
+      # signature by a key built into bl (crates/bl-cli/src/release-keys.txt).
+      - name: Sign checksums
+        env:
+          BIOLANG_RELEASE_SIGNING_KEY: ${{ secrets.BIOLANG_RELEASE_SIGNING_KEY }}
+        run: node scripts/release/sign-checksums.mjs checksums.sha256 "$GITHUB_REF_NAME"
+
+      # Anyone can check an archive with
+      #   gh attestation verify <archive> --repo oriclabs/biolang
+      - name: Attest the archives
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            artifacts/**/*.tar.gz
+            artifacts/**/*.zip
+            checksums.sha256
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -209,6 +235,7 @@ jobs:
             artifacts/**/*.tar.gz
             artifacts/**/*.zip
             checksums.sha256
+            checksums.sha256.sig
 
   # The Go module lives in sdk/go, so Go fetches its versions by tags with
   # that prefix. Tags pushed with this job's token start no workflows.
