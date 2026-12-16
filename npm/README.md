@@ -123,6 +123,13 @@ import {
 missing or stale wrapper. The current catalog is also available as
 `biolang/catalog`. `session.supports(name)` performs a runtime check.
 
+Running containers is not among them: `container_run`, `tool`, `tool_pull` and
+the other functions that start Docker, Podman, Singularity or Apptainer need a
+native SDK (the `bl` command line, Python, R, Go and the others). The
+BioContainers registry lookups (`biocontainers_search`, `biocontainers_info`,
+`biocontainers_versions`, `biocontainers_popular`) only send requests, and are
+here.
+
 The source frontend is gated separately with `npm run check:corpus`. It parses
 and transpiles every tracked `.bl` file, then asks JavaScript's parser to compile
 every generated program. The current tree passes all 626 files with no refused
@@ -366,7 +373,10 @@ bl.writeFasta([{ id: "s1", seq: "ACGT" }], "new.fa");
 ```
 
 A file that was there stays until the new one is complete. In a browser there is
-no disk to write to.
+no disk to write to: `write_csv` and the other writers say so, and the result
+can be kept as text instead, to hand to the page. The charts (`plot`,
+`histogram`, `volcano` and the others) return SVG, `json_stringify` gives JSON,
+`to_markdown` and `to_html` give a table, and `to_newick` a tree.
 
 The functions for public databases, such as NCBI, Ensembl and UniProt, send
 their requests through `curl`, which Windows 10 and later, macOS and most Linux
