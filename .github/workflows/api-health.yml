@@ -150,3 +150,39 @@ jobs:
       - name: Fail the run when a client failed twice in a row
         if: steps.twice.outputs.count != '0'
         run: exit 1
+
+  # Which clients work from a web page: a browser lets a page read another
+  # site's answer only where that site allows it (CORS). Compared with
+  # packages/apis/browser-access.json, the table the docs show; a change is
+  # reported here, and the table is updated by running the script with --write.
+  browser:
+    name: Clients from a web page
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.14.0
+      - name: Build the npm runtime
+        run: |
+          node scripts/build-wasm.mjs
+          node scripts/build-npm.mjs
+      - name: Install Chromium
+        run: |
+          npm install --prefix npm --no-save --no-audit --no-fund playwright@1.62.1
+          npx --prefix npm playwright install --with-deps chromium
+      - name: Call every client from a page
+        run: node scripts/api-health/browser.mjs --summary browser-access.md
+      - name: Show the report
+        if: always()
+        run: |
+          if [ -f browser-access.md ]; then cat browser-access.md >> "$GITHUB_STEP_SUMMARY"; fi

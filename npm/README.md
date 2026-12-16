@@ -345,6 +345,27 @@ const job = await run.wait();
 Remote execution is always explicit. The SDK never uploads data because a WASM
 capability is missing.
 
+## In a Web Worker
+
+On a page, run BioLang in a worker, so the page stays responsive, Stop works at
+once, and large files are read a piece at a time instead of loaded whole:
+
+```js
+import { BioLangWorker } from "biolang/worker";
+
+const bl = await BioLangWorker.create({ onOutput: (text) => log.append(text) });
+await bl.mountFile("reads.fastq.gz", input.files[0]);
+const count = await bl.evalValue(`fastq("reads.fastq.gz") |> count()`);
+stop.onclick = () => bl.cancel();
+```
+
+It has the session's methods, each returning a Promise (`await bl.gcContent(seq)`).
+`cancel()` starts a new worker with the same modules, packages and files, but not
+the variables. BioLang keeps to `memoryLimit` (512 MB on phones and tablets, 1.5 GB
+elsewhere; 0 for none): a step that needs more fails with a MemoryError, and
+running out starts a new worker rather than ending the tab. Files BioLang writes
+come back as Blobs: `bl.file("out.csv")`, or `onFile(path, blob)` as each closes.
+
 ## Node and browser files
 
 Node reads relative paths from `cwd`. Network access can be disabled:

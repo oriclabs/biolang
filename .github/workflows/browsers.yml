@@ -1,0 +1,43 @@
+# BioLang in the three browser engines: Chromium, Firefox and WebKit (close to
+# Safari). Every pull request tests Chromium (ci.yml); this runs all three each
+# night, for a release tag, and on demand.
+name: Browsers
+
+on:
+  schedule:
+    - cron: "30 5 * * *"
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    name: biolang/worker in Chromium, Firefox and WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.14.0
+      - name: Build the npm runtime
+        run: |
+          node scripts/build-wasm.mjs
+          node scripts/build-npm.mjs
+      - name: Install the browsers
+        run: |
+          npm install --prefix npm --no-save --no-audit --no-fund playwright@1.62.1
+          npx --prefix npm playwright install --with-deps chromium firefox webkit
+      - name: Test the worker in all three
+        run: node npm/tests-browser/worker.browser.mjs --all

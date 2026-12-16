@@ -39,6 +39,10 @@
       "node": "./pkg-node/bl_wasm.js",
       "default": "./pkg-web/bl_wasm.js"
     },
+    "./worker": {
+      "types": "./worker.d.ts",
+      "default": "./worker.js"
+    },
     "./dsl": {
       "types": "./dsl.d.ts",
       "default": "./dsl.js"
@@ -71,6 +75,10 @@
     "index.d.ts",
     "browser.js",
     "browser.d.ts",
+    "worker.js",
+    "worker.d.ts",
+    "worker-runtime.js",
+    "worker-wire.js",
     "version.js",
     "dsl.js",
     "dsl.d.ts",

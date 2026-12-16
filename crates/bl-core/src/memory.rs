@@ -12,6 +12,7 @@
 
 use std::alloc::{GlobalAlloc, System};
 use std::cell::Cell;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::error::{BioLangError, ErrorKind, Result};
 use crate::value::Value;
@@ -32,6 +33,54 @@ const GAP: std::time::Duration = std::time::Duration::from_millis(10);
 /// WebAssembly has no clock here, and looking is cheaper.
 #[cfg(target_arch = "wasm32")]
 const CALLS_PER_LOOK: u32 = 256;
+
+/// A limit a host sets on the memory the engine may hold, in bytes; 0 is
+/// none. A browser ends a tab long before WebAssembly's own 4 GB, and on
+/// phones well under 1 GB, without the allocator ever failing, so there the
+/// page says how much may be used ([`set_limit`]).
+static LIMIT: AtomicU64 = AtomicU64::new(0);
+
+/// Bytes held now, as counted by an allocator that calls [`note_taken`] and
+/// [`note_given`] (bl-wasm's does). Native builds do not count.
+static HELD: AtomicU64 = AtomicU64::new(0);
+
+/// Sets the most memory the engine may hold, or none. The checks here then
+/// fail with a MemoryError before it is reached, and an allocator that counts
+/// refuses to go past it ([`within_limit`]).
+pub fn set_limit(bytes: Option<u64>) {
+    LIMIT.store(bytes.unwrap_or(0), Ordering::Relaxed);
+}
+
+/// The limit set with [`set_limit`].
+pub fn limit() -> Option<u64> {
+    match LIMIT.load(Ordering::Relaxed) {
+        0 => None,
+        bytes => Some(bytes),
+    }
+}
+
+/// Bytes held now, where an allocator counts them.
+pub fn held() -> u64 {
+    HELD.load(Ordering::Relaxed)
+}
+
+/// For an allocator: `bytes` were given out.
+#[inline]
+pub fn note_taken(bytes: usize) {
+    HELD.fetch_add(bytes as u64, Ordering::Relaxed);
+}
+
+/// For an allocator: `bytes` came back.
+#[inline]
+pub fn note_given(bytes: usize) {
+    HELD.fetch_sub(bytes as u64, Ordering::Relaxed);
+}
+
+/// For an allocator: whether `bytes` more stay within the limit.
+#[inline]
+pub fn within_limit(bytes: usize) -> bool {
+    limit().is_none_or(|limit| held().saturating_add(bytes as u64) <= limit)
+}
 
 thread_local! {
     static COUNT: Cell<u32> = const { Cell::new(0) };
@@ -493,20 +542,38 @@ fn left() -> Option<u64> {
     }
 }
 
-/// Elsewhere (Windows, WebAssembly) asking for the memory is enough.
+/// On Windows asking for the memory is enough.
 #[cfg(not(any(
     target_os = "linux",
     target_os = "android",
     target_os = "macos",
-    target_os = "ios"
+    target_os = "ios",
+    target_arch = "wasm32"
 )))]
 fn left() -> Option<u64> {
     None
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "android",
+    target_os = "macos",
+    target_arch = "wasm32"
+)))]
 fn total() -> Option<u64> {
     None
+}
+
+/// In WebAssembly asking is enough too, unless the page set a limit: then
+/// what is left is the limit less what the allocator counts as held.
+#[cfg(target_arch = "wasm32")]
+fn left() -> Option<u64> {
+    limit().map(|limit| limit.saturating_sub(held()))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn total() -> Option<u64> {
+    limit()
 }
 
 #[cfg(test)]

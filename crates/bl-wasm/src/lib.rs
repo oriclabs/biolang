@@ -401,22 +401,68 @@ fn grow_ahead() {
 
 // SAFETY: every call goes to the system's allocator with what it was given,
 // and its answer comes back.
+// What it holds is counted for bl_core::memory, and past a limit the page set
+// (set_memory_limit) it gives nothing, as if the memory had run out.
 unsafe impl std::alloc::GlobalAlloc for Noting {
     unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
-        noted(std::alloc::System.alloc(layout))
+        if !bl_core::memory::within_limit(layout.size()) {
+            return noted(std::ptr::null_mut());
+        }
+        counted(noted(std::alloc::System.alloc(layout)), layout.size())
     }
 
     unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
-        noted(std::alloc::System.alloc_zeroed(layout))
+        if !bl_core::memory::within_limit(layout.size()) {
+            return noted(std::ptr::null_mut());
+        }
+        counted(
+            noted(std::alloc::System.alloc_zeroed(layout)),
+            layout.size(),
+        )
     }
 
     unsafe fn realloc(&self, memory: *mut u8, layout: std::alloc::Layout, size: usize) -> *mut u8 {
-        noted(std::alloc::System.realloc(memory, layout, size))
+        let more = size.saturating_sub(layout.size());
+        if more > 0 && !bl_core::memory::within_limit(more) {
+            return noted(std::ptr::null_mut());
+        }
+        let moved = noted(std::alloc::System.realloc(memory, layout, size));
+        if !moved.is_null() {
+            bl_core::memory::note_given(layout.size());
+            bl_core::memory::note_taken(size);
+        }
+        moved
     }
 
     unsafe fn dealloc(&self, memory: *mut u8, layout: std::alloc::Layout) {
+        bl_core::memory::note_given(layout.size());
         std::alloc::System.dealloc(memory, layout)
     }
+}
+
+fn counted(memory: *mut u8, bytes: usize) -> *mut u8 {
+    if !memory.is_null() {
+        bl_core::memory::note_taken(bytes);
+    }
+    memory
+}
+
+/// Sets the most memory the engine may hold, in bytes; 0 (or less) for no
+/// limit but WebAssembly's own. A browser ends a tab well before that,
+/// sooner on phones, and does not say why. With a limit, what would need
+/// more fails with a MemoryError a script can catch, and an allocation that
+/// would pass it stops the module as running out of memory does
+/// (memory_ran_out then says so), so the page can start a new one.
+#[wasm_bindgen]
+pub fn set_memory_limit(bytes: f64) {
+    let limit = (bytes.is_finite() && bytes >= 1.0).then_some(bytes as u64);
+    bl_core::memory::set_limit(limit);
+}
+
+/// The memory the engine holds now, in bytes.
+#[wasm_bindgen]
+pub fn memory_held() -> f64 {
+    bl_core::memory::held() as f64
 }
 
 /// Whether an allocation has failed: after a trap, whether that is why.
@@ -524,6 +570,26 @@ pub fn transpile_javascript(source: &str) -> String {
 #[wasm_bindgen]
 pub fn register_module(path: &str, source: &str) {
     INTERPRETER.with(|cell| register_module_in(cell, path, source));
+}
+
+/// Registers a package bundle (JSON) with the default interpreter; see
+/// `WasmSession.register_package`.
+///
+/// @deprecated Use `WasmSession.register_package` for isolated state.
+#[wasm_bindgen]
+pub fn register_package(bundle: &str) -> Result<String, JsValue> {
+    INTERPRETER.with(|cell| register_package_in(cell, bundle))
+}
+
+fn register_package_in(
+    cell: &RefCell<Option<Interpreter>>,
+    bundle: &str,
+) -> Result<String, JsValue> {
+    let mut slot = cell.borrow_mut();
+    let interpreter = slot.get_or_insert_with(browser_interpreter);
+    interpreter
+        .register_package(bundle)
+        .map_err(|message| JsValue::from_str(&message))
 }
 
 fn register_module_in(cell: &RefCell<Option<Interpreter>>, path: &str, source: &str) {
@@ -1012,11 +1078,7 @@ impl WasmSession {
     /// package's name; throws when the bundle is not a valid one or is for a
     /// newer BioLang.
     pub fn register_package(&self, bundle: &str) -> Result<String, JsValue> {
-        let mut slot = self.interpreter.borrow_mut();
-        let interpreter = slot.get_or_insert_with(browser_interpreter);
-        interpreter
-            .register_package(bundle)
-            .map_err(|message| JsValue::from_str(&message))
+        register_package_in(&self.interpreter, bundle)
     }
 
     pub fn list_variables(&self) -> String {
