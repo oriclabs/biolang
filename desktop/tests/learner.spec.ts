@@ -57,7 +57,12 @@ test("welcome example opens and runs a starter analysis", async ({ page }) => {
   await page.getByRole("button", { name: /Sequence QC/i }).click();
   await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 });
   await expect(page.locator(".output-pane")).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator(".output-pane")).toContainText(/Length|GC|running|succeeded|failed/i, { timeout: 20_000 });
+  // The values themselves: a run that prints "{seq_len(sequence)}" also succeeds.
+  const output = page.locator(".output-pane");
+  await expect(output).toContainText("Length: 23", { timeout: 20_000 });
+  await expect(output).toContainText("GC content: 0.522");
+  await expect(output).toContainText("CGATCGATCGCTAACGTACGCAT");
+  await expect(output).not.toContainText("{seq_len");
 });
 
 test("tutorial project opens the demo workspace on analysis.bl", async ({ page }) => {
