@@ -3008,7 +3008,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("cosmic_gene", "Returns COSMIC mutations in a gene as records {id, gene, cds, aa, primary_site, mutation_type, count}; needs the COSMIC_API_KEY environment variable."),
     ("datasets_gene", "Looks up a gene symbol in NCBI Datasets for a taxon (default human) and returns records {gene_id, symbol, description, taxname, chromosome, gene_type}."),
     ("discord", "Posts a message (Str, or a record with title, status, message and fields) to a Discord webhook given first or in DISCORD_WEBHOOK, retrying once on a non-2xx answer, and returns nil."),
-    ("email", "Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies."),
+    ("email", "Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies. Port 465 uses TLS from the start; any other port must offer STARTTLS, or email() fails before sending the password."),
     ("ensembl_gene", "Looks up an Ensembl gene ID (e.g. ENSG00000141510) and returns its symbol, description, species, biotype, chromosome, 1-based start and end, strand and canonical transcript."),
     ("ensembl_sequence", "Fetches the sequence of an Ensembl ID; type is genomic (default), cdna, cds or protein (cds and protein need a transcript ID), returned as {id, seq, molecule} with seq a Str."),
     ("ensembl_symbol", "Looks up a gene by species (e.g. homo_sapiens) and symbol in Ensembl and returns the same record as ensembl_gene, with 1-based start and end."),
