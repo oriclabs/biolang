@@ -5143,6 +5143,19 @@ export interface BioLangBuiltins {
    */
   pAdjust(pValues: unknown, method: unknown): BioJsValue;
   /**
+   * Installs the newest release of a package (e.g. apis) from the BioLang Registry into ~/.biolang/packages, or the release given (an older one rolls back), checking its signature and every file's SHA-256; returns package_version's record with changed. The next session imports it.
+   *
+   * BioLang: `package_update(name, version?) → Record{name, installed, builtin, used, path, changed}`
+   * @param version Optional.
+   */
+  packageUpdate(name: unknown, version?: unknown): BioJsValue;
+  /**
+   * Returns {name, installed, builtin, used, path}: the version in ~/.biolang/packages, the one built into this BioLang (apis only), and the one an import uses, which is the installed copy unless it is older.
+   *
+   * BioLang: `package_version(name) → Record{name, installed, builtin, used, path}`
+   */
+  packageVersion(name: unknown): BioJsValue;
+  /**
    * Returns the string padded on the left with the first character of pad_char up to width characters; a string already that long is returned unchanged.
    *
    * BioLang: `pad_left(str, width, pad_char) → Str`
@@ -10032,6 +10045,8 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["otTarget", "ot_target", 1, 1],
   ["outerJoin", "outer_join", 3, 3],
   ["pAdjust", "p_adjust", 2, 2],
+  ["packageUpdate", "package_update", 1, 2],
+  ["packageVersion", "package_version", 1, 1],
   ["padLeft", "pad_left", 3, 3],
   ["padRight", "pad_right", 3, 3],
   ["pairwiseTtest", "pairwise_ttest", 1, 2],

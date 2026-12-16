@@ -3551,6 +3551,8 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("aspera_download", "Downloads with the Aspera ascp client (e.g. era-fasp@fasp.sra.ebi.ac.uk:/vol1/...) into dest (default ~/.biolang/downloads), using an asperaweb key if found, and returns {path, protocol}."),
     ("bio_fetch", "Downloads a curated dataset by shortcut (e.g. hg38, gencode_human, clinvar, test_bam) to path or ~/.biolang/<category>/, reusing a cached copy, and returns its record; bio_fetch with list returns the bio_sources table."),
     ("bio_sources", "Returns a table (name, category, description) of the data shortcuts bio_fetch accepts, keeping only categories containing the given text (genome, annotation, variants, regions, ...)."),
+    ("package_update", "Installs the newest release of a package (e.g. apis) from the BioLang Registry into ~/.biolang/packages, or the release given (an older one rolls back), checking its signature and every file's SHA-256; returns package_version's record with changed. The next session imports it."),
+    ("package_version", "Returns {name, installed, builtin, used, path}: the version in ~/.biolang/packages, the one built into this BioLang (apis only), and the one an import uses, which is the installed copy unless it is older."),
     ("download", "Downloads a URL to path (default ~/.biolang/downloads/<filename>), streaming with progress on stderr, and returns {path, size, url} with size in bytes."),
     ("ftp_download", "Downloads a file over FTP (user:pass in the URL, else anonymous) to path (default ~/.biolang/downloads/<filename>) and returns {path, size, protocol}, size in bytes."),
     ("ftp_list", "Lists a directory on an FTP server (NLST, anonymous unless the URL has credentials) and returns records {name, path}."),
@@ -5206,6 +5208,8 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("ref_genome", "ref_genome(name, path?) → Record{path, name, description, cached}", "transfer"),
     ("bio_fetch", "bio_fetch(name, path?) → Record{path, name, category, description, cached}", "transfer"),
     ("bio_sources", "bio_sources(category?) → Table", "transfer"),
+    ("package_update", "package_update(name, version?) → Record{name, installed, builtin, used, path, changed}", "transfer"),
+    ("package_version", "package_version(name) → Record{name, installed, builtin, used, path}", "transfer"),
     // Plot
     (
         "layered_plot",

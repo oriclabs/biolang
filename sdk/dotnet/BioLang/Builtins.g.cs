@@ -8364,6 +8364,27 @@ public sealed partial class Session
     public JsonArray PAdjust(JsonNode? pValues, JsonNode? method) =>
         ReturnType.List("p_adjust", InvokeBuiltin("p_adjust", 2, [pValues, method]));
 
+    /// <summary>Installs the newest release of a package (e.g. apis) from the BioLang Registry into ~/.biolang/packages, or the release given (an older one rolls back), checking its signature and every file's SHA-256; returns package_version's record with changed. The next session imports it.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>package_update(name, version?) → Record{name, installed, builtin, used, path, changed}</c></para>
+    /// </remarks>
+    /// <param name="name">Required.</param>
+    /// <param name="version">Optional.</param>
+    /// <returns>Returns the BioLang Record (Record{name, installed, builtin, used, path, changed}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PackageUpdate(JsonNode? name, JsonNode? version = null) =>
+        ReturnType.Record("package_update", InvokeBuiltin("package_update", 1, [name, version]));
+
+    /// <summary>Returns {name, installed, builtin, used, path}: the version in ~/.biolang/packages, the one built into this BioLang (apis only), and the one an import uses, which is the installed copy unless it is older.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>package_version(name) → Record{name, installed, builtin, used, path}</c></para>
+    /// </remarks>
+    /// <param name="name">Required.</param>
+    /// <returns>Returns the BioLang Record (Record{name, installed, builtin, used, path}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PackageVersion(JsonNode? name) =>
+        ReturnType.Record("package_version", InvokeBuiltin("package_version", 1, [name]));
+
     /// <summary>Returns the string padded on the left with the first character of pad_char up to width characters; a string already that long is returned unchanged.</summary>
     /// <remarks>
     /// <para>BioLang: <c>pad_left(str, width, pad_char) → Str</c></para>

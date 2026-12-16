@@ -32,6 +32,8 @@ pub fn http_builtin_list() -> Vec<(&'static str, Arity)> {
         ("ref_genome", Arity::Range(1, 2)),
         ("bio_fetch", Arity::Range(1, 2)),
         ("bio_sources", Arity::Range(0, 1)),
+        ("package_update", Arity::Range(1, 2)),
+        ("package_version", Arity::Exact(1)),
     ]
 }
 
@@ -47,6 +49,8 @@ pub fn is_http_builtin(name: &str) -> bool {
             | "ref_genome"
             | "bio_fetch"
             | "bio_sources"
+            | "package_update"
+            | "package_version"
     )
 }
 
@@ -61,12 +65,107 @@ pub fn call_http_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "ref_genome" => builtin_ref_genome(args),
         "bio_fetch" => builtin_bio_fetch(args),
         "bio_sources" => builtin_bio_sources(args),
+        "package_update" => builtin_package_update(args),
+        "package_version" => builtin_package_version(args),
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
             format!("unknown http builtin '{name}'"),
             None,
         )),
     }
+}
+
+// ---------------------------------------------------------------------------
+// Packages from the BioLang Registry
+// ---------------------------------------------------------------------------
+
+/// package_update(name, version?): installs the newest release of a package
+/// from the BioLang Registry, or the release `version` (which may be older:
+/// that is how a release with a fault is rolled back), into
+/// ~/.biolang/packages, checking the manifest's signature and every file's
+/// SHA-256. Returns package_version's record with `changed`: false when that
+/// release was already installed. Scripts already running keep the copy they
+/// imported; the next session imports the new one.
+fn builtin_package_update(args: Vec<Value>) -> Result<Value> {
+    let name = require_str(&args[0], "package_update")?;
+    let spec = match args.get(1) {
+        None | Some(Value::Nil) => name.to_string(),
+        Some(Value::Str(version)) => {
+            if version.contains('@') {
+                return Err(BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!("package_update() version '{version}' should be a version number such as 1.10.1"),
+                    None,
+                ));
+            }
+            format!("{name}@{version}")
+        }
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "package_update() version must be Str or nil, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    };
+    if name.contains('@') {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!(
+                "package_update() takes the version apart: package_update(\"{}\", \"{}\")",
+                name.split('@').next().unwrap_or(name),
+                name.split('@').nth(1).unwrap_or("")
+            ),
+            None,
+        ));
+    }
+    let (_, _, changed) =
+        crate::registry::install_package(&spec, &crate::package::packages_dir(), None, false)
+            .map_err(|message| BioLangError::runtime(ErrorKind::IOError, message, None))?;
+    let mut record = package_version_record(name.rsplit('/').next().unwrap_or(name));
+    record.insert("changed".into(), Value::Bool(changed));
+    Ok(Value::Record(record.into()))
+}
+
+/// package_version(name): {name, installed, builtin, used, path}. `installed`
+/// is the version in ~/.biolang/packages (nil when there is none), `builtin`
+/// the version compiled into this BioLang (the `apis` package only), and
+/// `used` the one an import gets: the installed copy, unless it is older than
+/// the built-in one.
+fn builtin_package_version(args: Vec<Value>) -> Result<Value> {
+    let name = require_str(&args[0], "package_version")?;
+    Ok(Value::Record(package_version_record(name).into()))
+}
+
+fn package_version_record(name: &str) -> RecordMap {
+    let dir = crate::package::packages_dir().join(name);
+    let installed = crate::package::read_manifest(&dir)
+        .ok()
+        .map(|manifest| manifest.package.version);
+    let builtin = (name == "apis" && !crate::interpreter::APIS_VERSION.is_empty())
+        .then(|| crate::interpreter::APIS_VERSION.to_string());
+    let used = match (&installed, &builtin) {
+        (Some(have), Some(own))
+            if crate::interpreter::version_parts(have) < crate::interpreter::version_parts(own) =>
+        {
+            Some(own.clone())
+        }
+        (Some(have), _) => Some(have.clone()),
+        (None, own) => own.clone(),
+    };
+    let text = |value: Option<String>| value.map(Value::Str).unwrap_or(Value::Nil);
+    let mut record = RecordMap::new();
+    record.insert("name".into(), Value::Str(name.to_string()));
+    record.insert("installed".into(), text(installed.clone()));
+    record.insert("builtin".into(), text(builtin));
+    record.insert("used".into(), text(used));
+    record.insert(
+        "path".into(),
+        text(installed.map(|_| dir.display().to_string())),
+    );
+    record
 }
 
 fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
@@ -922,5 +1021,41 @@ mod tests {
         assert!(call("over", 250).is_err());
         assert!(!directory.path().join("over").join("c.txt").exists());
         assert!(call("exact", 300).is_ok());
+    }
+
+    #[test]
+    fn package_version_says_which_copy_an_import_uses() {
+        let get = |record: &RecordMap, key: &str| record.get(key).cloned().unwrap_or(Value::Nil);
+        let none = super::package_version_record("no_such_package_for_tests");
+        assert_eq!(get(&none, "installed"), Value::Nil);
+        assert_eq!(get(&none, "builtin"), Value::Nil);
+        assert_eq!(get(&none, "used"), Value::Nil);
+
+        // Whatever is installed on this machine, an import never uses a copy
+        // older than the one built in.
+        let apis = super::package_version_record("apis");
+        let builtin = crate::interpreter::APIS_VERSION;
+        assert_eq!(get(&apis, "builtin"), Value::Str(builtin.into()));
+        let Value::Str(used) = get(&apis, "used") else {
+            panic!("no version used: {apis:?}")
+        };
+        assert!(
+            crate::interpreter::version_parts(&used) >= crate::interpreter::version_parts(builtin)
+        );
+    }
+
+    #[test]
+    fn package_update_takes_the_version_apart() {
+        let error = super::builtin_package_update(vec![Value::Str("apis@1.0".into())])
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("package_update(\"apis\", \"1.0\")"),
+            "{error}"
+        );
+        let error = super::builtin_package_update(vec![Value::Str("apis".into()), Value::Int(1)])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("Str or nil"), "{error}");
     }
 }

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "counts": {
     "language": 31,
-    "builtin": 1328,
+    "builtin": 1330,
     "tutorial": 0,
     "example": 114
   },
@@ -10175,6 +10175,34 @@
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "p_adjust p_adjust(p_values, method) → list[float] stats adjusts a list of p-values for multiple testing with method bh (or fdr), by, bonferroni, holm, hochberg or hommel, keeping the original order."
+    },
+    {
+      "id": "builtin:package_update",
+      "kind": "builtin",
+      "title": "package_update",
+      "category": "transfer",
+      "collection": "Runtime builtins",
+      "summary": "Installs the newest release of a package (e.g. apis) from the BioLang Registry into ~/.biolang/packages, or the release given (an older one rolls back), checking its signature and every file's SHA-256; returns package_version's record with changed. The next session imports it.",
+      "body": "# package_update\n\nInstalls the newest release of a package (e.g. apis) from the BioLang Registry into ~/.biolang/packages, or the release given (an older one rolls back), checking its signature and every file's SHA-256; returns package_version's record with changed. The next session imports it.\n\n## Signature\n\n```biolang\npackage_update(name, version?) → Record{name, installed, builtin, used, path, changed}\n```\n\n**Returns:** `Record{name, installed, builtin, used, path, changed}`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "package_update(name, version?) → Record{name, installed, builtin, used, path, changed}",
+      "example": null,
+      "returnType": "Record{name, installed, builtin, used, path, changed}",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "package_update package_update(name, version?) → record{name, installed, builtin, used, path, changed} transfer installs the newest release of a package (e.g. apis) from the biolang registry into ~/.biolang/packages, or the release given (an older one rolls back), checking its signature and every file's sha-256; returns package_version's record with changed. the next session imports it."
+    },
+    {
+      "id": "builtin:package_version",
+      "kind": "builtin",
+      "title": "package_version",
+      "category": "transfer",
+      "collection": "Runtime builtins",
+      "summary": "Returns {name, installed, builtin, used, path}: the version in ~/.biolang/packages, the one built into this BioLang (apis only), and the one an import uses, which is the installed copy unless it is older.",
+      "body": "# package_version\n\nReturns {name, installed, builtin, used, path}: the version in ~/.biolang/packages, the one built into this BioLang (apis only), and the one an import uses, which is the installed copy unless it is older.\n\n## Signature\n\n```biolang\npackage_version(name) → Record{name, installed, builtin, used, path}\n```\n\n**Returns:** `Record{name, installed, builtin, used, path}`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "package_version(name) → Record{name, installed, builtin, used, path}",
+      "example": null,
+      "returnType": "Record{name, installed, builtin, used, path}",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "package_version package_version(name) → record{name, installed, builtin, used, path} transfer returns {name, installed, builtin, used, path}: the version in ~/.biolang/packages, the one built into this biolang (apis only), and the one an import uses, which is the installed copy unless it is older."
     },
     {
       "id": "builtin:pad_left",

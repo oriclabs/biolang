@@ -29,6 +29,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   checks every file against its SHA-256, and puts it where the CLI and
   every SDK find it first. An installed copy older than the one a newer
   BioLang carries is passed over, with a note.
+- From a script or an SDK the same install is `package_update("apis")`, or
+  `bl.apis.update()` in Python, `session.Apis.Update()` in .NET and
+  `bl$apis$update()` in R; the next session uses the new copy. Given a
+  version (`bl.apis.update("1.10.1")`) it installs that release, an older one
+  too, which is how an update with a fault is rolled back; a release older
+  than the one built in is still passed over.
+  `package_version("apis")` (`bl.apis.version()`) gives the version
+  installed, the one built in, and the one an import uses.
 - New builtins for writing clients, with the pacing, retries, disk cache
   and cached-answer fallback the clients always had: `api_get`, `api_post`,
   `api_url`, `api_key` and `api_check`, and `url_encode` and

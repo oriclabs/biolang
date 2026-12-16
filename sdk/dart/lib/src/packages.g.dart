@@ -828,4 +828,16 @@ class ApisPackage {
   /// Returns the BioLang List (List\[Record\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   List<Object?> uniprotSearch(Object? query, [Object? limit]) =>
       _list(_ready, '__bl_apis.uniprot_search', 1, [query, limit]);
+
+  /// Installs the newest release of the package apis from the BioLang Registry, or the release given (an older one rolls back to it), checking its signature and every file's SHA-256; the next session imports it. Returns package_version's record with changed.
+  ///
+  /// [version]: A release such as "1.10.1"; none for the newest. BioLang: `package_update("apis", version?)`.
+  Map<String, Object?> update([String? version]) => Map<String, Object?>.from(
+      _session.call('package_update', ['apis', if (version != null) version]) as Map);
+
+  /// The versions of the package apis: installed (in ~/.biolang/packages), builtin (in this BioLang) and used (the one an import gets).
+  ///
+  /// BioLang: `package_version("apis")`.
+  Map<String, Object?> version() => Map<String, Object?>.from(
+      _session.call('package_version', ['apis']) as Map);
 }

@@ -128,6 +128,14 @@ def _package_call(package: str, function: str, required: int, *arguments: Any) -
     return current.call(f"{alias}.{function}", *arguments[:count])
 
 
+def _package_admin(builtin: str, package: str, *arguments: Any) -> Any:
+    """package_update or package_version for a package, as the shared
+    session's own call: installing is not limited by what the package's own
+    code may do. A trailing ``None`` is left off."""
+    present = [argument for argument in arguments if argument is not None]
+    return session().call(builtin, package, *present)
+
+
 class Package:
     """A BioLang package's functions, as methods: ``bl.use("pgx").star(calls)``.
 

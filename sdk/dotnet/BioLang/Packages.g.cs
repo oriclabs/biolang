@@ -891,5 +891,16 @@ public sealed partial class Session
         /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
         public JsonArray UniprotSearch(JsonNode? query, JsonNode? limit = null) =>
             ReturnType.List("apis.uniprot_search", _session.Imported("apis").InvokeBuiltin("__bl_apis.uniprot_search", 1, [query, limit]));
+
+        /// <summary>Installs the newest release of the package apis from the BioLang Registry, or the release given (an older one rolls back to it), checking its signature and every file's SHA-256; the next session imports it. Returns package_version's record with changed.</summary>
+        /// <remarks>BioLang: <c>package_update("apis", version?)</c></remarks>
+        /// <param name="version">A release such as "1.10.1"; none for the newest.</param>
+        public JsonObject Update(string? version = null) =>
+            ReturnType.Record("package_update", _session.InvokeBuiltin("package_update", 1, ["apis", version]));
+
+        /// <summary>The versions of the package apis: installed (in ~/.biolang/packages), builtin (in this BioLang) and used (the one an import gets).</summary>
+        /// <remarks>BioLang: <c>package_version("apis")</c></remarks>
+        public JsonObject Version() =>
+            ReturnType.Record("package_version", _session.InvokeBuiltin("package_version", 1, ["apis"]));
     }
 }

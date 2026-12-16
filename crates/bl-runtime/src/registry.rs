@@ -44,7 +44,7 @@ pub struct RegistryEntry {
     pub provider: Option<ProviderDiscovery>,
     /// The registry's signature of the manifest's bytes; packages need one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signature: Option<bl_runtime::registry_signature::ManifestSignature>,
+    pub signature: Option<crate::registry_signature::ManifestSignature>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -1609,7 +1609,7 @@ pub fn install_package(
         packages_dir,
         override_url,
         force,
-        &bl_runtime::registry_signature::built_in_keys(),
+        &crate::registry_signature::built_in_keys(),
     )
 }
 
@@ -1620,7 +1620,7 @@ fn install_package_with_keys(
     packages_dir: &Path,
     override_url: Option<&str>,
     force: bool,
-    keys: &[bl_runtime::registry_signature::TrustedKey],
+    keys: &[crate::registry_signature::TrustedKey],
 ) -> Result<(PathBuf, String, bool), String> {
     let pinned = spec.contains('@');
     let spec = package_spec(spec);
@@ -1664,7 +1664,7 @@ fn install_package_with_keys(
             entry.manifest_sha256
         ));
     }
-    bl_runtime::registry_signature::verify_manifest(
+    crate::registry_signature::verify_manifest(
         &format!("{} {}", entry.id, entry.version),
         &bytes,
         entry.signature.as_ref(),
@@ -1733,8 +1733,8 @@ fn install_package_with_keys(
 #[cfg(test)]
 mod package_install_tests {
     use super::{install_package_with_keys, package_spec, sha256};
+    use crate::registry_signature::{key_id, TrustedKey};
     use base64::Engine;
-    use bl_runtime::registry_signature::{key_id, TrustedKey};
     use ring::signature::KeyPair;
 
     /// The registry's key for these tests, made once per test run.

@@ -21,6 +21,7 @@ static class Methods
         ["is_snp"] = (1, 1, (s, a) => Wire.From(s.IsSnp(a[0]))),
         ["len"] = (1, 1, (s, a) => Wire.From(s.Len(a[0]))),
         ["mean"] = (1, 1, (s, a) => Wire.From(s.Mean(a[0]))),
+        ["package_update"] = (1, 2, (s, a) => Wire.From(s.PackageUpdate(a[0], a.Length > 1 ? a[1] : null))),
         ["parse_alignment"] = (1, 2, (s, a) => Wire.From(s.ParseAlignment(a[0], a.Length > 1 ? a[1] : null))),
         ["parse_blast"] = (1, 2, (s, a) => Wire.From(s.ParseBlast(a[0], a.Length > 1 ? a[1] : null))),
         ["parse_genbank"] = (1, 1, (s, a) => Wire.From(s.ParseGenbank(a[0]))),

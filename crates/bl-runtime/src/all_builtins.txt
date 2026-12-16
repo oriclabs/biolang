@@ -702,6 +702,8 @@ ones
 ora
 outer_join
 p_adjust
+package_update
+package_version
 pad_left
 pad_right
 pairwise_ttest

@@ -8075,7 +8075,7 @@ pub(crate) fn apis_copy_is_older(key: &str, resolved: &std::path::Path) -> bool 
 
 /// "1.10.2" as numbers, for comparing versions; a part that is not a number
 /// counts as 0.
-fn version_parts(version: &str) -> Vec<u64> {
+pub(crate) fn version_parts(version: &str) -> Vec<u64> {
     version
         .split(['.', '-', '+'])
         .take(3)

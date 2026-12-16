@@ -34,6 +34,11 @@ var methodCases = map[string]methodCase{
 		1,
 		func(s *Session, a []any) (any, error) { return s.Mean(a[0]) },
 	},
+	"package_update": {
+		1,
+		2,
+		func(s *Session, a []any) (any, error) { return s.PackageUpdate(a[0], a[1:]...) },
+	},
 	"parse_alignment": {
 		1,
 		2,

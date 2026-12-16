@@ -142,6 +142,10 @@ pub mod parquet;
 pub mod plugins;
 #[cfg(feature = "native")]
 pub mod references;
+/// The BioLang Registry: datasets (`bl data`) and packages (`bl install`,
+/// `package_update`).
+#[cfg(feature = "native")]
+pub mod registry;
 #[cfg(feature = "native")]
 pub mod registry_signature;
 #[cfg(feature = "native")]
