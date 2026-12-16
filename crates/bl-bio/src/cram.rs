@@ -375,6 +375,21 @@ fn refuse_other_formats(path: &str, func: &str) -> Result<()> {
     )))
 }
 
+/// Each read of a CRAM, decoded a container at a time, given to `f`. No
+/// reference is given, so a CRAM whose reads need one to decode fails with
+/// the message saying so.
+pub(crate) fn each_read(
+    path: &str,
+    func: &'static str,
+    mut f: impl FnMut(&sam::alignment::RecordBuf),
+) -> Result<()> {
+    let mut reads = CramReads::open(path, func, &CramOptions::default())?;
+    while let Some(read) = reads.next_read()? {
+        f(&read);
+    }
+    Ok(())
+}
+
 /// A CRAM, or the part of it in `options.region`, as the table `read_bam`
 /// returns.
 pub fn read_cram(path: &str, options: &CramOptions) -> Result<Value> {
