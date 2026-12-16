@@ -4081,6 +4081,15 @@ func (s *Session) GeometricMean(x any) (float64, error) {
 	return asFloat("geometric_mean")(s.Call("geometric_mean", x))
 }
 
+// GetBuiltin calls the BioLang builtin get. Reads a value at a path such as "a.b.0" (or ["a", "b", 0] for keys with dots) inside records, maps and lists, and gives `default` (nil if not given) when a step is missing, lands on another kind of value, or the value is nil. It never fails on the data's shape, so it suits answers whose fields may be absent.
+//
+//	get(value, path, default?) → Any
+//
+// defaultArg is optional: pass one value or none.
+func (s *Session) GetBuiltin(value any, path any, defaultArg ...any) (any, error) {
+	return s.Call("get", append([]any{value, path}, defaultArg...)...)
+}
+
 // Gff calls the BioLang builtin gff. Streams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and "table" returns a Table.
 //
 //	gff(path, region_or_options?) → Stream|Table
@@ -8014,6 +8023,17 @@ func (s *Session) PlotGrid(plots any, options ...any) (any, error) {
 // Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) PlotSpec(table any, options ...any) (map[string]any, error) {
 	return asRecord("plot_spec")(s.Call("plot_spec", append([]any{table}, options...)...))
+}
+
+// Pluck calls the BioLang builtin pluck. Reads the same path from every item of a list, as get does, and returns the list of values, with `default` (nil if not given) where an item lacks it.
+//
+//	pluck(list, path, default?) → List
+//
+// defaultArg is optional: pass one value or none.
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Pluck(list any, path any, defaultArg ...any) ([]any, error) {
+	return asList("pluck")(s.Call("pluck", append([]any{list, path}, defaultArg...)...))
 }
 
 // Pnbinom calls the BioLang builtin pnbinom. pnbinom(k, size, prob): probability of at most k failures before size successes.

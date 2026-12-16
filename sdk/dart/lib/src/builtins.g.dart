@@ -3977,6 +3977,14 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Float as `double`; an Int result is widened. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   double geometricMean(Object? x) => _float(this, 'geometric_mean', 1, [x]);
 
+  /// Reads a value at a path such as "a.b.0" (or \["a", "b", 0\] for keys with dots) inside records, maps and lists, and gives \`default\` (nil if not given) when a step is missing, lands on another kind of value, or the value is nil. It never fails on the data's shape, so it suits answers whose fields may be absent.
+  ///
+  /// BioLang: `get(value, path, default?) → Any`
+  ///
+  /// - `defaultArg`: Optional.
+  Object? getBuiltin(Object? value, Object? path, [Object? defaultArg]) =>
+      _invoke(this, 'get', 2, [value, path, defaultArg]);
+
   /// Streams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and "table" returns a Table.
   ///
   /// BioLang: `gff(path, region_or_options?) → Stream|Table`
@@ -7636,6 +7644,16 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   Map<String, Object?> plotSpec(Object? table, [Object? options]) =>
       _record(this, 'plot_spec', 1, [table, options]);
+
+  /// Reads the same path from every item of a list, as get does, and returns the list of values, with \`default\` (nil if not given) where an item lacks it.
+  ///
+  /// BioLang: `pluck(list, path, default?) → List`
+  ///
+  /// - `defaultArg`: Optional.
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> pluck(Object? list, Object? path, [Object? defaultArg]) =>
+      _list(this, 'pluck', 2, [list, path, defaultArg]);
 
   /// pnbinom(k, size, prob): probability of at most k failures before size successes.
   ///

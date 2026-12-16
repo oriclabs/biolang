@@ -7530,6 +7530,25 @@
       "metadataQuality": "curated"
     },
     {
+      "name": "get",
+      "signature": "get(value, path, default?) → Any",
+      "category": "map",
+      "summary": "Reads a value at a path such as \"a.b.0\" (or [\"a\", \"b\", 0] for keys with dots) inside records, maps and lists, and gives `default` (nil if not given) when a step is missing, lands on another kind of value, or the value is nil. It never fails on the data's shape, so it suits answers whose fields may be absent.",
+      "parameters": [
+        "value",
+        "path",
+        "default?"
+      ],
+      "returnType": "Any",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
+      },
+      "metadataQuality": "curated"
+    },
+    {
       "name": "gff",
       "signature": "gff(path, region_or_options?) → Stream|Table",
       "category": "bio",
@@ -14727,6 +14746,25 @@
         "kind": "range",
         "minimum": 1,
         "maximum": 2
+      },
+      "metadataQuality": "curated"
+    },
+    {
+      "name": "pluck",
+      "signature": "pluck(list, path, default?) → List",
+      "category": "map",
+      "summary": "Reads the same path from every item of a list, as get does, and returns the list of values, with `default` (nil if not given) where an item lacks it.",
+      "parameters": [
+        "list",
+        "path",
+        "default?"
+      ],
+      "returnType": "List",
+      "example": null,
+      "arity": {
+        "kind": "range",
+        "minimum": 2,
+        "maximum": 3
       },
       "metadataQuality": "curated"
     },

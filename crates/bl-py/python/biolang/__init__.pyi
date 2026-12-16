@@ -2256,6 +2256,11 @@ def geometric_mean(x: Any, /, **named: Any) -> float:
 
     geometric_mean(x): the mean on the log scale, for ratios and growth. Values must be positive."""
 
+def get(value: Any, path: Any, default: Any = ..., /, **named: Any) -> Any:
+    """get(value, path, default?) → Any
+
+    Reads a value at a path such as "a.b.0" (or ["a", "b", 0] for keys with dots) inside records, maps and lists, and gives `default` (nil if not given) when a step is missing, lands on another kind of value, or the value is nil. It never fails on the data's shape, so it suits answers whose fields may be absent."""
+
 def gff(path: Any, region_or_options: Any = ..., /, **named: Any) -> Any:
     """gff(path, region_or_options?) → Stream|Table
 
@@ -4462,6 +4467,11 @@ def plot_spec(table: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]
     """plot_spec(table, {type, x, y, title, subtitle, caption, width, height, theme}?) → Record
 
     Builds a renderer-neutral biolang.plot.spec/v1 Record (kind, data, domains, labels, provenance) for a scatter or line chart of a Table without drawing it; pass it to render_plot or save_svg."""
+
+def pluck(list: Any, path: Any, default: Any = ..., /, **named: Any) -> List[Any]:
+    """pluck(list, path, default?) → List
+
+    Reads the same path from every item of a list, as get does, and returns the list of values, with `default` (nil if not given) where an item lacks it."""
 
 def pnbinom(k: Any, size: Any, prob: Any, /, **named: Any) -> float:
     """pnbinom(k, size, prob) → Float

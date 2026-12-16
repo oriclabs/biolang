@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "counts": {
     "language": 31,
-    "builtin": 1326,
+    "builtin": 1328,
     "tutorial": 0,
     "example": 114
   },
@@ -6229,6 +6229,20 @@
       "keywords": "geometric_mean geometric_mean(x) → float stats geometric_mean(x): the mean on the log scale, for ratios and growth. values must be positive."
     },
     {
+      "id": "builtin:get",
+      "kind": "builtin",
+      "title": "get",
+      "category": "map",
+      "collection": "Runtime builtins",
+      "summary": "Reads a value at a path such as \"a.b.0\" (or [\"a\", \"b\", 0] for keys with dots) inside records, maps and lists, and gives `default` (nil if not given) when a step is missing, lands on another kind of value, or the value is nil. It never fails on the data's shape, so it suits answers whose fields may be absent.",
+      "body": "# get\n\nReads a value at a path such as \"a.b.0\" (or [\"a\", \"b\", 0] for keys with dots) inside records, maps and lists, and gives `default` (nil if not given) when a step is missing, lands on another kind of value, or the value is nil. It never fails on the data's shape, so it suits answers whose fields may be absent.\n\n## Signature\n\n```biolang\nget(value, path, default?) → Any\n```\n\n**Returns:** `Any`\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "get(value, path, default?) → Any",
+      "example": null,
+      "returnType": "Any",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "get get(value, path, default?) → any map reads a value at a path such as \"a.b.0\" (or [\"a\", \"b\", 0] for keys with dots) inside records, maps and lists, and gives `default` (nil if not given) when a step is missing, lands on another kind of value, or the value is nil. it never fails on the data's shape, so it suits answers whose fields may be absent."
+    },
+    {
       "id": "builtin:gff",
       "kind": "builtin",
       "title": "gff",
@@ -11883,6 +11897,20 @@
       "returnType": "Record",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "plot_spec plot_spec(table, {type, x, y, title, subtitle, caption, width, height, theme}?) → record plot builds a renderer-neutral biolang.plot.spec/v1 record (kind, data, domains, labels, provenance) for a scatter or line chart of a table without drawing it; pass it to render_plot or save_svg."
+    },
+    {
+      "id": "builtin:pluck",
+      "kind": "builtin",
+      "title": "pluck",
+      "category": "map",
+      "collection": "Runtime builtins",
+      "summary": "Reads the same path from every item of a list, as get does, and returns the list of values, with `default` (nil if not given) where an item lacks it.",
+      "body": "# pluck\n\nReads the same path from every item of a list, as get does, and returns the list of values, with `default` (nil if not given) where an item lacks it.\n\n## Signature\n\n```biolang\npluck(list, path, default?) → List\n```\n\n**Returns:** `List`\n\n**Arity:** range, minimum 2, maximum 3",
+      "signature": "pluck(list, path, default?) → List",
+      "example": null,
+      "returnType": "List",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "pluck pluck(list, path, default?) → list map reads the same path from every item of a list, as get does, and returns the list of values, with `default` (nil if not given) where an item lacks it."
     },
     {
       "id": "builtin:pnbinom",

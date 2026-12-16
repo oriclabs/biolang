@@ -4637,6 +4637,17 @@ public sealed partial class Session
     public double GeometricMean(JsonNode? x) =>
         ReturnType.Float("geometric_mean", InvokeBuiltin("geometric_mean", 1, [x]));
 
+    /// <summary>Reads a value at a path such as "a.b.0" (or ["a", "b", 0] for keys with dots) inside records, maps and lists, and gives `default` (nil if not given) when a step is missing, lands on another kind of value, or the value is nil. It never fails on the data's shape, so it suits answers whose fields may be absent.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>get(value, path, default?) → Any</c></para>
+    /// </remarks>
+    /// <param name="value">Required.</param>
+    /// <param name="path">Required.</param>
+    /// <param name="defaultArg">Optional.</param>
+    /// <returns>The value (Any), in the wire format.</returns>
+    public JsonNode? GetBuiltin(JsonNode? value, JsonNode? path, JsonNode? defaultArg = null) =>
+        InvokeBuiltin("get", 2, [value, path, defaultArg]);
+
     /// <summary>Streams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and "table" returns a Table.</summary>
     /// <remarks>
     /// <para>BioLang: <c>gff(path, region_or_options?) → Stream|Table</c></para>
@@ -9087,6 +9098,18 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject PlotSpec(JsonNode? table, JsonNode? options = null) =>
         ReturnType.Record("plot_spec", InvokeBuiltin("plot_spec", 1, [table, options]));
+
+    /// <summary>Reads the same path from every item of a list, as get does, and returns the list of values, with `default` (nil if not given) where an item lacks it.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>pluck(list, path, default?) → List</c></para>
+    /// </remarks>
+    /// <param name="list">Required.</param>
+    /// <param name="path">Required.</param>
+    /// <param name="defaultArg">Optional.</param>
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Pluck(JsonNode? list, JsonNode? path, JsonNode? defaultArg = null) =>
+        ReturnType.List("pluck", InvokeBuiltin("pluck", 2, [list, path, defaultArg]));
 
     /// <summary>pnbinom(k, size, prob): probability of at most k failures before size successes.</summary>
     /// <remarks>

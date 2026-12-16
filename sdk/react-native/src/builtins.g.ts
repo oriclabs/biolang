@@ -2858,6 +2858,13 @@ export interface BioLangBuiltins {
    */
   geometricMean(x: unknown): BioJsValue;
   /**
+   * Reads a value at a path such as "a.b.0" (or ["a", "b", 0] for keys with dots) inside records, maps and lists, and gives `default` (nil if not given) when a step is missing, lands on another kind of value, or the value is nil. It never fails on the data's shape, so it suits answers whose fields may be absent.
+   *
+   * BioLang: `get(value, path, default?) → Any`
+   * @param defaultArg Optional.
+   */
+  get(value: unknown, path: unknown, defaultArg?: unknown): BioJsValue;
+  /**
    * Streams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and "table" returns a Table.
    *
    * BioLang: `gff(path, region_or_options?) → Stream|Table`
@@ -5605,6 +5612,13 @@ export interface BioLangBuiltins {
    * @param options Optional: a record of options, {type, x, y, title, subtitle, caption, width, height, theme}.
    */
   plotSpec(table: unknown, options?: unknown): BioJsValue;
+  /**
+   * Reads the same path from every item of a list, as get does, and returns the list of values, with `default` (nil if not given) where an item lacks it.
+   *
+   * BioLang: `pluck(list, path, default?) → List`
+   * @param defaultArg Optional.
+   */
+  pluck(list: unknown, path: unknown, defaultArg?: unknown): BioJsValue;
   /**
    * pnbinom(k, size, prob): probability of at most k failures before size successes.
    *
@@ -9708,6 +9722,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["geoSearch", "geo_search", 1, 2],
   ["geoSeries", "geo_series", 1, 1],
   ["geometricMean", "geometric_mean", 1, 1],
+  ["get", "get", 2, 3],
   ["gff", "gff", 1, 2],
   ["glimpse", "glimpse", 1, 1],
   ["glm", "glm", 2, 3],
@@ -10112,6 +10127,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["plot", "plot", 1, 2],
   ["plotGrid", "plot_grid", 1, 2],
   ["plotSpec", "plot_spec", 1, 2],
+  ["pluck", "pluck", 2, 3],
   ["pnbinom", "pnbinom", 3, 3],
   ["pnorm", "pnorm", 1, 3],
   ["pop", "pop", 1, 1],
