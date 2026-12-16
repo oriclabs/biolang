@@ -1515,7 +1515,7 @@ extension SessionBuiltins on Session {
   BlTable clump(Object? sumstats, [Object? pThreshold, Object? windowKb]) =>
       _table(this, 'clump', 1, [sumstats, pThreshold, windowKb]);
 
-  /// Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or \`order: "hierarchical"\` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same \`names\` option. \`colors: "rdylbu"\` takes pheatmap's red-yellow-blue colours; \`colors\` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; \`border: false\` leaves the cell borders off, or \`border\` gives their colour; with \`palette: "ggplot"\` the column annotations' groups take ggplot's colours in sorted order; \`row_labels_side: "right"\` and \`column_label_angle: 90\` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.
+  /// Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or \`order: "hierarchical"\` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same \`names\` option. \`colors: "rdylbu"\` takes pheatmap's red-yellow-blue colours; \`colors\` also takes heatmap()'s schemes (viridis, plasma, inferno, rdbu, blues, reds, greens; rdbu centred on zero when the values cross it); \`colors\` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; \`border: false\` leaves the cell borders off, or \`border\` gives their colour; with \`palette: "ggplot"\` the column annotations' groups take ggplot's colours in sorted order; \`row_labels_side: "right"\` and \`column_label_angle: 90\` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.
   ///
   /// BioLang: `clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil`
   ///
@@ -2336,7 +2336,7 @@ extension SessionBuiltins on Session {
   Object? deltaDeltaCt(Object? sampleDeltaCt, Object? controlDeltaCt) =>
       _invoke(this, 'delta_delta_ct', 2, [sampleDeltaCt, controlDeltaCt]);
 
-  /// Draws Gaussian kernel density curves (Silverman bandwidth unless \`bandwidth\` is given) for a List of numbers or each numeric column of a Table. Returns SVG text.
+  /// Draws Gaussian kernel density curves (Silverman bandwidth unless \`bandwidth\` is given) for a List of numbers or each numeric column of a Table, with a key naming the curves when there are several. Returns SVG text.
   ///
   /// BioLang: `density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil`
   ///
@@ -4436,15 +4436,15 @@ extension SessionBuiltins on Session {
   String hist(Object? values, [Object? bins]) =>
       _str(this, 'hist', 1, [values, bins]);
 
-  /// Histogram of a list of numbers, returned as SVG text.
+  /// Histogram of a list of numbers, returned as SVG text: \`bins\` (default 20, placed as ggplot2 places them; \`bin_rule: "span"\` splits the range evenly) or \`breaks\` (a count, a rule such as "sturges", or a List of edges), \`closed\` "left" or "right", and \`title\`, \`xlabel\`, \`ylabel\`, \`theme\`.
   ///
-  /// BioLang: `histogram(list, opts?) → Str (SVG)`
+  /// BioLang: `histogram(list, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}?) → Str (SVG)`
   ///
-  /// - `opts`: Optional.
+  /// - `options`: Optional: a record of options, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}.
   ///
   /// Returns the BioLang Str (Str (SVG)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  String histogram(Object? list, [Object? opts]) =>
-      _str(this, 'histogram', 1, [list, opts]);
+  String histogram(Object? list, [Object? options]) =>
+      _str(this, 'histogram', 1, [list, options]);
 
   /// Bins a List of numbers and returns the bin geometry: a bins Table with left, right, count, density and cumulative counts; \`breaks\` takes a count, explicit edges or sturges/fd/scott, and \`closed\` picks left- or right-closed bins.
   ///
@@ -6743,13 +6743,13 @@ extension SessionBuiltins on Session {
 
   /// Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().
   ///
-  /// BioLang: `normal_qq_plot(values, opts?) → Str (SVG)`
+  /// BioLang: `normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)`
   ///
-  /// - `opts`: Optional.
+  /// - `options`: Optional: a record of options, {title, width, height, format}.
   ///
   /// Returns the BioLang Str (Str (SVG)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  String normalQqPlot(Object? values, [Object? opts]) =>
-      _str(this, 'normal_qq_plot', 1, [values, opts]);
+  String normalQqPlot(Object? values, [Object? options]) =>
+      _str(this, 'normal_qq_plot', 1, [values, options]);
 
   /// Rescales a numeric list by method: zscore (mean 0, sample SD 1), minmax (0 to 1) or quantile (rank / (n - 1)).
   ///
@@ -6910,11 +6910,11 @@ extension SessionBuiltins on Session {
   /// BioLang: `once(fn) → Function`
   Object? once(Object? fn) => _invoke(this, 'once', 1, [fn]);
 
-  /// Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. Returns SVG text.
+  /// Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order, with the sample names below and a key of the mutation types; other types, or every type with \`palette\`, take palette colours. Returns SVG text.
   ///
-  /// BioLang: `oncoprint(table, {sample, gene, width, height, format}?) → Str (SVG) | Nil`
+  /// BioLang: `oncoprint(table, {sample, gene, title, theme, palette, width, height, format}?) → Str (SVG) | Nil`
   ///
-  /// - `options`: Optional: a record of options, {sample, gene, width, height, format}.
+  /// - `options`: Optional: a record of options, {sample, gene, title, theme, palette, width, height, format}.
   Object? oncoprint(Object? table, [Object? options]) =>
       _invoke(this, 'oncoprint', 1, [table, options]);
 
@@ -7464,9 +7464,9 @@ extension SessionBuiltins on Session {
 
   /// Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.
   ///
-  /// BioLang: `phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil`
+  /// BioLang: `phylo_tree(tree, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}?) → Str (SVG) | Nil`
   ///
-  /// - `options`: Optional: a record of options, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}.
+  /// - `options`: Optional: a record of options, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}.
   Object? phyloTree(Object? tree, [Object? options]) =>
       _invoke(this, 'phylo_tree', 1, [tree, options]);
 
@@ -10489,17 +10489,17 @@ extension SessionBuiltins on Session {
 
   /// Alias of \`normal_qq_plot\`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().
   ///
-  /// BioLang: `stats_normal_qq_plot(values, opts?) → Str (SVG)`
+  /// BioLang: `stats_normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)`
   ///
   /// ```biolang
   /// stats_normal_qq_plot(values)  # distinct from the genomic qq_plot()
   /// ```
   ///
-  /// - `opts`: Optional.
+  /// - `options`: Optional: a record of options, {title, width, height, format}.
   ///
   /// Returns the BioLang Str (Str (SVG)) as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  String statsNormalQqPlot(Object? values, [Object? opts]) =>
-      _str(this, 'stats_normal_qq_plot', 1, [values, opts]);
+  String statsNormalQqPlot(Object? values, [Object? options]) =>
+      _str(this, 'stats_normal_qq_plot', 1, [values, options]);
 
   /// Dense or sparse matrix audit and domain-aware normalisation alternatives.
   ///
@@ -12114,9 +12114,9 @@ extension SessionBuiltins on Session {
 
   /// Draws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format "spec" returns a Record with the frozen KDE geometry.
   ///
-  /// BioLang: `violin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil`
+  /// BioLang: `violin(data, {ylab, title, subtitle, caption, theme, palette, width, height, format}?) → Str (SVG) | Record | Nil`
   ///
-  /// - `options`: Optional: a record of options, {ylab, width, height, format}.
+  /// - `options`: Optional: a record of options, {ylab, title, subtitle, caption, theme, palette, width, height, format}.
   Object? violin(Object? data, [Object? options]) =>
       _invoke(this, 'violin', 1, [data, options]);
 

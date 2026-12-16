@@ -2370,13 +2370,13 @@
       "title": "clustered_heatmap",
       "category": "plot",
       "collection": "Runtime builtins",
-      "summary": "Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: \"hierarchical\"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: \"rdylbu\"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: \"ggplot\"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: \"right\"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format \"spec\" returns a Record.",
-      "body": "# clustered_heatmap\n\nDraws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: \"hierarchical\"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: \"rdylbu\"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: \"ggplot\"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: \"right\"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format \"spec\" returns a Record.\n\n## Signature\n\n```biolang\nclustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil\n```\n\n**Returns:** `Str (SVG) | Record | Nil`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: \"hierarchical\"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: \"rdylbu\"` takes pheatmap's red-yellow-blue colours; `colors` also takes heatmap()'s schemes (viridis, plasma, inferno, rdbu, blues, reds, greens; rdbu centred on zero when the values cross it); `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: \"ggplot\"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: \"right\"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format \"spec\" returns a Record.",
+      "body": "# clustered_heatmap\n\nDraws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: \"hierarchical\"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: \"rdylbu\"` takes pheatmap's red-yellow-blue colours; `colors` also takes heatmap()'s schemes (viridis, plasma, inferno, rdbu, blues, reds, greens; rdbu centred on zero when the values cross it); `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: \"ggplot\"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: \"right\"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format \"spec\" returns a Record.\n\n## Signature\n\n```biolang\nclustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil\n```\n\n**Returns:** `Str (SVG) | Record | Nil`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil",
       "example": null,
       "returnType": "Str (SVG) | Record | Nil",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "clustered_heatmap clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → str (svg) | record | nil plot draws a heatmap of a numeric table (rows labelled by a gene/feature/name column) or matrix, reordered by nearest-neighbour order or `order: \"hierarchical\"` with dendrograms. cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: \"rdylbu\"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: \"ggplot\"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: \"right\"` and `column_label_angle: 90` place the names as pheatmap does. returns svg text; format \"spec\" returns a record."
+      "keywords": "clustered_heatmap clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → str (svg) | record | nil plot draws a heatmap of a numeric table (rows labelled by a gene/feature/name column) or matrix, reordered by nearest-neighbour order or `order: \"hierarchical\"` with dendrograms. cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: \"rdylbu\"` takes pheatmap's red-yellow-blue colours; `colors` also takes heatmap()'s schemes (viridis, plasma, inferno, rdbu, blues, reds, greens; rdbu centred on zero when the values cross it); `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: \"ggplot\"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: \"right\"` and `column_label_angle: 90` place the names as pheatmap does. returns svg text; format \"spec\" returns a record."
     },
     {
       "id": "builtin:cmdscale",
@@ -3728,13 +3728,13 @@
       "title": "density",
       "category": "plot",
       "collection": "Runtime builtins",
-      "summary": "Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text.",
-      "body": "# density\n\nDraws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text.\n\n## Signature\n\n```biolang\ndensity(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil\n```\n\n**Returns:** `Str (SVG) | Nil`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table, with a key naming the curves when there are several. Returns SVG text.",
+      "body": "# density\n\nDraws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table, with a key naming the curves when there are several. Returns SVG text.\n\n## Signature\n\n```biolang\ndensity(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil\n```\n\n**Returns:** `Str (SVG) | Nil`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil",
       "example": null,
       "returnType": "Str (SVG) | Nil",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "density density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → str (svg) | nil plot draws gaussian kernel density curves (silverman bandwidth unless `bandwidth` is given) for a list of numbers or each numeric column of a table. returns svg text."
+      "keywords": "density density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → str (svg) | nil plot draws gaussian kernel density curves (silverman bandwidth unless `bandwidth` is given) for a list of numbers or each numeric column of a table, with a key naming the curves when there are several. returns svg text."
     },
     {
       "id": "builtin:density_plot",
@@ -6878,13 +6878,13 @@
       "title": "histogram",
       "category": "plot",
       "collection": "Runtime builtins",
-      "summary": "Histogram of a list of numbers, returned as SVG text.",
-      "body": "# histogram\n\nHistogram of a list of numbers, returned as SVG text.\n\n## Signature\n\n```biolang\nhistogram(list, opts?) → Str (SVG)\n```\n\n**Returns:** `Str (SVG)`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "histogram(list, opts?) → Str (SVG)",
+      "summary": "Histogram of a list of numbers, returned as SVG text: `bins` (default 20, placed as ggplot2 places them; `bin_rule: \"span\"` splits the range evenly) or `breaks` (a count, a rule such as \"sturges\", or a List of edges), `closed` \"left\" or \"right\", and `title`, `xlabel`, `ylabel`, `theme`.",
+      "body": "# histogram\n\nHistogram of a list of numbers, returned as SVG text: `bins` (default 20, placed as ggplot2 places them; `bin_rule: \"span\"` splits the range evenly) or `breaks` (a count, a rule such as \"sturges\", or a List of edges), `closed` \"left\" or \"right\", and `title`, `xlabel`, `ylabel`, `theme`.\n\n## Signature\n\n```biolang\nhistogram(list, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}?) → Str (SVG)\n```\n\n**Returns:** `Str (SVG)`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "histogram(list, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}?) → Str (SVG)",
       "example": null,
       "returnType": "Str (SVG)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "histogram histogram(list, opts?) → str (svg) plot histogram of a list of numbers, returned as svg text."
+      "keywords": "histogram histogram(list, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}?) → str (svg) plot histogram of a list of numbers, returned as svg text: `bins` (default 20, placed as ggplot2 places them; `bin_rule: \"span\"` splits the range evenly) or `breaks` (a count, a rule such as \"sturges\", or a list of edges), `closed` \"left\" or \"right\", and `title`, `xlabel`, `ylabel`, `theme`."
     },
     {
       "id": "builtin:histogram_data",
@@ -10533,12 +10533,12 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().",
-      "body": "# normal_qq_plot\n\nNormal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().\n\nAlso callable as `stats_normal_qq_plot`.\n\n## Signature\n\n```biolang\nnormal_qq_plot(values, opts?) → Str (SVG)\n```\n\n**Returns:** `Str (SVG)`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "normal_qq_plot(values, opts?) → Str (SVG)",
+      "body": "# normal_qq_plot\n\nNormal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().\n\nAlso callable as `stats_normal_qq_plot`.\n\n## Signature\n\n```biolang\nnormal_qq_plot(values, {title, width, height, format}?) → Str (SVG)\n```\n\n**Returns:** `Str (SVG)`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)",
       "example": null,
       "returnType": "Str (SVG)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "normal_qq_plot normal_qq_plot(values, opts?) → str (svg) plot normal-distribution q-q diagnostic, distinct from the genomic qq_plot()."
+      "keywords": "normal_qq_plot normal_qq_plot(values, {title, width, height, format}?) → str (svg) plot normal-distribution q-q diagnostic, distinct from the genomic qq_plot()."
     },
     {
       "id": "builtin:normalize",
@@ -10798,13 +10798,13 @@
       "title": "oncoprint",
       "category": "plot",
       "collection": "Runtime builtins",
-      "summary": "Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. Returns SVG text.",
-      "body": "# oncoprint\n\nDraws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. Returns SVG text.\n\n## Signature\n\n```biolang\noncoprint(table, {sample, gene, width, height, format}?) → Str (SVG) | Nil\n```\n\n**Returns:** `Str (SVG) | Nil`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "oncoprint(table, {sample, gene, width, height, format}?) → Str (SVG) | Nil",
+      "summary": "Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order, with the sample names below and a key of the mutation types; other types, or every type with `palette`, take palette colours. Returns SVG text.",
+      "body": "# oncoprint\n\nDraws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order, with the sample names below and a key of the mutation types; other types, or every type with `palette`, take palette colours. Returns SVG text.\n\n## Signature\n\n```biolang\noncoprint(table, {sample, gene, title, theme, palette, width, height, format}?) → Str (SVG) | Nil\n```\n\n**Returns:** `Str (SVG) | Nil`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "oncoprint(table, {sample, gene, title, theme, palette, width, height, format}?) → Str (SVG) | Nil",
       "example": null,
       "returnType": "Str (SVG) | Nil",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "oncoprint oncoprint(table, {sample, gene, width, height, format}?) → str (svg) | nil plot draws a gene-by-sample mutation grid from a table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. returns svg text."
+      "keywords": "oncoprint oncoprint(table, {sample, gene, title, theme, palette, width, height, format}?) → str (svg) | nil plot draws a gene-by-sample mutation grid from a table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order, with the sample names below and a key of the mutation types; other types, or every type with `palette`, take palette colours. returns svg text."
     },
     {
       "id": "builtin:ones",
@@ -11625,12 +11625,12 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.",
-      "body": "# phylo_tree\n\nDraws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.\n\n## Signature\n\n```biolang\nphylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil\n```\n\n**Returns:** `Str (SVG) | Nil`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil",
+      "body": "# phylo_tree\n\nDraws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.\n\n## Signature\n\n```biolang\nphylo_tree(tree, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}?) → Str (SVG) | Nil\n```\n\n**Returns:** `Str (SVG) | Nil`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "phylo_tree(tree, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}?) → Str (SVG) | Nil",
       "example": null,
       "returnType": "Str (SVG) | Nil",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "phylo_tree phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → str (svg) | nil plot draws a phylogenetic tree from a newick str, a tree table from nw_parse(), a list of them (side-by-side facets) or the node list neighbor_joining() returns. returns svg text."
+      "keywords": "phylo_tree phylo_tree(tree, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}?) → str (svg) | nil plot draws a phylogenetic tree from a newick str, a tree table from nw_parse(), a list of them (side-by-side facets) or the node list neighbor_joining() returns. returns svg text."
     },
     {
       "id": "builtin:phyper",
@@ -15923,12 +15923,12 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "Alias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().",
-      "body": "# stats_normal_qq_plot\n\nAlias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().\n\n## Signature\n\n```biolang\nstats_normal_qq_plot(values, opts?) → Str (SVG)\n```\n\n## Example\n\n```biolang\nstats_normal_qq_plot(values)  # distinct from the genomic qq_plot()\n```\n\n**Returns:** `Str (SVG)`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "stats_normal_qq_plot(values, opts?) → Str (SVG)",
+      "body": "# stats_normal_qq_plot\n\nAlias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().\n\n## Signature\n\n```biolang\nstats_normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)\n```\n\n## Example\n\n```biolang\nstats_normal_qq_plot(values)  # distinct from the genomic qq_plot()\n```\n\n**Returns:** `Str (SVG)`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "stats_normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)",
       "example": "stats_normal_qq_plot(values)  # distinct from the genomic qq_plot()",
       "returnType": "Str (SVG)",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "stats_normal_qq_plot stats_normal_qq_plot(values, opts?) → str (svg) plot alias of `normal_qq_plot`. normal-distribution q-q diagnostic, distinct from the genomic qq_plot()."
+      "keywords": "stats_normal_qq_plot stats_normal_qq_plot(values, {title, width, height, format}?) → str (svg) plot alias of `normal_qq_plot`. normal-distribution q-q diagnostic, distinct from the genomic qq_plot()."
     },
     {
       "id": "builtin:stats_normalization_guide",
@@ -18247,12 +18247,12 @@
       "category": "plot",
       "collection": "Runtime builtins",
       "summary": "Draws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format \"spec\" returns a Record with the frozen KDE geometry.",
-      "body": "# violin\n\nDraws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format \"spec\" returns a Record with the frozen KDE geometry.\n\n## Signature\n\n```biolang\nviolin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil\n```\n\n**Returns:** `Str (SVG) | Record | Nil`\n\n**Arity:** range, minimum 1, maximum 2",
-      "signature": "violin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil",
+      "body": "# violin\n\nDraws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format \"spec\" returns a Record with the frozen KDE geometry.\n\n## Signature\n\n```biolang\nviolin(data, {ylab, title, subtitle, caption, theme, palette, width, height, format}?) → Str (SVG) | Record | Nil\n```\n\n**Returns:** `Str (SVG) | Record | Nil`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "violin(data, {ylab, title, subtitle, caption, theme, palette, width, height, format}?) → Str (SVG) | Record | Nil",
       "example": null,
       "returnType": "Str (SVG) | Record | Nil",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "violin violin(data, {ylab, width, height, format}?) → str (svg) | record | nil plot draws gaussian kde violins for a list of numbers or each numeric column of a table (wide form). returns svg text; format \"spec\" returns a record with the frozen kde geometry."
+      "keywords": "violin violin(data, {ylab, title, subtitle, caption, theme, palette, width, height, format}?) → str (svg) | record | nil plot draws gaussian kde violins for a list of numbers or each numeric column of a table (wide form). returns svg text; format \"spec\" returns a record with the frozen kde geometry."
     },
     {
       "id": "builtin:violin_data",

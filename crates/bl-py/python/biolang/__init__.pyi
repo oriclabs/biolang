@@ -790,7 +790,7 @@ def clump(sumstats: Any, p_threshold: Any = ..., window_kb: Any = ..., /, **name
 def clustered_heatmap(data: Any, options: Any = ..., /, **named: Any) -> Any:
     """clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil
 
-    Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record."""
+    Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` also takes heatmap()'s schemes (viridis, plasma, inferno, rdbu, blues, reds, greens; rdbu centred on zero when the values cross it); `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record."""
 
 def cmdscale(distances: Any, k: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """cmdscale(distances, k = 2) → Record{points, eigenvalues, fit}
@@ -1288,7 +1288,7 @@ def delta_delta_ct(sample_delta_ct: Any, control_delta_ct: Any, /, **named: Any)
 def density(data: Any, options: Any = ..., /, **named: Any) -> Any:
     """density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil
 
-    Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text."""
+    Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table, with a key naming the curves when there are several. Returns SVG text."""
 
 def density_plot(values: Any, options: Any = ..., /, **named: Any) -> str:
     """density_plot(values, {bandwidth, title, width, height}?) → Str (SVG)
@@ -2508,10 +2508,10 @@ def hist(values: Any, bins: Any = ..., /, **named: Any) -> str:
 
         [1,2,2,3,3,3] |> hist()  # → ASCII histogram"""
 
-def histogram(list: Any, opts: Any = ..., /, **named: Any) -> str:
-    """histogram(list, opts?) → Str (SVG)
+def histogram(list: Any, options: Any = ..., /, **named: Any) -> str:
+    """histogram(list, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}?) → Str (SVG)
 
-    Histogram of a list of numbers, returned as SVG text."""
+    Histogram of a list of numbers, returned as SVG text: `bins` (default 20, placed as ggplot2 places them; `bin_rule: "span"` splits the range evenly) or `breaks` (a count, a rule such as "sturges", or a List of edges), `closed` "left" or "right", and `title`, `xlabel`, `ylabel`, `theme`."""
 
 def histogram_data(values: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """histogram_data(values, {bins, breaks, closed, right, include_lowest}?) → Record{schema, kind, method, closure, include_lowest, n_total, n_finite, n_included, bins, ...}
@@ -3910,8 +3910,8 @@ def normal_qq_data(values: Any, /, **named: Any) -> Dict[str, Any]:
 
     Computes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope."""
 
-def normal_qq_plot(values: Any, opts: Any = ..., /, **named: Any) -> str:
-    """normal_qq_plot(values, opts?) → Str (SVG)
+def normal_qq_plot(values: Any, options: Any = ..., /, **named: Any) -> str:
+    """normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)
 
     Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot()."""
 
@@ -4018,9 +4018,9 @@ def once(fn: Any, /, **named: Any) -> Any:
     A copy of a function that runs on its first call and returns that first result on every later call."""
 
 def oncoprint(table: Any, options: Any = ..., /, **named: Any) -> Any:
-    """oncoprint(table, {sample, gene, width, height, format}?) → Str (SVG) | Nil
+    """oncoprint(table, {sample, gene, title, theme, palette, width, height, format}?) → Str (SVG) | Nil
 
-    Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. Returns SVG text."""
+    Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order, with the sample names below and a key of the mutation types; other types, or every type with `palette`, take palette colours. Returns SVG text."""
 
 def ones(nrow: Any, ncol: Any, /, **named: Any) -> Any:
     """ones(nrow, ncol) → Matrix
@@ -4359,7 +4359,7 @@ def pgeom(k: Any, prob: Any, /, **named: Any) -> float:
     pgeom(k, prob): probability of at most k failures before the first success."""
 
 def phylo_tree(tree: Any, options: Any = ..., /, **named: Any) -> Any:
-    """phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil
+    """phylo_tree(tree, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}?) → Str (SVG) | Nil
 
     Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text."""
 
@@ -6106,8 +6106,8 @@ def stats_normal_diagram(values: Any = ..., options: Any = ..., /, **named: Any)
 
         stats_normal_diagram()  # → teaching curve with 1/2/3-SD regions"""
 
-def stats_normal_qq_plot(values: Any, opts: Any = ..., /, **named: Any) -> str:
-    """stats_normal_qq_plot(values, opts?) → Str (SVG)
+def stats_normal_qq_plot(values: Any, options: Any = ..., /, **named: Any) -> str:
+    """stats_normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)
 
     Alias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().
 
@@ -7120,7 +7120,7 @@ def verify_checksum(path: Any, expected: Any, /, **named: Any) -> bool:
     Hashes a file and returns true if it matches the expected hex digest, picking MD5, SHA-1, SHA-256 or SHA-512 from the digest length (case-insensitive)."""
 
 def violin(data: Any, options: Any = ..., /, **named: Any) -> Any:
-    """violin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil
+    """violin(data, {ylab, title, subtitle, caption, theme, palette, width, height, format}?) → Str (SVG) | Record | Nil
 
     Draws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format "spec" returns a Record with the frozen KDE geometry."""
 

@@ -1433,7 +1433,7 @@ func (s *Session) Clump(sumstats any, optional ...any) (Table, error) {
 	return asTable("clump")(s.Call("clump", append([]any{sumstats}, optional...)...))
 }
 
-// ClusteredHeatmap calls the BioLang builtin clustered_heatmap. Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.
+// ClusteredHeatmap calls the BioLang builtin clustered_heatmap. Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` also takes heatmap()'s schemes (viridis, plasma, inferno, rdbu, blues, reds, greens; rdbu centred on zero when the values cross it); `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.
 //
 //	clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil
 //
@@ -2331,7 +2331,7 @@ func (s *Session) DeltaDeltaCt(sampleDeltaCt any, controlDeltaCt any) (any, erro
 	return s.Call("delta_delta_ct", sampleDeltaCt, controlDeltaCt)
 }
 
-// Density calls the BioLang builtin density. Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text.
+// Density calls the BioLang builtin density. Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table, with a key naming the curves when there are several. Returns SVG text.
 //
 //	density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil
 //
@@ -4554,15 +4554,15 @@ func (s *Session) Hist(values any, bins ...any) (string, error) {
 	return asStr("hist")(s.Call("hist", append([]any{values}, bins...)...))
 }
 
-// Histogram calls the BioLang builtin histogram. Histogram of a list of numbers, returned as SVG text.
+// Histogram calls the BioLang builtin histogram. Histogram of a list of numbers, returned as SVG text: `bins` (default 20, placed as ggplot2 places them; `bin_rule: "span"` splits the range evenly) or `breaks` (a count, a rule such as "sturges", or a List of edges), `closed` "left" or "right", and `title`, `xlabel`, `ylabel`, `theme`.
 //
-//	histogram(list, opts?) → Str (SVG)
+//	histogram(list, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}?) → Str (SVG)
 //
-// opts is optional: pass one value or none.
+// options is optional (a record of options, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}): pass one value or none.
 //
 // Returns the BioLang Str (Str (SVG)) as string. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) Histogram(list any, opts ...any) (string, error) {
-	return asStr("histogram")(s.Call("histogram", append([]any{list}, opts...)...))
+func (s *Session) Histogram(list any, options ...any) (string, error) {
+	return asStr("histogram")(s.Call("histogram", append([]any{list}, options...)...))
 }
 
 // HistogramData calls the BioLang builtin histogram_data. Bins a List of numbers and returns the bin geometry: a bins Table with left, right, count, density and cumulative counts; `breaks` takes a count, explicit edges or sturges/fd/scott, and `closed` picks left- or right-closed bins.
@@ -7052,13 +7052,13 @@ func (s *Session) NormalQqData(values any) (map[string]any, error) {
 
 // NormalQqPlot calls the BioLang builtin normal_qq_plot. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().
 //
-//	normal_qq_plot(values, opts?) → Str (SVG)
+//	normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)
 //
-// opts is optional: pass one value or none.
+// options is optional (a record of options, {title, width, height, format}): pass one value or none.
 //
 // Returns the BioLang Str (Str (SVG)) as string. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) NormalQqPlot(values any, opts ...any) (string, error) {
-	return asStr("normal_qq_plot")(s.Call("normal_qq_plot", append([]any{values}, opts...)...))
+func (s *Session) NormalQqPlot(values any, options ...any) (string, error) {
+	return asStr("normal_qq_plot")(s.Call("normal_qq_plot", append([]any{values}, options...)...))
 }
 
 // Normalize calls the BioLang builtin normalize. Rescales a numeric list by method: zscore (mean 0, sample SD 1), minmax (0 to 1) or quantile (rank / (n - 1)).
@@ -7233,11 +7233,11 @@ func (s *Session) Once(fn any) (any, error) {
 	return s.Call("once", fn)
 }
 
-// Oncoprint calls the BioLang builtin oncoprint. Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. Returns SVG text.
+// Oncoprint calls the BioLang builtin oncoprint. Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order, with the sample names below and a key of the mutation types; other types, or every type with `palette`, take palette colours. Returns SVG text.
 //
-//	oncoprint(table, {sample, gene, width, height, format}?) → Str (SVG) | Nil
+//	oncoprint(table, {sample, gene, title, theme, palette, width, height, format}?) → Str (SVG) | Nil
 //
-// options is optional (a record of options, {sample, gene, width, height, format}): pass one value or none.
+// options is optional (a record of options, {sample, gene, title, theme, palette, width, height, format}): pass one value or none.
 func (s *Session) Oncoprint(table any, options ...any) (any, error) {
 	return s.Call("oncoprint", append([]any{table}, options...)...)
 }
@@ -7834,9 +7834,9 @@ func (s *Session) Pgeom(k any, prob any) (float64, error) {
 
 // PhyloTree calls the BioLang builtin phylo_tree. Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.
 //
-//	phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil
+//	phylo_tree(tree, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}?) → Str (SVG) | Nil
 //
-// options is optional (a record of options, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}): pass one value or none.
+// options is optional (a record of options, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}): pass one value or none.
 func (s *Session) PhyloTree(tree any, options ...any) (any, error) {
 	return s.Call("phylo_tree", append([]any{tree}, options...)...)
 }
@@ -11004,17 +11004,17 @@ func (s *Session) StatsNormalDiagram(optional ...any) (string, error) {
 
 // StatsNormalQqPlot calls the BioLang builtin stats_normal_qq_plot. Alias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().
 //
-//	stats_normal_qq_plot(values, opts?) → Str (SVG)
+//	stats_normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)
 //
 // Example, in BioLang:
 //
 //	stats_normal_qq_plot(values)  # distinct from the genomic qq_plot()
 //
-// opts is optional: pass one value or none.
+// options is optional (a record of options, {title, width, height, format}): pass one value or none.
 //
 // Returns the BioLang Str (Str (SVG)) as string. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) StatsNormalQqPlot(values any, opts ...any) (string, error) {
-	return asStr("stats_normal_qq_plot")(s.Call("stats_normal_qq_plot", append([]any{values}, opts...)...))
+func (s *Session) StatsNormalQqPlot(values any, options ...any) (string, error) {
+	return asStr("stats_normal_qq_plot")(s.Call("stats_normal_qq_plot", append([]any{values}, options...)...))
 }
 
 // StatsNormalizationGuide calls the BioLang builtin stats_normalization_guide. Dense or sparse matrix audit and domain-aware normalisation alternatives.
@@ -12739,9 +12739,9 @@ func (s *Session) VerifyChecksum(path any, expected any) (bool, error) {
 
 // Violin calls the BioLang builtin violin. Draws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format "spec" returns a Record with the frozen KDE geometry.
 //
-//	violin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil
+//	violin(data, {ylab, title, subtitle, caption, theme, palette, width, height, format}?) → Str (SVG) | Record | Nil
 //
-// options is optional (a record of options, {ylab, width, height, format}): pass one value or none.
+// options is optional (a record of options, {ylab, title, subtitle, caption, theme, palette, width, height, format}): pass one value or none.
 func (s *Session) Violin(data any, options ...any) (any, error) {
 	return s.Call("violin", append([]any{data}, options...)...)
 }

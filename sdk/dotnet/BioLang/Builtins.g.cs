@@ -1619,7 +1619,7 @@ public sealed partial class Session
     public Table Clump(JsonNode? sumstats, JsonNode? pThreshold = null, JsonNode? windowKb = null) =>
         ReturnType.Table("clump", InvokeBuiltin("clump", 1, [sumstats, pThreshold, windowKb]));
 
-    /// <summary>Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` also takes heatmap()'s schemes (viridis, plasma, inferno, rdbu, blues, reds, greens; rdbu centred on zero when the values cross it); `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
     /// <para>BioLang: <c>clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
@@ -2663,7 +2663,7 @@ public sealed partial class Session
     public JsonNode? DeltaDeltaCt(JsonNode? sampleDeltaCt, JsonNode? controlDeltaCt) =>
         InvokeBuiltin("delta_delta_ct", 2, [sampleDeltaCt, controlDeltaCt]);
 
-    /// <summary>Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text.</summary>
+    /// <summary>Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table, with a key naming the curves when there are several. Returns SVG text.</summary>
     /// <remarks>
     /// <para>BioLang: <c>density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil</c></para>
     /// </remarks>
@@ -5154,16 +5154,16 @@ public sealed partial class Session
     public string Hist(JsonNode? values, JsonNode? bins = null) =>
         ReturnType.Str("hist", InvokeBuiltin("hist", 1, [values, bins]));
 
-    /// <summary>Histogram of a list of numbers, returned as SVG text.</summary>
+    /// <summary>Histogram of a list of numbers, returned as SVG text: `bins` (default 20, placed as ggplot2 places them; `bin_rule: "span"` splits the range evenly) or `breaks` (a count, a rule such as "sturges", or a List of edges), `closed` "left" or "right", and `title`, `xlabel`, `ylabel`, `theme`.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>histogram(list, opts?) → Str (SVG)</c></para>
+    /// <para>BioLang: <c>histogram(list, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}?) → Str (SVG)</c></para>
     /// </remarks>
     /// <param name="list">Required.</param>
-    /// <param name="opts">Optional.</param>
+    /// <param name="options">Optional: a record of options, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}.</param>
     /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public string Histogram(JsonNode? list, JsonNode? opts = null) =>
-        ReturnType.Str("histogram", InvokeBuiltin("histogram", 1, [list, opts]));
+    public string Histogram(JsonNode? list, JsonNode? options = null) =>
+        ReturnType.Str("histogram", InvokeBuiltin("histogram", 1, [list, options]));
 
     /// <summary>Bins a List of numbers and returns the bin geometry: a bins Table with left, right, count, density and cumulative counts; `breaks` takes a count, explicit edges or sturges/fd/scott, and `closed` picks left- or right-closed bins.</summary>
     /// <remarks>
@@ -7997,14 +7997,14 @@ public sealed partial class Session
 
     /// <summary>Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().</summary>
     /// <remarks>
-    /// <para>BioLang: <c>normal_qq_plot(values, opts?) → Str (SVG)</c></para>
+    /// <para>BioLang: <c>normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)</c></para>
     /// </remarks>
     /// <param name="values">Required.</param>
-    /// <param name="opts">Optional.</param>
+    /// <param name="options">Optional: a record of options, {title, width, height, format}.</param>
     /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public string NormalQqPlot(JsonNode? values, JsonNode? opts = null) =>
-        ReturnType.Str("normal_qq_plot", InvokeBuiltin("normal_qq_plot", 1, [values, opts]));
+    public string NormalQqPlot(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Str("normal_qq_plot", InvokeBuiltin("normal_qq_plot", 1, [values, options]));
 
     /// <summary>Rescales a numeric list by method: zscore (mean 0, sample SD 1), minmax (0 to 1) or quantile (rank / (n - 1)).</summary>
     /// <remarks>
@@ -8202,12 +8202,12 @@ public sealed partial class Session
     public JsonNode? Once(JsonNode? fn) =>
         InvokeBuiltin("once", 1, [fn]);
 
-    /// <summary>Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. Returns SVG text.</summary>
+    /// <summary>Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order, with the sample names below and a key of the mutation types; other types, or every type with `palette`, take palette colours. Returns SVG text.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>oncoprint(table, {sample, gene, width, height, format}?) → Str (SVG) | Nil</c></para>
+    /// <para>BioLang: <c>oncoprint(table, {sample, gene, title, theme, palette, width, height, format}?) → Str (SVG) | Nil</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <param name="options">Optional: a record of options, {sample, gene, width, height, format}.</param>
+    /// <param name="options">Optional: a record of options, {sample, gene, title, theme, palette, width, height, format}.</param>
     /// <returns>The value (Str (SVG) | Nil), in the wire format.</returns>
     public JsonNode? Oncoprint(JsonNode? table, JsonNode? options = null) =>
         InvokeBuiltin("oncoprint", 1, [table, options]);
@@ -8877,10 +8877,10 @@ public sealed partial class Session
 
     /// <summary>Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil</c></para>
+    /// <para>BioLang: <c>phylo_tree(tree, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}?) → Str (SVG) | Nil</c></para>
     /// </remarks>
     /// <param name="tree">Required.</param>
-    /// <param name="options">Optional: a record of options, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}.</param>
+    /// <param name="options">Optional: a record of options, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}.</param>
     /// <returns>The value (Str (SVG) | Nil), in the wire format.</returns>
     public JsonNode? PhyloTree(JsonNode? tree, JsonNode? options = null) =>
         InvokeBuiltin("phylo_tree", 1, [tree, options]);
@@ -12395,17 +12395,17 @@ public sealed partial class Session
 
     /// <summary>Alias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().</summary>
     /// <remarks>
-    /// <para>BioLang: <c>stats_normal_qq_plot(values, opts?) → Str (SVG)</c></para>
+    /// <para>BioLang: <c>stats_normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)</c></para>
     /// <code>
     /// stats_normal_qq_plot(values)  # distinct from the genomic qq_plot()
     /// </code>
     /// </remarks>
     /// <param name="values">Required.</param>
-    /// <param name="opts">Optional.</param>
+    /// <param name="options">Optional: a record of options, {title, width, height, format}.</param>
     /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public string StatsNormalQqPlot(JsonNode? values, JsonNode? opts = null) =>
-        ReturnType.Str("stats_normal_qq_plot", InvokeBuiltin("stats_normal_qq_plot", 1, [values, opts]));
+    public string StatsNormalQqPlot(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Str("stats_normal_qq_plot", InvokeBuiltin("stats_normal_qq_plot", 1, [values, options]));
 
     /// <summary>Dense or sparse matrix audit and domain-aware normalisation alternatives.</summary>
     /// <remarks>
@@ -14295,10 +14295,10 @@ public sealed partial class Session
 
     /// <summary>Draws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format "spec" returns a Record with the frozen KDE geometry.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>violin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil</c></para>
+    /// <para>BioLang: <c>violin(data, {ylab, title, subtitle, caption, theme, palette, width, height, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {ylab, width, height, format}.</param>
+    /// <param name="options">Optional: a record of options, {ylab, title, subtitle, caption, theme, palette, width, height, format}.</param>
     /// <returns>The value (Str (SVG) | Record | Nil), in the wire format.</returns>
     public JsonNode? Violin(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("violin", 1, [data, options]);
