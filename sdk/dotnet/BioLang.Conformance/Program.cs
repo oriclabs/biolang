@@ -27,6 +27,12 @@ if (!Session.LibraryMatches)
 var document = JsonNode.Parse(File.ReadAllText(args[0]))!;
 var failures = new List<string>();
 var steps = 0;
+// Each package's private name, as every SDK makes it.
+foreach (var (name, alias) in document["package_aliases"]!["names"]!.AsObject())
+{
+    if (Session.Alias(name) != alias!.GetValue<string>())
+        failures.Add($"alias of '{name}' is {Session.Alias(name)}, not {alias}");
+}
 foreach (var testCase in document["cases"]!.AsArray())
 {
     var name = testCase!["name"]!.GetValue<string>();

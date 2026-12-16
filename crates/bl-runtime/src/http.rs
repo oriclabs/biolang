@@ -87,9 +87,21 @@ pub fn call_http_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
 /// release was already installed. Scripts already running keep the copy they
 /// imported; the next session imports the new one.
 fn builtin_package_update(args: Vec<Value>) -> Result<Value> {
-    let name = require_str(&args[0], "package_update")?;
+    let given = require_str(&args[0], "package_update")?;
+    if given.contains('@') {
+        return Err(BioLangError::runtime(
+            ErrorKind::TypeError,
+            format!(
+                "package_update() takes the version apart: package_update(\"{}\", \"{}\")",
+                given.split('@').next().unwrap_or(given),
+                given.split('@').nth(1).unwrap_or("")
+            ),
+            None,
+        ));
+    }
+    let name = package_folder_name(given, "package_update")?;
     let spec = match args.get(1) {
-        None | Some(Value::Nil) => name.to_string(),
+        None | Some(Value::Nil) => given.to_string(),
         Some(Value::Str(version)) => {
             if version.contains('@') {
                 return Err(BioLangError::runtime(
@@ -98,7 +110,24 @@ fn builtin_package_update(args: Vec<Value>) -> Result<Value> {
                     None,
                 ));
             }
-            format!("{name}@{version}")
+            // A release older than the apis built in would be installed and
+            // never imported: refused, rather than reported as done.
+            let builtin = crate::interpreter::APIS_VERSION;
+            if name == "apis"
+                && !builtin.is_empty()
+                && crate::interpreter::version_parts(version)
+                    < crate::interpreter::version_parts(builtin)
+            {
+                return Err(BioLangError::runtime(
+                    ErrorKind::TypeError,
+                    format!(
+                        "apis {version} is older than the apis {builtin} built into this \
+                         BioLang, which imports use instead; nothing was installed"
+                    ),
+                    None,
+                ));
+            }
+            format!("{given}@{version}")
         }
         Some(other) => {
             return Err(BioLangError::type_error(
@@ -110,21 +139,13 @@ fn builtin_package_update(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    if name.contains('@') {
-        return Err(BioLangError::runtime(
-            ErrorKind::TypeError,
-            format!(
-                "package_update() takes the version apart: package_update(\"{}\", \"{}\")",
-                name.split('@').next().unwrap_or(name),
-                name.split('@').nth(1).unwrap_or("")
-            ),
-            None,
-        ));
-    }
-    let (_, _, changed) =
-        crate::registry::install_package(&spec, &crate::package::packages_dir(), None, false)
-            .map_err(|message| BioLangError::runtime(ErrorKind::IOError, message, None))?;
-    let mut record = package_version_record(name.rsplit('/').next().unwrap_or(name));
+    // The host's policy decides where files may go; the registry's requests
+    // are checked against it as any other (registry::http_get).
+    let packages = crate::package::packages_dir();
+    crate::policy::check_write_path("package_update", &packages.display().to_string())?;
+    let (_, _, changed) = crate::registry::install_package(&spec, &packages, None, false)
+        .map_err(|message| BioLangError::runtime(ErrorKind::IOError, message, None))?;
+    let mut record = package_version_record(name);
     record.insert("changed".into(), Value::Bool(changed));
     Ok(Value::Record(record.into()))
 }
@@ -135,8 +156,31 @@ fn builtin_package_update(args: Vec<Value>) -> Result<Value> {
 /// `used` the one an import gets: the installed copy, unless it is older than
 /// the built-in one.
 fn builtin_package_version(args: Vec<Value>) -> Result<Value> {
-    let name = require_str(&args[0], "package_version")?;
+    let given = require_str(&args[0], "package_version")?;
+    let name = package_folder_name(given, "package_version")?;
     Ok(Value::Record(package_version_record(name).into()))
+}
+
+/// The folder under ~/.biolang/packages that `given` names: "apis" for
+/// "apis" or "oriclabs/apis". Anything else ("..", "a/b/c", an absolute
+/// path) is an error, so a name cannot point outside the packages folder.
+fn package_folder_name<'a>(given: &'a str, function: &str) -> Result<&'a str> {
+    let invalid =
+        |message: String| BioLangError::type_error(format!("{function}(): {message}"), None);
+    let name = match given.split_once('/') {
+        Some((publisher, name)) if !name.contains('/') => {
+            crate::package::validate_package_name(publisher).map_err(invalid)?;
+            name
+        }
+        Some(_) => {
+            return Err(invalid(format!(
+                "takes a package name such as \"apis\" or \"oriclabs/apis\", not '{given}'"
+            )))
+        }
+        None => given,
+    };
+    crate::package::validate_package_name(name).map_err(invalid)?;
+    Ok(name)
 }
 
 fn package_version_record(name: &str) -> RecordMap {
@@ -1057,5 +1101,66 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("Str or nil"), "{error}");
+    }
+
+    #[test]
+    fn a_package_name_cannot_leave_the_packages_folder() {
+        for bad in [
+            "..",
+            ".",
+            "../x",
+            "a/b/c",
+            "/etc",
+            "C:\\x",
+            "",
+            "oriclabs/..",
+            "/apis",
+        ] {
+            let error = super::builtin_package_version(vec![Value::Str(bad.into())])
+                .expect_err(bad)
+                .to_string();
+            assert!(error.contains("package_version()"), "{bad}: {error}");
+            assert!(
+                super::builtin_package_update(vec![Value::Str(bad.into())]).is_err(),
+                "{bad}"
+            );
+        }
+        let record =
+            super::builtin_package_version(vec![Value::Str("oriclabs/apis".into())]).unwrap();
+        let Value::Record(record) = record else {
+            panic!()
+        };
+        assert_eq!(record.get("name"), Some(&Value::Str("apis".into())));
+    }
+
+    #[test]
+    fn an_apis_older_than_the_built_in_one_is_refused() {
+        if crate::interpreter::APIS_VERSION.is_empty() {
+            return;
+        }
+        let error = super::builtin_package_update(vec![
+            Value::Str("apis".into()),
+            Value::Str("0.1.0".into()),
+        ])
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("older than the apis"), "{error}");
+    }
+
+    #[test]
+    fn package_update_keeps_to_the_policy() {
+        use crate::policy::{with_policy, Policy};
+        let update = || super::builtin_package_update(vec![Value::Str("apis".into())]);
+        // Files confined to a folder the packages folder is not in.
+        let confined = Policy::trusted().with_fs_root(std::env::temp_dir().join("bl-confined"));
+        let error = with_policy(confined, update).unwrap_err().to_string();
+        assert!(error.contains("confines file access"), "{error}");
+        // Hosts limited to ones the registry is not: refused before any request.
+        let hosts = Policy::trusted().with_net_hosts(["example.org".to_string()]);
+        let error = with_policy(hosts, update).unwrap_err().to_string();
+        assert!(
+            error.contains("example.org") || error.contains("host"),
+            "{error}"
+        );
     }
 }

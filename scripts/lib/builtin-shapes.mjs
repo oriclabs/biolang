@@ -227,8 +227,9 @@ export const PACKAGES = [{ name: "apis", flat: true }];
 /** The names of the PACKAGES. */
 export const PACKAGE_NAMES = PACKAGES.map((p) => p.name);
 
-/** The private name an SDK imports a package under: `import "apis" as __bl_apis`. */
-export const packageAlias = (name) => `__bl_${name}`;
+/** The private name an SDK imports a package under: `import "apis" as __bl_apis`.
+ * `_` is doubled and `-` written `_h`, as in every SDK (sdk/conformance/cases.json). */
+export const packageAlias = (name) => `__bl_${name.replaceAll("_", "__").replaceAll("-", "_h")}`;
 
 /**
  * Each exported function of the PACKAGES in desktop's package-metadata.json,

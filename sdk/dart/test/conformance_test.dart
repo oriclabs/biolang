@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:biolang/biolang.dart';
+import 'package:biolang/src/session.dart' show packageAlias;
 import 'package:test/test.dart';
 
 import 'methods.g.dart';
@@ -60,6 +61,11 @@ void main() {
   final bioLang = BioLang.open(libraryPath());
   final document =
       jsonDecode(File('../conformance/cases.json').readAsStringSync()) as Map;
+
+  test('each package has an alias of its own', () {
+    final names = (document['package_aliases'] as Map)['names'] as Map;
+    names.forEach((name, alias) => expect(packageAlias(name as String), alias, reason: name));
+  });
 
   test('the library speaks this package\'s interface', () {
     expect(bioLang.interfaceVersion, document['interface_version']);

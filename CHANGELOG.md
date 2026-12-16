@@ -33,10 +33,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `bl.apis.update()` in Python, `session.Apis.Update()` in .NET and
   `bl$apis$update()` in R; the next session uses the new copy. Given a
   version (`bl.apis.update("1.10.1")`) it installs that release, an older one
-  too, which is how an update with a fault is rolled back; a release older
-  than the one built in is still passed over.
-  `package_version("apis")` (`bl.apis.version()`) gives the version
-  installed, the one built in, and the one an import uses.
+  too, which is how an update with a fault is rolled back. A release older
+  than the one built in is refused with an error, since imports would never
+  use it. `package_version("apis")` (`bl.apis.version()`) gives the version
+  installed, the one built in, and the one an import uses. Both take only a
+  package name (`apis` or `oriclabs/apis`), and `package_update` keeps to the
+  host's policy: its allowed hosts and the folder files may be written in.
+- The private name each SDK imports a package under no longer merges names:
+  `a-b` and `a_b` used to share one. The rule is the same in every SDK and is
+  checked by a shared case.
 - New builtins for writing clients, with the pacing, retries, disk cache
   and cached-answer fallback the clients always had: `api_get`, `api_post`,
   `api_url`, `api_key` and `api_check`, and `url_encode` and

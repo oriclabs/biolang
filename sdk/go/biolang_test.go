@@ -119,6 +119,26 @@ func sorted(items []any) []any {
 	return out
 }
 
+func TestPackageAliases(t *testing.T) {
+	text, err := os.ReadFile(filepath.Join("..", "conformance", "cases.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document struct {
+		PackageAliases struct {
+			Names map[string]string `json:"names"`
+		} `json:"package_aliases"`
+	}
+	if err := json.Unmarshal(text, &document); err != nil {
+		t.Fatal(err)
+	}
+	for name, alias := range document.PackageAliases.Names {
+		if got := packageAlias(name); got != alias {
+			t.Errorf("alias of %q is %s, not %s", name, got, alias)
+		}
+	}
+}
+
 func TestConformance(t *testing.T) {
 	text, err := os.ReadFile(filepath.Join("..", "conformance", "cases.json"))
 	if err != nil {
