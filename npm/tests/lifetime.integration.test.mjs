@@ -37,7 +37,10 @@ test("after a WebAssembly trap, create() gives a working session", async () => {
   try {
     session.evalValue("depth(100000)");
   } catch (error) {
-    if (error.cause instanceof WebAssembly.RuntimeError) trapped = error;
+    // A trap, or V8's own stack running out inside the module: both stop it.
+    const cause = error.cause;
+    const overflowed = cause instanceof RangeError && /Maximum call stack size exceeded/i.test(cause.message);
+    if (cause instanceof WebAssembly.RuntimeError || overflowed) trapped = error;
     // Otherwise the engine stopped the recursion itself, cleanly.
   }
   if (trapped) {
