@@ -7,6 +7,27 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [1.9.2] - 2026-12-18
+
+The package pages only: the code is 1.9.1's, and every result is the same.
+
+### Changed
+
+- Each package's page (npm, PyPI, R-universe, NuGet, pub.dev, Go and React
+  Native, and the C library's) starts the same way: what it is, how to install
+  it, a first example with what it prints, and links to its guide, API,
+  every function, the tutorials in its language and its samples. Each example
+  was run with the published package.
+- The JavaScript page no longer describes SOMER, a remote runner whose client
+  is not published, and says what needs a native package: writing files,
+  public databases, containers and PNG plots.
+- The npm package no longer lists `@somer/client` as an optional peer
+  dependency: that package is not published. Nothing installs or needs it.
+- The first example on each page is the first two steps of the Hello genomics
+  tutorial in that language, with the tutorial's own names, so the page leads
+  straight into it. The .NET page makes a sequence with `new Dna(...)`, as the
+  tutorial does.
+
 ## [1.9.1] - 2026-12-14
 
 ### Check earlier results

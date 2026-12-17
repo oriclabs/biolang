@@ -1,43 +1,101 @@
 # biolang for Dart and Flutter
 
-Bioinformatics functions for Dart and Flutter, from the BioLang engine:
-sequences, file formats, intervals, statistics and more, called as methods
-with Dart values.
+The BioLang bioinformatics engine for Dart and Flutter: sequences, file
+formats, intervals, statistics, plots and public databases, called as
+methods with Dart values. There is one package to install. Its build hook
+downloads the engine library for your platform (Windows, Linux, macOS,
+Android or iOS), so no Rust is needed.
+
+## Install
+
+```sh
+dart pub add biolang        # or: flutter pub add biolang
+```
+
+It needs Dart 3.10 or later. On Windows, Linux, macOS, Android and iOS the
+build hook downloads the engine library from the matching
+[GitHub release](https://github.com/oriclabs/biolang/releases/latest) and
+checks its SHA-256. Apps run on Android API 24 or later (arm64-v8a,
+armeabi-v7a, x86_64) and iOS 13 or later. To bundle a library you
+downloaded or built yourself, see [The library](#the-library).
+
+## A first example
+
+The first two steps of the Hello genomics tutorial: a DNA sequence, then its
+base composition.
 
 ```dart
 import 'package:biolang/biolang.dart';
 
 void main() {
-  final session = BioLang.open().session();
+  final bl = BioLang.open().session();
 
-  const seq = Dna('ATGCGA');
-  print(session.gcContent(seq)); // 0.5
-  print(session.translate(seq).seq); // MR
+  // Step 1: a DNA sequence
+  const seq = Dna('ATGCGATCGATCGATCG');
+  print('sequence $seq'); // sequence ATGCGATCGATCGATCG
+  print('length ${bl.len(seq)}'); // length 17
+  print('type ${bl.type(seq)}'); // type DNA
 
-  // Which genes changed? Two controls, two treated.
-  final cpm = BlTable(
-    ['gene', 'ctrl_1', 'ctrl_2', 'drug_1', 'drug_2'],
-    [
-      ['TP53', 120, 131, 262, 251],
-      ['MYC', 45, 48, 46, 43],
-      ['EGFR', 300, 291, 305, 298],
-    ],
-  );
-  final result = session.diffExpr(cpm, [0, 0, 1, 1]);
-  print(result.columns); // [gene, log2fc, pvalue, padj, mean_a, mean_b]
-  print(result.rows.first);
+  // Step 2: base composition and GC content
+  final counts = bl.baseCounts(seq);
+  print('base_counts A ${counts['A']} C ${counts['C']} G ${counts['G']} T ${counts['T']}');
+  // base_counts A 4 C 4 G 5 T 4
+  final gc = bl.gcContent(seq);
+  print('gc_content ${gc.toStringAsFixed(4)}'); // gc_content 0.5294
+  print('at_content ${(1 - gc).toStringAsFixed(4)}'); // at_content 0.4706
 
-  session.close();
+  bl.close();
 }
 ```
+
+The tutorial goes on from here: [Hello genomics in Dart](https://learn.biolang.dev/tutorials/hello-genomics/?language=dart)
+
+## Documentation
+
+- **Guide:** [BioLang for Dart and Flutter](https://biolang.dev/docs/tools/dart)
+- **API:** [Dart API reference](https://biolang.dev/docs/tools/dart-api)
+- **Every function:** [every builtin as a Dart method](https://biolang.dev/docs/tools/dart-builtins)
+- **Tutorials:** [Real analyses, shown in Dart](https://learn.biolang.dev/tutorials/hello-genomics/?language=dart), and [all tutorials](https://learn.biolang.dev/tutorials/)
+- **Examples:** [Dart samples](https://github.com/oriclabs/biolang-samples/tree/main/dart), and [a Flutter app](https://github.com/oriclabs/biolang-samples/tree/main/mobile/flutter)
+- **Help:** [Questions and bug reports](https://github.com/oriclabs/biolang/issues)
+
+## What is in it
+
+- Every BioLang builtin as a method of `Session`, documented with the
+  builtin's help: `bl.gcContent(seq)` is `gc_content(seq)`.
+- Sequences; FASTA, FASTQ, VCF, SAM and BAM; intervals, tables and
+  statistics, such as differential expression.
+- Plots as SVG text, and queries to NCBI, Ensembl and UniProt.
+- BioLang values as Dart values: `Dna`, `BlTable`, `List`, `Map` and the rest.
+- BioLang source run in the session with `eval`, or off the UI isolate with
+  `evalAsync`.
+- The same package in Dart programs and in Flutter apps on Android, iOS and
+  desktop.
+
+It does not stream printing as it happens: what a call prints arrives when
+the call returns (see [Behaviour](#behaviour)).
+
+## On this page
+
+- [Builtins as methods](#builtins-as-methods)
+- [Tables: which genes changed](#tables-which-genes-changed)
+- [Running BioLang code](#running-biolang-code)
+- [Values](#values)
+- [Behaviour](#behaviour)
+- [Versions and where it runs](#versions-and-where-it-runs)
+- [The library](#the-library)
+- [Only run scripts you trust](#only-run-scripts-you-trust)
+- [Testing](#testing)
+- [The Flutter example app](#the-flutter-example-app)
+- [Licence](#licence)
 
 ## Builtins as methods
 
 Every builtin is a method of `Session`, documented with the builtin's
-help: `session.gcContent(seq)` is `gc_content(seq)`. A method returns the
-value as Dart values (below) and throws a `BioLangException` when the call
-fails. The methods come from the `SessionBuiltins` extension, which
-`package:biolang/biolang.dart` exports.
+help: `bl.gcContent(seq)` is `gc_content(seq)`. A method returns the
+value as Dart values (see [Values](#values)) and throws a
+`BioLangException` when the call fails. The methods come from the
+`SessionBuiltins` extension, which `package:biolang/biolang.dart` exports.
 
 - **Names** are the builtin's in lowerCamelCase: `gc_content` is
   `gcContent`, `read_fasta` is `readFasta`. A name `Session` or `Object`
@@ -48,9 +106,9 @@ fails. The methods come from the `SessionBuiltins` extension, which
   parameters come first; optional ones are optional positional, where
   `null` means not given, and a record of options such as `{ambiguous}?` is
   a parameter named `options`:
-  `session.gcContent(const Dna('GCNN'), {'ambiguous': 'count'})`. A builtin
+  `bl.gcContent(const Dna('GCNN'), {'ambiguous': 'count'})`. A builtin
   taking any number of values takes the rest as a list:
-  `session.max(3, [7, 5])`, `session.println(['hello', 1])`.
+  `bl.max(3, [7, 5])`, `bl.println(['hello', 1])`.
 - **Return types** are Dart types where the builtin has one known return
   type: `gcContent` returns a `double`, `len` an `int`, `upper` a
   `String`, `transcribe` an `Rna`, `toTable` a `BlTable`; a List is
@@ -71,56 +129,42 @@ The methods are generated from the builtins the library has
 name (pass `null` in its list to give a builtin an explicit nil), and `eval`
 runs BioLang source.
 
+## Tables: which genes changed
+
+A `BlTable` is column names and rows. Here, two controls and two treated
+samples:
+
+```dart
+final cpm = BlTable(
+  ['gene', 'ctrl_1', 'ctrl_2', 'drug_1', 'drug_2'],
+  [
+    ['TP53', 120, 131, 262, 251],
+    ['MYC', 45, 48, 46, 43],
+    ['EGFR', 300, 291, 305, 298],
+  ],
+);
+final result = bl.diffExpr(cpm, [0, 0, 1, 1]);
+print(result.columns); // [gene, log2fc, pvalue, padj, mean_a, mean_b]
+for (final row in result.rows) {
+  print('${row[0]}: ${(row[1] as double).toStringAsFixed(3)}');
+}
+// TP53: 1.025
+// MYC: -0.062
+// EGFR: 0.029
+```
+
 ## Running BioLang code
 
 You don't need this to use the methods. `eval` runs BioLang source in the
 session, and `evalAsync` does it off the UI isolate:
 
 ```dart
-session['counts'] = BlTable(['gene', 'count'], [['TP53', 120], ['MYC', 45]]);
-final top = session.eval('counts |> filter(|r| r.count > 100)') as BlTable;
+bl['counts'] = BlTable(['gene', 'count'], [['TP53', 120], ['MYC', 45]]);
+final top = bl.eval('counts |> filter(|r| r.count > 100)') as BlTable;
 
-final total = await session.evalAsync('sum([1, 2, 3])');
-session.interrupt(); // stops a running call, from here
+final total = await bl.evalAsync('sum([1, 2, 3])');
+bl.interrupt(); // stops a running call, from here
 ```
-
-## Installing
-
-```sh
-dart pub add biolang        # or: flutter pub add biolang
-```
-
-On Windows, Linux, macOS, Android and iOS the build hook downloads the
-engine library from the matching [GitHub release](https://github.com/oriclabs/biolang/releases/latest) and checks its
-SHA-256, so no Rust is needed. You can also bundle a library you downloaded
-yourself:
-
-```yaml
-hooks:
-  user_defines:
-    biolang:
-      prebuilt: biolang-c-windows-x64/lib/biolang.dll   # relative to this pubspec.yaml
-```
-
-A path like that is one library, so it serves one platform, and the hook
-refuses it for a build of another architecture. For a build of several
-targets (`flutter build apk` builds arm64-v8a, armeabi-v7a and x86_64), put
-a placeholder in the path, which the hook fills in for each target:
-
-| Placeholder | Becomes | Example |
-|---|---|---|
-| `{target}` | the Rust target triple | `aarch64-linux-android`, `x86_64-pc-windows-msvc`, `aarch64-apple-ios-sim` |
-| `{abi}` | the Android ABI (Android only) | `arm64-v8a`, `armeabi-v7a`, `x86_64` |
-
-```yaml
-      prebuilt: biolang-c-android/jniLibs/{abi}/libbiolang.so   # the release's Android archive
-      prebuilt: libs/libbiolang-{target}.so                     # the release's per-target files
-      prebuilt: ../target/{target}/release/libbiolang.so       # your own cargo builds
-```
-
-Before bundling a library, the hook reads its header (ELF, PE or Mach-O)
-and stops the build if the library is for another architecture than the
-target's.
 
 ## Values
 
@@ -132,7 +176,7 @@ target's.
 | Map | `Map` (sent back, it becomes a Record) |
 | DNA, RNA, Protein | `Dna`, `Rna`, `Protein` |
 | Table, Matrix | `BlTable` (not `Table`, which is a Flutter widget), `Matrix` (row by row, names kept) |
-| anything else (Variant, Interval, Stream...) | `Opaque` (type, text, fields, and a handle: passed back to the same session, it is the value itself; `session.release(o)` frees it early) |
+| anything else (Variant, Interval, Stream...) | `Opaque` (type, text, fields, and a handle: passed back to the same session, it is the value itself; `bl.release(o)` frees it early) |
 
 `6.0` stays a Float and `6` an Int. NaN and the infinities cross intact.
 Sequences are checked as BioLang's `dna()` checks them.
@@ -155,6 +199,13 @@ Sequences are checked as BioLang's `dna()` checks them.
   runs on an engine thread with a large stack; a deep recursion is an
   error, not a crash of the app.
 
+## Versions and where it runs
+
+The package's version is the engine's. It runs on Android API 24 or later
+(arm64-v8a, armeabi-v7a, x86_64), iOS 13 or later (device arm64, simulator arm64
+and x86_64), Windows, Linux and macOS. `BioLang.open()` fails if the library speaks
+a different interface version.
+
 ## The library
 
 `BioLang.open()` opens the library the package's build hook
@@ -163,7 +214,8 @@ Sequences are checked as BioLang's `dna()` checks them.
 for whatever Dart or Flutter is building (Windows, Linux, macOS, Android
 arm64, armv7 and x86_64, and iOS) in the first of these ways that applies:
 
-1. **`prebuilt` is set** (below): it bundles that file.
+1. **`prebuilt` is set** (see [A library of your own](#a-library-of-your-own)):
+   it bundles that file.
 2. **The package is inside the BioLang source tree** (a checkout of this
    repository): it runs cargo. That needs Rust and the target's standard
    library, for example
@@ -196,7 +248,43 @@ Dart's native assets cannot link one yet (`StaticLinking` in
 The release also has `BioLang.xcframework.zip`, the static form, for
 Xcode, Swift Package Manager, .NET and React Native apps.
 
-An app's `pubspec.yaml` can set:
+The release library is large: about 31 MB per Android ABI once stripped
+(13 MB compressed in an APK or app bundle download), because it is the
+whole runtime, files and databases and network clients included.
+
+### A library of your own
+
+You can bundle a library you downloaded yourself instead of the hook's
+download:
+
+```yaml
+hooks:
+  user_defines:
+    biolang:
+      prebuilt: biolang-c-windows-x64/lib/biolang.dll   # relative to this pubspec.yaml
+```
+
+A path like that is one library, so it serves one platform, and the hook
+refuses it for a build of another architecture. For a build of several
+targets (`flutter build apk` builds arm64-v8a, armeabi-v7a and x86_64), put
+a placeholder in the path, which the hook fills in for each target:
+
+| Placeholder | Becomes | Example |
+|---|---|---|
+| `{target}` | the Rust target triple | `aarch64-linux-android`, `x86_64-pc-windows-msvc`, `aarch64-apple-ios-sim` |
+| `{abi}` | the Android ABI (Android only) | `arm64-v8a`, `armeabi-v7a`, `x86_64` |
+
+```yaml
+      prebuilt: biolang-c-android/jniLibs/{abi}/libbiolang.so   # the release's Android archive
+      prebuilt: libs/libbiolang-{target}.so                     # the release's per-target files
+      prebuilt: ../target/{target}/release/libbiolang.so       # your own cargo builds
+```
+
+Before bundling a library, the hook reads its header (ELF, PE or Mach-O)
+and stops the build if the library is for another architecture than the
+target's.
+
+All the settings an app's `pubspec.yaml` can give the hook:
 
 ```yaml
 hooks:
@@ -208,11 +296,15 @@ hooks:
       from_source: false        # in a checkout: the release's library, not cargo
 ```
 
-The release library is large: about 31 MB per Android ABI once stripped
-(13 MB compressed in an APK or app bundle download), because it is the
-whole runtime, files and databases and network clients included.
+## Only run scripts you trust
+
+A BioLang script can read and write files and use the network, as `bl run`
+can, and there is not yet a way to switch that off for one session. More in
+[the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).
 
 ## Testing
+
+For working on the package itself, in the BioLang repository:
 
 ```sh
 cargo build -p bl-ffi
@@ -225,7 +317,7 @@ dart run example/hello.dart ../../target/debug/biolang.dll
 `test/conformance_test.dart` runs the cases every BioLang SDK runs
 (`sdk/conformance/cases.json`).
 
-## Flutter
+## The Flutter example app
 
 In the BioLang repository (it is not part of the published package),
 `sdk/dart/flutter_example` is a small app (BioLang code in, Run and Stop)
@@ -245,11 +337,8 @@ the simulator two ways: with the hook building the engine (ci.yml,
 flutter-ios) and with the downloaded library and no Rust (sdk-builds.yml,
 flutter-ios-prebuilt).
 
-## Versions and where it runs
+## Licence
 
-The package's version is the engine's. It runs on Android API 24 or later
-(arm64-v8a, armeabi-v7a, x86_64), iOS 13 or later (device arm64, simulator arm64
-and x86_64), Windows, Linux and macOS. `BioLang.open()` fails if the library speaks
-a different interface version.
-
-**Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. More in [the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).
+MIT ([LICENSE](https://github.com/oriclabs/biolang/blob/main/LICENSE)). The package also carries
+`THIRD_PARTY_LICENSES.txt`, the licences of the libraries compiled into the
+engine, and `THIRD_PARTY_NOTICES.md`.

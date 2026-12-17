@@ -1,19 +1,93 @@
 # biolang for Python
 
-Bioinformatics functions for Python, from the BioLang engine: sequences,
-file formats, intervals, statistics and more, called like any other Python
-function. It's one native module with no required dependencies; pandas,
-polars, pyarrow and NumPy are used when you pass their values in or ask for
-them back.
+The BioLang bioinformatics engine for Python: sequences, file formats,
+intervals, statistics, plots and public databases, called like any other
+Python function and returning Python values. There is one package to
+install, a native module with the engine compiled in and no required
+dependencies; pandas, polars, pyarrow and NumPy are used when you pass their
+values in or ask for them back.
+
+## Install
+
+```bash
+pip install biolang
+pip install "biolang[pandas]"    # with pandas; also [polars], [arrow], [numpy]
+```
+
+- Python 3.9 or later. One wheel per platform: Windows x86_64, Linux x86_64
+  and arm64 (glibc 2.28 or later), macOS Intel and Apple silicon.
+- On any other platform pip builds the package from source, which needs Rust.
+- The package's version is the engine's.
+- Each [GitHub release](https://github.com/oriclabs/biolang/releases/latest)
+  carries the same wheels and the source package, with their SHA-256 in
+  `sdk-checksums.sha256`.
+
+## A first example
+
+```python
+import biolang as bl
+
+# Step 1: a DNA sequence
+seq = bl.DNA("ATGCGATCGATCGATCG")
+print(f"sequence {seq}")             # sequence ATGCGATCGATCGATCG
+print(f"length {len(seq)}")          # length 17
+print(f"type {bl.type(seq)}")        # type DNA
+
+# Step 2: base composition and GC content
+counts = bl.base_counts(seq)  # a dict
+print(f"base_counts A {counts['A']} C {counts['C']} G {counts['G']} T {counts['T']}")
+# base_counts A 4 C 4 G 5 T 4
+gc = bl.gc_content(seq)
+print(f"gc_content {gc:.4f}")        # gc_content 0.5294
+print(f"at_content {1.0 - gc:.4f}")  # at_content 0.4706
+```
+
+The tutorial goes on from here: [Hello genomics in Python](https://learn.biolang.dev/tutorials/hello-genomics/?language=python).
+
+## Documentation
+
+- **Guide:** [Python SDK](https://biolang.dev/docs/tools/python)
+- **API:** [Python API reference](https://biolang.dev/docs/tools/python-api)
+- **Every function:** [Python builtins](https://biolang.dev/docs/tools/python-builtins)
+- **Tutorials:** [Real analyses, shown in Python](https://learn.biolang.dev/tutorials/hello-genomics/?language=python), and [all tutorials](https://learn.biolang.dev/tutorials/)
+- **Examples:** [Python samples](https://github.com/oriclabs/biolang-samples/tree/main/python)
+- **Help:** [Questions and bug reports](https://github.com/oriclabs/biolang/issues)
+
+## What is in it
+
+- Every BioLang builtin as a Python function: `bl.gc_content(...)`,
+  `bl.ttest(...)`, `bl.diff_expr(...)`.
+- Sequences as `bl.DNA`, `bl.RNA` and `bl.Protein`, checked as BioLang
+  checks them.
+- Tables in and out as pandas, polars or Arrow tables, and matrices as NumPy
+  arrays.
+- Files read as streams (`for record in bl.fastq("reads.fq")`), and
+  variants, intervals and reads whose fields are attributes.
+- BioLang cells in Jupyter (`%%biolang`), and sessions that run BioLang code.
+- A session of your program offered to an AI assistant over MCP.
+
+It cannot take a Python function as an argument yet: define the function in
+BioLang with `eval` and pass its name.
+
+## On this page
+
+- [Values](#values)
+- [Running BioLang code](#running-biolang-code)
+- [Behaviour](#behaviour)
+- [In Jupyter](#in-jupyter)
+- [Giving an AI assistant your session](#giving-an-ai-assistant-your-session)
+- [Only run scripts you trust](#only-run-scripts-you-trust)
+- [Building from source](#building-from-source)
+- [Licence](#licence)
+
+## Values
+
+A pandas data frame goes in as a Table, and a Table comes back as a
+`bl.Table` that converts to pandas, polars or Arrow:
 
 ```python
 import biolang as bl
 import pandas as pd
-
-seq = bl.DNA("ATGCGA")
-bl.gc_content(seq)                       # 0.5
-bl.reverse_complement(seq)               # DNA("TCGCAT")
-bl.translate(seq)                        # Protein("MR")
 
 # Which genes changed? Two controls, two treated.
 cpm = pd.DataFrame({
@@ -28,21 +102,6 @@ print(result[["gene", "log2fc", "padj"]].round(3))
 # 1   MYC  -0.062  0.445
 # 2  EGFR   0.029  0.445
 ```
-
-## Installing
-
-```bash
-pip install biolang
-pip install "biolang[pandas]"    # with pandas; also [polars], [arrow], [numpy]
-```
-
-Wheels are built for Python 3.9 and later on Windows x64, Linux x86_64 and
-aarch64, and macOS (Intel and Apple silicon), with the engine compiled in.
-On any other platform pip builds it from source, which needs Rust. Each
-[GitHub release](https://github.com/oriclabs/biolang/releases/latest) carries the same wheels and the source package,
-with their SHA-256 in `sdk-checksums.sha256`.
-
-## Values
 
 | BioLang | Python |
 |---|---|
@@ -188,7 +247,16 @@ differences:
   network and processes do not apply. Serve only to an assistant you would
   let run code as you.
 
-## Building
+## Only run scripts you trust
+
+A BioLang script can read and write files and use the network, as `bl run`
+can, and there is not yet a way to switch that off for one session. More in
+[the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#only-run-scripts-you-trust).
+
+## Building from source
+
+For working on the package itself, in a checkout of
+[the BioLang repository](https://github.com/oriclabs/biolang):
 
 ```sh
 pip install maturin
@@ -205,10 +273,8 @@ needs Rust), comes from `node scripts/build-python-sdist.mjs`, not from
 `maturin sdist` alone: the script adds the packages the engine compiles in
 (`packages/`), which lie outside every crate.
 
-## Versions and where it runs
+## Licence
 
-The package's version is the engine's. One wheel per platform serves Python 3.9 and
-later: Linux x86_64 and arm64 (glibc 2.28 or later), macOS Intel and Apple Silicon,
-and Windows x86_64. Building from source needs Rust.
-
-**Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. More in [the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).
+MIT. The package also carries `THIRD_PARTY_NOTICES.md`, for code adapted
+from other projects, and `THIRD_PARTY_LICENSES.txt`, the licences of the
+Rust crates compiled into it.

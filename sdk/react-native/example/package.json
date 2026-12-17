@@ -1,6 +1,6 @@
 {
   "name": "biolang-react-native-example",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "private": true,
   "description": "Runs a handful of checks through @biolang/react-native on a device, and shows them.",
   "scripts": {
