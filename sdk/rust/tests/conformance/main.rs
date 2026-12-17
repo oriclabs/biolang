@@ -56,6 +56,7 @@ fn from_wire(json: &Json) -> Value {
                         .iter()
                         .map(|row| row.as_array().unwrap().iter().map(from_wire).collect())
                         .collect(),
+                    meta: None,
                 }),
                 "$matrix" => Value::Matrix(Matrix {
                     nrow: body["nrow"].as_u64().unwrap() as usize,

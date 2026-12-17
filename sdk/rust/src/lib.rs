@@ -10,7 +10,7 @@ mod value;
 
 pub use error::{Error, Result};
 pub use session::Session;
-pub use value::{Dna, Matrix, Opaque, Protein, Record, Rna, Table, Value};
+pub use value::{Dna, Matrix, Opaque, Protein, Record, Rna, Table, TableMeta, Value};
 
 /// The ordered map [`Record`] is, re-exported so its version always matches.
 pub use indexmap;

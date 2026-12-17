@@ -322,6 +322,28 @@ pub struct Table {
     pub columns: Vec<String>,
     /// The rows, each with one value per column.
     pub rows: Vec<Vec<Value>>,
+    /// The table's variable dictionary, when BioLang gave it one: column
+    /// labels, value labels, codes declared missing and measurement levels,
+    /// as `set_label`, `set_value_labels`, `set_missing` and `set_measure` set
+    /// them. It goes back with the table, so a later call such as `col_mean`
+    /// still leaves out the missing codes. Read it with `col_meta`.
+    pub meta: Option<TableMeta>,
+}
+
+/// A table's variable dictionary, carried as BioLang made it. It has no
+/// fields of its own: `Session::col_meta(table, col)` gives a column's entry.
+/// When columns are dropped or renamed in Rust, the entries of columns the
+/// table no longer has are left out on the way back.
+#[derive(Clone, PartialEq)]
+pub struct TableMeta(pub(crate) std::sync::Arc<bl_core::value::TableMeta>);
+
+impl fmt::Debug for TableMeta {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let columns: Vec<&String> = self.0.columns.keys().collect();
+        f.debug_struct("TableMeta")
+            .field("columns", &columns)
+            .finish()
+    }
 }
 
 impl Table {
@@ -349,7 +371,11 @@ impl Table {
                 columns.len()
             )));
         }
-        Ok(Table { columns, rows })
+        Ok(Table {
+            columns,
+            rows,
+            meta: None,
+        })
     }
 
     /// A table from records, with the columns in the order given. A record

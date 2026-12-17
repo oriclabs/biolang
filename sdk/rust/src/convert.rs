@@ -5,7 +5,7 @@ use std::sync::Arc;
 use bl_core::value::{RecordMap, Table as EngineTable, Value as V};
 
 use crate::error::{Error, Result};
-use crate::value::{Dna, Matrix, Opaque, Protein, Record, Rna, Table, Value};
+use crate::value::{Dna, Matrix, Opaque, Protein, Record, Rna, Table, TableMeta, Value};
 
 /// An engine value an [`Opaque`] carries.
 #[derive(Clone)]
@@ -56,7 +56,10 @@ pub(crate) fn to_engine(value: Value) -> Result<V> {
                 .into_iter()
                 .map(items_to_engine)
                 .collect::<Result<Vec<_>>>()?;
-            V::Table(EngineTable::new(table.columns, rows))
+            let meta = table.meta.and_then(|meta| meta.0.subset(&table.columns));
+            let mut built = EngineTable::new(table.columns, rows);
+            built.meta = meta;
+            V::Table(built)
         }
         Value::Matrix(m) => {
             let mut built =
@@ -105,6 +108,7 @@ pub(crate) fn from_engine(value: &V) -> Value {
                 .iter()
                 .map(|row| items_from_engine(row))
                 .collect(),
+            meta: table.meta.clone().map(TableMeta),
         }),
         V::Matrix(m) => Value::Matrix(Matrix {
             nrow: m.nrow,

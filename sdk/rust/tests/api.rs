@@ -77,6 +77,7 @@ fn malformed_values_are_argument_errors() {
     let bad_row = Table {
         columns: vec!["a".into(), "b".into()],
         rows: vec![args![1]],
+        meta: None,
     };
     let bad_matrix = Matrix {
         nrow: 2,
@@ -310,4 +311,35 @@ fn work_too_large_for_memory_is_an_error() {
 fn the_engine_lists_its_builtins_and_version() {
     assert!(Session::builtin_names().iter().any(|n| n == "gc_content"));
     assert_eq!(Session::version(), env!("CARGO_PKG_VERSION"));
+}
+
+#[test]
+fn a_table_keeps_its_dictionary_between_calls() {
+    let bl = Session::new().unwrap();
+    let t = Table::new(["code", "group"], vec![args![1, "a"], args![99, "b"]]).unwrap();
+    // 99 declared missing in one call, the mean taken in another: the table
+    // that came back must still say so, or the mean is 50.
+    let marked = bl.set_missing(t, "code", args![99]).unwrap();
+    assert!(marked.meta.is_some());
+    assert_eq!(bl.col_mean(marked.clone(), "code").unwrap(), 1.0);
+
+    // Labels and the measurement level come back too.
+    let labelled = bl
+        .set_measure(
+            bl.set_var_label_with(marked.clone(), "code", args!["Code"])
+                .unwrap(),
+            "group",
+            "nominal",
+        )
+        .unwrap();
+    let entry = bl.col_meta(labelled.clone(), "code").unwrap();
+    assert_eq!(entry.get("label"), Some(&Value::from("Code")));
+
+    // A column dropped in Rust takes its entry with it; the rest stay.
+    let mut fewer = labelled;
+    fewer.columns.truncate(1);
+    for row in &mut fewer.rows {
+        row.truncate(1);
+    }
+    assert_eq!(bl.col_mean(fewer, "code").unwrap(), 1.0);
 }
