@@ -2443,7 +2443,11 @@ fn builtin_group_stats(args: Vec<Value>) -> Result<Value> {
         keys.push(Value::Str(key.clone()));
         values.push(value);
     }
-    let rows = keys.into_iter().zip(values).map(|(k, v)| vec![k, v]).collect();
+    let rows = keys
+        .into_iter()
+        .zip(values)
+        .map(|(k, v)| vec![k, v])
+        .collect();
     Ok(Value::Table(Table::new(
         vec!["key".to_string(), "value".to_string()],
         rows,

@@ -80,10 +80,7 @@ fn group_stats_returns_a_table_in_first_seen_group_order() {
             .iter()
             .map(|r| (r[0].to_string(), r[1].as_int().unwrap()))
             .collect();
-        assert_eq!(
-            rows,
-            [("b".into(), 4), ("a".into(), 2), ("c".into(), 4)]
-        );
+        assert_eq!(rows, [("b".into(), 4), ("a".into(), 2), ("c".into(), 4)]);
     }
 }
 
@@ -101,7 +98,10 @@ fn eulerian_cycle_without_a_start_ignores_isolated_nodes() {
 
 #[test]
 fn sign_of_zero_is_zero() {
-    assert_eq!(shown("[sign(0.0), sign(-0.0), sign(-2.5), sign(3.0)]"), "[0.0, 0.0, -1.0, 1.0]");
+    assert_eq!(
+        shown("[sign(0.0), sign(-0.0), sign(-2.5), sign(3.0)]"),
+        "[0.0, 0.0, -1.0, 1.0]"
+    );
 }
 
 // ── 3. Text counts characters ────────────────────────────────────────
@@ -166,7 +166,11 @@ fn the_overflow_fragment_bin_has_no_end() {
 #[test]
 fn a_gene_from_a_symbol_has_no_strand() {
     assert_eq!(shown(r#"gene("TP53").strand"#), "");
-    assert!(shown(r#"gene("TP53")"#).contains(":."), "{}", shown(r#"gene("TP53")"#));
+    assert!(
+        shown(r#"gene("TP53")"#).contains(":."),
+        "{}",
+        shown(r#"gene("TP53")"#)
+    );
 }
 
 // ── 8. validate_seq ──────────────────────────────────────────────────
@@ -202,7 +206,8 @@ fn the_major_copy_number_is_never_below_the_minor() {
 
 #[test]
 fn an_assert_with_a_message_gets_no_hint_to_add_one() {
-    let with = error(r#"assert 3 > 10, "too small""#).format_with_source(r#"assert 3 > 10, "too small""#);
+    let with =
+        error(r#"assert 3 > 10, "too small""#).format_with_source(r#"assert 3 > 10, "too small""#);
     assert!(!with.contains("add a message"), "{with}");
     let without = error("assert 3 > 10").format_with_source("assert 3 > 10");
     assert!(without.contains("add a message"), "{without}");
@@ -261,7 +266,8 @@ fn the_dataset_label_is_shown_with_the_table_and_its_codebook() {
 
 #[test]
 fn describe_lists_only_numeric_columns() {
-    let Ok(Value::Table(t)) = run(r#"describe(table({id: [1, 2], name: ["a", "b"], x: [0.5, 1.5]}))"#)
+    let Ok(Value::Table(t)) =
+        run(r#"describe(table({id: [1, 2], name: ["a", "b"], x: [0.5, 1.5]}))"#)
     else {
         panic!("describe did not give a Table")
     };
@@ -271,7 +277,8 @@ fn describe_lists_only_numeric_columns() {
 
 #[test]
 fn describe_keeps_a_numeric_column_whose_values_are_all_missing_codes() {
-    let Ok(Value::Table(t)) = run(r#"table({x: [99, 99]}) |> set_missing("x", [99]) |> describe()"#)
+    let Ok(Value::Table(t)) =
+        run(r#"table({x: [99, 99]}) |> set_missing("x", [99]) |> describe()"#)
     else {
         panic!("describe did not give a Table")
     };

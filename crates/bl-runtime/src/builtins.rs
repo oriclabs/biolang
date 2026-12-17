@@ -608,7 +608,11 @@ fn format_for_print(val: &Value) -> String {
                 ..
             } = &**gene_;
             // An unknown strand shows as ".", as in BED and GFF.
-            let strand = if strand.is_empty() { "." } else { strand.as_str() };
+            let strand = if strand.is_empty() {
+                "."
+            } else {
+                strand.as_str()
+            };
             format!("{symbol} {chrom}:{start}-{end}:{strand} [{biotype}]")
         }
         Value::Variant(variant_) => {

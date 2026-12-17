@@ -352,7 +352,10 @@ fn test_kruskal_wallis_matches_r_and_returns_epsilon_squared() {
     assert!((h - 8.074_474_79).abs() < 1e-8, "H={h}");
     assert!((p - 0.017_646_15).abs() < 1e-8, "p={p}");
     // H / (n - 1), Tomczak & Tomczak (2014): R kruskal.test()$statistic / 15.
-    assert!((epsilon - 0.538_298_319_327_731_2).abs() < 1e-8, "epsilon={epsilon}");
+    assert!(
+        (epsilon - 0.538_298_319_327_731_2).abs() < 1e-8,
+        "epsilon={epsilon}"
+    );
 }
 
 #[test]

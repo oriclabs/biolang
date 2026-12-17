@@ -379,21 +379,23 @@ fn builtin_codebook(args: Vec<Value>) -> Result<Value> {
         ]);
     }
 
-    Ok(Value::Table(Table::new(
-        vec![
-            "column".into(),
-            "dtype".into(),
-            "measure".into(),
-            "label".into(),
-            "n_valid".into(),
-            "n_missing".into(),
-            "missing_codes".into(),
-            "value_labels".into(),
-        ],
-        rows,
-    )
-    // The codebook carries the dataset label, so printing it shows the label.
-    .with_meta(dataset_label_only(table))))
+    Ok(Value::Table(
+        Table::new(
+            vec![
+                "column".into(),
+                "dtype".into(),
+                "measure".into(),
+                "label".into(),
+                "n_valid".into(),
+                "n_missing".into(),
+                "missing_codes".into(),
+                "value_labels".into(),
+            ],
+            rows,
+        )
+        // The codebook carries the dataset label, so printing it shows the label.
+        .with_meta(dataset_label_only(table)),
+    ))
 }
 
 /// A variable dictionary holding only `table`'s dataset label, if it has one.
