@@ -52,9 +52,18 @@ export class BioTableValue {
   readonly columns: readonly string[];
   /** The rows, each with one value per column. */
   readonly rows: BioJsValue[][];
+  /**
+   * The table's variable dictionary, or undefined: variable and value labels, user-missing
+   * codes and measurement levels, as `set_missing`, `set_var_label` and the like set them or
+   * SPSS, Stata and SAS files give them. It goes back to BioLang with the table, so a later
+   * `col_mean` still leaves out the missing codes. Its form, as JSON:
+   * `{"dataset_label": ..., "columns": {"name": {"label": ..., "value_labels": {...},
+   * "missing": [...], "measure": ...}}}`. Entries for columns the table no longer has are ignored.
+   */
+  readonly meta?: Record<string, unknown>;
 
   /** A table of these rows; throws a TypeError when a row has too few or too many values. */
-  constructor(columns: string[], rows: BioJsValue[][]) {
+  constructor(columns: string[], rows: BioJsValue[][], meta?: Record<string, unknown>) {
     for (const [i, row] of rows.entries()) {
       if (row.length !== columns.length) {
         throw new TypeError(`table row ${i} has ${row.length} values for ${columns.length} columns`);
@@ -62,6 +71,7 @@ export class BioTableValue {
     }
     this.columns = Object.freeze([...columns]);
     this.rows = rows;
+    if (meta !== undefined) this.meta = meta;
   }
 
   /** The number of rows. */

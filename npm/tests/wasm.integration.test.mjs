@@ -69,6 +69,13 @@ test("generated JavaScript executes through the shipped WASM interpreter", async
   const directResult = await session.mean([1, 2, 3]);
   assert.equal(directResult, 2);
 
+  // A table keeps its variable dictionary when it comes back to JavaScript
+  // and goes in again: the missing code 99 stays missing.
+  const coded = session.evalValue('set_var_label(set_missing(table({code: [1, 99]}), "code", [99]), "code", "Code")');
+  assert.equal(coded.meta?.columns?.code?.label, "Code");
+  session.setValue("coded", coded);
+  assert.equal(session.evalValue('col_mean(coded, "code")'), 1);
+
   const objectResult = session
     .tableExpression([{ Age: 20, BMI: 22 }, { Age: 15, BMI: 30 }, { Age: 40, BMI: 28 }])
     .where({ Age: { gte: 18 }, BMI: { lt: 25 } })

@@ -71,6 +71,20 @@ void main() {
     expect(roundTrip(double.nan), isNaN);
   });
 
+  test('a table keeps its variable dictionary when it is passed back', () {
+    final coded = session.setMissing(
+        BlTable([
+          'code'
+        ], [
+          [1],
+          [99]
+        ]),
+        'code',
+        [99]);
+    expect(coded.meta, isNotNull);
+    expect(session.colMean(coded, 'code'), 1.0);
+  });
+
   test('values Dart has no form for come out opaque and go back by handle', () {
     final range = session.eval('1..4');
     expect(range, isA<Opaque>().having((o) => o.type, 'type', 'Range'));

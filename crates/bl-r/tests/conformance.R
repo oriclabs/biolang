@@ -49,7 +49,12 @@ table_from_wire <- function(body) {
     if (all(vapply(values, function(x) length(x) == 1 && is.atomic(x), logical(1)))) unlist(values) else I(values)
   })
   names(frame) <- columns
-  as.data.frame(frame, stringsAsFactors = FALSE, check.names = FALSE)
+  frame <- as.data.frame(frame, stringsAsFactors = FALSE, check.names = FALSE)
+  # The variable dictionary rides on the data frame. Comparisons leave it
+  # out (to_wire does not write it back): R changes the shape of empty
+  # records and one-item lists. The steps that use it check it instead.
+  if (!is.null(body$meta)) attr(frame, "biolang_meta") <- from_wire(body$meta)
+  frame
 }
 
 matrix_from_wire <- function(body) {

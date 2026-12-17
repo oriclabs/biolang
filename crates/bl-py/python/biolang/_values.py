@@ -136,7 +136,7 @@ class Table:
     one from those with the ``from_`` class methods, or pass a pandas, polars
     or Arrow table to BioLang directly."""
 
-    __slots__ = ("columns", "rows")
+    __slots__ = ("columns", "rows", "meta")
 
     columns: List[str]
     """The column names, in order."""
@@ -144,9 +144,25 @@ class Table:
     rows: List[list]
     """The rows, each a list of one value per column."""
 
-    def __init__(self, columns: Iterable[str], rows: Iterable[Iterable[Any]] = ()):
+    meta: Optional[dict]
+    """The table's variable dictionary, or ``None``: variable and value
+    labels, user-missing codes and measurement levels, as set by
+    ``set_missing``, ``set_var_label`` and the like or read from SPSS, Stata
+    and SAS files. It goes back to BioLang with the table, so a later
+    ``col_mean`` still leaves out the missing codes. Its form::
+
+        {"dataset_label": str or None,
+         "columns": {name: {"label": str or None,
+                            "value_labels": {code: label},
+                            "missing": [code or {"low": x, "high": y}],
+                            "measure": "nominal", "ordinal", "scale" or None}}}
+
+    Entries for columns the table no longer has are ignored."""
+
+    def __init__(self, columns: Iterable[str], rows: Iterable[Iterable[Any]] = (),
+                 meta: Optional[dict] = None):
         """A table with ``columns`` and ``rows``, each row one value per
-        column::
+        column, and optionally a variable dictionary ``meta``::
 
             bl.Table(["gene", "count"], [["TP53", 120], ["MYC", 45]])
 
@@ -154,6 +170,7 @@ class Table:
         columns."""
         self.columns: List[str] = [str(c) for c in columns]
         self.rows: List[list] = [list(r) for r in rows]
+        self.meta: Optional[dict] = meta
         for i, row in enumerate(self.rows):
             if len(row) != len(self.columns):
                 raise ValueError(f"row {i} has {len(row)} values for {len(self.columns)} columns")

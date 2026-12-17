@@ -4,9 +4,14 @@ const MAXIMUM_PAGE = 1_000;
 
 /** A small BioLang table copied into JavaScript. */
 export class BioTableValue {
-  constructor(columns, rows) {
+  constructor(columns, rows, meta) {
     this.columns = Object.freeze([...columns]);
     this.rows = rows.map((row) => [...row]);
+    // The variable dictionary (labels, missing codes, measures), when the
+    // table has one; it goes back to BioLang with the table.
+    if (meta !== undefined && meta !== null) {
+      Object.defineProperty(this, "meta", { value: meta, enumerable: false, writable: true });
+    }
     for (const column of this.columns) {
       if (typeof column === "string" && !(column in this)) {
         Object.defineProperty(this, column, {
@@ -289,6 +294,7 @@ export function decodeBioValue(value, host = null) {
     case "table": return new BioTableValue(
       value.columns,
       value.rows.map((row) => row.map((item) => decodeBioValue(item, host))),
+      value.meta === undefined ? undefined : decodeBioValue(value.meta, host),
     );
     case "matrix": return new BioMatrixValue({
       nrow: value.nrow,
@@ -394,6 +400,7 @@ export function encodeBioValue(value, seen = new WeakSet()) {
       columns: [...value.columns],
       rows: value.rows.map((row) => row.map((item) => encodeBioValue(item, seen))),
     };
+    if (value.meta !== undefined) encoded.meta = encodeBioValue(value.meta, seen);
     seen.delete(value);
     return encoded;
   }

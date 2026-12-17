@@ -27,8 +27,17 @@ export class BioTableValue {
   readonly columns: readonly string[];
   /** The rows, each a list of cells in column order. */
   readonly rows: BioJsValue[][];
-  /** Makes a table from column names and rows; the rows are copied. */
-  constructor(columns: string[], rows: BioJsValue[][]);
+  /**
+   * The table's variable dictionary, when it has one: variable and value labels, user-missing
+   * codes and measurement levels, as `set_missing`, `set_var_label` and the like set them or
+   * SPSS, Stata and SAS files give them. It goes back to BioLang with the table, so a later
+   * `col_mean` still leaves out the missing codes. Its form:
+   * `{dataset_label, columns: {name: {label, value_labels, missing, measure}}}`. Entries for
+   * columns the table no longer has are ignored.
+   */
+  meta?: Record<string, BioJsValue>;
+  /** Makes a table from column names and rows, the rows copied, and optionally its dictionary. */
+  constructor(columns: string[], rows: BioJsValue[][], meta?: Record<string, BioJsValue>);
   /** How many rows there are. */
   readonly length: number;
   /** The rows as objects keyed by column name; a missing cell is null. Iterating the table gives the same. */

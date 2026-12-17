@@ -32,6 +32,15 @@ type Tuple []any
 type Table struct {
 	Columns []string
 	Rows    [][]any
+	// Meta is the table's variable dictionary, or nil: variable and value
+	// labels, user-missing codes and measurement levels, as set_missing,
+	// set_var_label and the like set them or SPSS, Stata and SAS files give
+	// them. It goes back to BioLang with the table, so a later col_mean
+	// still leaves out the missing codes. Its form, as decoded JSON:
+	// {"dataset_label": ..., "columns": {"name": {"label": ...,
+	// "value_labels": {...}, "missing": [...], "measure": ...}}}. Entries for
+	// columns the table no longer has are ignored.
+	Meta map[string]any
 }
 
 // Column returns one column's values.
@@ -266,7 +275,11 @@ func toWire(value any, depth int) (any, error) {
 		if columns == nil {
 			columns = []string{}
 		}
-		return map[string]any{"$table": map[string]any{"columns": columns, "rows": rows}}, nil
+		body := map[string]any{"columns": columns, "rows": rows}
+		if v.Meta != nil {
+			body["meta"] = v.Meta
+		}
+		return map[string]any{"$table": body}, nil
 	case Matrix:
 		if len(v.Data) != v.NRow*v.NCol {
 			return nil, argumentError("%d values do not fill %d x %d", len(v.Data), v.NRow, v.NCol)
@@ -485,6 +498,8 @@ func tagged(tag string, body any) (any, error) {
 		object, _ := body.(map[string]any)
 		rows, _ := object["rows"].([]any)
 		table := Table{Columns: strs(object["columns"]), Rows: make([][]any, len(rows))}
+		// The dictionary stays as the JSON gave it, to go back as it came.
+		table.Meta, _ = object["meta"].(map[string]any)
 		for i, row := range rows {
 			cells, err := fromWire(row)
 			if err != nil {
