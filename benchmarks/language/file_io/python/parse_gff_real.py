@@ -1,20 +1,25 @@
-"""File I/O: Parse real Ensembl GFF3 annotations (chr22)"""
-genes = 0
-exons = 0
-total = 0
+"""File I/O: Parse real Ensembl GFF3 annotations (chr22)
+
+Every feature is kept, with its nine columns parsed as BioLang's gff()
+parses them: start and end as integers, score as a number or None."""
+
+features = []
 with open("data_real/ensembl_chr22.gff3") as f:
     for line in f:
         if line.startswith("#"):
             continue
-        fields = line.strip().split("\t")
+        fields = line.rstrip("\n").split("\t")
         if len(fields) < 9:
             continue
-        total += 1
-        if fields[2] == "gene":
-            genes += 1
-        elif fields[2] == "exon":
-            exons += 1
+        seqid, source, ftype, start, end, score, strand, phase, attributes = fields[:9]
+        features.append((
+            seqid, source, ftype, int(start), int(end),
+            None if score == "." else float(score),
+            strand, phase, attributes,
+        ))
 
-print(f"Total features: {total}")
+genes = sum(1 for feature in features if feature[2] == "gene")
+exons = sum(1 for feature in features if feature[2] == "exon")
+print(f"Total features: {len(features)}")
 print(f"Genes: {genes}")
 print(f"Exons: {exons}")
