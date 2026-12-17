@@ -1,0 +1,38 @@
+# Temporary: profiles the interpreter's loop on a Linux runner. Lives only on
+# bench-run/* branches; not for main.
+name: Interpreter profile
+on:
+  push:
+    branches: ["bench-run/interp-profile"]
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: perf
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)" || sudo apt-get install -y -q linux-tools-generic
+          sudo sysctl -w kernel.perf_event_paranoid=-1
+          sudo sysctl -w kernel.kptr_restrict=0
+      - name: build
+        env:
+          RUSTFLAGS: "-C force-frame-pointers=yes"
+          CARGO_PROFILE_RELEASE_DEBUG: "line-tables-only"
+        run: cargo build --release -p bl-runtime --example loop_timing
+      - name: timings
+        run: ./target/release/examples/loop_timing
+      - name: profile
+        run: |
+          PERF=$(ls /usr/lib/linux-tools/*/perf 2>/dev/null | head -1); PERF=${PERF:-perf}
+          for case in bench call; do
+            echo "================ $case"
+            ROUNDS=20 $PERF record -F 4999 -g -o $case.data ./target/release/examples/loop_timing $case
+            $PERF report -i $case.data --stdio --no-children --sort symbol --percent-limit 0.7 -g none | head -70
+            echo "---------------- $case, with callees"
+            $PERF report -i $case.data --stdio --children --sort symbol --percent-limit 3 -g none | head -60
+          done

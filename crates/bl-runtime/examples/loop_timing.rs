@@ -2,16 +2,19 @@
 //! time per iteration, without process startup.
 //!
 //!     cargo run --release -p bl-runtime --example loop_timing
+//!
+//! With a case name (`bench`, `call`, ...), it runs only that case, `ROUNDS`
+//! times over (default 5), which is what a profiler wants.
 
 use std::time::Instant;
 
 const N: usize = 1_000_000;
 
-fn run(source: &str) -> f64 {
+fn run(source: &str, rounds: usize) -> f64 {
     let tokens = bl_lexer::Lexer::new(source).tokenize().expect("tokens");
     let parsed = bl_parser::Parser::new(tokens).parse().expect("parse");
     let mut best = f64::MAX;
-    for _ in 0..5 {
+    for _ in 0..rounds {
         let mut interpreter = bl_runtime::Interpreter::new();
         let started = Instant::now();
         interpreter.run(&parsed.program).expect("run");
@@ -51,7 +54,12 @@ fn main() {
             format!("fn f(x) {{ x + 1 }}\nlet i = 0\nwhile i < {N} {{\n i = f(i)\n}}\n"),
         ),
     ];
+    let only = std::env::args().nth(1);
+    let rounds = std::env::var("ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(5);
     for (name, source) in &cases {
-        println!("{name:>7} {:7.1} ns/iteration", run(source));
+        if only.as_deref().is_some_and(|only| only != *name) {
+            continue;
+        }
+        println!("{name:>7} {:7.1} ns/iteration", run(source, rounds));
     }
 }
