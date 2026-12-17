@@ -79,8 +79,9 @@ jobs:
           dir="$RUNNER_TEMP/biolang"
           mkdir -p "$dir" && cd "$dir"
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${BL_VERSION}"
-          curl -fsSLO "$base/$ASSET"
-          curl -fsSLO "$base/checksums.sha256"
+          # GitHub release downloads return an occasional 5xx; retry those.
+          curl -fsSLO --retry 5 --retry-all-errors --retry-delay 10 "$base/$ASSET"
+          curl -fsSLO --retry 5 --retry-all-errors --retry-delay 10 "$base/checksums.sha256"
           # The asset must be listed, and must match; a missing line is a failure too.
           line=$(tr -d '\r' < checksums.sha256 | awk -v a="$ASSET" '$2 == a || $2 == "*" a')
           [ -n "$line" ] || { echo "::error::$ASSET is not in checksums.sha256"; exit 1; }

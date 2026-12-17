@@ -36,7 +36,10 @@ ARG BL_VERSION=""
 
 # Python comparators. Versions are pinned so a rerun months later measures the
 # same libraries; an unpinned benchmark compares against a moving target.
-RUN python3 -m pip install --no-cache-dir --break-system-packages \
+# --ignore-installed: newer Bioconductor images carry Debian's numpy, which pip
+# cannot uninstall (no RECORD file); the pinned one goes in /usr/local beside it
+# and comes first on sys.path.
+RUN python3 -m pip install --no-cache-dir --break-system-packages --ignore-installed \
       biopython==1.88 \
       edlib==1.3.9.post1 \
       hmmlearn==0.3.3 \
@@ -66,8 +69,8 @@ RUN set -eu; \
     else \
       base="https://github.com/oriclabs/biolang/releases/download/v${BL_VERSION}"; \
       mkdir -p /tmp/bl target/release; cd /tmp/bl; \
-      curl -fsSLO "$base/biolang-linux-x86_64.tar.gz"; \
-      curl -fsSLO "$base/checksums.sha256"; \
+      curl -fsSLO --retry 5 --retry-all-errors "$base/biolang-linux-x86_64.tar.gz"; \
+      curl -fsSLO --retry 5 --retry-all-errors "$base/checksums.sha256"; \
       grep ' biolang-linux-x86_64.tar.gz$' checksums.sha256 | sha256sum -c -; \
       tar xzf biolang-linux-x86_64.tar.gz; \
       install -m 755 bl /src/target/release/bl; \
