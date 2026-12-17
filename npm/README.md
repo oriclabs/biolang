@@ -166,14 +166,15 @@ including higher-order operations such as `map`:
 const calibrate = bl.registerFunction(
   "calibrate",
   { parameters: ["Number"], returns: "Number" },
-  (measurement) => measurement * 1.08,
+  (measurement) => measurement * 1.5,
 );
 
 console.log(bl.evalValue("map([10, 20, 30], calibrate)"));
-// [10.8, 21.6, 32.4]
+// [ 15, 30, 45 ]
 
 // Or stay entirely on the direct-value API; no BioLang source is constructed.
 console.log(bl.callValue("map", [[10, 20, 30], calibrate]));
+// [ 15, 30, 45 ]
 ```
 
 Callbacks must finish synchronously, cannot re-enter their owning session, and
@@ -357,8 +358,9 @@ builders appear only when a BioLang-only language construct needs them:
 const javascript = bl.transpileJavaScript(
   "let measurements = [12, 14, 15]\nsummary(measurements)"
 );
+// // Direct JavaScript API; computation still runs in BioLang WASM.
 // let measurements = [12, 14, 15];
-// let result = await bl.summary(measurements);
+// let result = bl.summary(measurements);
 // result;
 ```
 
