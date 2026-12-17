@@ -36,7 +36,7 @@ def from_wire(value):
         if tag == "$tuple":
             return tuple(from_wire(body))
         if tag == "$table":
-            return bl.Table(body["columns"], from_wire(body["rows"]))
+            return bl.Table(body["columns"], from_wire(body["rows"]), from_wire(body.get("meta")))
         if tag == "$matrix":
             return bl.Matrix(body["nrow"], body["ncol"], from_wire(body["data"]),
                              body.get("row_names"), body.get("col_names"), body.get("levels"))
@@ -58,7 +58,10 @@ def to_wire(value):
     if isinstance(value, bl.Protein):
         return {"$protein": value.seq}
     if isinstance(value, bl.Table):
-        return {"$table": {"columns": value.columns, "rows": [to_wire(r) for r in value.rows]}}
+        body = {"columns": value.columns, "rows": [to_wire(r) for r in value.rows]}
+        if value.meta is not None:
+            body["meta"] = to_wire(value.meta)
+        return {"$table": body}
     if isinstance(value, bl.Matrix):
         kept = {k: getattr(value, k) for k in ("row_names", "col_names", "levels")}
         return {"$matrix": {"nrow": value.nrow, "ncol": value.ncol, "data": to_wire(value.data),

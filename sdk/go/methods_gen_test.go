@@ -12,6 +12,11 @@ type methodCase struct {
 }
 
 var methodCases = map[string]methodCase{
+	"col_mean": {
+		2,
+		2,
+		func(s *Session, a []any) (any, error) { return s.ColMean(a[0], a[1]) },
+	},
 	"gc_content": {
 		1,
 		2,

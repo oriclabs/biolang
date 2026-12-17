@@ -302,6 +302,15 @@
         { "get": "design", "expect": { "ok": true, "value": {"$matrix": {"nrow": 4, "ncol": 2, "data": [1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0], "row_names": ["s1", "s2", "s3", "s4"], "col_names": ["(Intercept)", "groupb"], "levels": {"group": ["a", "b"]}}} } },
         { "eval": "gene_lm_test(gene_lm_fit(counts, design), {factor: \"group\", level: \"b\", versus: \"a\"}).contrast", "expect": { "ok": true, "value": "group: b versus a" } }
       ]
+    },
+    {
+      "name": "a table keeps its variable dictionary when it is passed back",
+      "steps": [
+        {"eval": "set_var_label(set_missing(table({code: [1, 99]}), \"code\", [99]), \"code\", \"Code\")", "expect": {"ok": true, "value": {"$table": {"columns": ["code"], "rows": [[1], [99]], "meta": {"dataset_label": null, "columns": {"code": {"label": "Code", "value_labels": {}, "missing": [99], "measure": null}}}}}}},
+        {"call": "col_mean", "args": [{"$table": {"columns": ["code"], "rows": [[1], [99]], "meta": {"dataset_label": null, "columns": {"code": {"label": "Code", "value_labels": {}, "missing": [99], "measure": null}}}}}, "code"], "expect": {"ok": true, "value": 1.0}},
+        {"set": "t", "value": {"$table": {"columns": ["code"], "rows": [[1], [99]], "meta": {"dataset_label": null, "columns": {"code": {"label": "Code", "value_labels": {}, "missing": [99], "measure": null}}}}}, "expect": {"ok": true, "value": null}},
+        {"eval": "col_meta(t, \"code\").label", "expect": {"ok": true, "value": "Code"}}
+      ]
     }
   ]
 }

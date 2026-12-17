@@ -84,7 +84,13 @@ fn to_python(py: Python<'_>, value: &Value, engine: &Weak<Engine>) -> PyResult<P
                 .iter()
                 .map(|row| Ok(PyList::new(py, all(row)?)?.into_any().unbind()))
                 .collect::<PyResult<Vec<_>>>()?;
-            make(py, "Table", (table.columns.clone(), rows))?
+            // The variable dictionary goes along as a plain dict, so a table
+            // handed back keeps its missing codes and labels.
+            let meta = match table.meta.as_ref().filter(|meta| !meta.is_empty()) {
+                Some(meta) => to_python(py, &meta.to_value(), engine)?,
+                None => py.None(),
+            };
+            make(py, "Table", (table.columns.clone(), rows, meta))?
         }
         Value::Matrix(matrix) => make(
             py,
@@ -192,7 +198,18 @@ fn from_python(object: &Bound<'_, PyAny>, depth: usize) -> PyResult<Value> {
             }
             rows.push(cells);
         }
-        return Ok(Value::Table(Table::new(columns, rows)));
+        let meta = match object.getattr("meta") {
+            Ok(meta) if !meta.is_none() => {
+                let meta = from_python(&meta, depth + 1)?;
+                bl_core::value::TableMeta::from_value(&meta)
+                    .map_err(|e| argument_error(py, format!("a table's meta: {e}")))?
+                    .subset(&columns)
+            }
+            _ => None,
+        };
+        let mut table = Table::new(columns, rows);
+        table.meta = meta;
+        return Ok(Value::Table(table));
     }
     if object.is_instance(&m.getattr("Matrix")?)? {
         let mut matrix = Matrix::new(

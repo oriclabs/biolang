@@ -560,6 +560,151 @@ pub struct TableMeta {
 }
 
 impl TableMeta {
+    /// The dictionary as plain values, so a language binding can carry it
+    /// beside a table's rows and hand it back unchanged:
+    ///
+    /// ```text
+    /// {dataset_label: Str or nil,
+    ///  columns: {<column>: {label: Str or nil,
+    ///                       value_labels: {<code>: Str, ...},
+    ///                       missing: [<code> or {low: Float, high: Float}, ...],
+    ///                       measure: "nominal" | "ordinal" | "scale" or nil}}}
+    /// ```
+    ///
+    /// [`TableMeta::from_value`] reads it back to an equal dictionary.
+    pub fn to_value(&self) -> Value {
+        let text = |s: &Option<String>| s.clone().map_or(Value::Nil, Value::Str);
+        let mut columns = RecordMap::new();
+        for (name, column) in &self.columns {
+            let labels: RecordMap = column
+                .value_labels
+                .iter()
+                .map(|(code, label)| (code.clone(), Value::Str(label.clone())))
+                .collect();
+            let missing: Vec<Value> = column
+                .missing_values
+                .iter()
+                .map(|spec| match spec {
+                    MissingSpec::Value(code) => code.clone(),
+                    MissingSpec::Range { low, high } => Value::Record(
+                        RecordMap::from([
+                            ("low".to_string(), Value::Float(*low)),
+                            ("high".to_string(), Value::Float(*high)),
+                        ])
+                        .into(),
+                    ),
+                })
+                .collect();
+            let entry = RecordMap::from([
+                ("label".to_string(), text(&column.label)),
+                ("value_labels".to_string(), Value::Record(labels.into())),
+                ("missing".to_string(), Value::List(missing.into())),
+                (
+                    "measure".to_string(),
+                    column
+                        .measure
+                        .map_or(Value::Nil, |m| Value::Str(m.as_str().to_string())),
+                ),
+            ]);
+            columns.insert(name.clone(), Value::Record(entry.into()));
+        }
+        Value::Record(
+            RecordMap::from([
+                ("dataset_label".to_string(), text(&self.dataset_label)),
+                ("columns".to_string(), Value::Record(columns.into())),
+            ])
+            .into(),
+        )
+    }
+
+    /// The dictionary [`TableMeta::to_value`] wrote, or what is wrong with
+    /// the value. Missing keys are empty, so `{}` is an empty dictionary.
+    pub fn from_value(value: &Value) -> std::result::Result<TableMeta, String> {
+        // Hosts with fewer kinds of value send some forms differently: R
+        // sends an empty record as an empty list and a one-item list as the
+        // item itself. Both are read as meant.
+        static EMPTY: std::sync::OnceLock<RecordMap> = std::sync::OnceLock::new();
+        fn fields<'a>(value: &'a Value, what: &str) -> std::result::Result<&'a RecordMap, String> {
+            match value {
+                Value::Record(map) | Value::Map(map) => Ok(map),
+                Value::List(items) if items.is_empty() => Ok(EMPTY.get_or_init(RecordMap::new)),
+                other => Err(format!("{what} must be a record, got {}", other.type_of())),
+            }
+        }
+        fn text(value: Option<&Value>, what: &str) -> std::result::Result<Option<String>, String> {
+            match value {
+                None | Some(Value::Nil) => Ok(None),
+                Some(Value::Str(s)) => Ok(Some(s.clone())),
+                Some(other) => Err(format!("{what} must be text, got {}", other.type_of())),
+            }
+        }
+        fn number(value: Option<&Value>, what: &str) -> std::result::Result<f64, String> {
+            match value {
+                Some(Value::Int(n)) => Ok(*n as f64),
+                Some(Value::Float(x)) => Ok(*x),
+                _ => Err(format!("{what} must be a number")),
+            }
+        }
+        let top = fields(value, "the table's dictionary")?;
+        let mut meta = TableMeta {
+            dataset_label: text(top.get("dataset_label"), "dataset_label")?,
+            columns: indexmap::IndexMap::new(),
+        };
+        if let Some(columns) = top.get("columns").filter(|v| !matches!(v, Value::Nil)) {
+            for (name, entry) in fields(columns, "columns")? {
+                let entry = fields(entry, &format!("the dictionary of column '{name}'"))?;
+                let mut column = ColumnMeta {
+                    label: text(entry.get("label"), "label")?,
+                    ..ColumnMeta::default()
+                };
+                if let Some(labels) = entry
+                    .get("value_labels")
+                    .filter(|v| !matches!(v, Value::Nil))
+                {
+                    for (code, label) in fields(labels, "value_labels")? {
+                        let label = text(Some(label), "a value label")?.unwrap_or_default();
+                        column.value_labels.insert(code.clone(), label);
+                    }
+                }
+                let missing: Vec<Value> = match entry.get("missing") {
+                    None | Some(Value::Nil) => Vec::new(),
+                    Some(Value::List(items)) => items.iter().cloned().collect(),
+                    Some(one) => vec![one.clone()],
+                };
+                {
+                    {
+                        for item in missing.iter() {
+                            column.missing_values.push(match item {
+                                Value::Record(range) | Value::Map(range) => MissingSpec::Range {
+                                    low: number(range.get("low"), "a missing range's low")?,
+                                    high: number(range.get("high"), "a missing range's high")?,
+                                },
+                                Value::Int(_)
+                                | Value::Float(_)
+                                | Value::Str(_)
+                                | Value::Bool(_) => MissingSpec::Value(item.clone()),
+                                other => {
+                                    return Err(format!(
+                                    "a missing code must be a number, text or true/false, got {}",
+                                    other.type_of()
+                                ))
+                                }
+                            });
+                        }
+                    }
+                }
+                column.measure = match text(entry.get("measure"), "measure")? {
+                    None => None,
+                    Some(level) => Some(MeasureLevel::parse(&level).ok_or_else(|| {
+                        format!("measure must be nominal, ordinal or scale, got '{level}'")
+                    })?),
+                };
+                meta.columns.insert(name.clone(), column);
+            }
+        }
+        Ok(meta)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.dataset_label.is_none() && self.columns.values().all(|c| c.is_empty())
     }
@@ -1935,5 +2080,101 @@ mod layout_tests {
         let keep = shared.clone();
         assert_eq!(shared.into_rows().len(), 1000);
         assert_eq!(keep.rows.len(), 1000);
+    }
+}
+
+#[cfg(test)]
+mod table_meta_value_tests {
+    use super::*;
+
+    #[test]
+    fn a_dictionary_goes_to_values_and_back_unchanged() {
+        let mut meta = TableMeta {
+            dataset_label: Some("Survey 2026".into()),
+            columns: indexmap::IndexMap::new(),
+        };
+        let mut sex = ColumnMeta {
+            label: Some("Sex".into()),
+            measure: Some(MeasureLevel::Nominal),
+            ..ColumnMeta::default()
+        };
+        sex.value_labels.insert("1".into(), "Male".into());
+        sex.value_labels.insert("2".into(), "Female".into());
+        sex.missing_values.push(MissingSpec::Value(Value::Int(9)));
+        meta.columns.insert("sex".into(), sex);
+        let score = ColumnMeta {
+            missing_values: vec![
+                MissingSpec::Value(Value::Float(-1.5)),
+                MissingSpec::Value(Value::Str("NA".into())),
+                MissingSpec::Range {
+                    low: 900.0,
+                    high: 999.0,
+                },
+            ],
+            measure: Some(MeasureLevel::Scale),
+            ..ColumnMeta::default()
+        };
+        meta.columns.insert("score".into(), score);
+        meta.columns.insert("plain".into(), ColumnMeta::default());
+
+        let back = TableMeta::from_value(&meta.to_value()).unwrap();
+        assert_eq!(back, meta);
+        assert_eq!(
+            TableMeta::from_value(&TableMeta::default().to_value()).unwrap(),
+            TableMeta::default()
+        );
+        assert_eq!(
+            TableMeta::from_value(&Value::Record(RecordMap::new().into())).unwrap(),
+            TableMeta::default()
+        );
+    }
+
+    /// R sends `{}` as an empty list and `[99]` as 99.
+    #[test]
+    fn the_forms_r_sends_are_read_as_meant() {
+        let entry = RecordMap::from([
+            ("label".to_string(), Value::Nil),
+            ("value_labels".to_string(), Value::List(Vec::new().into())),
+            ("missing".to_string(), Value::Int(99)),
+        ]);
+        let top = RecordMap::from([(
+            "columns".to_string(),
+            Value::Record(
+                RecordMap::from([("code".to_string(), Value::Record(entry.into()))]).into(),
+            ),
+        )]);
+        let meta = TableMeta::from_value(&Value::Record(top.into())).unwrap();
+        assert_eq!(
+            meta.columns["code"].missing_values,
+            vec![MissingSpec::Value(Value::Int(99))]
+        );
+        assert!(meta.columns["code"].value_labels.is_empty());
+        let no_columns = RecordMap::from([("columns".to_string(), Value::List(Vec::new().into()))]);
+        assert_eq!(
+            TableMeta::from_value(&Value::Record(no_columns.into())).unwrap(),
+            TableMeta::default()
+        );
+    }
+
+    #[test]
+    fn a_wrong_dictionary_says_what_is_wrong() {
+        let bad = |text: &str| {
+            let columns = RecordMap::from([(
+                "a".to_string(),
+                Value::Record(
+                    RecordMap::from([("measure".to_string(), Value::Str(text.into()))]).into(),
+                ),
+            )]);
+            let top = RecordMap::from([("columns".to_string(), Value::Record(columns.into()))]);
+            TableMeta::from_value(&Value::Record(top.into())).unwrap_err()
+        };
+        assert!(
+            bad("loud").contains("nominal, ordinal or scale"),
+            "{}",
+            bad("loud")
+        );
+        assert!(TableMeta::from_value(&Value::Int(1))
+            .unwrap_err()
+            .contains("must be a record"));
     }
 }

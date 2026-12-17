@@ -21,7 +21,7 @@
 //! | `{"$set": [...]}`, `{"$tuple": [...]}` | a Set or a Tuple |
 //! | `{"$map": {...}}` | a Map |
 //! | `{"$record": {...}}` | a Record with a key that starts with `$` |
-//! | `{"$table": {"columns": [...], "rows": [[...], ...]}}` | a Table |
+//! | `{"$table": {"columns": [...], "rows": [[...], ...], "meta": {...}?}}` | a Table; `meta` is its variable dictionary, there when it has one (see `TableMeta::to_value`) |
 //! | `{"$matrix": {"nrow": n, "ncol": m, "data": [...], "row_names": [...]?, "col_names": [...]?, "levels": {"factor": ["reference", ...]}?}}` | a Matrix, row-major; a design keeps the categories of its factors in `levels` |
 //!
 //! A value with none of these forms (a Variant, an Interval, a Stream, a
@@ -255,7 +255,15 @@ struct TableBody<'a, 'h> {
 
 impl Serialize for TableBody<'_, '_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut map = s.serialize_map(Some(2))?;
+        // The variable dictionary (labels, missing codes, measures) rides
+        // along, so a host that hands the table back keeps it.
+        let meta = self
+            .table
+            .meta
+            .as_ref()
+            .filter(|meta| !meta.is_empty())
+            .map(|meta| meta.to_value());
+        let mut map = s.serialize_map(Some(if meta.is_some() { 3 } else { 2 }))?;
         map.serialize_entry("columns", &self.table.columns)?;
         map.serialize_entry(
             "rows",
@@ -264,6 +272,9 @@ impl Serialize for TableBody<'_, '_> {
                 parent: self.parent,
             },
         )?;
+        if let Some(meta) = &meta {
+            map.serialize_entry("meta", &self.parent.child(meta))?;
+        }
         map.end()
     }
 }
@@ -882,10 +893,12 @@ impl<'de> Visitor<'de> for TableSeed<'_> {
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
         let mut columns: Option<Vec<String>> = None;
         let mut rows = None;
+        let mut meta = None;
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
                 "columns" => columns = Some(map.next_value()?),
                 "rows" => rows = Some(map.next_value_seed(RowsSeed(self.0))?),
+                "meta" => meta = Some(map.next_value_seed(self.0)?),
                 _ => {
                     map.next_value::<IgnoredAny>()?;
                 }
@@ -905,7 +918,17 @@ impl<'de> Visitor<'de> for TableSeed<'_> {
                 columns.len()
             )));
         }
-        Ok(Value::Table(Table::new(columns, rows)))
+        // The dictionary keeps only the columns the table still has, as
+        // `select` would leave it.
+        let meta = match meta {
+            None | Some(Value::Nil) => None,
+            Some(value) => bl_core::value::TableMeta::from_value(&value)
+                .map_err(|e| A::Error::custom(format!("$table meta: {e}")))?
+                .subset(&columns),
+        };
+        let mut table = Table::new(columns, rows);
+        table.meta = meta;
+        Ok(Value::Table(table))
     }
 }
 
@@ -1006,6 +1029,36 @@ mod tests {
         let json: Json = serde_json::from_str(text).unwrap();
         let value = decode(&json).unwrap_or_else(|e| panic!("{text}: {e}"));
         assert_eq!(encode(&value), json, "{text}");
+    }
+
+    /// A table's variable dictionary goes out beside its rows and comes back
+    /// whole, so a host that hands the table back keeps its missing codes,
+    /// labels and measures. Columns the table no longer has are dropped.
+    #[test]
+    fn a_table_keeps_its_dictionary_on_the_wire() {
+        round_trip(
+            r#"{"$table":{"columns":["code","x"],"rows":[[1,2.0],[99,3.0]],"meta":{"dataset_label":"Survey","columns":{"code":{"label":"Code","value_labels":{"1":"yes"},"missing":[99,{"low":900.0,"high":999.0}],"measure":"nominal"}}}}}"#,
+        );
+        // No dictionary: no meta key, as before.
+        round_trip(r#"{"$table":{"columns":["a"],"rows":[[1]]}}"#);
+        let json: Json = serde_json::from_str(
+            r#"{"$table":{"columns":["x"],"rows":[[1]],"meta":{"columns":{"gone":{"label":"Gone"},"x":{"missing":[1]}}}}}"#,
+        )
+        .unwrap();
+        let Value::Table(table) = decode(&json).unwrap() else {
+            panic!("a table")
+        };
+        let meta = table.meta.expect("the dictionary");
+        assert_eq!(meta.columns.keys().collect::<Vec<_>>(), ["x"]);
+        let json: Json = serde_json::from_str(
+            r#"{"$table":{"columns":["x"],"rows":[[1]],"meta":{"columns":{"x":{"measure":"loud"}}}}}"#,
+        )
+        .unwrap();
+        let error = decode(&json).unwrap_err();
+        assert!(
+            error.contains("$table meta") && error.contains("nominal, ordinal or scale"),
+            "{error}"
+        );
     }
 
     #[test]
