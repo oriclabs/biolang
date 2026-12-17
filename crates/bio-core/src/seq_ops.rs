@@ -224,20 +224,12 @@ pub fn complement_dna(dna: &str) -> String {
 
 /// RNA complement: A↔U, G↔C, and the ambiguity codes to their partners.
 pub fn complement_rna(rna: &str) -> String {
-    rna.bytes()
-        .map(|b| match b {
-            b'A' => b'U',
-            b'U' => b'A',
-            b'G' => b'C',
-            b'C' => b'G',
-            b'a' => b'u',
-            b'u' => b'a',
-            b'g' => b'c',
-            b'c' => b'g',
-            _ => complement_ambiguity(b),
-        })
-        .map(|b| b as char)
-        .collect()
+    let mut out = Vec::with_capacity(rna.len());
+    out.extend(rna.bytes().map(|b| RNA_COMPLEMENT[b as usize]));
+    // Bytes outside ASCII map to themselves, so a multi-byte character comes
+    // through whole. Going byte by byte to `char` split it into Latin-1
+    // characters instead.
+    String::from_utf8(out).expect("complementing preserves UTF-8")
 }
 
 /// Complement that auto-detects DNA vs RNA. Falls back to DNA rules for ambiguous input.
@@ -579,6 +571,8 @@ mod gc_table_tests {
             assert_eq!(gc_counts(&[b]), (gc, known), "byte {b}");
         }
         let long = b"ACGTSWUNacgtswun-".repeat(100_000);
+        assert_eq!(super::complement_rna("AUGC-é"), "UACG-é");
+        assert_eq!(super::reverse_complement_rna("AUGé"), "éCAU");
         assert_eq!(gc_counts(&long), (600_000, 1_400_000));
     }
 }
