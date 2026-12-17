@@ -232,7 +232,12 @@ fn builtin_nnls(args: Vec<Value>) -> Result<Value> {
             None,
         ));
     }
-    let fracs = nnls_solve(&mixture, reference, "nnls")?;
+    // As in deconvolve(): a column of names (gene) is not a cell type.
+    let type_cols = numeric_columns(reference);
+    for &c in &type_cols {
+        numeric_column(reference, c, "nnls")?;
+    }
+    let fracs = nnls_solve(&mixture, &select_columns(reference, &type_cols), "nnls")?;
     Ok(Value::List(
         fracs
             .into_iter()

@@ -515,7 +515,7 @@ def bland_altman(a: Any, b: Any, options: Any = ..., /, **named: Any) -> Dict[st
 def blast(query: Any, targets: Any = ..., /, **named: Any) -> List[Dict[str, Any]]:
     """blast(query, targets?) → List[Record]
 
-    Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by shared k-mer fraction; targets are required in practice."""
+    Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by score, the shared k-mer fraction. identity and alignment_length come from the best local alignment around the seed, scored with BLAST+ defaults (blastn +2/-3, gaps 5 + 2 per base; BLOSUM62 for a protein query): percent identical columns and columns including gaps. A plain sequence's id is its place in the list, from 0."""
 
 def blast_remote(sequence: Any, database: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """blast_remote(sequence, database="nt") → Record
@@ -629,7 +629,7 @@ def ceil(x: Any, /, **named: Any) -> int:
 def cell_cycle_score(matrix: Any, s_gene_indices: Any, g2m_gene_indices: Any, /, **named: Any) -> List[Dict[str, Any]]:
     """cell_cycle_score(matrix, s_gene_indices, g2m_gene_indices) → List[Record{s_score, g2m_score, phase}]
 
-    Scores each cell as the mean expression of the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix and assigns phase S, G2M or G1 (G1 when neither score exceeds 0.1); returns one record per cell."""
+    Scores each cell for the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix as scanpy's score_genes does: the set's mean expression less that of control genes, all other genes in the set genes' expression bins (25 bins). Phase is G1 when both scores are below 0, otherwise the larger (S on a tie); returns one record per cell."""
 
 def cell_qc(matrix: Any, gene_names: Any = ..., mito_prefix: Any = ..., /, **named: Any) -> Table:
     """cell_qc(matrix, gene_names?, mito_prefix?) → Table
@@ -790,7 +790,7 @@ def clump(sumstats: Any, p_threshold: Any = ..., window_kb: Any = ..., /, **name
 def clustered_heatmap(data: Any, options: Any = ..., /, **named: Any) -> Any:
     """clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil
 
-    Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record."""
+    Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` also takes heatmap()'s schemes (viridis, plasma, inferno, rdbu, blues, reds, greens; rdbu centred on zero when the values cross it); `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record."""
 
 def cmdscale(distances: Any, k: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """cmdscale(distances, k = 2) → Record{points, eigenvalues, fit}
@@ -965,7 +965,7 @@ def container_available() -> Dict[str, Any]:
 def container_pull(image: Any, /, **named: Any) -> Dict[str, Any]:
     """container_pull(image) → Record{image, storage, hint}
 
-    Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress, and returns {image, storage, hint}; errors if the pull fails."""
+    Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress on stderr, and returns {image, storage, hint}; errors if the pull fails."""
 
 def container_run(image: Any, cmd: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """container_run(image, cmd, {mount, workdir, env}?) → Record{stdout, stderr, exit_code}
@@ -1039,7 +1039,7 @@ def cor_matrix(matrix: Any, /, **named: Any) -> Any:
 def cor_test(x: Any, y: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """cor_test(x, y, options?) → Record
 
-    Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95)."""
+    Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater, for every method), conf_level (0.95), exact (spearman and kendall)."""
 
 def cos(radians: Any, /, **named: Any) -> float:
     """cos(radians) → Float
@@ -1288,7 +1288,7 @@ def delta_delta_ct(sample_delta_ct: Any, control_delta_ct: Any, /, **named: Any)
 def density(data: Any, options: Any = ..., /, **named: Any) -> Any:
     """density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil
 
-    Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text."""
+    Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table, with a key naming the curves when there are several. Returns SVG text."""
 
 def density_plot(values: Any, options: Any = ..., /, **named: Any) -> str:
     """density_plot(values, {bandwidth, title, width, height}?) → Str (SVG)
@@ -1499,7 +1499,7 @@ def dotplot(seq1: Any, seq2: Any, options: Any = ..., /, **named: Any) -> Any:
 def doublet_score(matrix: Any, n_simulated: Any = ..., /, **named: Any) -> List[float]:
     """doublet_score(matrix, n_simulated?) → List[Float]
 
-    Scores each cell of a cells x genes matrix for doublet likelihood as its highest Pearson correlation with n_simulated artificial doublets (sums of random cell pairs, fixed seed, default 500), min-max scaled to 0-1 across cells."""
+    Scores each cell of a cells x genes count matrix (dense or sparse) for doublet likelihood as Scrublet does: n_simulated artificial doublets (sums of two different random cells, fixed seed, default 2 x cells), normalised and log1p, then the Scrublet likelihood (expected rate 0.1) from the share of artificial doublets among each cell's nearest neighbours in gene space; 0 to 1."""
 
 def download(url: Any, path: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """download(url, path?) → Record{path, size, url}
@@ -1604,7 +1604,7 @@ def elixhauser_index(codes: Any, options: Any = ..., /, **named: Any) -> Any:
 def email(to: Any, subject: Any, body: Any, options: Any = ..., /, **named: Any) -> Any:
     """email(to, subject, body, {cc}?) → Nil
 
-    Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies."""
+    Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies. Port 465 uses TLS from the start; any other port must offer STARTTLS, or email() fails before sending the password."""
 
 def ends_with(str: Any, suffix: Any, /, **named: Any) -> bool:
     """ends_with(str, suffix) → Bool
@@ -1978,7 +1978,7 @@ def fpkm(counts: Any, lengths: Any, total_reads: Any, /, **named: Any) -> Table:
 def fragment_size_dist(lengths: Any, /, **named: Any) -> Table:
     """fragment_size_dist(lengths) → Table
 
-    Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction."""
+    Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction; the overflow bin's bin_end is nil, as it has no upper end."""
 
 def frequencies(items: Any, /, **named: Any) -> Dict[str, Any]:
     """frequencies(items) → Record
@@ -2045,10 +2045,10 @@ def galaxy_search(query: Any, limit: Any = ..., /, **named: Any) -> List[Dict[st
 
     Searches Galaxy ToolShed repositories and returns up to `limit` (default 25) records {name, owner, description, downloads, approved, last_updated, url}."""
 
-def galaxy_to_bl(workflow: Any, /, **named: Any) -> str:
-    """galaxy_to_bl(workflow) → Str
+def galaxy_to_bl(workflow_or_path: Any, /, **named: Any) -> str:
+    """galaxy_to_bl(workflow_or_path) → Str
 
-    Generates BioLang pipeline source from a Galaxy workflow record (name, annotation, params, steps with tool_id, inputs, outputs, params) and returns it as a string."""
+    Generates BioLang pipeline source from a Galaxy workflow: a .ga file path, the record read_json gives for one, or a record whose steps list has name, tool_id, inputs, outputs and params. One stage per step, inputs first, named from the label, else the name, else the tool; a tool stage records the tool id, version, input connections and settings, and run calls tool() with the BioContainers name and a command to complete. Returns the source as a string; it parses, but is a starting point, not a pipeline that runs unmodified."""
 
 def galaxy_tool(owner: Any, name: Any, /, **named: Any) -> Dict[str, Any]:
     """galaxy_tool(owner, name) → Record{name, owner, description, downloads, approved, url, created, last_updated}
@@ -2063,7 +2063,7 @@ def gb(n: Any, /, **named: Any) -> Any:
 def gc_bias(seq_or_path: Any, window: Any = ..., /, **named: Any) -> Table:
     """gc_bias(seq_or_path, window=100) → Table
 
-    GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage."""
+    GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file (by its extension; a CRAM whose reads decode without a reference), how many reads fall in each GC percentage."""
 
 def gc_content(seq: Any, options: Any = ..., /, **named: Any) -> Any:
     """gc_content(seq, {ambiguous}?) → Float
@@ -2237,7 +2237,7 @@ def glimpse(table: Any, /, **named: Any) -> str:
 def glm(formula: Any, table: Any, family_or_options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """glm(formula, table, family_or_options?) → Record
 
-    Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals."""
+    Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Every family returns the same record (terms, coefficients, standard_errors, statistics, p_values, deviance, aic, ...); logistic models add odds ratios and count models rate ratios, with Wald intervals, and gaussian models t intervals for the coefficients (conf_lower, conf_upper) and r_squared."""
 
 def glmer(formula: Any, table: Any, family_or_options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """glmer(formula, table, family_or_options?) → Record
@@ -2344,7 +2344,7 @@ def group_by(collection: Any, key: Any, /, **named: Any) -> Any:
 def group_stats(groups: Any, col: Any, stat: Any, /, **named: Any) -> Table:
     """group_stats(groups, col, stat) → Table
 
-    One statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max."""
+    One statistic of a column for each group from group_by, as a Table with columns key and value, groups in the order they first appear. stat is count, sum, mean, stdev, min or max."""
 
 def grouped_bar_plot(categories: Any, groups: Any, options: Any = ..., /, **named: Any) -> str:
     """grouped_bar_plot(categories, groups, {facets,...}?) → Str
@@ -2387,7 +2387,7 @@ def gsea_plot(ranked: Any, genes: Any, options: Any = ..., /, **named: Any) -> s
 def gsea_score(ranked_genes: Any, gene_set: Any, /, **named: Any) -> float:
     """gsea_score(ranked_genes, gene_set) → Float
 
-    Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps)."""
+    Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum, between -1 and 1, with unweighted steps (+1/N_H per hit, -1/(N - N_H) per miss; set genes missing from the ranking are not counted)."""
 
 def gtex_eqtls(gencode_id: Any, tissue: Any, /, **named: Any) -> List[Dict[str, Any]]:
     """gtex_eqtls(gencode_id, tissue) → List[Record]
@@ -2508,10 +2508,10 @@ def hist(values: Any, bins: Any = ..., /, **named: Any) -> str:
 
         [1,2,2,3,3,3] |> hist()  # → ASCII histogram"""
 
-def histogram(list: Any, opts: Any = ..., /, **named: Any) -> str:
-    """histogram(list, opts?) → Str (SVG)
+def histogram(list: Any, options: Any = ..., /, **named: Any) -> str:
+    """histogram(list, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}?) → Str (SVG)
 
-    Histogram of a list of numbers, returned as SVG text."""
+    Histogram of a list of numbers, returned as SVG text: `bins` (default 20, placed as ggplot2 places them; `bin_rule: "span"` splits the range evenly) or `breaks` (a count, a rule such as "sturges", or a List of edges), `closed` "left" or "right", and `title`, `xlabel`, `ylabel`, `theme`."""
 
 def histogram_data(values: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """histogram_data(values, {bins, breaks, closed, right, include_lowest}?) → Record{schema, kind, method, closure, include_lowest, n_total, n_finite, n_included, bins, ...}
@@ -3028,7 +3028,7 @@ def kegg_link(target_db: Any, source: Any, /, **named: Any) -> List[Dict[str, An
 def kendall(x: Any, y: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """kendall(x, y, options?) → Record
 
-    Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples."""
+    Kendall's tau-b rank correlation with its large-sample p-value; {exact: true} gives the exact p-value for fewer than 50 pairs without ties. alternative: two.sided (default), greater or less."""
 
 def keys(map_or_record: Any, /, **named: Any) -> List[str]:
     """keys(map_or_record) → List[Str]
@@ -3110,7 +3110,7 @@ def knn_graph(embedding: Any, k: Any = ..., /, **named: Any) -> List[Dict[str, A
 def kruskal_wallis(groups: Any, /, **named: Any) -> Dict[str, Any]:
     """kruskal_wallis(groups) → Record{h_statistic,p_value,epsilon_squared}
 
-    Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.
+    Independent-group Kruskal-Wallis rank-sum test with tie correction; effect size epsilon_squared = H / (n - 1) (Tomczak & Tomczak 2014), and eta_squared_h = (H - k + 1) / (n - k) as rstatix reports it.
 
     Example (BioLang):
 
@@ -3781,15 +3781,15 @@ def ncbi_summary(ids: Any, db: Any, /, **named: Any) -> List[Dict[str, Any]]:
 
     Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends."""
 
-def ncol(table: Any, /, **named: Any) -> int:
-    """ncol(table) → Int
+def ncol(table_or_matrix: Any, /, **named: Any) -> int:
+    """ncol(table_or_matrix) → Int
 
-    Number of columns."""
+    Number of columns of a Table, Matrix or SparseMatrix."""
 
-def ncols(table: Any, /, **named: Any) -> int:
-    """ncols(table) → Int
+def ncols(table_or_matrix: Any, /, **named: Any) -> int:
+    """ncols(table_or_matrix) → Int
 
-    Alias of `ncol`. Number of columns."""
+    Alias of `ncol`. Number of columns of a Table, Matrix or SparseMatrix."""
 
 def neighbor_joining(alignment_or_distances: Any, options: Any = ..., /, **named: Any) -> List[Dict[str, Any]]:
     """neighbor_joining(alignment_or_distances, {model}?) → List[Record{name, distance, children}]
@@ -3828,12 +3828,12 @@ def nexus_trees(text: Any, /, **named: Any) -> List[Dict[str, Any]]:
 def nf_parse(path: Any, /, **named: Any) -> Dict[str, Any]:
     """nf_parse(path) → Record{dsl, params, processes, includes, workflow}
 
-    Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version."""
+    Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, conda, cpus, memory, time, file), includes, workflow lines and DSL version. Relative includes (./modules/x, x.nf or x/main.nf) are followed, so their processes are listed too, each with the file it came from."""
 
-def nf_to_bl(pipeline: Any, /, **named: Any) -> str:
-    """nf_to_bl(pipeline) → Str
+def nf_to_bl(pipeline_or_path: Any, /, **named: Any) -> str:
+    """nf_to_bl(pipeline_or_path) → Str
 
-    Generates BioLang pipeline source, one stage per process with its params as let bindings, from a record returned by nf_parse() and returns it as a string."""
+    Generates BioLang pipeline source from a .nf path or a record returned by nf_parse(): params as let bindings and one stage per process, a record of its directives and script with run, a function running the script with container_run (container), tool (conda package) or shell. Returns the source as a string; it parses, but the inputs are left as a TODO."""
 
 def nfcore_info(pipeline: Any, /, **named: Any) -> Dict[str, Any]:
     """nfcore_info(pipeline) → Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}
@@ -3873,7 +3873,7 @@ def nls(x: Any, y: Any, model: Any, start: Any, options: Any = ..., /, **named: 
 def nnls(mixture: Any, reference: Any, /, **named: Any) -> List[float]:
     """nnls(mixture, reference) → List[Float]
 
-    Solves non-negative least squares of a mixture vector against the columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1."""
+    Solves non-negative least squares of a mixture vector against the numeric columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1, one per numeric column; a text column such as gene names is skipped."""
 
 def nnz(sparse: Any, /, **named: Any) -> int:
     """nnz(sparse) → Int
@@ -3910,8 +3910,8 @@ def normal_qq_data(values: Any, /, **named: Any) -> Dict[str, Any]:
 
     Computes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope."""
 
-def normal_qq_plot(values: Any, opts: Any = ..., /, **named: Any) -> str:
-    """normal_qq_plot(values, opts?) → Str (SVG)
+def normal_qq_plot(values: Any, options: Any = ..., /, **named: Any) -> str:
+    """normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)
 
     Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot()."""
 
@@ -3932,7 +3932,7 @@ def normalize_chrom(name: Any, /, **named: Any) -> Any:
 def normalize_counts(counts: Any, method: Any, options: Any = ..., /, **named: Any) -> List[Any]:
     """normalize_counts(counts, method, options?) → List
 
-    Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}."""
+    Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}, one per gene. A Matrix is read the same way, a row per sample."""
 
 def normalize_samples(features: Any, method: Any = ..., /, **named: Any) -> Table:
     """normalize_samples(features, method="median") → Table
@@ -3942,7 +3942,7 @@ def normalize_samples(features: Any, method: Any = ..., /, **named: Any) -> Tabl
 def normalize_sparse(sparse: Any, method: Any, /, **named: Any) -> Any:
     """normalize_sparse(sparse, method) → SparseMatrix
 
-    Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6), method 'scale' z-scores each row; only stored non-zero values change."""
+    Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6) and changes only the stored non-zero values; method 'scale' z-scores each row over all its columns, zeros included (sample SD, as R's scale()), so the zeros become negative and the result is mostly dense; a row with no spread becomes all zeros."""
 
 def normalize_total(matrix: Any, target: Any = ..., /, **named: Any) -> Any:
     """normalize_total(matrix, target?) → List|SparseMatrix
@@ -3972,10 +3972,10 @@ def now() -> str:
 
         now()  # → "2024-01-15T10:30:00Z\""""
 
-def nrow(table: Any, /, **named: Any) -> int:
-    """nrow(table) → Int
+def nrow(table_or_matrix: Any, /, **named: Any) -> int:
+    """nrow(table_or_matrix) → Int
 
-    Number of rows."""
+    Number of rows of a Table, Matrix or SparseMatrix. A Matrix row is m[i], counted from 0 as lists are."""
 
 def nucleosome_fractions(lengths: Any, /, **named: Any) -> Dict[str, Any]:
     """nucleosome_fractions(lengths) → Record{sub_nfr, nfr, mono, di, tri, higher}
@@ -4018,9 +4018,9 @@ def once(fn: Any, /, **named: Any) -> Any:
     A copy of a function that runs on its first call and returns that first result on every later call."""
 
 def oncoprint(table: Any, options: Any = ..., /, **named: Any) -> Any:
-    """oncoprint(table, {sample, gene, width, height, format}?) → Str (SVG) | Nil
+    """oncoprint(table, {sample, gene, title, theme, palette, width, height, format}?) → Str (SVG) | Nil
 
-    Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. Returns SVG text."""
+    Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order, with the sample names below and a key of the mutation types; other types, or every type with `palette`, take palette colours. Returns SVG text."""
 
 def ones(nrow: Any, ncol: Any, /, **named: Any) -> Any:
     """ones(nrow, ncol) → Matrix
@@ -4359,7 +4359,7 @@ def pgeom(k: Any, prob: Any, /, **named: Any) -> float:
     pgeom(k, prob): probability of at most k failures before the first success."""
 
 def phylo_tree(tree: Any, options: Any = ..., /, **named: Any) -> Any:
-    """phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil
+    """phylo_tree(tree, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}?) → Str (SVG) | Nil
 
     Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text."""
 
@@ -4460,7 +4460,7 @@ def power_anova(k: Any, f: Any, options: Any, /, **named: Any) -> Dict[str, Any]
 def power_cluster(delta: Any, sd: Any, cluster_size: Any, icc: Any, options: Any, /, **named: Any) -> Dict[str, Any]:
     """power_cluster(delta, sd, cluster_size, icc, options) → Record
 
-    Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power."""
+    Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect 1 + (m - 1) icc. Below 30 clusters the normal-formula answer is refined with t quantiles on 2(n - 1) degrees of freedom, as n4means does, so it is larger than the normal formula alone; pass {clusters: ...} for the power."""
 
 def power_prop_test(p1: Any, p2: Any, options: Any, /, **named: Any) -> Dict[str, Any]:
     """power_prop_test(p1, p2, options) → Record
@@ -4734,7 +4734,7 @@ def quantile(values: Any, q: Any, options: Any = ..., /, **named: Any) -> Any:
 def quantile_norm(matrix: Any, /, **named: Any) -> List[Any]:
     """quantile_norm(matrix) → List
 
-    Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features."""
+    Quantile normalisation: give every sample the same distribution of values, the mean across samples at each rank (as limma's normalizeQuantiles; ties share the mean of their ranks' values). Columns are samples, rows are genes or other features, in a list of rows, a Matrix or a Table."""
 
 def quantile_normalize(matrix: Any, /, **named: Any) -> Any:
     """quantile_normalize(matrix) → List[List[Float]]
@@ -5607,7 +5607,7 @@ def set(list: Any, /, **named: Any) -> Any:
 def set_dataset_label(table: Any, label: Any, /, **named: Any) -> Table:
     """set_dataset_label(table, label) → Table
 
-    Give the table a descriptive label, shown by codebook."""
+    Give the table a descriptive label, shown when the table, its codebook or its glimpse is printed."""
 
 def set_measure(table: Any, col: Any, measure: Any, /, **named: Any) -> Table:
     """set_measure(table, col, measure) → Table
@@ -5814,7 +5814,7 @@ def spatial_neighbors(coords: Any, k: Any = ..., /, **named: Any) -> Table:
 def spearman(x: Any, y: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """spearman(x, y, options?) → Record
 
-    Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples."""
+    Spearman rank correlation with its p-value: exact (every permutation) for up to 9 pairs without ties, as R's cor.test, otherwise the t approximation; {exact: true} gives R's exact or Edgeworth p-value up to 1290 pairs, {exact: false} the t approximation. alternative: two.sided (default), greater or less."""
 
 def spectrum_convolution(spectrum: Any, /, **named: Any) -> List[int]:
     """spectrum_convolution(spectrum) → List[Int]
@@ -5868,7 +5868,7 @@ def sql_tables(db: Any, /, **named: Any) -> List[str]:
 def sqlite(path: Any = ..., /, **named: Any) -> Any:
     """sqlite(path?) → Value (database handle)
 
-    Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle for sql() and friends."""
+    Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle, a value of type Database, for sql() and friends."""
 
 def sqrt(x: Any, /, **named: Any) -> float:
     """sqrt(x) → Float
@@ -6106,8 +6106,8 @@ def stats_normal_diagram(values: Any = ..., options: Any = ..., /, **named: Any)
 
         stats_normal_diagram()  # → teaching curve with 1/2/3-SD regions"""
 
-def stats_normal_qq_plot(values: Any, opts: Any = ..., /, **named: Any) -> str:
-    """stats_normal_qq_plot(values, opts?) → Str (SVG)
+def stats_normal_qq_plot(values: Any, options: Any = ..., /, **named: Any) -> str:
+    """stats_normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)
 
     Alias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().
 
@@ -6275,7 +6275,7 @@ def stdev(list: Any, /, **named: Any) -> float:
 
     Example (BioLang):
 
-        [2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0"""
+        [2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.138 (sample; the population SD is 2.0)"""
 
 def str(value: Any, /, **named: Any) -> str:
     """str(value) → Str
@@ -6310,7 +6310,7 @@ def stream_chunks(stream: Any, n: Any, /, **named: Any) -> Any:
 def stream_concat(a: Any, b: Any, /, **named: Any) -> Any:
     """stream_concat(a, b) → Stream
 
-    Returns a stream of the items of a followed by the items of b, where each is a Stream or List; stream inputs are read in full first."""
+    Returns a stream of the items of a followed by the items of b, where each is a Stream or List; streams are read lazily, as items are asked for, so neither has to fit in memory."""
 
 def stream_lines(path: Any, /, **named: Any) -> Any:
     """stream_lines(path) → Stream
@@ -6393,7 +6393,7 @@ def summary(list_or_table: Any, /, **named: Any) -> Any:
 
     Example (BioLang):
 
-        [1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}"""
+        [1,2,3,4,5] |> summary()  # → {count: 5, max: 5.0, mean: 3.0, median: 3.0, min: 1.0, sd: 1.581} (quantile(xs, 0.25) for a quartile)"""
 
 def superpose(mobile: Any, target: Any, options: Any = ..., /, **named: Any) -> Dict[str, Any]:
     """superpose(mobile, target, {pair}?) → Record{rmsd, pairs, left_out, rotation, translation}
@@ -7035,7 +7035,7 @@ def validate(path: Any, /, **named: Any) -> Dict[str, Any]:
 def validate_seq(seq: Any, /, **named: Any) -> bool:
     """validate_seq(seq) → Bool
 
-    Returns true when the sequence's letters are all valid DNA or all valid RNA bases (IUPAC codes allowed); a protein is false."""
+    Returns true when every letter is valid for the sequence's kind, IUPAC codes allowed: a DNA, RNA or protein value is checked against its own alphabet, and a string as DNA or RNA, so "EFILPQ" is false while protein"EFILPQ" is true."""
 
 def value_counts(table: Any, col: Any, /, **named: Any) -> Table:
     """value_counts(table, col) → Table
@@ -7120,7 +7120,7 @@ def verify_checksum(path: Any, expected: Any, /, **named: Any) -> bool:
     Hashes a file and returns true if it matches the expected hex digest, picking MD5, SHA-1, SHA-256 or SHA-512 from the digest length (case-insensitive)."""
 
 def violin(data: Any, options: Any = ..., /, **named: Any) -> Any:
-    """violin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil
+    """violin(data, {ylab, title, subtitle, caption, theme, palette, width, height, format}?) → Str (SVG) | Record | Nil
 
     Draws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format "spec" returns a Record with the frozen KDE geometry."""
 
@@ -7224,7 +7224,7 @@ def with_provenance(value: Any, meta: Any, /, **named: Any) -> Dict[str, Any]:
 def wnn_graph(matrix_a: Any, matrix_b: Any, k: Any, /, **named: Any) -> Table:
     """wnn_graph(matrix_a, matrix_b, k) → Table
 
-    Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance, and up to k neighbours are kept; returns a table with cell, neighbor and weight."""
+    Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance; an edge's weight mixes the neighbour's closeness in both modalities (the exponential kernel of Hao et al. 2021, 1 for the nearest cell) by those weights, and the k heaviest of either modality's k neighbours are kept; returns a table with cell, neighbor and weight."""
 
 def write_alignment(alignment: Any, path: Any, options: Any = ..., /, **named: Any) -> int:
     """write_alignment(alignment, path, {format, names, layout}?) → Int
@@ -7298,7 +7298,7 @@ def write_json(value: Any, path: Any, /, **named: Any) -> Any:
 def write_lines(path: Any, lines: Any, /, **named: Any) -> Any:
     """write_lines(path, lines) → Nil
 
-    Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; no trailing newline is written."""
+    Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; every line ends in a newline, the last one too."""
 
 def write_markdown(value: Any, path: Any, /, **named: Any) -> str:
     """write_markdown(value, path) → Str (path)

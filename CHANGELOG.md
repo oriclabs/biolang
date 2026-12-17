@@ -185,8 +185,19 @@ them:
   downloads 18 MB, an Android app 49 MB, an iOS app 77 MB, and a plain `net8.0`
   app the five desktop libraries, 91 MB. `dotnet add package BioLang` installs
   as before, and iOS and Android apps build as before.
+- The published benchmarks are BioLang 1.9.1 on GitHub-hosted runners
+  (ubuntu-24.04 and windows-2025, AMD EPYC 7763, 4 vCPU), run by
+  `.github/workflows/benchmarks.yml`. BioLang is faster than Python on 27 of 32
+  tasks on Linux and 19 of 32 on Windows, with smaller margins than the August
+  2026 set, which is kept in `benchmarks/results/archive/2026-08/`.
 
 ### Fixed
+- On Windows, `bl` and `bl-lsp` start in about a third of the time: `bl --version`
+  went from 92 ms to 34 ms, and `bl run` of an empty script from 153 ms to 88 ms.
+  Both executables loaded `opengl32.dll` at start, through the GPU library's
+  OpenGL backend, and a process that has loaded it takes about 60 ms longer to
+  exit. The DLL is now delay-loaded and the GPU code uses DirectX 12 or Vulkan on
+  Windows; `WGPU_BACKEND=gl` still selects OpenGL.
 - The shrunken changes of `nb_shrink` no longer depend on the last bit of the arithmetic: near the peak the search went on or stopped as rounding fell, so the packages for other languages could differ from BioLang in the seventh digit. It now goes on to where the slope is zero.
 - A heatmap's colour key over a narrow range wrote the same label twice ("1.00, 1.00, 0.99"); it now has as many decimals as keep them apart.
 

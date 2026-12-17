@@ -1688,7 +1688,7 @@
       "name": "blast",
       "signature": "blast(query, targets?) → List[Record]",
       "category": "bio",
-      "summary": "Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by shared k-mer fraction; targets are required in practice.",
+      "summary": "Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by score, the shared k-mer fraction. identity and alignment_length come from the best local alignment around the seed, scored with BLAST+ defaults (blastn +2/-3, gaps 5 + 2 per base; BLOSUM62 for a protein query): percent identical columns and columns including gaps. A plain sequence's id is its place in the list, from 0.",
       "parameters": [
         "query",
         "targets?"
@@ -2082,7 +2082,7 @@
       "name": "cell_cycle_score",
       "signature": "cell_cycle_score(matrix, s_gene_indices, g2m_gene_indices) → List[Record{s_score, g2m_score, phase}]",
       "category": "singlecell",
-      "summary": "Scores each cell as the mean expression of the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix and assigns phase S, G2M or G1 (G1 when neither score exceeds 0.1); returns one record per cell.",
+      "summary": "Scores each cell for the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix as scanpy's score_genes does: the set's mean expression less that of control genes, all other genes in the set genes' expression bins (25 bins). Phase is G1 when both scores are below 0, otherwise the larger (S on a tie); returns one record per cell.",
       "parameters": [
         "matrix",
         "s_gene_indices",
@@ -2600,7 +2600,7 @@
       "name": "clustered_heatmap",
       "signature": "clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil",
       "category": "plot",
-      "summary": "Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: \"hierarchical\"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: \"rdylbu\"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: \"ggplot\"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: \"right\"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format \"spec\" returns a Record.",
+      "summary": "Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: \"hierarchical\"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: \"rdylbu\"` takes pheatmap's red-yellow-blue colours; `colors` also takes heatmap()'s schemes (viridis, plasma, inferno, rdbu, blues, reds, greens; rdbu centred on zero when the values cross it); `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: \"ggplot\"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: \"right\"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format \"spec\" returns a Record.",
       "parameters": [
         "data",
         "{order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?"
@@ -3198,7 +3198,7 @@
       "name": "container_pull",
       "signature": "container_pull(image) → Record{image, storage, hint}",
       "category": "container",
-      "summary": "Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress, and returns {image, storage, hint}; errors if the pull fails.",
+      "summary": "Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress on stderr, and returns {image, storage, hint}; errors if the pull fails.",
       "parameters": [
         "image"
       ],
@@ -3444,7 +3444,7 @@
       "name": "cor_test",
       "signature": "cor_test(x, y, options?) → Record",
       "category": "stats",
-      "summary": "Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95).",
+      "summary": "Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater, for every method), conf_level (0.95), exact (spearman and kendall).",
       "parameters": [
         "x",
         "y",
@@ -4330,7 +4330,7 @@
       "name": "density",
       "signature": "density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil",
       "category": "plot",
-      "summary": "Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text.",
+      "summary": "Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table, with a key naming the curves when there are several. Returns SVG text.",
       "parameters": [
         "data",
         "{bandwidth, title, xlab, ylab, width, height, theme, palette, format}?"
@@ -5042,7 +5042,7 @@
       "name": "doublet_score",
       "signature": "doublet_score(matrix, n_simulated?) → List[Float]",
       "category": "singlecell",
-      "summary": "Scores each cell of a cells x genes matrix for doublet likelihood as its highest Pearson correlation with n_simulated artificial doublets (sums of random cell pairs, fixed seed, default 500), min-max scaled to 0-1 across cells.",
+      "summary": "Scores each cell of a cells x genes count matrix (dense or sparse) for doublet likelihood as Scrublet does: n_simulated artificial doublets (sums of two different random cells, fixed seed, default 2 x cells), normalised and log1p, then the Scrublet likelihood (expected rate 0.1) from the share of artificial doublets among each cell's nearest neighbours in gene space; 0 to 1.",
       "parameters": [
         "matrix",
         "n_simulated?"
@@ -5419,7 +5419,7 @@
       "name": "email",
       "signature": "email(to, subject, body, {cc}?) → Nil",
       "category": "api",
-      "summary": "Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies.",
+      "summary": "Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies. Port 465 uses TLS from the start; any other port must offer STARTTLS, or email() fails before sending the password.",
       "parameters": [
         "to",
         "subject",
@@ -6636,7 +6636,7 @@
       "name": "fragment_size_dist",
       "signature": "fragment_size_dist(lengths) → Table",
       "category": "bio",
-      "summary": "Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction.",
+      "summary": "Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction; the overflow bin's bin_end is nil, as it has no upper end.",
       "parameters": [
         "lengths"
       ],
@@ -6876,11 +6876,11 @@
     },
     {
       "name": "galaxy_to_bl",
-      "signature": "galaxy_to_bl(workflow) → Str",
+      "signature": "galaxy_to_bl(workflow_or_path) → Str",
       "category": "bio",
-      "summary": "Generates BioLang pipeline source from a Galaxy workflow record (name, annotation, params, steps with tool_id, inputs, outputs, params) and returns it as a string.",
+      "summary": "Generates BioLang pipeline source from a Galaxy workflow: a .ga file path, the record read_json gives for one, or a record whose steps list has name, tool_id, inputs, outputs and params. One stage per step, inputs first, named from the label, else the name, else the tool; a tool stage records the tool id, version, input connections and settings, and run calls tool() with the BioContainers name and a command to complete. Returns the source as a string; it parses, but is a starting point, not a pipeline that runs unmodified.",
       "parameters": [
-        "workflow"
+        "workflow_or_path"
       ],
       "returnType": "Str",
       "example": null,
@@ -6930,7 +6930,7 @@
       "name": "gc_bias",
       "signature": "gc_bias(seq_or_path, window=100) → Table",
       "category": "bio",
-      "summary": "GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage.",
+      "summary": "GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file (by its extension; a CRAM whose reads decode without a reference), how many reads fall in each GC percentage.",
       "parameters": [
         "seq_or_path",
         "window=100"
@@ -7461,7 +7461,7 @@
       "name": "glm",
       "signature": "glm(formula, table, family_or_options?) → Record",
       "category": "stats",
-      "summary": "Generalised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: \"poisson\", exposure: \"person_years\"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.",
+      "summary": "Generalised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: \"poisson\", exposure: \"person_years\"}. Every family returns the same record (terms, coefficients, standard_errors, statistics, p_values, deviance, aic, ...); logistic models add odds ratios and count models rate ratios, with Wald intervals, and gaussian models t intervals for the coefficients (conf_lower, conf_upper) and r_squared.",
       "parameters": [
         "formula",
         "table",
@@ -7799,7 +7799,7 @@
       "name": "group_stats",
       "signature": "group_stats(groups, col, stat) → Table",
       "category": "table",
-      "summary": "One statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max.",
+      "summary": "One statistic of a column for each group from group_by, as a Table with columns key and value, groups in the order they first appear. stat is count, sum, mean, stdev, min or max.",
       "parameters": [
         "groups",
         "col",
@@ -7933,7 +7933,7 @@
       "name": "gsea_score",
       "signature": "gsea_score(ranked_genes, gene_set) → Float",
       "category": "enrich",
-      "summary": "Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps).",
+      "summary": "Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum, between -1 and 1, with unweighted steps (+1/N_H per hit, -1/(N - N_H) per miss; set genes missing from the ranking are not counted).",
       "parameters": [
         "ranked_genes",
         "gene_set"
@@ -8358,12 +8358,12 @@
     },
     {
       "name": "histogram",
-      "signature": "histogram(list, opts?) → Str (SVG)",
+      "signature": "histogram(list, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}?) → Str (SVG)",
       "category": "plot",
-      "summary": "Histogram of a list of numbers, returned as SVG text.",
+      "summary": "Histogram of a list of numbers, returned as SVG text: `bins` (default 20, placed as ggplot2 places them; `bin_rule: \"span\"` splits the range evenly) or `breaks` (a count, a rule such as \"sturges\", or a List of edges), `closed` \"left\" or \"right\", and `title`, `xlabel`, `ylabel`, `theme`.",
       "parameters": [
         "list",
-        "opts?"
+        "{bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}?"
       ],
       "returnType": "Str (SVG)",
       "example": null,
@@ -10135,7 +10135,7 @@
       "name": "kendall",
       "signature": "kendall(x, y, options?) → Record",
       "category": "stats",
-      "summary": "Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.",
+      "summary": "Kendall's tau-b rank correlation with its large-sample p-value; {exact: true} gives the exact p-value for fewer than 50 pairs without ties. alternative: two.sided (default), greater or less.",
       "parameters": [
         "x",
         "y",
@@ -10385,7 +10385,7 @@
       "name": "kruskal_wallis",
       "signature": "kruskal_wallis(groups) → Record{h_statistic,p_value,epsilon_squared}",
       "category": "stats",
-      "summary": "Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.",
+      "summary": "Independent-group Kruskal-Wallis rank-sum test with tie correction; effect size epsilon_squared = H / (n - 1) (Tomczak & Tomczak 2014), and eta_squared_h = (H - k + 1) / (n - k) as rstatix reports it.",
       "parameters": [
         "groups"
       ],
@@ -12557,11 +12557,11 @@
     },
     {
       "name": "ncol",
-      "signature": "ncol(table) → Int",
+      "signature": "ncol(table_or_matrix) → Int",
       "category": "table",
-      "summary": "Number of columns.",
+      "summary": "Number of columns of a Table, Matrix or SparseMatrix.",
       "parameters": [
-        "table"
+        "table_or_matrix"
       ],
       "returnType": "Int",
       "example": null,
@@ -12574,11 +12574,11 @@
     },
     {
       "name": "ncols",
-      "signature": "ncols(table) → Int",
+      "signature": "ncols(table_or_matrix) → Int",
       "category": "table",
-      "summary": "Alias of `ncol`. Number of columns.",
+      "summary": "Alias of `ncol`. Number of columns of a Table, Matrix or SparseMatrix.",
       "parameters": [
-        "table"
+        "table_or_matrix"
       ],
       "returnType": "Int",
       "example": null,
@@ -12700,7 +12700,7 @@
       "name": "nf_parse",
       "signature": "nf_parse(path) → Record{dsl, params, processes, includes, workflow}",
       "category": "bio",
-      "summary": "Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version.",
+      "summary": "Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, conda, cpus, memory, time, file), includes, workflow lines and DSL version. Relative includes (./modules/x, x.nf or x/main.nf) are followed, so their processes are listed too, each with the file it came from.",
       "parameters": [
         "path"
       ],
@@ -12715,11 +12715,11 @@
     },
     {
       "name": "nf_to_bl",
-      "signature": "nf_to_bl(pipeline) → Str",
+      "signature": "nf_to_bl(pipeline_or_path) → Str",
       "category": "bio",
-      "summary": "Generates BioLang pipeline source, one stage per process with its params as let bindings, from a record returned by nf_parse() and returns it as a string.",
+      "summary": "Generates BioLang pipeline source from a .nf path or a record returned by nf_parse(): params as let bindings and one stage per process, a record of its directives and script with run, a function running the script with container_run (container), tool (conda package) or shell. Returns the source as a string; it parses, but the inputs are left as a TODO.",
       "parameters": [
-        "pipeline"
+        "pipeline_or_path"
       ],
       "returnType": "Str",
       "example": null,
@@ -12859,7 +12859,7 @@
       "name": "nnls",
       "signature": "nnls(mixture, reference) → List[Float]",
       "category": "bio",
-      "summary": "Solves non-negative least squares of a mixture vector against the columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1.",
+      "summary": "Solves non-negative least squares of a mixture vector against the numeric columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1, one per numeric column; a text column such as gene names is skipped.",
       "parameters": [
         "mixture",
         "reference"
@@ -12996,12 +12996,12 @@
     },
     {
       "name": "normal_qq_plot",
-      "signature": "normal_qq_plot(values, opts?) → Str (SVG)",
+      "signature": "normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)",
       "category": "plot",
       "summary": "Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().",
       "parameters": [
         "values",
-        "opts?"
+        "{title, width, height, format}?"
       ],
       "returnType": "Str (SVG)",
       "example": null,
@@ -13051,7 +13051,7 @@
       "name": "normalize_counts",
       "signature": "normalize_counts(counts, method, options?) → List",
       "category": "stats",
-      "summary": "Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.",
+      "summary": "Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}, one per gene. A Matrix is read the same way, a row per sample.",
       "parameters": [
         "counts",
         "method",
@@ -13088,7 +13088,7 @@
       "name": "normalize_sparse",
       "signature": "normalize_sparse(sparse, method) → SparseMatrix",
       "category": "sparse",
-      "summary": "Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6), method 'scale' z-scores each row; only stored non-zero values change.",
+      "summary": "Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6) and changes only the stored non-zero values; method 'scale' z-scores each row over all its columns, zeros included (sample SD, as R's scale()), so the zeros become negative and the result is mostly dense; a row with no spread becomes all zeros.",
       "parameters": [
         "sparse",
         "method"
@@ -13171,11 +13171,11 @@
     },
     {
       "name": "nrow",
-      "signature": "nrow(table) → Int",
+      "signature": "nrow(table_or_matrix) → Int",
       "category": "table",
-      "summary": "Number of rows.",
+      "summary": "Number of rows of a Table, Matrix or SparseMatrix. A Matrix row is m[i], counted from 0 as lists are.",
       "parameters": [
-        "table"
+        "table_or_matrix"
       ],
       "returnType": "Int",
       "example": null,
@@ -13331,12 +13331,12 @@
     },
     {
       "name": "oncoprint",
-      "signature": "oncoprint(table, {sample, gene, width, height, format}?) → Str (SVG) | Nil",
+      "signature": "oncoprint(table, {sample, gene, title, theme, palette, width, height, format}?) → Str (SVG) | Nil",
       "category": "plot",
-      "summary": "Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. Returns SVG text.",
+      "summary": "Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order, with the sample names below and a key of the mutation types; other types, or every type with `palette`, take palette colours. Returns SVG text.",
       "parameters": [
         "table",
-        "{sample, gene, width, height, format}?"
+        "{sample, gene, title, theme, palette, width, height, format}?"
       ],
       "returnType": "Str (SVG) | Nil",
       "example": null,
@@ -14390,12 +14390,12 @@
     },
     {
       "name": "phylo_tree",
-      "signature": "phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil",
+      "signature": "phylo_tree(tree, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}?) → Str (SVG) | Nil",
       "category": "plot",
       "summary": "Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.",
       "parameters": [
         "tree",
-        "{title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?"
+        "{title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}?"
       ],
       "returnType": "Str (SVG) | Nil",
       "example": null,
@@ -14739,7 +14739,7 @@
       "name": "power_cluster",
       "signature": "power_cluster(delta, sd, cluster_size, icc, options) → Record",
       "category": "stats",
-      "summary": "Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.",
+      "summary": "Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect 1 + (m - 1) icc. Below 30 clusters the normal-formula answer is refined with t quantiles on 2(n - 1) degrees of freedom, as n4means does, so it is larger than the normal formula alone; pass {clusters: ...} for the power.",
       "parameters": [
         "delta",
         "sd",
@@ -15707,7 +15707,7 @@
       "name": "quantile_norm",
       "signature": "quantile_norm(matrix) → List",
       "category": "stats",
-      "summary": "Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.",
+      "summary": "Quantile normalisation: give every sample the same distribution of values, the mean across samples at each rank (as limma's normalizeQuantiles; ties share the mean of their ranks' values). Columns are samples, rows are genes or other features, in a list of rows, a Matrix or a Table.",
       "parameters": [
         "matrix"
       ],
@@ -18542,7 +18542,7 @@
       "name": "set_dataset_label",
       "signature": "set_dataset_label(table, label) → Table",
       "category": "table",
-      "summary": "Give the table a descriptive label, shown by codebook.",
+      "summary": "Give the table a descriptive label, shown when the table, its codebook or its glimpse is printed.",
       "parameters": [
         "table",
         "label"
@@ -19240,7 +19240,7 @@
       "name": "spearman",
       "signature": "spearman(x, y, options?) → Record",
       "category": "stats",
-      "summary": "Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.",
+      "summary": "Spearman rank correlation with its p-value: exact (every permutation) for up to 9 pairs without ties, as R's cor.test, otherwise the t approximation; {exact: true} gives R's exact or Edgeworth p-value up to 1290 pairs, {exact: false} the t approximation. alternative: two.sided (default), greater or less.",
       "parameters": [
         "x",
         "y",
@@ -19419,7 +19419,7 @@
       "name": "sqlite",
       "signature": "sqlite(path?) → Value (database handle)",
       "category": "data",
-      "summary": "Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle for sql() and friends.",
+      "summary": "Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle, a value of type Database, for sql() and friends.",
       "parameters": [
         "path?"
       ],
@@ -19946,12 +19946,12 @@
     },
     {
       "name": "stats_normal_qq_plot",
-      "signature": "stats_normal_qq_plot(values, opts?) → Str (SVG)",
+      "signature": "stats_normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)",
       "category": "plot",
       "summary": "Alias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().",
       "parameters": [
         "values",
-        "opts?"
+        "{title, width, height, format}?"
       ],
       "returnType": "Str (SVG)",
       "example": "stats_normal_qq_plot(values)  # distinct from the genomic qq_plot()",
@@ -20285,7 +20285,7 @@
         "list"
       ],
       "returnType": "Float",
-      "example": "[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0",
+      "example": "[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.138 (sample; the population SD is 2.0)",
       "arity": {
         "kind": "exact",
         "minimum": 1,
@@ -20405,7 +20405,7 @@
       "name": "stream_concat",
       "signature": "stream_concat(a, b) → Stream",
       "category": "stream",
-      "summary": "Returns a stream of the items of a followed by the items of b, where each is a Stream or List; stream inputs are read in full first.",
+      "summary": "Returns a stream of the items of a followed by the items of b, where each is a Stream or List; streams are read lazily, as items are asked for, so neither has to fit in memory.",
       "parameters": [
         "a",
         "b"
@@ -20679,7 +20679,7 @@
         "list_or_table"
       ],
       "returnType": "Record|Table",
-      "example": "[1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}",
+      "example": "[1,2,3,4,5] |> summary()  # → {count: 5, max: 5.0, mean: 3.0, median: 3.0, min: 1.0, sd: 1.581} (quantile(xs, 0.25) for a quartile)",
       "arity": {
         "kind": "exact",
         "minimum": 1,
@@ -22636,7 +22636,7 @@
       "name": "validate_seq",
       "signature": "validate_seq(seq) → Bool",
       "category": "bio",
-      "summary": "Returns true when the sequence's letters are all valid DNA or all valid RNA bases (IUPAC codes allowed); a protein is false.",
+      "summary": "Returns true when every letter is valid for the sequence's kind, IUPAC codes allowed: a DNA, RNA or protein value is checked against its own alphabet, and a string as DNA or RNA, so \"EFILPQ\" is false while protein\"EFILPQ\" is true.",
       "parameters": [
         "seq"
       ],
@@ -22901,12 +22901,12 @@
     },
     {
       "name": "violin",
-      "signature": "violin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil",
+      "signature": "violin(data, {ylab, title, subtitle, caption, theme, palette, width, height, format}?) → Str (SVG) | Record | Nil",
       "category": "plot",
       "summary": "Draws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format \"spec\" returns a Record with the frozen KDE geometry.",
       "parameters": [
         "data",
-        "{ylab, width, height, format}?"
+        "{ylab, title, subtitle, caption, theme, palette, width, height, format}?"
       ],
       "returnType": "Str (SVG) | Record | Nil",
       "example": null,
@@ -23229,7 +23229,7 @@
       "name": "wnn_graph",
       "signature": "wnn_graph(matrix_a, matrix_b, k) → Table",
       "category": "singlecell",
-      "summary": "Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance, and up to k neighbours are kept; returns a table with cell, neighbor and weight.",
+      "summary": "Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance; an edge's weight mixes the neighbour's closeness in both modalities (the exponential kernel of Hao et al. 2021, 1 for the nearest cell) by those weights, and the k heaviest of either modality's k neighbours are kept; returns a table with cell, neighbor and weight.",
       "parameters": [
         "matrix_a",
         "matrix_b",
@@ -23468,7 +23468,7 @@
       "name": "write_lines",
       "signature": "write_lines(path, lines) → Nil",
       "category": "fs",
-      "summary": "Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; no trailing newline is written.",
+      "summary": "Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; every line ends in a newline, the last one too.",
       "parameters": [
         "path",
         "lines"

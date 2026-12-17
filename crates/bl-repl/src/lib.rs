@@ -1,5 +1,5 @@
 use bl_core::value::RecordMap;
-use bl_core::value::{single_line_cell, Table, Value};
+use bl_core::value::{table_cell, Table, Value};
 use bl_lexer::Lexer;
 use bl_parser::Parser;
 use bl_runtime::builtins::{all_builtin_names, flush_trailing_newline, set_output_sink};
@@ -2369,7 +2369,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("str", "The text form of any value, as println shows it."),
     ("type", "The name of a value's type as a string, such as \"Int\", \"Str\", \"DNA\" or \"Table\"."),
     ("plot", "Draw a table as a chart and return it as SVG text. Options: type (\"line\", \"scatter\"...), x and y columns, title, width, height; theme \"publication\" adds adaptive layout, theme \"dark\" suits a dark page, palette names the colours (okabe_ito, viridis or cividis, all safe for colour blindness), points of a scatter carry their name (`name_col`, or a column such as gene or id) and values when there are up to 1000 (`names` sets another number, true or false), and format \"spec\" or \"data\" returns a record instead."),
-    ("histogram", "Histogram of a list of numbers, returned as SVG text."),
+    ("histogram", "Histogram of a list of numbers, returned as SVG text: `bins` (default 20, placed as ggplot2 places them; `bin_rule: \"span\"` splits the range evenly) or `breaks` (a count, a rule such as \"sturges\", or a List of edges), `closed` \"left\" or \"right\", and `title`, `xlabel`, `ylabel`, `theme`."),
     ("scatter", "Scatter plot of two lists of numbers, x and y, returned as SVG text."),
     ("push", "A copy of a list with an item added at the end. The list itself is unchanged: write xs = push(xs, item)."),
     ("pop", "A copy of a list without its last element. The list itself is unchanged; use last(xs) to read the element."),
@@ -2510,7 +2510,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("lda_predict", "lda_predict(model, points): classify new rows with a model from lda(); returns predicted classes and posterior probabilities."),
     ("fisher_exact", "Runs a two-sided Fisher exact test on the 2x2 table [[a, b], [c, d]], returning the p-value, the sample odds ratio with a Wald interval, and R's conditional odds ratio with its exact interval."),
     ("anova", "One-way analysis of means. One argument preserves classical equal-variance ANOVA; pass {variance: \"welch\"} for unequal variances. Returns method, effect sizes, and sums of squares."),
-    ("kruskal_wallis", "Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size."),
+    ("kruskal_wallis", "Independent-group Kruskal-Wallis rank-sum test with tie correction; effect size epsilon_squared = H / (n - 1) (Tomczak & Tomczak 2014), and eta_squared_h = (H - k + 1) / (n - k) as rstatix reports it."),
     ("tukey_hsd", "Tukey-Kramer all-pairs comparison using the studentized-range distribution and simultaneous family-wise confidence intervals."),
     ("pairwise_ttest", "Explicit pairwise t-tests. Defaults to Welch tests with Holm correction; options select variance and adjustment."),
     ("cor", "Pearson correlation. Undefined when either input is constant, and NaN is returned; stats_relationship reports the same case as absent."),
@@ -2542,7 +2542,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("effective_dose", "Doses from a fit_dose_response curve with delta-method standard errors and intervals: ED50, ED90... as percentages of the effect, or {type: \"absolute\"} for response values."),
     ("back_calculate", "Read unknowns off a fitted standard curve: the concentration giving each response (an ELISA OD, say), with its standard error and interval; nil beyond the plateaus."),
     ("predict_dose_response", "The fitted dose-response curve at given doses, with a confidence interval."),
-    ("set_dataset_label", "Give the table a descriptive label, shown by codebook."),
+    ("set_dataset_label", "Give the table a descriptive label, shown when the table, its codebook or its glimpse is printed."),
     ("set_var_label", "Label one column, or pass a record of {column: label} in place of col to label several."),
     ("set_value_labels", "Name the codes of a column, as in {\"1\": \"Male\", \"2\": \"Female\"}. Summaries and table1 then show the names."),
     ("set_missing", "Declare codes that mean missing in a column, such as 99 or -1. Column summaries then leave them out."),
@@ -2554,8 +2554,8 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("select", "Keep the named columns, in the order given, named one by one or in one list."),
     ("drop_cols", "Remove the named columns."),
     ("rename", "Rename one column."),
-    ("ncol", "Number of columns."),
-    ("nrow", "Number of rows."),
+    ("ncol", "Number of columns of a Table, Matrix or SparseMatrix."),
+    ("nrow", "Number of rows of a Table, Matrix or SparseMatrix. A Matrix row is m[i], counted from 0 as lists are."),
     ("colnames", "Column names, in order."),
     ("to_records", "The rows as a list of records, one per row."),
     ("from_table", "The rows as a list of records; another name for to_records."),
@@ -2572,7 +2572,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("count_where", "Count the rows filter_by would keep, without building them."),
     ("describe", "Summary statistics for each numeric column: count, mean, sample standard deviation, minimum and maximum. Declared missing codes are left out."),
     ("glimpse", "One line per column with its type and first values, as text."),
-    ("group_stats", "One statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max."),
+    ("group_stats", "One statistic of a column for each group from group_by, as a Table with columns key and value, groups in the order they first appear. stat is count, sum, mean, stdev, min or max."),
     ("col_values", "The values of one column."),
     ("col_mean", "Mean of a numeric column, leaving out nil and declared missing codes."),
     ("col_sum", "Sum of a numeric column, leaving out nil and declared missing codes."),
@@ -2627,11 +2627,11 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("punif", "Probability that a uniform variable is at most x."),
     ("set_seed", "Fix the random number generator so that random draws, samples and bootstraps repeat exactly."),
     ("mode", "The most frequent number of a list; of several as frequent, the smallest."),
-    ("spearman", "Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples."),
-    ("kendall", "Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples."),
+    ("spearman", "Spearman rank correlation with its p-value: exact (every permutation) for up to 9 pairs without ties, as R's cor.test, otherwise the t approximation; {exact: true} gives R's exact or Edgeworth p-value up to 1290 pairs, {exact: false} the t approximation. alternative: two.sided (default), greater or less."),
+    ("kendall", "Kendall's tau-b rank correlation with its large-sample p-value; {exact: true} gives the exact p-value for fewer than 50 pairs without ties. alternative: two.sided (default), greater or less."),
     ("mutual_information", "How much knowing x tells about y, whatever the shape of the relationship: the mutual information in bits, with each split into ten equal bins."),
     ("ks_test", "Two-sample Kolmogorov-Smirnov test that two samples come from the same distribution."),
-    ("glm", "Generalised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: \"poisson\", exposure: \"person_years\"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals."),
+    ("glm", "Generalised linear model from a formula such as \"y ~ x1 + x2\". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: \"poisson\", exposure: \"person_years\"}. Every family returns the same record (terms, coefficients, standard_errors, statistics, p_values, deviance, aic, ...); logistic models add odds ratios and count models rate ratios, with Wald intervals, and gaussian models t intervals for the coefficients (conf_lower, conf_upper) and r_squared."),
     ("model_matrix", "The design matrix of a formula of predictors such as \"~ batch + group\", with a row for each row of the table and columns named and coded as R's model.matrix names and codes them: text, nominal columns and factor(x) as categories compared with the first (or with {reference: {col: level}}), a:b and a * b as interactions, 0 + for no intercept. {rows: \"sample\"} names the rows from a column. The design keeps the categories of each column, so a contrast can name the reference. A missing value in a column used is an error."),
     ("lmer", "Linear mixed model, fitted as lme4's lmer() fits it, from a formula as text such as \"score ~ arm * visit + (visit | subject)\": (1 | g) gives each level of g its own intercept, (x | g) correlated intercepts and slopes, (x || g) uncorrelated ones, (1 | site/subject) nested and (1 | a) + (1 | b) crossed groupings. REML by default; {reml: false} for ML. Fixed effects come with Satterthwaite degrees of freedom and p-values as lmerTest computes them, and the record holds the variance components, correlations, conditional modes (random_effects), sigma, log-likelihood, AIC, BIC and whether the fit is singular. Text columns and columns declared nominal are categories, compared with the first unless {reference: {col: level}} names another."),
     ("glmer", "Generalised linear mixed model, fitted as lme4's glmer() fits it (Laplace approximation): family binomial (the default; a 0/1 outcome, or cbind(successes, failures), where the failures may be written trials - successes) or poisson, with random terms written as for lmer(). Gives Wald z tests and intervals, odds or rate ratios, the variance components, conditional modes, log-likelihood, AIC and BIC; deviance is lme4's (the deviance residuals' sum of squares)."),
@@ -2644,7 +2644,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("power_prop_test", "Comparing two proportions: pass {n: ...} for the power, or {power: ...} for the sample size per group. alpha defaults to 0.05."),
     ("power_anova", "One-way ANOVA with k equal groups and Cohen's f, as R's pwr.anova.test: pass {n: ...} per group for the power, or {power: ...} for n per group."),
     ("power_survival", "Two-arm survival trial by the log-rank test: {power: 0.8} gives the events needed (Schoenfeld, or method: \"freedman\"); add p_event for subjects per arm, or pass events or n_treatment and n_control for the power. ratio is treatment:control."),
-    ("power_cluster", "Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power."),
+    ("power_cluster", "Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect 1 + (m - 1) icc. Below 30 clusters the normal-formula answer is refined with t quantiles on 2(n - 1) degrees of freedom, as n4means does, so it is larger than the normal formula alone; pass {clusters: ...} for the power."),
     ("icd_normalize", "Clean an ICD-10 code: upper case, no spaces, a dot after the category (\"e119\" becomes \"E11.9\"; {dot: false} gives \"E119\"). nil when it is not ICD-10. Takes a code or a list."),
     ("icd_chapter", "The ICD-10 chapter of a code: {chapter, roman, title, range}. Covers WHO ICD-10 and ICD-10-CM; nil for codes in no chapter."),
     ("icd_match", "Case definitions: true when a code falls under any prefix (\"E11\") or range (\"I20-I25\", \"E11.0-E11.5\"). A list of codes gives a list of Bool."),
@@ -2653,9 +2653,9 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("atc_level", "Truncate an ATC drug code to a level: 1 \"N\", 2 \"N02\", 3 \"N02B\", 4 \"N02BE\", 5 \"N02BE01\". nil when the code is not ATC or too short."),
     ("spatial_gearysc", "Geary's C over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. NaN when the values do not vary."),
     ("kmeans", "Partition rows into k clusters; returns the cluster of each row, the centroids and the within-cluster sum of squares."),
-    ("quantile_norm", "Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features."),
+    ("quantile_norm", "Quantile normalisation: give every sample the same distribution of values, the mean across samples at each rank (as limma's normalizeQuantiles; ties share the mean of their ranks' values). Columns are samples, rows are genes or other features, in a list of rows, a Matrix or a Table."),
     ("batch_correct", "Remove batch differences by shifting each feature's mean in every batch to its overall mean. Rows are samples; batches names the batch of each."),
-    ("normalize_counts", "Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}."),
+    ("normalize_counts", "Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}, one per gene. A Matrix is read the same way, a row per sample."),
     ("tpm", "Transcripts per million from read counts and gene lengths in bases: lists of counts and lengths give a list, a counts table and a lengths table give a table with a tpm column."),
     ("rpkm", "Reads per kilobase per million mapped reads. total_mapped defaults to the sum of the counts."),
     ("hardy_weinberg", "Chi-square test that genotype counts are in Hardy-Weinberg equilibrium, with the expected counts."),
@@ -2693,7 +2693,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("beta_to_mvalue", "Converts methylation beta values to M-values, log2(beta / (1 - beta)), clamping beta to [1e-6, 1 - 1e-6] first."),
     ("betweenness_centrality", "Returns node and betweenness columns for an undirected graph given as an edge table (first two columns are node names), sorted from highest betweenness (Brandes algorithm)."),
     ("bigwig", "Streams the intervals of a bigWig file as records {chrom, start, end, value} (0-based half-open); a region like \"chr1:1-5000\" (1-based inclusive) limits it and \"table\" returns a Table."),
-    ("blast", "Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by shared k-mer fraction; targets are required in practice."),
+    ("blast", "Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by score, the shared k-mer fraction. identity and alignment_length come from the best local alignment around the seed, scored with BLAST+ defaults (blastn +2/-3, gaps 5 + 2 per base; BLOSUM62 for a protein query): percent identical columns and columns including gaps. A plain sequence's id is its place in the list, from 0."),
     ("bliss_synergy", "Returns the Bliss excess in percentage points: expected combined viability (a x b / 100, viabilities in percent) minus the observed; positive means synergy."),
     ("bp", "Returns n base pairs as an Int, truncating a Float (bp(1500.7) is 1500); the unit helper beside kb, mb and gb."),
     ("cbs_segment", "Finds where the mean of a list of log2 ratios changes, by circular binary segmentation (Olshen 2004, the method of DNAcopy), and returns one row per segment: start and end (0-based half-open bin indices), mean_ratio and n_bins. Options: alpha (0.01, the p-value for a cut), min_width (2 bins) and seed for its shuffles. Bins that are nil or NaN are left out."),
@@ -2754,12 +2754,12 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("fit_ic50", "Fits a four-parameter logistic curve by Levenberg-Marquardt (at least four distinct non-zero concentrations) and returns ic50, slope, top, bottom and r2."),
     ("flagstat", "Counts SAM flag categories over a list of AlignedRead values, like samtools flagstat; mapped_pct and duplicate_pct (percent) appear only when there are reads, and other items are skipped."),
     ("fpkm", "Returns a Table {gene, fpkm}: each count divided by (total_reads / 1e6) times (gene length in bases / 1000); counts and lengths are tables with gene/count and gene/length columns, a gene without a length is an error."),
-    ("fragment_size_dist", "Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction."),
+    ("fragment_size_dist", "Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction; the overflow bin's bin_end is nil, as it has no upper end."),
     ("frip_score", "Fraction of reads in peaks: reads_in_peaks divided by total_reads."),
     ("fst_weir_cockerham", "Returns the Weir-Cockerham Fst between two populations, each given as a list of [n_ref, n_total] allele counts per variant (or a table whose first two columns hold them); can be slightly negative."),
-    ("galaxy_to_bl", "Generates BioLang pipeline source from a Galaxy workflow record (name, annotation, params, steps with tool_id, inputs, outputs, params) and returns it as a string."),
+    ("galaxy_to_bl", "Generates BioLang pipeline source from a Galaxy workflow: a .ga file path, the record read_json gives for one, or a record whose steps list has name, tool_id, inputs, outputs and params. One stage per step, inputs first, named from the label, else the name, else the tool; a tool stage records the tool id, version, input connections and settings, and run calls tool() with the BioContainers name and a command to complete. Returns the source as a string; it parses, but is a starting point, not a pipeline that runs unmodified."),
     ("gb", "Returns n gigabases as a whole number of bases (n times 1,000,000,000); a Float is truncated."),
-    ("gc_bias", "GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage."),
+    ("gc_bias", "GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file (by its extension; a CRAM whose reads decode without a reference), how many reads fall in each GC percentage."),
     ("gc_per_read", "Returns the GC fraction (0-1) of each read in FASTQ text, in file order."),
     ("gc_skew", "Returns (G - C) / (G + C) in consecutive non-overlapping windows as {pos, end, g, c, skew, cumulative_skew}, 0-based half-open; the last window may be shorter."),
     ("gene", "Returns a Gene from a symbol, or from a record with symbol (required), gene_id, chrom, start, end, strand, biotype and description; nothing is looked up."),
@@ -2858,10 +2858,10 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("neighbor_joining", "Builds a neighbor-joining tree from an alignment (msa or read_alignment result, a read_fasta table, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0."),
     ("nexus_trees", "Returns every tree in the text of a Nexus file as {name, rooted, newick}, with Translate-table keys replaced by names and comments removed. rooted is true for [&R], false for [&U] or utree, nil when the file does not say."),
     ("nexus_tree", "Returns the first tree in Nexus or BEAST text as a plain Newick string, with Translate-table tip keys replaced by names and [&...] annotations removed. nexus_trees() gives all of them."),
-    ("nf_parse", "Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version."),
-    ("nf_to_bl", "Generates BioLang pipeline source, one stage per process with its params as let bindings, from a record returned by nf_parse() and returns it as a string."),
+    ("nf_parse", "Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, conda, cpus, memory, time, file), includes, workflow lines and DSL version. Relative includes (./modules/x, x.nf or x/main.nf) are followed, so their processes are listed too, each with the file it came from."),
+    ("nf_to_bl", "Generates BioLang pipeline source from a .nf path or a record returned by nf_parse(): params as let bindings and one stage per process, a record of its directives and script with run, a function running the script with container_run (container), tool (conda package) or shell. Returns the source as a string; it parses, but the inputs are left as a TODO."),
     ("nfr_enrichment", "Returns the ratio of nucleosome-free (<150 bp) to mononucleosomal (150-299 bp) fragment lengths, 0 when there are no mononucleosomal ones."),
-    ("nnls", "Solves non-negative least squares of a mixture vector against the columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1."),
+    ("nnls", "Solves non-negative least squares of a mixture vector against the numeric columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1, one per numeric column; a text column such as gene names is skipped."),
     ("normalize_samples", "Normalises each numeric sample column of a feature table (mz and rt excluded) by method: \"median\" or \"sum\" divide by the column's median or total of positive values, \"quantile\" applies quantile normalisation."),
     ("normalize_variant", "Returns the variants as a table with the trailing and then leading bases that ref and every alt share trimmed (keeping at least one base) and pos advanced by the leading bases removed; no reference-based left shift is done."),
     ("nucleosome_fractions", "Returns the fraction of fragment lengths in each class: sub_nfr (<100 bp), nfr (100-149), mono (150-299), di (300-499), tri (500-749) and higher (750 and up)."),
@@ -2973,7 +2973,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("upgma", "Builds an ultrametric UPGMA tree from a list of labels and a square distance table (rows and columns in label order) and returns it as a Newick string with branch lengths."),
     ("vaf_to_ccf", "Converts a variant allele frequency to cancer cell fraction as vaf x (2(1 - purity) + purity x cn_total) / (purity x multiplicity), clamped to 0-1 (cn_total default 2, multiplicity default 1); returns 0 when purity is 0 or less."),
     ("validate", "Checks a FASTA, FASTQ, VCF, BED, GFF, SAM, BAM, MAF or bedGraph file (format from its extension) and returns whether it is valid, the format, a list of errors and lines checked."),
-    ("validate_seq", "Returns true when the sequence's letters are all valid DNA or all valid RNA bases (IUPAC codes allowed); a protein is false."),
+    ("validate_seq", "Returns true when every letter is valid for the sequence's kind, IUPAC codes allowed: a DNA, RNA or protein value is checked against its own alphabet, and a string as DNA or RNA, so \"EFILPQ\" is false while protein\"EFILPQ\" is true."),
     ("variant", "Returns a Variant from chrom, pos, ref and alt (alleles optional, IUPAC letters, . or *) or from a record with chrom, pos, id, ref, alt, quality, filter, info and genotype fields."),
     ("variant_stats", "Returns counts by variant class (per ALT allele), transitions, transversions, Ts/Tv ratio and multi-allelic sites, for a list of Variants or a table with ref and alt columns."),
     ("variant_type", "Returns the class of a Variant from its ref and first alt allele: Snp, Indel, Mnp or Other."),
@@ -3008,7 +3008,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("cosmic_gene", "Returns COSMIC mutations in a gene as records {id, gene, cds, aa, primary_site, mutation_type, count}; needs the COSMIC_API_KEY environment variable."),
     ("datasets_gene", "Looks up a gene symbol in NCBI Datasets for a taxon (default human) and returns records {gene_id, symbol, description, taxname, chromosome, gene_type}."),
     ("discord", "Posts a message (Str, or a record with title, status, message and fields) to a Discord webhook given first or in DISCORD_WEBHOOK, retrying once on a non-2xx answer, and returns nil."),
-    ("email", "Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies."),
+    ("email", "Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies. Port 465 uses TLS from the start; any other port must offer STARTTLS, or email() fails before sending the password."),
     ("ensembl_gene", "Looks up an Ensembl gene ID (e.g. ENSG00000141510) and returns its symbol, description, species, biotype, chromosome, 1-based start and end, strand and canonical transcript."),
     ("ensembl_sequence", "Fetches the sequence of an Ensembl ID; type is genomic (default), cdna, cds or protein (cds and protein need a transcript ID), returned as {id, seq, molecule} with seq a Str."),
     ("ensembl_symbol", "Looks up a gene by species (e.g. homo_sapiens) and symbol in Ensembl and returns the same record as ensembl_gene, with 1-based start and end."),
@@ -3088,7 +3088,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("biocontainers_search", "Searches BioContainers tools on Quay by name and returns up to `limit` (default 25) records {name, description, organization, version_count, latest_version, latest_image}; the version fields are nil because search does not fetch versions."),
     ("biocontainers_versions", "Returns every image tag of a BioContainers tool, highest version first, as records {version, images} where images lists full URIs such as quay.io/biocontainers/samtools:1.19."),
     ("container_available", "Detects the first working container runtime (docker, podman, singularity, apptainer) and returns {runtime, version, image_dir}; runtime is nil when none is installed."),
-    ("container_pull", "Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress, and returns {image, storage, hint}; errors if the pull fails."),
+    ("container_pull", "Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress on stderr, and returns {image, storage, hint}; errors if the pull fails."),
     ("container_run", "Runs a shell command in a container image with the detected runtime, mounting `mount` (default the current directory) at `workdir` (default /data) with `env` variables, and returns {stdout, stderr, exit_code}."),
     ("tool", "Resolves a BioContainers image for a tool name on Quay and runs a shell command in it as container_run does, returning {stdout, stderr, exit_code}."),
     ("tool_available", "Alias of container_available: returns {runtime, version, image_dir} for the first working container runtime, with runtime nil when none is installed."),
@@ -3180,7 +3180,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("sql_insert", "Inserts the rows of a Table or a list of records into an existing SQLite table in one transaction and returns the number of rows inserted."),
     ("sql_schema", "Returns the columns of a SQLite table as a Table with cid, name, type, notnull and pk."),
     ("sql_tables", "Returns the names of the tables in a SQLite database, sorted."),
-    ("sqlite", "Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle for sql() and friends."),
+    ("sqlite", "Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle, a value of type Database, for sql() and friends."),
     ("subgraph", "Returns the subgraph induced by the listed node ids: those nodes and the edges between them."),
     ("topological_sort", "Returns node ids in topological order (Kahn's algorithm, ties broken alphabetically), treating edges as directed; returns an empty list when the graph has a cycle."),
     ("write_json", "Writes a value to a file as indented JSON and returns nil; tables become arrays of row objects. A name ending in .gz is compressed."),
@@ -3205,7 +3205,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("running_enrichment", "The running sum of one gene set over a ranking, as numbers: es, at (genes passed at its furthest point), leading_edge, ranks of the set's genes and curve, a Table to plot. Options gene_col, score_col, weight and ties as in gsea_multilevel()."),
     ("gsea_plot", "Draws the running enrichment sum of one gene set, with the places of its genes and the scores of the ranking below it. Returns SVG text. Options gene_col, score_col, weight and ties as in gsea_multilevel(), and title, subtitle, caption, width, height, theme, palette, names, format (svg, html or ascii)."),
     ("parse_gmt", "Reads gene sets from GMT text, as read_gmt() does from a file: a Map of set name to genes."),
-    ("gsea_score", "Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps)."),
+    ("gsea_score", "Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum, between -1 and 1, with unweighted steps (+1/N_H per hit, -1/(N - N_H) per miss; set genes missing from the ranking are not counted)."),
     ("network_enrichment", "Tests whether a gene set is over-represented among the nodes of a graph (edge table) with a hypergeometric test and returns one row: overlap, set_size, network_size, background, pvalue, fold_enrichment."),
     ("ora", "Same as enrich: hypergeometric over-representation of the genes in each gene set against a background of bg genes, returning term, overlap, p_value, fdr (BH) and genes sorted by p_value."),
     ("pathway_enrichment", "Tests each pathway in a table with pathway and metabolite columns for over-representation of the given metabolite names (one-sided Fisher test) and returns pathway, n_pathway, n_hits, p_value sorted by p_value."),
@@ -3239,7 +3239,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("temp_file", "Creates a new empty file with a unique bl_<nanoseconds> name under the system temp directory and returns its path; it is not removed automatically."),
     ("unzip", "Extracts a zip archive into dest (created if needed) and returns the paths written; with prefix only members whose name starts with it; every file lands under its base name, flattening folders."),
     ("write_html", "Writes the value as a standalone HTML document (as to_html) to a file and returns the path."),
-    ("write_lines", "Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; no trailing newline is written."),
+    ("write_lines", "Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; every line ends in a newline, the last one too."),
     ("write_markdown", "Writes the value as Markdown (as to_markdown) to a file and returns the path."),
     ("write_text", "Writes the string to a file, creating it or replacing its contents, and returns nil."),
     // Hashing/Encoding
@@ -3397,10 +3397,10 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("categorical_data", "Counts each distinct value of a List in first-seen order and returns a Record whose data Table has label, count and proportion; nil values are counted as missing."),
     ("circos", "Draws a circular genome plot from a Record {segments, links?, tracks?} or a segments Table (chrom, end/length), arcs sized by length, with bar/line/point/heatmap tracks and link ribbons. Returns SVG text; format \"spec\" returns a Record."),
     ("circos_plot", "Draws values (records or a Table with chrom/chr, start/pos, end and value/score) as one ring track around the chromosomes present, sized from built-in hg38 lengths; `track` is bar (default), scatter or line. Returns SVG text."),
-    ("clustered_heatmap", "Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: \"hierarchical\"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: \"rdylbu\"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: \"ggplot\"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: \"right\"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format \"spec\" returns a Record."),
+    ("clustered_heatmap", "Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: \"hierarchical\"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: \"rdylbu\"` takes pheatmap's red-yellow-blue colours; `colors` also takes heatmap()'s schemes (viridis, plasma, inferno, rdbu, blues, reds, greens; rdbu centred on zero when the values cross it); `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: \"ggplot\"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: \"right\"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format \"spec\" returns a Record."),
     ("cnv_plot", "Draws copy-number segments along the genome from a Table of chrom, start, end and log2ratio columns, marking gains above `gain_threshold` (0.2) and losses below `loss_threshold` (-0.2). Returns SVG text; format \"spec\" returns the plot spec Record."),
     ("coverage_track", "Draws a genome-browser coverage track for one chromosome from a Table or records with pos points or start/end intervals and a value/coverage/signal/score column, clipped to the region. Returns SVG text; format \"spec\" returns a Record."),
-    ("density", "Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text."),
+    ("density", "Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table, with a key naming the curves when there are several. Returns SVG text."),
     ("density_plot", "Draws a Gaussian kernel density curve for a List of numbers (Silverman bandwidth unless `bandwidth` is given). Returns SVG text."),
     ("dot_plot", "Draws a single-cell marker dot plot from a cells x genes matrix and one cluster label per cell: dot size is the fraction of cells expressing (> 0), colour the per-gene z-scored cluster mean. Returns SVG text; format \"spec\" returns a Record."),
     ("dotplot", "Prints a sequence dot-matrix of two sequences, marking windows of `window` (5) bases with at least `threshold` (3) matches, and returns nil; format \"svg\" returns SVG text instead."),
@@ -3424,7 +3424,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("manhattan", "Draws a Manhattan plot of -log10 p-values along the genome from a Table of chrom, pos and pvalue columns (chromosomes in first-seen order), with a significance line at `threshold` (5e-8). Points carry the variant, taken from `name_col` or a column such as snp, rsid or id, and its values, shown when the pointer rests on them: up to 1000, after which the highlighted and most significant; `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns the plot spec Record."),
     ("missingness_data", "Counts missing (nil or non-finite) cells per column and overall in a Table and returns full counts plus a down-sampled cell grid of at most `max_rows` (100) by `max_columns` (40) for display."),
     ("normal_qq_data", "Computes normal Q-Q geometry for a List of numbers: a data Table of probability (R ppoints), theoretical quantile and sorted sample, plus the quartile reference line intercept and slope."),
-    ("oncoprint", "Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. Returns SVG text."),
+    ("oncoprint", "Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order, with the sample names below and a key of the mutation types; other types, or every type with `palette`, take palette colours. Returns SVG text."),
     ("pca_plot", "Runs PCA on the numeric columns of a Table or a Matrix and draws PC1 vs PC2 with percent variance on the axes, coloured by `color`; `precomputed: true` plots existing PC1/PC2 columns, with their shares of the variance on the axes when `pc1_variance_percent` and `pc2_variance_percent` give them. With `palette: \"ggplot\"` the groups take ggplot's colours in sorted order, as ggplot and DESeq2's plotPCA give them. Points carry their name, taken from `name_col` or a column such as sample or id, and their values, shown when the pointer rests on them; past 1000 points none does, and `names` sets another number, true for all or false for none. Returns SVG text; format \"spec\" returns a Record."),
     ("phylo_tree", "Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text."),
     ("plot_grid", "Arranges a List of plots (SVG strings or plot spec Records) into a multi-panel figure with panel tags and shared axis labels. `widths` and `heights` are weights for the columns and rows; `layout`, such as [\"AAB\", \"CCB\"], gives each panel its cells by letter (`.` for none); `legend: \"shared\"` takes the one legend of groups the panels have and draws it once. Plot spec Records are drawn to the shape of their cell. Returns SVG text; format \"spec\" returns a Record."),
@@ -3471,10 +3471,10 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("atac_top_features", "Returns the 0-based column indices of features whose total count across cells is strictly greater than min_cutoff, as Signac FindTopFeatures does."),
     ("atac_tss_qc", "Computes Signac-compatible per-barcode TSS enrichment from fragment insertion sites around TSSs (table with position/tss or start/end/strand), returning centre and flank insertion counts, TSS.enrichment and TSS.percentile."),
     ("cca", "Runs Seurat-style canonical correlation analysis on two cells x genes matrices with the same genes (SVD of their cross-product) and returns per-cell canonical vectors u and v, raw vectors and singular values d; `k` sets the components (default 20)."),
-    ("cell_cycle_score", "Scores each cell as the mean expression of the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix and assigns phase S, G2M or G1 (G1 when neither score exceeds 0.1); returns one record per cell."),
+    ("cell_cycle_score", "Scores each cell for the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix as scanpy's score_genes does: the set's mean expression less that of control genes, all other genes in the set genes' expression bins (25 bins). Phase is G1 when both scores are below 0, otherwise the larger (S on a tie); returns one record per cell."),
     ("cell_qc", "Computes per-cell QC on a cells x genes matrix (dense or sparse) and returns a table with cell_idx, total_counts, n_genes (detected) and pct_mito, the percent of counts in genes whose name starts with `mito_prefix` (default MT-; 0 without gene_names)."),
     ("diffusion_pseudotime", "Returns each cell's shortest-path distance from start_cell along a kNN edge list (records with source, target, distance, treated as undirected), or -1 for unreachable cells; the embedding only sets the number of cells."),
-    ("doublet_score", "Scores each cell of a cells x genes matrix for doublet likelihood as its highest Pearson correlation with n_simulated artificial doublets (sums of random cell pairs, fixed seed, default 500), min-max scaled to 0-1 across cells."),
+    ("doublet_score", "Scores each cell of a cells x genes count matrix (dense or sparse) for doublet likelihood as Scrublet does: n_simulated artificial doublets (sums of two different random cells, fixed seed, default 2 x cells), normalised and log1p, then the Scrublet likelihood (expected rate 0.1) from the share of artificial doublets among each cell's nearest neighbours in gene space; 0 to 1."),
     ("find_all_markers", "Finds marker genes for each cluster of a log-normalised cells x genes matrix with a Wilcoxon test against all other cells, using Seurat FindAllMarkers defaults (min_pct 0.01, logfc_threshold 0.1, return_thresh 0.01, Bonferroni p_adj); genes are named from `genes` or gene0, gene1, ..."),
     ("gene_activity", "Counts fragments overlapping each gene body, extended upstream of the strand-aware TSS, into a dense cells x genes matrix returned as a read_10x-style record; fragments is a fragments.tsv[.gz] path or a table."),
     ("gene_qc", "Computes per-gene QC on a cells x genes matrix (dense or sparse) and returns a table with gene_idx, n_cells (cells with a count above 0), mean_expression and pct_dropout."),
@@ -3514,11 +3514,11 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("spatial_moransi", "Returns Moran's I spatial autocorrelation of one value per cell over a neighbour table with cell and neighbor columns (e.g. from spatial_neighbors) using binary weights; NaN when the values are constant."),
     ("spatial_neighbors", "Finds each spot's k nearest neighbours (default 6) by Euclidean distance from a table with x and y columns; returns a table with 0-based cell, neighbor and distance."),
     ("velocity_estimate", "Estimates RNA velocity from genes x cells spliced and unspliced matrices with a per-gene steady-state ratio: unspliced x (mean spliced / mean unspliced) - spliced; returns a genes x cells list of rows."),
-    ("wnn_graph", "Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance, and up to k neighbours are kept; returns a table with cell, neighbor and weight."),
+    ("wnn_graph", "Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance; an edge's weight mixes the neighbour's closeness in both modalities (the exponential kernel of Hao et al. 2021, 1 for the nearest cell) by those weights, and the k heaviest of either modality's k neighbours are kept; returns a table with cell, neighbor and weight."),
     ("write_anndata", "Writes a single-cell object's matrix (SparseMatrix as CSR, or a list of rows), genes and barcodes to an AnnData .zarr store and returns the path."),
     // Sparse matrix
     ("nnz", "Returns the number of stored non-zero entries in a SparseMatrix."),
-    ("normalize_sparse", "Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6), method 'scale' z-scores each row; only stored non-zero values change."),
+    ("normalize_sparse", "Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6) and changes only the stored non-zero values; method 'scale' z-scores each row over all its columns, zeros included (sample SD, as R's scale()), so the zeros become negative and the result is mostly dense; a row with no spread becomes all zeros."),
     ("sparse_col_sums", "Returns the sum of each column of a SparseMatrix."),
     ("sparse_get", "Returns the value at 0-based row i and column j of a SparseMatrix, 0.0 for entries that are not stored."),
     ("sparse_matrix", "Builds a CSR SparseMatrix from nested dense row lists, from a record {rows, cols, vals, nrow, ncol} of triplets, or from nrow, ncol and a list of {row, col, val} records."),
@@ -3554,7 +3554,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("next", "Returns the next item of a stream, consuming it, or nil when the stream is exhausted."),
     ("stream_batch", "Returns the results of calling fn on each successive batch of up to n items from a stream or list, consuming the stream."),
     ("stream_chunks", "Returns a lazy stream of lists of n consecutive items from a stream or list; the last list may be shorter."),
-    ("stream_concat", "Returns a stream of the items of a followed by the items of b, where each is a Stream or List; stream inputs are read in full first."),
+    ("stream_concat", "Returns a stream of the items of a followed by the items of b, where each is a Stream or List; streams are read lazily, as items are asked for, so neither has to fit in memory."),
     ("stream_lines", "Opens a text file and returns a lazy stream of its lines as strings, without line endings, so large files are not loaded into memory."),
     ("stream_skip", "Returns a stream of the remaining items after discarding the first n items of a stream or list."),
     ("stream_take", "Returns a list of the first n items of a stream or list (fewer if it ends), consuming them from the stream."),
@@ -3672,7 +3672,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("is_table", "Returns true if the value is a table, false otherwise."),
     ("is_variant", "Returns true if the value is a Variant (as made by variant()), false otherwise; a VCF row record gives false."),
     // Builtins added by the engine rounds.
-    ("cor_test", "Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95)."),
+    ("cor_test", "Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater, for every method), conf_level (0.95), exact (spearman and kendall)."),
     ("to_record", "The fields of a value as a record: a Variant, Interval, aligned read, Gene, Quality, Matrix and other values with fields, giving what field access gives."),
 ];
 
@@ -3702,13 +3702,13 @@ const BUILTIN_EXAMPLES: &[(&str, &str, &str)] = &[
     ("median", "[1, 2, 3, 4, 5] |> median()  # → 3.0", "Float"),
     (
         "stdev",
-        "[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0",
+        "[2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.138 (sample; the population SD is 2.0)",
         "Float",
     ),
     ("sum", "[1, 2, 3] |> sum()  # → 6 (Int); [1, 2.5] |> sum()  # → 3.5", "Int|Float"),
     (
         "summary",
-        "[1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}",
+        "[1,2,3,4,5] |> summary()  # → {count: 5, max: 5.0, mean: 3.0, median: 3.0, min: 1.0, sd: 1.581} (quantile(xs, 0.25) for a quartile)",
         "Record|Table",
     ),
     ("map", "[1,2,3] |> map(|x| x * 2)  # → [2, 4, 6]", "List|Stream"),
@@ -4831,6 +4831,7 @@ fn value_preview(val: &Value) -> String {
             } = &**pluginfunction_;
             format!("<plugin:{plugin_name}.{operation}>")
         }
+        Value::CompiledClosure(h) if h.is::<bl_core::value::DatabaseHandle>() => format!("{val}"),
         Value::CompiledClosure(_) => "<compiled closure>".into(),
         Value::Matrix(m) => format!("Matrix({}x{})", m.nrow, m.ncol),
         Value::Range {
@@ -4899,7 +4900,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("each", "each(collection, fn) → Nil", "hof"),
     ("sort_by", "sort_by(list, fn) → List|Table", "hof"),
     ("tap", "tap(value, fn) → Value", "hof"),
-    ("normal_qq_plot", "normal_qq_plot(values, opts?) → Str (SVG)", "plot"),
+    ("normal_qq_plot", "normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)", "plot"),
     ("range", "range(start?, end, step?) → List[Int]", "core"),
     ("int", "int(value) → Int", "core"),
     ("float", "float(value) → Float", "core"),
@@ -5329,7 +5330,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
         "plot",
     ),
     ("heatmap", "heatmap(data, {colors, center, row_labels, col_labels, na_color, cluster, show_values, title, theme, palette, legend_title, names, format}?) → Str (SVG) | Record", "plot"),
-    ("histogram", "histogram(list, opts?) → Str (SVG)", "plot"),
+    ("histogram", "histogram(list, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}?) → Str (SVG)", "plot"),
     (
         "mosaic_plot",
         "mosaic_plot(table, opts?) -> Str (SVG) | Record",
@@ -5372,7 +5373,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("violin_plot", "violin_plot(data, {value, group, title, theme, palette, legend, width, height, format}?) → Str (SVG) | Record", "plot"),
     ("variable_feature_plot", "variable_feature_plot(data, {n, label, genes, highlight, y, mean_col, dispersion_col, gene_col, title, width, height}?) → Str (SVG)", "plot"),
     ("dot_plot", "dot_plot(matrix, clusters, {genes, features, title, width, height, theme, palette, format}?) → Str (SVG) | Record", "plot"),
-    ("violin", "violin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil", "plot"),
+    ("violin", "violin(data, {ylab, title, subtitle, caption, theme, palette, width, height, format}?) → Str (SVG) | Record | Nil", "plot"),
     ("clustered_heatmap", "clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil", "plot"),
     ("manhattan", "manhattan(table, {chrom, pos, p, threshold, label, highlight, title, theme, palette, names, name_col, format}?) → Str (SVG) | Record", "plot"),
     ("qq_plot", "qq_plot(pvalues, {confidence, envelope, title, theme, format}?) → Str (SVG) | Record", "plot"),
@@ -5801,8 +5802,8 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("select", "select(table, cols...) → Table", "table"),
     ("drop_cols", "drop_cols(table, cols...) → Table", "table"),
     ("rename", "rename(table, old_name, new_name) → Table", "table"),
-    ("ncol", "ncol(table) → Int", "table"),
-    ("nrow", "nrow(table) → Int", "table"),
+    ("ncol", "ncol(table_or_matrix) → Int", "table"),
+    ("nrow", "nrow(table_or_matrix) → Int", "table"),
     ("colnames", "colnames(table) → List", "table"),
     ("to_records", "to_records(table) → List", "table"),
     ("from_table", "from_table(table) → List", "table"),
@@ -5994,7 +5995,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("fragment_size_dist", "fragment_size_dist(lengths) → Table", "bio"),
     ("frip_score", "frip_score(reads_in_peaks, total_reads) → Float", "bio"),
     ("fst_weir_cockerham", "fst_weir_cockerham(pop1, pop2) → Float", "bio"),
-    ("galaxy_to_bl", "galaxy_to_bl(workflow) → Str", "bio"),
+    ("galaxy_to_bl", "galaxy_to_bl(workflow_or_path) → Str", "bio"),
     ("gc_bias", "gc_bias(seq_or_path, window=100) → Table", "bio"),
     ("gc_per_read", "gc_per_read(fastq_text) → List[Float]", "bio"),
     ("gc_skew", "gc_skew(seq, window=1000) → List[Record]", "bio"),
@@ -6092,7 +6093,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("tree_ladderize", "tree_ladderize(tree, {largest_first}?) → Table", "bio"),
     ("robinson_foulds", "robinson_foulds(tree_a, tree_b, {rooted, shared_tips}?) → Record", "bio"),
     ("nf_parse", "nf_parse(path) → Record{dsl, params, processes, includes, workflow}", "bio"),
-    ("nf_to_bl", "nf_to_bl(pipeline) → Str", "bio"),
+    ("nf_to_bl", "nf_to_bl(pipeline_or_path) → Str", "bio"),
     ("nfr_enrichment", "nfr_enrichment(lengths) → Float", "bio"),
     ("nnls", "nnls(mixture, reference) → List[Float]", "bio"),
     ("normalize_samples", "normalize_samples(features, method=\"median\") → Table", "bio"),
@@ -6425,8 +6426,8 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("alignment_view", "alignment_view(sequences, {title, color_by, start, end, width, height, format}?) → Str (SVG) | Nil", "plot"),
     ("circos_plot", "circos_plot(data, {track, title, width, format}?) → Str (SVG) | Nil", "plot"),
     ("hic_map", "hic_map(matrix, {title, chars, width, height, format}?) → Str (SVG) | Nil", "plot"),
-    ("oncoprint", "oncoprint(table, {sample, gene, width, height, format}?) → Str (SVG) | Nil", "plot"),
-    ("phylo_tree", "phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil", "plot"),
+    ("oncoprint", "oncoprint(table, {sample, gene, title, theme, palette, width, height, format}?) → Str (SVG) | Nil", "plot"),
+    ("phylo_tree", "phylo_tree(tree, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}?) → Str (SVG) | Nil", "plot"),
     ("save_plot", "save_plot(svg_or_spec, path, {profile, width_mm, height_mm, font}?) → Str (path)", "plot"),
     ("sequence_logo", "sequence_logo(sequences, {title, width, height, format}?) → Str (SVG) | Nil", "plot"),
     ("upset", "upset(sets, {sets, title, width, height, format}?) → Str (SVG) | Nil", "plot"),
@@ -7445,6 +7446,9 @@ fn colorize_value(value: &Value) -> String {
             } = &**pluginfunction_;
             format!("{DIM}<plugin:{plugin_name}.{operation}>{RESET}")
         }
+        Value::CompiledClosure(h) if h.is::<bl_core::value::DatabaseHandle>() => {
+            format!("{DIM}{value}{RESET}")
+        }
         Value::CompiledClosure(_) => format!("{DIM}<compiled closure>{RESET}"),
         Value::Table(t) => format!("{DIM}Table: {} x {}{RESET}", t.num_rows(), t.num_cols()),
         Value::Range {
@@ -7557,7 +7561,7 @@ fn print_table(t: &Table) {
             let val = t.rows[ri].get(ci).cloned().unwrap_or(Value::Nil);
             // Widths are measured from these strings and the cells are padded
             // to match, so the newlines have to go before either happens.
-            cells.push(single_line_cell(&format!("{val}")));
+            cells.push(table_cell(&val));
         }
         col_cells.push(cells);
     }
@@ -7633,7 +7637,14 @@ fn print_table(t: &Table) {
     let bot_line = format!("└{}┘", line_parts.join("┴"));
 
     // Print header info
-    println!("{DIM}Table: {} rows × {} cols{RESET}", t.rows.len(), ncols);
+    match t.meta.as_ref().and_then(|m| m.dataset_label.as_deref()) {
+        Some(label) => println!(
+            "{DIM}Table: {} rows × {} cols, dataset label {label:?}{RESET}",
+            t.rows.len(),
+            ncols
+        ),
+        None => println!("{DIM}Table: {} rows × {} cols{RESET}", t.rows.len(), ncols),
+    }
 
     // Top border
     println!("{DIM}{top_line}{RESET}");
@@ -7672,7 +7683,7 @@ fn print_table(t: &Table) {
         let row_cells: Vec<String> = (0..ncols)
             .map(|ci| {
                 let val = t.rows[ri].get(ci).cloned().unwrap_or(Value::Nil);
-                let raw = single_line_cell(&format!("{val}"));
+                let raw = table_cell(&val);
                 let padded = pad(&raw, widths[ci], is_numeric[ci]);
                 colorize_cell(&val, &padded)
             })

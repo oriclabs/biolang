@@ -29,6 +29,10 @@ import urllib.request
 
 DATA_DIR = "data_real"
 
+# Downloads that failed. A failure used to print FAILED and still exit 0, so a
+# dead URL surfaced only later, as benchmarks quietly missing from the results.
+FAILED = []
+
 DATASETS = {
     "ecoli_genome": {
         "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/005/845/GCF_000005845.2_ASM584v2/GCF_000005845.2_ASM584v2_genomic.fna.gz",
@@ -107,6 +111,7 @@ def download(url, dest, desc=""):
         return True
     except Exception as e:
         print(f"\n  FAILED: {e}")
+        FAILED.append(url)
         if os.path.exists(dest + ".tmp"):
             os.remove(dest + ".tmp")
         return False
@@ -329,3 +334,6 @@ def prepare_all():
 
 if __name__ == "__main__":
     prepare_all()
+    if FAILED:
+        print(f"\n{len(FAILED)} download(s) failed:", *FAILED, sep="\n  ")
+        sys.exit(1)

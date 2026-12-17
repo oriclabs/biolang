@@ -1061,7 +1061,7 @@ public sealed partial class Session
     public JsonObject BlandAltman(JsonNode? a, JsonNode? b, JsonNode? options = null) =>
         ReturnType.Record("bland_altman", InvokeBuiltin("bland_altman", 2, [a, b, options]));
 
-    /// <summary>Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by shared k-mer fraction; targets are required in practice.</summary>
+    /// <summary>Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by score, the shared k-mer fraction. identity and alignment_length come from the best local alignment around the seed, scored with BLAST+ defaults (blastn +2/-3, gaps 5 + 2 per base; BLOSUM62 for a protein query): percent identical columns and columns including gaps. A plain sequence's id is its place in the list, from 0.</summary>
     /// <remarks>
     /// <para>BioLang: <c>blast(query, targets?) → List[Record]</c></para>
     /// </remarks>
@@ -1301,7 +1301,7 @@ public sealed partial class Session
     public long Ceil(JsonNode? x) =>
         ReturnType.Int("ceil", InvokeBuiltin("ceil", 1, [x]));
 
-    /// <summary>Scores each cell as the mean expression of the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix and assigns phase S, G2M or G1 (G1 when neither score exceeds 0.1); returns one record per cell.</summary>
+    /// <summary>Scores each cell for the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix as scanpy's score_genes does: the set's mean expression less that of control genes, all other genes in the set genes' expression bins (25 bins). Phase is G1 when both scores are below 0, otherwise the larger (S on a tie); returns one record per cell.</summary>
     /// <remarks>
     /// <para>BioLang: <c>cell_cycle_score(matrix, s_gene_indices, g2m_gene_indices) → List[Record{s_score, g2m_score, phase}]</c></para>
     /// </remarks>
@@ -1619,7 +1619,7 @@ public sealed partial class Session
     public Table Clump(JsonNode? sumstats, JsonNode? pThreshold = null, JsonNode? windowKb = null) =>
         ReturnType.Table("clump", InvokeBuiltin("clump", 1, [sumstats, pThreshold, windowKb]));
 
-    /// <summary>Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.</summary>
+    /// <summary>Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` also takes heatmap()'s schemes (viridis, plasma, inferno, rdbu, blues, reds, greens; rdbu centred on zero when the values cross it); `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.</summary>
     /// <remarks>
     /// <para>BioLang: <c>clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
@@ -1977,7 +1977,7 @@ public sealed partial class Session
     public JsonObject ContainerAvailable() =>
         ReturnType.Record("container_available", InvokeBuiltin("container_available", 0, []));
 
-    /// <summary>Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress, and returns {image, storage, hint}; errors if the pull fails.</summary>
+    /// <summary>Pulls a container image with the detected runtime (singularity and apptainer into the image dir), showing progress on stderr, and returns {image, storage, hint}; errors if the pull fails.</summary>
     /// <remarks>
     /// <para>BioLang: <c>container_pull(image) → Record{image, storage, hint}</c></para>
     /// </remarks>
@@ -2127,7 +2127,7 @@ public sealed partial class Session
     public JsonNode? CorMatrix(JsonNode? matrix) =>
         InvokeBuiltin("cor_matrix", 1, [matrix]);
 
-    /// <summary>Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95).</summary>
+    /// <summary>Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater, for every method), conf_level (0.95), exact (spearman and kendall).</summary>
     /// <remarks>
     /// <para>BioLang: <c>cor_test(x, y, options?) → Record</c></para>
     /// </remarks>
@@ -2663,7 +2663,7 @@ public sealed partial class Session
     public JsonNode? DeltaDeltaCt(JsonNode? sampleDeltaCt, JsonNode? controlDeltaCt) =>
         InvokeBuiltin("delta_delta_ct", 2, [sampleDeltaCt, controlDeltaCt]);
 
-    /// <summary>Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text.</summary>
+    /// <summary>Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table, with a key naming the curves when there are several. Returns SVG text.</summary>
     /// <remarks>
     /// <para>BioLang: <c>density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil</c></para>
     /// </remarks>
@@ -3105,7 +3105,7 @@ public sealed partial class Session
     public JsonNode? Dotplot(JsonNode? seq1, JsonNode? seq2, JsonNode? options = null) =>
         InvokeBuiltin("dotplot", 2, [seq1, seq2, options]);
 
-    /// <summary>Scores each cell of a cells x genes matrix for doublet likelihood as its highest Pearson correlation with n_simulated artificial doublets (sums of random cell pairs, fixed seed, default 500), min-max scaled to 0-1 across cells.</summary>
+    /// <summary>Scores each cell of a cells x genes count matrix (dense or sparse) for doublet likelihood as Scrublet does: n_simulated artificial doublets (sums of two different random cells, fixed seed, default 2 x cells), normalised and log1p, then the Scrublet likelihood (expected rate 0.1) from the share of artificial doublets among each cell's nearest neighbours in gene space; 0 to 1.</summary>
     /// <remarks>
     /// <para>BioLang: <c>doublet_score(matrix, n_simulated?) → List[Float]</c></para>
     /// </remarks>
@@ -3333,7 +3333,7 @@ public sealed partial class Session
     public JsonNode? ElixhauserIndex(JsonNode? codes, JsonNode? options = null) =>
         InvokeBuiltin("elixhauser_index", 1, [codes, options]);
 
-    /// <summary>Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies.</summary>
+    /// <summary>Sends an email over SMTP using SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS and SMTP_FROM, with a Str or record body, and returns nil; options {cc} (a Str or list) sends copies. Port 465 uses TLS from the start; any other port must offer STARTTLS, or email() fails before sending the password.</summary>
     /// <remarks>
     /// <para>BioLang: <c>email(to, subject, body, {cc}?) → Nil</c></para>
     /// </remarks>
@@ -4083,7 +4083,7 @@ public sealed partial class Session
     public Table Fpkm(JsonNode? counts, JsonNode? lengths, JsonNode? totalReads) =>
         ReturnType.Table("fpkm", InvokeBuiltin("fpkm", 3, [counts, lengths, totalReads]));
 
-    /// <summary>Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction.</summary>
+    /// <summary>Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction; the overflow bin's bin_end is nil, as it has no upper end.</summary>
     /// <remarks>
     /// <para>BioLang: <c>fragment_size_dist(lengths) → Table</c></para>
     /// </remarks>
@@ -4228,15 +4228,15 @@ public sealed partial class Session
     public JsonArray GalaxySearch(JsonNode? query, JsonNode? limit = null) =>
         ReturnType.List("galaxy_search", InvokeBuiltin("galaxy_search", 1, [query, limit]));
 
-    /// <summary>Generates BioLang pipeline source from a Galaxy workflow record (name, annotation, params, steps with tool_id, inputs, outputs, params) and returns it as a string.</summary>
+    /// <summary>Generates BioLang pipeline source from a Galaxy workflow: a .ga file path, the record read_json gives for one, or a record whose steps list has name, tool_id, inputs, outputs and params. One stage per step, inputs first, named from the label, else the name, else the tool; a tool stage records the tool id, version, input connections and settings, and run calls tool() with the BioContainers name and a command to complete. Returns the source as a string; it parses, but is a starting point, not a pipeline that runs unmodified.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>galaxy_to_bl(workflow) → Str</c></para>
+    /// <para>BioLang: <c>galaxy_to_bl(workflow_or_path) → Str</c></para>
     /// </remarks>
-    /// <param name="workflow">Required.</param>
+    /// <param name="workflowOrPath">Required.</param>
     /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public string GalaxyToBl(JsonNode? workflow) =>
-        ReturnType.Str("galaxy_to_bl", InvokeBuiltin("galaxy_to_bl", 1, [workflow]));
+    public string GalaxyToBl(JsonNode? workflowOrPath) =>
+        ReturnType.Str("galaxy_to_bl", InvokeBuiltin("galaxy_to_bl", 1, [workflowOrPath]));
 
     /// <summary>Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times.</summary>
     /// <remarks>
@@ -4258,7 +4258,7 @@ public sealed partial class Session
     public JsonNode? Gb(JsonNode? n) =>
         InvokeBuiltin("gb", 1, [n]);
 
-    /// <summary>GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage.</summary>
+    /// <summary>GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file (by its extension; a CRAM whose reads decode without a reference), how many reads fall in each GC percentage.</summary>
     /// <remarks>
     /// <para>BioLang: <c>gc_bias(seq_or_path, window=100) → Table</c></para>
     /// </remarks>
@@ -4593,7 +4593,7 @@ public sealed partial class Session
     public string Glimpse(JsonNode? table) =>
         ReturnType.Str("glimpse", InvokeBuiltin("glimpse", 1, [table]));
 
-    /// <summary>Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.</summary>
+    /// <summary>Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Every family returns the same record (terms, coefficients, standard_errors, statistics, p_values, deviance, aic, ...); logistic models add odds ratios and count models rate ratios, with Wald intervals, and gaussian models t intervals for the coefficients (conf_lower, conf_upper) and r_squared.</summary>
     /// <remarks>
     /// <para>BioLang: <c>glm(formula, table, family_or_options?) → Record</c></para>
     /// </remarks>
@@ -4805,7 +4805,7 @@ public sealed partial class Session
     public JsonNode? GroupBy(JsonNode? collection, JsonNode? key) =>
         InvokeBuiltin("group_by", 2, [collection, key]);
 
-    /// <summary>One statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max.</summary>
+    /// <summary>One statistic of a column for each group from group_by, as a Table with columns key and value, groups in the order they first appear. stat is count, sum, mean, stdev, min or max.</summary>
     /// <remarks>
     /// <para>BioLang: <c>group_stats(groups, col, stat) → Table</c></para>
     /// </remarks>
@@ -4896,7 +4896,7 @@ public sealed partial class Session
     public string GseaPlot(JsonNode? ranked, JsonNode? genes, JsonNode? options = null) =>
         ReturnType.Str("gsea_plot", InvokeBuiltin("gsea_plot", 2, [ranked, genes, options]));
 
-    /// <summary>Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps).</summary>
+    /// <summary>Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum, between -1 and 1, with unweighted steps (+1/N_H per hit, -1/(N - N_H) per miss; set genes missing from the ranking are not counted).</summary>
     /// <remarks>
     /// <para>BioLang: <c>gsea_score(ranked_genes, gene_set) → Float</c></para>
     /// </remarks>
@@ -5154,16 +5154,16 @@ public sealed partial class Session
     public string Hist(JsonNode? values, JsonNode? bins = null) =>
         ReturnType.Str("hist", InvokeBuiltin("hist", 1, [values, bins]));
 
-    /// <summary>Histogram of a list of numbers, returned as SVG text.</summary>
+    /// <summary>Histogram of a list of numbers, returned as SVG text: `bins` (default 20, placed as ggplot2 places them; `bin_rule: "span"` splits the range evenly) or `breaks` (a count, a rule such as "sturges", or a List of edges), `closed` "left" or "right", and `title`, `xlabel`, `ylabel`, `theme`.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>histogram(list, opts?) → Str (SVG)</c></para>
+    /// <para>BioLang: <c>histogram(list, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}?) → Str (SVG)</c></para>
     /// </remarks>
     /// <param name="list">Required.</param>
-    /// <param name="opts">Optional.</param>
+    /// <param name="options">Optional: a record of options, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}.</param>
     /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public string Histogram(JsonNode? list, JsonNode? opts = null) =>
-        ReturnType.Str("histogram", InvokeBuiltin("histogram", 1, [list, opts]));
+    public string Histogram(JsonNode? list, JsonNode? options = null) =>
+        ReturnType.Str("histogram", InvokeBuiltin("histogram", 1, [list, options]));
 
     /// <summary>Bins a List of numbers and returns the bin geometry: a bins Table with left, right, count, density and cumulative counts; `breaks` takes a count, explicit edges or sturges/fd/scott, and `closed` picks left- or right-closed bins.</summary>
     /// <remarks>
@@ -6218,7 +6218,7 @@ public sealed partial class Session
     public JsonArray KeggLink(JsonNode? targetDb, JsonNode? source) =>
         ReturnType.List("kegg_link", InvokeBuiltin("kegg_link", 2, [targetDb, source]));
 
-    /// <summary>Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.</summary>
+    /// <summary>Kendall's tau-b rank correlation with its large-sample p-value; {exact: true} gives the exact p-value for fewer than 50 pairs without ties. alternative: two.sided (default), greater or less.</summary>
     /// <remarks>
     /// <para>BioLang: <c>kendall(x, y, options?) → Record</c></para>
     /// </remarks>
@@ -6375,7 +6375,7 @@ public sealed partial class Session
     public JsonArray KnnGraph(JsonNode? embedding, JsonNode? k = null) =>
         ReturnType.List("knn_graph", InvokeBuiltin("knn_graph", 1, [embedding, k]));
 
-    /// <summary>Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.</summary>
+    /// <summary>Independent-group Kruskal-Wallis rank-sum test with tie correction; effect size epsilon_squared = H / (n - 1) (Tomczak &amp; Tomczak 2014), and eta_squared_h = (H - k + 1) / (n - k) as rstatix reports it.</summary>
     /// <remarks>
     /// <para>BioLang: <c>kruskal_wallis(groups) → Record{h_statistic,p_value,epsilon_squared}</c></para>
     /// <code>
@@ -7731,25 +7731,25 @@ public sealed partial class Session
     public JsonArray NcbiSummary(JsonNode? ids, JsonNode? db) =>
         ReturnType.List("ncbi_summary", InvokeBuiltin("ncbi_summary", 2, [ids, db]));
 
-    /// <summary>Number of columns.</summary>
+    /// <summary>Number of columns of a Table, Matrix or SparseMatrix.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ncol(table) → Int</c></para>
+    /// <para>BioLang: <c>ncol(table_or_matrix) → Int</c></para>
     /// </remarks>
-    /// <param name="table">Required.</param>
+    /// <param name="tableOrMatrix">Required.</param>
     /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public long Ncol(JsonNode? table) =>
-        ReturnType.Int("ncol", InvokeBuiltin("ncol", 1, [table]));
+    public long Ncol(JsonNode? tableOrMatrix) =>
+        ReturnType.Int("ncol", InvokeBuiltin("ncol", 1, [tableOrMatrix]));
 
-    /// <summary>Alias of `ncol`. Number of columns.</summary>
+    /// <summary>Alias of `ncol`. Number of columns of a Table, Matrix or SparseMatrix.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ncols(table) → Int</c></para>
+    /// <para>BioLang: <c>ncols(table_or_matrix) → Int</c></para>
     /// </remarks>
-    /// <param name="table">Required.</param>
+    /// <param name="tableOrMatrix">Required.</param>
     /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public long Ncols(JsonNode? table) =>
-        ReturnType.Int("ncols", InvokeBuiltin("ncols", 1, [table]));
+    public long Ncols(JsonNode? tableOrMatrix) =>
+        ReturnType.Int("ncols", InvokeBuiltin("ncols", 1, [tableOrMatrix]));
 
     /// <summary>Builds a neighbor-joining tree from an alignment (msa or read_alignment result, a read_fasta table, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0.</summary>
     /// <remarks>
@@ -7817,7 +7817,7 @@ public sealed partial class Session
     public JsonArray NexusTrees(JsonNode? text) =>
         ReturnType.List("nexus_trees", InvokeBuiltin("nexus_trees", 1, [text]));
 
-    /// <summary>Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, cpus, memory, time), includes, workflow lines and DSL version.</summary>
+    /// <summary>Parses a Nextflow .nf file without running it and returns its params, processes (name, inputs, outputs, script, container, conda, cpus, memory, time, file), includes, workflow lines and DSL version. Relative includes (./modules/x, x.nf or x/main.nf) are followed, so their processes are listed too, each with the file it came from.</summary>
     /// <remarks>
     /// <para>BioLang: <c>nf_parse(path) → Record{dsl, params, processes, includes, workflow}</c></para>
     /// </remarks>
@@ -7827,15 +7827,15 @@ public sealed partial class Session
     public JsonObject NfParse(JsonNode? path) =>
         ReturnType.Record("nf_parse", InvokeBuiltin("nf_parse", 1, [path]));
 
-    /// <summary>Generates BioLang pipeline source, one stage per process with its params as let bindings, from a record returned by nf_parse() and returns it as a string.</summary>
+    /// <summary>Generates BioLang pipeline source from a .nf path or a record returned by nf_parse(): params as let bindings and one stage per process, a record of its directives and script with run, a function running the script with container_run (container), tool (conda package) or shell. Returns the source as a string; it parses, but the inputs are left as a TODO.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>nf_to_bl(pipeline) → Str</c></para>
+    /// <para>BioLang: <c>nf_to_bl(pipeline_or_path) → Str</c></para>
     /// </remarks>
-    /// <param name="pipeline">Required.</param>
+    /// <param name="pipelineOrPath">Required.</param>
     /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public string NfToBl(JsonNode? pipeline) =>
-        ReturnType.Str("nf_to_bl", InvokeBuiltin("nf_to_bl", 1, [pipeline]));
+    public string NfToBl(JsonNode? pipelineOrPath) =>
+        ReturnType.Str("nf_to_bl", InvokeBuiltin("nf_to_bl", 1, [pipelineOrPath]));
 
     /// <summary>Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times.</summary>
     /// <remarks>
@@ -7913,7 +7913,7 @@ public sealed partial class Session
     public JsonObject Nls(JsonNode? x, JsonNode? y, JsonNode? model, JsonNode? start, JsonNode? options = null) =>
         ReturnType.Record("nls", InvokeBuiltin("nls", 4, [x, y, model, start, options]));
 
-    /// <summary>Solves non-negative least squares of a mixture vector against the columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1.</summary>
+    /// <summary>Solves non-negative least squares of a mixture vector against the numeric columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1, one per numeric column; a text column such as gene names is skipped.</summary>
     /// <remarks>
     /// <para>BioLang: <c>nnls(mixture, reference) → List[Float]</c></para>
     /// </remarks>
@@ -7997,14 +7997,14 @@ public sealed partial class Session
 
     /// <summary>Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().</summary>
     /// <remarks>
-    /// <para>BioLang: <c>normal_qq_plot(values, opts?) → Str (SVG)</c></para>
+    /// <para>BioLang: <c>normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)</c></para>
     /// </remarks>
     /// <param name="values">Required.</param>
-    /// <param name="opts">Optional.</param>
+    /// <param name="options">Optional: a record of options, {title, width, height, format}.</param>
     /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public string NormalQqPlot(JsonNode? values, JsonNode? opts = null) =>
-        ReturnType.Str("normal_qq_plot", InvokeBuiltin("normal_qq_plot", 1, [values, opts]));
+    public string NormalQqPlot(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Str("normal_qq_plot", InvokeBuiltin("normal_qq_plot", 1, [values, options]));
 
     /// <summary>Rescales a numeric list by method: zscore (mean 0, sample SD 1), minmax (0 to 1) or quantile (rank / (n - 1)).</summary>
     /// <remarks>
@@ -8029,7 +8029,7 @@ public sealed partial class Session
     public JsonNode? NormalizeChrom(JsonNode? name) =>
         InvokeBuiltin("normalize_chrom", 1, [name]);
 
-    /// <summary>Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.</summary>
+    /// <summary>Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}, one per gene. A Matrix is read the same way, a row per sample.</summary>
     /// <remarks>
     /// <para>BioLang: <c>normalize_counts(counts, method, options?) → List</c></para>
     /// </remarks>
@@ -8052,7 +8052,7 @@ public sealed partial class Session
     public Table NormalizeSamples(JsonNode? features, JsonNode? method = null) =>
         ReturnType.Table("normalize_samples", InvokeBuiltin("normalize_samples", 1, [features, method]));
 
-    /// <summary>Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6), method 'scale' z-scores each row; only stored non-zero values change.</summary>
+    /// <summary>Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6) and changes only the stored non-zero values; method 'scale' z-scores each row over all its columns, zeros included (sample SD, as R's scale()), so the zeros become negative and the result is mostly dense; a row with no spread becomes all zeros.</summary>
     /// <remarks>
     /// <para>BioLang: <c>normalize_sparse(sparse, method) → SparseMatrix</c></para>
     /// </remarks>
@@ -8106,15 +8106,15 @@ public sealed partial class Session
     public string Now() =>
         ReturnType.Str("now", InvokeBuiltin("now", 0, []));
 
-    /// <summary>Number of rows.</summary>
+    /// <summary>Number of rows of a Table, Matrix or SparseMatrix. A Matrix row is m[i], counted from 0 as lists are.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>nrow(table) → Int</c></para>
+    /// <para>BioLang: <c>nrow(table_or_matrix) → Int</c></para>
     /// </remarks>
-    /// <param name="table">Required.</param>
+    /// <param name="tableOrMatrix">Required.</param>
     /// <returns>Returns the BioLang Int as <c>long</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public long Nrow(JsonNode? table) =>
-        ReturnType.Int("nrow", InvokeBuiltin("nrow", 1, [table]));
+    public long Nrow(JsonNode? tableOrMatrix) =>
+        ReturnType.Int("nrow", InvokeBuiltin("nrow", 1, [tableOrMatrix]));
 
     /// <summary>Returns the fraction of fragment lengths in each class: sub_nfr (&lt;100 bp), nfr (100-149), mono (150-299), di (300-499), tri (500-749) and higher (750 and up).</summary>
     /// <remarks>
@@ -8202,12 +8202,12 @@ public sealed partial class Session
     public JsonNode? Once(JsonNode? fn) =>
         InvokeBuiltin("once", 1, [fn]);
 
-    /// <summary>Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. Returns SVG text.</summary>
+    /// <summary>Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order, with the sample names below and a key of the mutation types; other types, or every type with `palette`, take palette colours. Returns SVG text.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>oncoprint(table, {sample, gene, width, height, format}?) → Str (SVG) | Nil</c></para>
+    /// <para>BioLang: <c>oncoprint(table, {sample, gene, title, theme, palette, width, height, format}?) → Str (SVG) | Nil</c></para>
     /// </remarks>
     /// <param name="table">Required.</param>
-    /// <param name="options">Optional: a record of options, {sample, gene, width, height, format}.</param>
+    /// <param name="options">Optional: a record of options, {sample, gene, title, theme, palette, width, height, format}.</param>
     /// <returns>The value (Str (SVG) | Nil), in the wire format.</returns>
     public JsonNode? Oncoprint(JsonNode? table, JsonNode? options = null) =>
         InvokeBuiltin("oncoprint", 1, [table, options]);
@@ -8877,10 +8877,10 @@ public sealed partial class Session
 
     /// <summary>Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil</c></para>
+    /// <para>BioLang: <c>phylo_tree(tree, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}?) → Str (SVG) | Nil</c></para>
     /// </remarks>
     /// <param name="tree">Required.</param>
-    /// <param name="options">Optional: a record of options, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}.</param>
+    /// <param name="options">Optional: a record of options, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}.</param>
     /// <returns>The value (Str (SVG) | Nil), in the wire format.</returns>
     public JsonNode? PhyloTree(JsonNode? tree, JsonNode? options = null) =>
         InvokeBuiltin("phylo_tree", 1, [tree, options]);
@@ -9091,7 +9091,7 @@ public sealed partial class Session
     public JsonObject PowerAnova(JsonNode? k, JsonNode? f, JsonNode? options) =>
         ReturnType.Record("power_anova", InvokeBuiltin("power_anova", 3, [k, f, options]));
 
-    /// <summary>Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.</summary>
+    /// <summary>Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect 1 + (m - 1) icc. Below 30 clusters the normal-formula answer is refined with t quantiles on 2(n - 1) degrees of freedom, as n4means does, so it is larger than the normal formula alone; pass {clusters: ...} for the power.</summary>
     /// <remarks>
     /// <para>BioLang: <c>power_cluster(delta, sd, cluster_size, icc, options) → Record</c></para>
     /// </remarks>
@@ -9687,7 +9687,7 @@ public sealed partial class Session
     public JsonNode? Quantile(JsonNode? values, JsonNode? q, JsonNode? options = null) =>
         InvokeBuiltin("quantile", 2, [values, q, options]);
 
-    /// <summary>Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.</summary>
+    /// <summary>Quantile normalisation: give every sample the same distribution of values, the mean across samples at each rank (as limma's normalizeQuantiles; ties share the mean of their ranks' values). Columns are samples, rows are genes or other features, in a list of rows, a Matrix or a Table.</summary>
     /// <remarks>
     /// <para>BioLang: <c>quantile_norm(matrix) → List</c></para>
     /// </remarks>
@@ -11460,7 +11460,7 @@ public sealed partial class Session
     public JsonNode? SetBuiltin(JsonNode? list) =>
         InvokeBuiltin("set", 1, [list]);
 
-    /// <summary>Give the table a descriptive label, shown by codebook.</summary>
+    /// <summary>Give the table a descriptive label, shown when the table, its codebook or its glimpse is printed.</summary>
     /// <remarks>
     /// <para>BioLang: <c>set_dataset_label(table, label) → Table</c></para>
     /// </remarks>
@@ -11886,7 +11886,7 @@ public sealed partial class Session
     public Table SpatialNeighbors(JsonNode? coords, JsonNode? k = null) =>
         ReturnType.Table("spatial_neighbors", InvokeBuiltin("spatial_neighbors", 1, [coords, k]));
 
-    /// <summary>Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.</summary>
+    /// <summary>Spearman rank correlation with its p-value: exact (every permutation) for up to 9 pairs without ties, as R's cor.test, otherwise the t approximation; {exact: true} gives R's exact or Edgeworth p-value up to 1290 pairs, {exact: false} the t approximation. alternative: two.sided (default), greater or less.</summary>
     /// <remarks>
     /// <para>BioLang: <c>spearman(x, y, options?) → Record</c></para>
     /// </remarks>
@@ -11996,7 +11996,7 @@ public sealed partial class Session
     public JsonArray SqlTables(JsonNode? db) =>
         ReturnType.List("sql_tables", InvokeBuiltin("sql_tables", 1, [db]));
 
-    /// <summary>Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle for sql() and friends.</summary>
+    /// <summary>Opens or creates a SQLite database file (in memory when no path is given) in WAL mode and returns a handle, a value of type Database, for sql() and friends.</summary>
     /// <remarks>
     /// <para>BioLang: <c>sqlite(path?) → Value (database handle)</c></para>
     /// </remarks>
@@ -12395,17 +12395,17 @@ public sealed partial class Session
 
     /// <summary>Alias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().</summary>
     /// <remarks>
-    /// <para>BioLang: <c>stats_normal_qq_plot(values, opts?) → Str (SVG)</c></para>
+    /// <para>BioLang: <c>stats_normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)</c></para>
     /// <code>
     /// stats_normal_qq_plot(values)  # distinct from the genomic qq_plot()
     /// </code>
     /// </remarks>
     /// <param name="values">Required.</param>
-    /// <param name="opts">Optional.</param>
+    /// <param name="options">Optional: a record of options, {title, width, height, format}.</param>
     /// <returns>Returns the BioLang Str (Str (SVG)) as <c>string</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public string StatsNormalQqPlot(JsonNode? values, JsonNode? opts = null) =>
-        ReturnType.Str("stats_normal_qq_plot", InvokeBuiltin("stats_normal_qq_plot", 1, [values, opts]));
+    public string StatsNormalQqPlot(JsonNode? values, JsonNode? options = null) =>
+        ReturnType.Str("stats_normal_qq_plot", InvokeBuiltin("stats_normal_qq_plot", 1, [values, options]));
 
     /// <summary>Dense or sparse matrix audit and domain-aware normalisation alternatives.</summary>
     /// <remarks>
@@ -12656,7 +12656,7 @@ public sealed partial class Session
     /// <remarks>
     /// <para>BioLang: <c>stdev(list) → Float</c></para>
     /// <code>
-    /// [2, 4, 4, 4, 5, 5, 7, 9] |&gt; stdev()  # → 2.0
+    /// [2, 4, 4, 4, 5, 5, 7, 9] |&gt; stdev()  # → 2.138 (sample; the population SD is 2.0)
     /// </code>
     /// </remarks>
     /// <param name="list">Required.</param>
@@ -12730,7 +12730,7 @@ public sealed partial class Session
     public JsonNode? StreamChunks(JsonNode? stream, JsonNode? n) =>
         InvokeBuiltin("stream_chunks", 2, [stream, n]);
 
-    /// <summary>Returns a stream of the items of a followed by the items of b, where each is a Stream or List; stream inputs are read in full first.</summary>
+    /// <summary>Returns a stream of the items of a followed by the items of b, where each is a Stream or List; streams are read lazily, as items are asked for, so neither has to fit in memory.</summary>
     /// <remarks>
     /// <para>BioLang: <c>stream_concat(a, b) → Stream</c></para>
     /// </remarks>
@@ -12895,7 +12895,7 @@ public sealed partial class Session
     /// <remarks>
     /// <para>BioLang: <c>summary(list_or_table) → Record{count, min, median, mean, max, sd}|Table</c></para>
     /// <code>
-    /// [1,2,3,4,5] |&gt; summary()  # → {min, q1, median, mean, q3, max}
+    /// [1,2,3,4,5] |&gt; summary()  # → {count: 5, max: 5.0, mean: 3.0, median: 3.0, min: 1.0, sd: 1.581} (quantile(xs, 0.25) for a quartile)
     /// </code>
     /// </remarks>
     /// <param name="listOrTable">Required.</param>
@@ -14125,7 +14125,7 @@ public sealed partial class Session
     public JsonObject Validate(JsonNode? path) =>
         ReturnType.Record("validate", InvokeBuiltin("validate", 1, [path]));
 
-    /// <summary>Returns true when the sequence's letters are all valid DNA or all valid RNA bases (IUPAC codes allowed); a protein is false.</summary>
+    /// <summary>Returns true when every letter is valid for the sequence's kind, IUPAC codes allowed: a DNA, RNA or protein value is checked against its own alphabet, and a string as DNA or RNA, so "EFILPQ" is false while protein"EFILPQ" is true.</summary>
     /// <remarks>
     /// <para>BioLang: <c>validate_seq(seq) → Bool</c></para>
     /// </remarks>
@@ -14295,10 +14295,10 @@ public sealed partial class Session
 
     /// <summary>Draws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format "spec" returns a Record with the frozen KDE geometry.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>violin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil</c></para>
+    /// <para>BioLang: <c>violin(data, {ylab, title, subtitle, caption, theme, palette, width, height, format}?) → Str (SVG) | Record | Nil</c></para>
     /// </remarks>
     /// <param name="data">Required.</param>
-    /// <param name="options">Optional: a record of options, {ylab, width, height, format}.</param>
+    /// <param name="options">Optional: a record of options, {ylab, title, subtitle, caption, theme, palette, width, height, format}.</param>
     /// <returns>The value (Str (SVG) | Record | Nil), in the wire format.</returns>
     public JsonNode? Violin(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("violin", 1, [data, options]);
@@ -14496,7 +14496,7 @@ public sealed partial class Session
     public JsonObject WithProvenance(JsonNode? value, JsonNode? meta) =>
         ReturnType.Record("with_provenance", InvokeBuiltin("with_provenance", 2, [value, meta]));
 
-    /// <summary>Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance, and up to k neighbours are kept; returns a table with cell, neighbor and weight.</summary>
+    /// <summary>Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance; an edge's weight mixes the neighbour's closeness in both modalities (the exponential kernel of Hao et al. 2021, 1 for the nearest cell) by those weights, and the k heaviest of either modality's k neighbours are kept; returns a table with cell, neighbor and weight.</summary>
     /// <remarks>
     /// <para>BioLang: <c>wnn_graph(matrix_a, matrix_b, k) → Table</c></para>
     /// </remarks>
@@ -14650,7 +14650,7 @@ public sealed partial class Session
     public JsonNode? WriteJson(JsonNode? value, JsonNode? path) =>
         InvokeBuiltin("write_json", 2, [value, path]);
 
-    /// <summary>Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; no trailing newline is written.</summary>
+    /// <summary>Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; every line ends in a newline, the last one too.</summary>
     /// <remarks>
     /// <para>BioLang: <c>write_lines(path, lines) → Nil</c></para>
     /// </remarks>

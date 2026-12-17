@@ -221,10 +221,16 @@ pub fn suggest(kind: &ErrorKind, message: &str) -> Vec<Hint> {
             Some("strings"),
         )],
 
-        ErrorKind::AssertionFailed => vec![Hint::new(
-            "add a message to say what was expected: `assert condition, \"why\"`",
-            Some("testing"),
-        )],
+        // Only when the assert had no message: with one, the script has
+        // already said what was expected.
+        ErrorKind::AssertionFailed
+            if lower.starts_with("assertion failed: expression evaluated to") =>
+        {
+            vec![Hint::new(
+                "add a message to say what was expected: `assert condition, \"why\"`",
+                Some("testing"),
+            )]
+        }
 
         // The module was found and loaded; only the name is wrong, so
         // installing anything would not help.

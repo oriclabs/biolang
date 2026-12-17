@@ -41,3 +41,10 @@ test("network: false leaves a fetchSync of the page's own", async () => {
   assert.deepEqual(asked, []);
   bl.dispose();
 });
+
+test("a page cannot write files, and is told what to do instead", async () => {
+  const bl = await BioLang.create({ network: false });
+  const result = bl.run('write_csv(table({a: [1]}), "a.csv")');
+  assert.match(String(result.error?.message ?? result.error), /browser has no disk.*json_stringify/s);
+  bl.dispose();
+});
