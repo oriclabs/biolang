@@ -35,6 +35,8 @@ pub enum Type {
     Genome,
     Quality,
     AlignedRead,
+    /// An open database, as sqlite() returns.
+    Database,
     /// Gradual typing: matches everything (unannotated = Any).
     Any,
     /// Union type: `Int | Str` — value may be any of the listed types.
@@ -78,6 +80,7 @@ impl fmt::Display for Type {
             Type::Genome => write!(f, "Genome"),
             Type::Quality => write!(f, "Quality"),
             Type::AlignedRead => write!(f, "AlignedRead"),
+            Type::Database => write!(f, "Database"),
             Type::Any => write!(f, "Any"),
             Type::Union(types) => {
                 let parts: Vec<String> = types.iter().map(|t| t.to_string()).collect();

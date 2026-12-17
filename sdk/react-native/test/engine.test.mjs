@@ -8,7 +8,7 @@ import { test } from 'node:test';
 // lib/index.js needs React Native; its parts do not.
 import { BUILTIN_METHODS } from '../lib/builtins.g.js';
 import { PACKAGE_METHODS } from '../lib/packages.g.js';
-import { BioLang, BioLangError } from '../lib/session.js';
+import { BioLang, BioLangError, packageAlias } from '../lib/session.js';
 import { BioOpaqueValue, dna } from '../lib/values.js';
 import { decode, parseJson } from '../lib/wire.js';
 import { loadNative } from './native-library.mjs';
@@ -171,4 +171,8 @@ test('a registered package is used by name, within what it declares', { skip: wh
   } finally {
     bl.dispose();
   }
+});
+
+test('each package has an alias of its own', () => {
+  for (const [name, alias] of Object.entries(cases.package_aliases.names)) assert.equal(packageAlias(name), alias, name);
 });

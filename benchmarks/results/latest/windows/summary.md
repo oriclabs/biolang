@@ -4,108 +4,114 @@
 
 | Field | Value |
 |---|---|
-| Date | 2026-08-04 18:34:56 |
-| OS | Microsoft Windows 10.0.26200  |
+| Date | 2026-12-17 00:47:12 |
+| OS | Microsoft Windows 10.0.26100  |
 | Architecture | X64 |
-| CPU | 12th Gen Intel(R) Core(TM) i9-12900K |
-| Cores | 16 cores / 24 threads |
-| RAM | 31.7 GB |
-| BioLang | 1.1.0 |
-| Python | 3.13.14 |
-| R | 4.6.1 |
-| Rust | 1.92.0 (ded5c06cf 2025-12-08) |
+| CPU | AMD EPYC 7763 64-Core Processor |
+| Cores | 2 cores / 4 threads |
+| RAM | 16 GB |
+| BioLang | 1.9.1 |
+| Python | 3.12.10 |
+| R | 4.6.2 |
+| Rust | 1.100.1 (20ddd0171 2026-11-25) |
 | Runs | 3 (best of) |
+| Runner | GitHub Actions windows-2025 (image win25-vs2026 20261207.335.1) |
+| Python libraries | Biopython 1.88; NumPy 2.2.6 |
+| R libraries | Bioconductor 3.24 (Biostrings 2.82.0, ShortRead 1.72.1, VariantAnnotation 1.60.1, GenomicRanges 1.66.0); dplyr 1.2.1 |
+| BioLang binary | release v1.9.1 biolang-windows-x86_64.zip, sha256 checked |
+| Workflow run | https://github.com/oriclabs/biolang/actions/runs/49943977215 |
+
 ## Sequence I/O
 
 | Task | BioLang | Python | R | BL vs Py | BL vs R | LOC BL/Py/R |
 |---|---|---|---|---|---|---|
-| FASTA Statistics | 0.065s | 0.578s | 1.558s | **8.9x** | **24x** | 9 / 22 / 16 |
-| FASTQ QC | 0.82s | 2.558s | 5.485s | **3.1x** | **6.7x** | 13 / 14 / 13 |
-| E.coli Genome Stats | 0.034s | 0.344s | 1.4s | **10.1x** | **41.2x** | 8 / 22 / 16 |
-| Human Chr22 Stats | 0.096s | 0.66s | 1.758s | **6.9x** | **18.3x** | 6 / 21 / 14 |
-| GC Content (51 MB) | 0.133s | 0.94s | 1.723s | **7.1x** | **13x** | 9 / 8 / 7 |
-| Reverse Complement | 0.159s | 0.481s | 1.598s | **3x** | **10.1x** | 5 / 6 / 7 |
+| FASTA Statistics | 0.35s | 0.603s | 2.226s | **1.7x** | **6.4x** | 9 / 22 / 16 |
+| FASTQ QC | 0.961s | 4.655s | 4.174s | **4.8x** | **4.3x** | 13 / 14 / 13 |
+| E.coli Genome Stats | 0.132s | 0.297s | 1.912s | **2.2x** | **14.5x** | 8 / 22 / 16 |
+| Human Chr22 Stats | 0.477s | 0.641s | 2.372s | **1.3x** | **5x** | 6 / 21 / 14 |
+| GC Content (51 MB) | 0.677s | 1.168s | 2.371s | **1.7x** | **3.5x** | 9 / 8 / 7 |
+| Reverse Complement | 0.44s | 0.486s | 2.224s | 1.1x | **5.1x** | 5 / 6 / 7 |
 
 ## K-mer Analysis
 
 | Task | BioLang | Python | R | BL vs Py | BL vs R | LOC BL/Py/R |
 |---|---|---|---|---|---|---|
-| K-mer Counting | 8.39s | 28.768s | - | **3.4x** | - | 7 / 15 / - |
-| Chr22 21-mer Count | 13.849s | 27.594s | - | **2x** | - | 7 / 16 / - |
+| K-mer Counting | 15.465s | 26.052s | - | **1.7x** | - | 7 / 15 / - |
+| Chr22 21-mer Count | 21.917s | 38.536s | - | **1.8x** | - | 7 / 16 / - |
 
 ## Variant Analysis
 
 | Task | BioLang | Python | R | BL vs Py | BL vs R | LOC BL/Py/R |
 |---|---|---|---|---|---|---|
-| VCF Filtering | 0.083s | 0.107s | 6.048s | **1.3x** | **72.9x** | 11 / 28 / 19 |
-| ClinVar Variants | 0.18s | 0.103s | 0.841s | 0.6x | **4.7x** | 20 / 28 / 36 |
+| VCF Filtering | 0.159s | 0.133s | 9.191s | 0.8x | **57.8x** | 11 / 28 / 19 |
+| ClinVar Variants | 0.265s | 0.156s | 1.175s | 0.6x | **4.4x** | 20 / 28 / 36 |
 
 ## Data Wrangling
 
 | Task | BioLang | Python | R | BL vs Py | BL vs R | LOC BL/Py/R |
 |---|---|---|---|---|---|---|
-| CSV Join + Group-by | 0.071s | 0.077s | 0.529s | 1.1x | **7.5x** | 20 / 35 / 31 |
+| CSV Join + Group-by | 0.106s | 0.072s | 0.619s | 0.7x | **5.8x** | 20 / 35 / 31 |
 
 ## Protein Analysis
 
 | Task | BioLang | Python | R | BL vs Py | BL vs R | LOC BL/Py/R |
 |---|---|---|---|---|---|---|
-| Protein K-mers | 0.036s | 0.278s | 1.289s | **7.7x** | **35.8x** | 13 / 26 / 19 |
+| Protein K-mers | 0.105s | 0.273s | 1.868s | **2.6x** | **17.8x** | 13 / 26 / 19 |
 
 ## File I/O
 
 | Task | BioLang | Python | R | BL vs Py | BL vs R | LOC BL/Py/R |
 |---|---|---|---|---|---|---|
-| FASTA Small (30 KB) | 0.023s | 0.3s | 1.303s | **13x** | **56.7x** | 3 / 5 / 4 |
-| FASTA Medium (4.6 MB) | 0.032s | 0.309s | 1.375s | **9.7x** | **43x** | 3 / 5 / 4 |
-| FASTA Large (51 MB) | 0.103s | 0.498s | 1.545s | **4.8x** | **15x** | 3 / 5 / 4 |
-| FASTQ (26 MB) | 0.548s | 0.952s | 4.491s | **1.7x** | **8.2x** | 3 / 5 / 5 |
-| VCF (2.3 MB) | 0.046s | 0.05s | 0.294s | 1.1x | **6.4x** | 2 / 6 / 3 |
-| CSV (0.1 MB) | 0.026s | 0.055s | 0.269s | **2.1x** | **10.3x** | 3 / 6 / 3 |
-| FASTA gzipped (1.3 MB) | 0.037s | 0.357s | 1.374s | **9.6x** | **37.1x** | 3 / 7 / 4 |
-| FASTA Large gzipped (10 MB) | 0.158s | 0.578s | 1.718s | **3.7x** | **10.9x** | 3 / 7 / 4 |
-| Write Filtered FASTA | 0.203s | 0.681s | 1.502s | **3.4x** | **7.4x** | 6 / 7 / 7 |
-| GFF3 (1.7 MB) | 0.119s | 0.052s | 0.38s | 0.4x | **3.2x** | 6 / 17 / 7 |
-| GFF3 Ensembl chr22 | 0.348s | 0.072s | - | 0.2x | - | 6 / 18 / - |
+| FASTA Small (30 KB) | 0.09s | 0.241s | 1.859s | **2.7x** | **20.7x** | 3 / 5 / 4 |
+| FASTA Medium (4.6 MB) | 0.131s | 0.26s | 1.866s | **2x** | **14.2x** | 3 / 5 / 4 |
+| FASTA Large (51 MB) | 0.485s | 0.471s | 2.22s | 1x | **4.6x** | 3 / 5 / 4 |
+| FASTQ (26 MB) | 0.619s | 1.626s | 4.013s | **2.6x** | **6.5x** | 3 / 5 / 5 |
+| VCF (2.3 MB) | 0.123s | 0.037s | 0.216s | 0.3x | **1.8x** | 2 / 6 / 3 |
+| CSV (0.1 MB) | 0.091s | 0.042s | 0.182s | 0.5x | **2x** | 3 / 6 / 3 |
+| FASTA gzipped (1.3 MB) | 0.14s | 0.28s | 1.9s | **2x** | **13.6x** | 3 / 7 / 4 |
+| FASTA Large gzipped (10 MB) | 0.554s | 0.67s | 2.457s | **1.2x** | **4.4x** | 3 / 7 / 4 |
+| Write Filtered FASTA | 0.457s | 0.673s | 2.158s | **1.5x** | **4.7x** | 6 / 7 / 7 |
+| GFF3 (1.7 MB) | 0.109s | 0.043s | 0.328s | 0.4x | **3x** | 6 / 17 / 7 |
+| GFF3 Ensembl chr22 | 0.175s | 0.092s | - | 0.5x | - | 6 / 18 / - |
 
 ## Interval Operations
 
 | Task | BioLang | Python | R | BL vs Py | BL vs R | LOC BL/Py/R |
 |---|---|---|---|---|---|---|
-| BED Interval Overlap | 0.063s | 0.065s | 1.155s | 1x | **18.3x** | 7 / 27 / 11 |
-| ENCODE Peak Overlap | 0.193s | 3.133s | - | **16.2x** | - | 7 / 34 / - |
+| BED Interval Overlap | 0.099s | 0.064s | 1.688s | 0.6x | **17.1x** | 7 / 27 / 11 |
+| ENCODE Peak Overlap | 0.217s | 5.119s | - | **23.6x** | - | 7 / 34 / - |
 
 ## QC Pipeline
 
 | Task | BioLang | Python | R | BL vs Py | BL vs R | LOC BL/Py/R |
 |---|---|---|---|---|---|---|
-| FASTQ QC Pipeline | 1.035s | 5.039s | - | **4.9x** | - | 11 / 14 / - |
+| FASTQ QC Pipeline | 1.177s | 7.509s | - | **6.4x** | - | 11 / 14 / - |
 
 ## Variant Pipeline
 
 | Task | BioLang | Python | R | BL vs Py | BL vs R | LOC BL/Py/R |
 |---|---|---|---|---|---|---|
-| Variant Analysis Pipeline | 0.102s | 0.147s | - | **1.4x** | - | 8 / 29 / - |
-| ClinVar Variant Pipeline | 0.152s | 0.144s | - | 0.9x | - | 16 / 31 / - |
+| Variant Analysis Pipeline | 0.174s | 0.199s | - | 1.1x | - | 8 / 29 / - |
+| ClinVar Variant Pipeline | 0.184s | 0.201s | - | 1.1x | - | 16 / 31 / - |
 
 ## Multi-Sample Pipeline
 
 | Task | BioLang | Python | R | BL vs Py | BL vs R | LOC BL/Py/R |
 |---|---|---|---|---|---|---|
-| Multi-Sample Aggregation | 0.08s | 0.082s | - | 1x | - | 22 / 42 / - |
+| Multi-Sample Aggregation | 0.107s | 0.083s | - | 0.8x | - | 22 / 42 / - |
 
 ## RNA-seq Mini Pipeline
 
 | Task | BioLang | Python | R | BL vs Py | BL vs R | LOC BL/Py/R |
 |---|---|---|---|---|---|---|
-| RNA-seq DE Analysis | 0.029s | 0.056s | - | **1.9x** | - | 25 / 36 / - |
+| RNA-seq DE Analysis | 0.093s | 0.036s | - | 0.4x | - | 25 / 36 / - |
 
 ## Annotation Pipeline
 
 | Task | BioLang | Python | R | BL vs Py | BL vs R | LOC BL/Py/R |
 |---|---|---|---|---|---|---|
-| Variant Annotation | 0.108s | 0.095s | - | 0.9x | - | 12 / 29 / - |
-| ClinVar + Ensembl Annotation | 0.126s | 0.085s | - | 0.7x | - | 12 / 31 / - |
+| Variant Annotation | 0.164s | 0.113s | - | 0.7x | - | 12 / 29 / - |
+| ClinVar + Ensembl Annotation | 0.158s | 0.09s | - | 0.6x | - | 12 / 31 / - |
 
 
 ## Methodology
@@ -117,4 +123,4 @@
 - **K-mer note**: BioLang counts *canonical* (strand-agnostic) 21-mers -- strictly more work than Python's forward-only approach
 
 ---
-*Generated by BioLang Benchmark Suite on 2026-08-04 18:34:56*
+*Generated by BioLang Benchmark Suite on 2026-12-17 00:47:12*

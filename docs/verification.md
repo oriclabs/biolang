@@ -151,21 +151,28 @@ for `"5'"` and `"3'"`. All five were fixed.
 
 Benchmarked against Python (BioPython) and R (Bioconductor) on 32 bioinformatics tasks using real-world data (NCBI, UniProt, ClinVar, ENCODE). Correctness validated on both synthetic and real biological data (E. coli K-12, S. cerevisiae, ClinVar) with 9-task three-way comparison.
 
-| Task | BioLang | Python | Speedup |
-|---|---|---|---|
-| FASTA Parse (30 KB) | 0.002s | 0.153s | **76.5x** |
-| ENCODE Peak Overlap | 0.154s | 2.614s | **17.0x** |
-| E. coli Genome Stats | 0.010s | 0.164s | **16.4x** |
-| Protein K-mers | 0.011s | 0.154s | **14.0x** |
-| GC Content (51 MB) | 0.125s | 0.721s | **5.8x** |
-| K-mer Counting (21-mers) | 6.119s | 19.908s | **3.3x** |
+| Task | Linux BL / Py | Linux | Windows BL / Py | Windows |
+|---|---|---|---|---|
+| ENCODE Peak Overlap | 0.159s / 5.477s | **34.4x** | 0.217s / 5.119s | **23.6x** |
+| Protein K-mers | 0.020s / 0.238s | **11.9x** | 0.105s / 0.273s | **2.6x** |
+| E. coli Genome Stats | 0.047s / 0.263s | **5.6x** | 0.132s / 0.297s | **2.2x** |
+| GC Content (51 MB) | 0.591s / 1.375s | **2.3x** | 0.677s / 1.168s | **1.7x** |
+| K-mer Counting (21-mers) | 14.893s / 29.391s | **2.0x** | 15.465s / 26.052s | **1.7x** |
+| GFF3 Ensembl chr22 | 0.121s / 0.069s | Py 1.8x | 0.175s / 0.092s | Py 1.9x |
+| VCF (2.3 MB) | 0.030s / 0.023s | Py 1.3x | 0.123s / 0.037s | Py 3.3x |
 
-Linux (WSL2), Intel i9-12900K. Python wins on VCF/CSV text parsing (optimized C extensions). BioLang scripts average **50-70% fewer lines** of code.
+BioLang 1.9.1, measured 2026-12-17 on GitHub-hosted runners (`ubuntu-24.04` and
+`windows-2025`, AMD EPYC 7763, 4 vCPU) with Python 3.12, Biopython 1.88, R 4.6.2 and
+Bioconductor 3.24; best of 3, whole-script times. BioLang is faster than Python on 27 of
+32 tasks on Linux and 19 of 32 on Windows, and faster than R on all 21 tasks with an R
+version. Python wins GFF3, VCF and ClinVar parsing on both. On Windows each `bl` process
+takes about 90 ms to start (about 8 ms on Linux), so BioLang loses every task Python
+finishes in under 100 ms there. BioLang scripts average **50-70% fewer lines** of code.
 
-Read from `benchmarks/results/latest/linux/scores.yaml`, which the suite writes
-and which the file itself names as the single source for this table. The
-figures published here had been stale since before v1.1.0 and understated the
-measured result by two to three times.
+Read from `benchmarks/results/latest/{linux,windows}/scores.yaml`, which the suite
+writes. The speedups are smaller than in the August 2026 set (k-mer counting 3.3x then),
+which ran bl 1.0 and 1.1 on an Intel i9-12900K desktop and is kept in
+`benchmarks/results/archive/2026-08/`; the two are not like-for-like.
 
 See the [full benchmark results](https://biolang.dev/benchmarks.html) for all 32 tasks across Linux and Windows, methodology, and correctness validation. Raw data and reproducible scripts in [`benchmarks/`](benchmarks/).
 

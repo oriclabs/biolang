@@ -408,7 +408,7 @@ class BioLangPackage {
   /// The package's name.
   final String name;
 
-  String get _alias => '__bl_${name.replaceAll('-', '_')}';
+  String get _alias => packageAlias(name);
 
   /// Imports the package into the session, if it has not been yet.
   void load() {
@@ -440,3 +440,8 @@ class BioLangPackage {
   @override
   String toString() => '<BioLang package $name>';
 }
+
+/// The private name a package is imported under: `_` doubled and `-` written
+/// `_h`, so no two package names share one (`a-b` and `a_b` did).
+String packageAlias(String name) =>
+    '__bl_${name.replaceAll('_', '__').replaceAll('-', '_h')}';

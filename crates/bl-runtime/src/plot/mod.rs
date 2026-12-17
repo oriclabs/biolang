@@ -27,8 +27,8 @@ mod histogram;
 pub(crate) use histogram::*;
 
 mod heatmap;
-pub(crate) use heatmap::heatmap_cell_name;
 use heatmap::*;
+pub(crate) use heatmap::{heatmap_cell_name, heatmap_color, HEATMAP_SCHEMES};
 
 mod spec;
 pub(crate) use spec::*;
@@ -1180,6 +1180,19 @@ fn builtin_render_plot(args: Vec<Value>) -> Result<Value> {
     }
 }
 
+/// The columns a box plot draws: every column with a finite number, with its
+/// values.
+fn box_plot_columns(table: &Table) -> Result<Vec<(String, Vec<f64>)>> {
+    let mut columns = Vec::new();
+    for column in &table.columns {
+        let values = extract_table_col(table, column)?;
+        if values.iter().any(|value| value.is_finite()) {
+            columns.push((column.clone(), values));
+        }
+    }
+    Ok(columns)
+}
+
 fn builtin_plot(args: Vec<Value>) -> Result<Value> {
     // Handle Record with x/y lists: plot({x: [...], y: [...], title: "..."})
     let args = if args.len() == 1 {
@@ -1331,21 +1344,20 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value> {
             draw_legend(&mut canvas, &y_cols, &colours);
         }
         "box" => {
-            // Box plot per numeric column
-            for (ci, col) in table.columns.iter().enumerate() {
-                let vals = extract_table_col(table, col)?;
-                if !vals.iter().any(|value| value.is_finite()) {
-                    continue;
-                }
+            // Box plot per numeric column, each in its own slot along the
+            // x axis, which names them.
+            let box_columns = box_plot_columns(table)?;
+            let slots = box_columns.len().max(1);
+            for (ci, (col, vals)) in box_columns.iter().enumerate() {
                 // The renderer consumes the same inspectable geometry exposed
                 // by boxplot_data(), including its type-7 quartiles and Tukey
                 // whisker coefficient. No summary statistic is recalculated in
                 // screen coordinates.
-                let geometry = box_geometry(col, &vals, "type7", 1.5);
+                let geometry = box_geometry(col, vals, "type7", 1.5);
 
-                let bx = canvas.margin.left
-                    + (ci as f64 + 0.2) * canvas.plot_width() / table.num_cols() as f64;
-                let bw = canvas.plot_width() / table.num_cols() as f64 * 0.6;
+                let bx =
+                    canvas.margin.left + (ci as f64 + 0.2) * canvas.plot_width() / slots as f64;
+                let bw = canvas.plot_width() / slots as f64 * 0.6;
 
                 canvas.add_rect(
                     bx,
@@ -1354,7 +1366,7 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value> {
                     (y_scale.map(geometry.q1) - y_scale.map(geometry.q3)).abs(),
                     canvas
                         .theme
-                        .category(ci, table.columns.len(), PALETTE[ci % PALETTE.len()]),
+                        .category(ci, box_columns.len(), PALETTE[ci % PALETTE.len()]),
                 );
                 canvas.add_line(
                     bx,
@@ -1404,8 +1416,20 @@ fn builtin_plot(args: Vec<Value>) -> Result<Value> {
     };
     // With several series the legend names them, so the default y label would
     // be one column's name standing for all of them. Better to say nothing.
-    let default_ylabel = if y_cols.len() == 1 { &y_cols[0] } else { "" };
-    if plot_type == "bar" {
+    let default_ylabel = if y_cols.len() == 1 && plot_type != "box" {
+        &y_cols[0]
+    } else {
+        ""
+    };
+    if plot_type == "box" {
+        // Every column is a group: the x axis names them, and no one
+        // column's name stands for the values of all.
+        let names: Vec<String> = box_plot_columns(table)?
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        canvas.draw_category_axis(&names, &axis_label(&opts, "xlabel", ""));
+    } else if plot_type == "bar" {
         canvas.draw_category_axis(
             &column_labels(table, &x_col),
             &axis_label(&opts, "xlabel", &x_col),

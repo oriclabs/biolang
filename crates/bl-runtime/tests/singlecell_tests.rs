@@ -875,8 +875,9 @@ fn test_cell_cycle_score_s_phase() {
     assert_eq!(get_str(&scores[0], "phase"), "S");
     // Cell 1: G2M phase
     assert_eq!(get_str(&scores[1], "phase"), "G2M");
-    // Cell 2: G1 (both scores ≤ 0.1)
-    assert_eq!(get_str(&scores[2], "phase"), "G1");
+    // Cell 2: neither set is above its control genes, both scores are 0,
+    // and scanpy calls a cell G1 only when both are below 0: S on the tie.
+    assert_eq!(get_str(&scores[2], "phase"), "S");
 }
 
 #[test]
@@ -1968,4 +1969,170 @@ fn test_spatial_gearysc_matches_spdep() {
     )
     .unwrap();
     assert!(matches!(flat, Value::Float(f) if f.is_nan()));
+}
+
+// ─── Batch E: scores checked against the published methods ──────────────────
+
+/// scanpy 1.13.1: sc.tl.score_genes(adata, genes, ctrl_size=1000, n_bins=25)
+/// for S = g0..g2 and G2M = g3..g5, with the phase rule of
+/// score_genes_cell_cycle (G1 when both < 0, else the larger, S on a tie).
+/// ctrl_size 1000 makes scanpy take every gene of a bin, as this does.
+#[test]
+fn cell_cycle_score_matches_scanpy_score_genes() {
+    let mut rows: Vec<Vec<f64>> = (0..6)
+        .map(|c: usize| {
+            (0..60)
+                .map(|g: usize| ((c * 7 + g * 3 + (g * g) % 5) % 11) as f64 / 2.0)
+                .collect()
+        })
+        .collect();
+    for g in 0..3 {
+        rows[0][g] += 4.0;
+        rows[2][g] += 1.0;
+    }
+    for g in 3..6 {
+        rows[1][g] += 4.0;
+        rows[2][g] += 1.5;
+    }
+    for g in 0..60 {
+        if g < 6 {
+            rows[5][g] = 0.0;
+        } else {
+            rows[5][g] += 1.0;
+        }
+    }
+    let expected = [
+        (3.1904761904761902, -3.5, "S"),
+        (-1.6904761904761907, 3.9166666666666665, "G2M"),
+        (1.8571428571428572, 3.083333333333333, "G2M"),
+        (1.0238095238095237, -3.7499999999999996, "S"),
+        (1.2857142857142856, 1.7499999999999996, "G2M"),
+        (-4.285714285714286, -1.25, "G1"),
+    ];
+    for input in [
+        matrix(rows.clone()),
+        Value::SparseMatrix(std::sync::Arc::new(SparseMatrix::from_dense(&rows))),
+    ] {
+        let result = call_singlecell_builtin(
+            "cell_cycle_score",
+            vec![input, int_list(&[0, 1, 2]), int_list(&[3, 4, 5])],
+        )
+        .unwrap();
+        let Value::List(scores) = result else {
+            panic!("expected a list")
+        };
+        for (cell, (s, g2m, phase)) in expected.iter().enumerate() {
+            assert!(
+                (get_float(&scores[cell], "s_score") - s).abs() < 1e-9,
+                "cell {cell}"
+            );
+            assert!(
+                (get_float(&scores[cell], "g2m_score") - g2m).abs() < 1e-9,
+                "cell {cell}"
+            );
+            assert_eq!(get_str(&scores[cell], "phase"), *phase, "cell {cell}");
+        }
+    }
+}
+
+/// 12 cells of type A (genes 0-3), 12 of type B (genes 4-7) and 3 A+B
+/// doublets. Expected scores from a numpy implementation of Scrublet's
+/// likelihood (Wolock et al. 2019): k = round(0.5 sqrt(27)) = 3, adjusted
+/// to round(3 (1 + 2)) = 9 neighbours among 27 cells and 54 artificial
+/// doublets made with the same LCG, q = (n_doublet_neighbours + 1) / (9 + 2),
+/// rho = 0.1, r = 2, score = q rho / r / (1 - rho - q (1 - rho - rho / r)).
+#[test]
+fn doublet_score_finds_the_doublets_as_scrublet_scores_them() {
+    let rows: Vec<Vec<f64>> = (0..27usize)
+        .map(|c| {
+            let mut v = vec![0.0f64; 8];
+            if c >= 24 {
+                for (g, value) in v.iter_mut().enumerate() {
+                    *value = (5 + (c + g) % 3) as f64;
+                }
+                return v;
+            }
+            let base = if c < 12 { 0 } else { 4 };
+            for g in 0..4 {
+                v[base + g] = (8 + (c * 3 + g) % 4) as f64;
+            }
+            v[(base + 4) % 8 + c % 4] = (c % 2) as f64;
+            for (g, value) in v.iter_mut().enumerate() {
+                if *value != 0.0 {
+                    *value += ((c * 13 + g * 7) % 17) as f64 / 17.0;
+                }
+            }
+            v
+        })
+        .collect();
+    let (low, mid, high, doublet) = (0.044247787611, 0.0625, 0.129032258065, 0.357142857143);
+    let mut expected = vec![0.0; 27];
+    for (cell, want) in expected.iter_mut().enumerate() {
+        *want = match cell {
+            24..=26 => doublet,
+            15 | 19 | 23 => high,
+            c if c % 2 == 0 => low,
+            _ => mid,
+        };
+    }
+    for input in [
+        matrix(rows.clone()),
+        Value::SparseMatrix(std::sync::Arc::new(SparseMatrix::from_dense(&rows))),
+    ] {
+        let Value::List(scores) = call_singlecell_builtin("doublet_score", vec![input]).unwrap()
+        else {
+            panic!("expected a list")
+        };
+        for (cell, want) in expected.iter().enumerate() {
+            let Value::Float(got) = scores[cell] else {
+                panic!("not a number")
+            };
+            assert!((got - want).abs() < 1e-9, "cell {cell}: {got} vs {want}");
+        }
+    }
+}
+
+/// Edge weights from a numpy implementation of the WNN kernel of Hao et al.
+/// (2021): theta = exp(-max(d - d_nearest, 0) / (sigma - d_nearest)), sigma
+/// the mean distance to the k neighbours, mixed by the modality weights; the
+/// k = 2 heaviest of the union of both modalities' neighbours are kept.
+#[test]
+fn wnn_graph_weights_follow_closeness_in_both_modalities() {
+    let mat_a = matrix(vec![
+        vec![0.0, 0.0],
+        vec![1.0, 0.0],
+        vec![3.0, 0.0],
+        vec![0.0, 2.0],
+        vec![5.0, 5.0],
+    ]);
+    let mat_b = matrix(vec![vec![0.0], vec![4.0], vec![0.5], vec![0.7], vec![3.0]]);
+    let Value::Table(table) =
+        call_singlecell_builtin("wnn_graph", vec![mat_a, mat_b, Value::Int(2)]).unwrap()
+    else {
+        panic!("expected a table")
+    };
+    let expected = [
+        (0, 2, 0.7162436471555335),
+        (0, 1, 0.28905049737499644),
+        (1, 0, 0.6822649609925914),
+        (1, 4, 0.3430028565284211),
+        (2, 3, 0.8998745920219504),
+        (2, 0, 0.1353352832366127),
+        (3, 2, 0.8413137211307179),
+        (3, 0, 0.2725458794021468),
+        (4, 1, 0.9814525247250315),
+        (4, 3, 0.1353352832366127),
+    ];
+    assert_eq!(table.rows.len(), expected.len());
+    for (row, (cell, neighbor, weight)) in table.rows.iter().zip(expected) {
+        assert_eq!(row[0], Value::Int(cell));
+        assert_eq!(row[1], Value::Int(neighbor));
+        let Value::Float(got) = row[2] else {
+            panic!("weight is not a number")
+        };
+        assert!(
+            (got - weight).abs() < 1e-12,
+            "{cell}->{neighbor}: {got} vs {weight}"
+        );
+    }
 }

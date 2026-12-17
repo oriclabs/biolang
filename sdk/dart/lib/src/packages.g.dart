@@ -436,7 +436,7 @@ class ApisPackage {
   Map<String, Object?> goTerm(Object? goId) =>
       _record(_ready, '__bl_apis.go_term', 1, [goId]);
 
-  /// Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.
+  /// Returns every significant GTEx single-tissue eQTL for a gene (versioned GENCODE ID; a symbol or unversioned Ensembl ID is resolved first, and an unknown one is an error) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.
   ///
   /// BioLang: `gtex_eqtls(gencode_id, tissue) -> List[Record]`
   ///
@@ -444,7 +444,7 @@ class ApisPackage {
   List<Object?> gtexEqtls(Object? gencodeId, Object? tissue) =>
       _list(_ready, '__bl_apis.gtex_eqtls', 2, [gencodeId, tissue]);
 
-  /// Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first.
+  /// Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first, and a gene or version GTEx does not have is an error.
   ///
   /// BioLang: `gtex_expression(gene) -> List[Record]`
   ///
@@ -697,7 +697,7 @@ class ApisPackage {
   Object? pdbSequence(Object? pdbId, Object? entityId) =>
       _invoke(_ready, '__bl_apis.pdb_sequence', 2, [pdbId, entityId]);
 
-  /// Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract.
+  /// Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract; a PMID PubMed does not have is an error.
   ///
   /// BioLang: `pubmed_abstract(pmid) -> Str`
   ///

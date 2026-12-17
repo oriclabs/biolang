@@ -176,15 +176,31 @@ fn first_gencode_id(answer) {
     if type(id) == "Str" && id != "" { id } else { nil }
 }
 
+fn lookup_gene(gene_id) {
+    first_gencode_id(request("/reference/gene", {geneId: gene_id}))
+}
+
+# The versioned GENCODE ID GTEx knows `gene_id` by: a gene symbol, an
+# Ensembl ID with or without a version. A name GTEx does not know is an error;
+# for an Ensembl ID whose version GTEx lacks, the error names the one it has.
+# `lookup` asks GTEx's gene reference (lookup_gene; tests give their own).
+fn gencode_id_of(gene_id, lookup, what) {
+    let found = lookup(gene_id)
+    if found != nil { return found }
+    let other = if is_versioned_gencode_id(gene_id) { lookup(split(gene_id, ".")[0]) } else { nil }
+    let hint = if other != nil { f"GTEx v8 has {other}" } else { "give a gene symbol or a GENCODE ID such as ENSG00000141510.16" }
+    error(f"parse error in GTEx {what}: GTEx has no gene '{gene_id}'; {hint}")
+}
+
 # GTEx indexes expression by versioned GENCODE ID ("ENSG00000141510.16") and
 # answers anything else with an empty list. A gene symbol or an unversioned
-# Ensembl ID is looked up first, and a name GTEx does not know is an error.
+# Ensembl ID is looked up first, and a name GTEx does not know (a versioned ID
+# included) is an error.
 fn expression_of(gene_id) {
     let items = median_expression(gene_id)
-    if len(items) > 0 || is_versioned_gencode_id(gene_id) { return items }
-    let versioned = first_gencode_id(request("/reference/gene", {geneId: gene_id}))
-    if versioned != nil && versioned != gene_id { return median_expression(versioned) }
-    error(f"parse error in GTEx expression: GTEx has no gene '{gene_id}'; give a gene symbol or a GENCODE ID such as ENSG00000141510.16")
+    if len(items) > 0 { return items }
+    let versioned = gencode_id_of(gene_id, lookup_gene, "expression")
+    if versioned == gene_id { items } else { median_expression(versioned) }
 }
 
 fn expression(gene_id) {
@@ -220,8 +236,33 @@ fn eqtl_records(answer) {
     })
 }
 
+# Every page of a paged GTEx answer, in order. `fetch(page)` gives one
+# answer; GTEx sends 250 rows a page and says how many pages there are.
+fn all_pages(fetch, legacy_key) {
+    let first = fetch(0)
+    let pages = whole_or_nil(at(at(first, "paging_info"), "numberOfPages"))
+    if pages == nil || pages <= 1 { return first }
+    let data = list_or_empty(envelope(first, legacy_key))
+    let page = 1
+    while page < pages {
+        data = data + list_or_empty(envelope(fetch(page), legacy_key))
+        page = page + 1
+    }
+    {data: data}
+}
+
+fn eqtl_pages(gencode_id, tissue) {
+    all_pages(|page| request("/association/singleTissueEqtl", {gencodeId: gencode_id, tissueSiteDetailId: tissue, datasetId: dataset_id(), page: page}), "singleTissueEqtl")
+}
+
+# A gene symbol or an unversioned Ensembl ID is looked up first, as for
+# gtex_expression; a versioned ID is used as given, and checked only when GTEx
+# finds no eQTLs for it (a gene may have none in a tissue: that is []).
 fn eqtls(gene_id, tissue) {
     let gene_id = c.text(gene_id, "gtex_eqtls")
     let tissue = c.text(tissue, "gtex_eqtls")
-    eqtl_records(request("/association/singleTissueEqtl", {gencodeId: gene_id, tissueSiteDetailId: tissue, datasetId: dataset_id()}))
+    let id = if is_versioned_gencode_id(gene_id) { gene_id } else { gencode_id_of(gene_id, lookup_gene, "eQTLs") }
+    let found = eqtl_records(eqtl_pages(id, tissue))
+    if len(found) == 0 && id == gene_id { gencode_id_of(gene_id, lookup_gene, "eQTLs") }
+    found
 }

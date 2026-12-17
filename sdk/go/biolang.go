@@ -230,7 +230,7 @@ func (s *Session) callPackage(pkg, function string, args ...any) (any, error) {
 }
 
 func (s *Session) importPackage(pkg string) (string, error) {
-	alias := "__bl_" + strings.ReplaceAll(pkg, "-", "_")
+	alias := packageAlias(pkg)
 	s.imports.Lock()
 	defer s.imports.Unlock()
 	if !s.imported[pkg] {
@@ -439,4 +439,11 @@ func (s *Session) release() {
 	if s.closed.CompareAndSwap(false, true) {
 		s.lib.n.close(s.id)
 	}
+}
+
+// packageAlias is the private name a package is imported under: "_" doubled
+// and "-" written "_h", so no two package names share one ("a-b" and "a_b"
+// did).
+func packageAlias(pkg string) string {
+	return "__bl_" + strings.NewReplacer("_", "__", "-", "_h").Replace(pkg)
 }

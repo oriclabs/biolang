@@ -609,6 +609,12 @@ fn format_for_print(val: &Value) -> String {
                 biotype,
                 ..
             } = &**gene_;
+            // An unknown strand shows as ".", as in BED and GFF.
+            let strand = if strand.is_empty() {
+                "."
+            } else {
+                strand.as_str()
+            };
             format!("{symbol} {chrom}:{start}-{end}:{strand} [{biotype}]")
         }
         Value::Variant(variant_) => {
@@ -678,7 +684,7 @@ fn refuse_consumed_stream(name: &str, args: &[Value]) -> Result<()> {
     ))
 }
 
-pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
+pub fn call_builtin(name: &str, mut args: Vec<Value>) -> Result<Value> {
     if let Some(callback) = name.strip_prefix(crate::host_callback::HOST_CALLBACK_PREFIX) {
         return crate::host_callback::call_host_callback(callback, args);
     }
@@ -688,6 +694,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     // unchanged; only a remote or sandboxed run narrows it.
     crate::policy::check(name, &args)?;
     refuse_consumed_stream(name, &args)?;
+    crate::options::respell(name, &mut args);
     crate::options::check_call(name, &args)?;
     match name {
         "print" => {
@@ -703,7 +710,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             Ok(Value::Nil)
         }
         "len" => match &args[0] {
-            Value::Str(s) => Ok(Value::Int(s.len() as i64)),
+            // Characters, as str_len counts: len("naïve") is 5, not its 6 bytes.
+            Value::Str(s) => Ok(Value::Int(s.chars().count() as i64)),
             Value::List(l) => Ok(Value::Int(l.len() as i64)),
             Value::Map(m) | Value::Record(m) => Ok(Value::Int(m.len() as i64)),
             Value::DNA(seq) | Value::RNA(seq) | Value::Protein(seq) => {
@@ -1328,7 +1336,10 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 )),
                 Value::Table(t) => {
                     let rows = t.rows.iter().take(n).cloned().collect();
-                    Ok(Value::Table(Table::new(t.columns.clone(), rows)))
+                    // Keeps the variable dictionary, as select and arrange do.
+                    Ok(Value::Table(
+                        Table::new(t.columns.clone(), rows).with_meta(t.meta.clone()),
+                    ))
                 }
                 Value::Stream(s) => {
                     let mut items = Vec::new();
@@ -1368,7 +1379,9 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 Value::Table(t) => {
                     let skip = t.rows.len().saturating_sub(n);
                     let rows = t.rows.iter().skip(skip).cloned().collect();
-                    Ok(Value::Table(Table::new(t.columns.clone(), rows)))
+                    Ok(Value::Table(
+                        Table::new(t.columns.clone(), rows).with_meta(t.meta.clone()),
+                    ))
                 }
                 other => Err(BioLangError::type_error(
                     format!("tail() requires List or Table, got {}", other.type_of()),
@@ -2226,15 +2239,18 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             let items = match &args[0] {
                 Value::List(l) => l,
                 Value::Str(s) => {
+                    // Positions count characters, not bytes, so an index can
+                    // never land inside a character such as "É".
+                    let length = s.chars().count();
                     let start = bl_core::bio_rows::whole_number(&args[1], "slice")?;
                     let end = if args.len() > 2 {
                         bl_core::bio_rows::whole_number(&args[2], "slice")?
                     } else {
-                        s.len()
+                        length
                     };
-                    let end = end.min(s.len());
+                    let end = end.min(length);
                     let start = start.min(end);
-                    return Ok(Value::Str(s[start..end].to_string()));
+                    return Ok(Value::Str(s.chars().skip(start).take(end - start).collect()));
                 }
                 Value::DNA(seq) | Value::RNA(seq) | Value::Protein(seq) => {
                     let start = bl_core::bio_rows::whole_number(&args[1], "slice")?;
@@ -2415,7 +2431,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 Value::Str(s) => s.clone(),
                 other => format!("{other}"),
             };
-            Err(BioLangError::runtime(ErrorKind::TypeError, msg, None))
+            Err(BioLangError::runtime(ErrorKind::Error, msg, None))
         }
         // ── Type predicates ────────────────────────────────────
         "is_nil" => Ok(Value::Bool(matches!(args[0], Value::Nil))),
@@ -2862,7 +2878,8 @@ fn builtin_gene(args: Vec<Value>) -> Result<Value> {
                     chrom: String::new(),
                     start: 0,
                     end: 0,
-                    strand: "+".into(),
+                    // Not known from a symbol alone; "+" claimed a strand.
+                    strand: String::new(),
                     biotype: String::new(),
                     description: String::new(),
                 },

@@ -318,5 +318,16 @@
         { "call": "package_update", "args": ["apis@1.0"], "expect": { "ok": false, "error_contains": "takes the version apart" } }
       ]
     }
-  ]
+  ],
+  "package_aliases": {
+    "about": "The private name every SDK imports a package under. '_' is doubled and '-' is written '_h', so two package names never share one.",
+    "names": {
+      "apis": "__bl_apis",
+      "a-b": "__bl_a_hb",
+      "a_b": "__bl_a__b",
+      "a__b": "__bl_a____b",
+      "a-_b": "__bl_a_h__b",
+      "a_-b": "__bl_a___hb"
+    }
+  }
 }

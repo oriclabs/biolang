@@ -119,6 +119,26 @@ func sorted(items []any) []any {
 	return out
 }
 
+func TestPackageAliases(t *testing.T) {
+	text, err := os.ReadFile(filepath.Join("..", "conformance", "cases.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document struct {
+		PackageAliases struct {
+			Names map[string]string `json:"names"`
+		} `json:"package_aliases"`
+	}
+	if err := json.Unmarshal(text, &document); err != nil {
+		t.Fatal(err)
+	}
+	for name, alias := range document.PackageAliases.Names {
+		if got := packageAlias(name); got != alias {
+			t.Errorf("alias of %q is %s, not %s", name, got, alias)
+		}
+	}
+}
+
 func TestConformance(t *testing.T) {
 	text, err := os.ReadFile(filepath.Join("..", "conformance", "cases.json"))
 	if err != nil {
@@ -709,5 +729,27 @@ func TestPackages(t *testing.T) {
 	}
 	if _, err := s.Use(`apis" as x`); err == nil {
 		t.Fatal("a bad package name was accepted")
+	}
+}
+
+// A Go map has no order, so TableFromRecords takes the columns' order. It
+// needs no library.
+func TestTableFromRecords(t *testing.T) {
+	table, err := TableFromRecords([]string{"gene", "count"}, []map[string]any{
+		{"gene": "TP53", "count": 3},
+		{"gene": "MYC"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Table{Columns: []string{"gene", "count"}, Rows: [][]any{{"TP53", 3}, {"MYC", nil}}}
+	if !reflect.DeepEqual(table, want) {
+		t.Errorf("got %#v", table)
+	}
+	if _, err := TableFromRecords([]string{"gene"}, []map[string]any{{"gene": "TP53", "cuont": 3}}); kindOf(err) != "ArgumentError" {
+		t.Errorf("an unknown key gave %v", err)
+	}
+	if _, err := TableFromRecords([]string{"gene", "gene"}, nil); kindOf(err) != "ArgumentError" {
+		t.Errorf("a repeated column gave %v", err)
 	}
 }

@@ -2,7 +2,7 @@
 
 Comparative benchmarks: **BioLang** vs **Python + BioPython** vs **R + Bioconductor**.
 
-30 tasks across 9 categories on synthetic and real-world data (NCBI, UniProt, ClinVar, ENCODE, Ensembl).
+32 tasks across 12 categories on synthetic and real-world data (NCBI, UniProt, ClinVar, ENCODE, Ensembl).
 
 ## Setup
 
@@ -11,7 +11,7 @@ Comparative benchmarks: **BioLang** vs **Python + BioPython** vs **R + Bioconduc
 ```bash
 # From the biolang repo root
 cargo install --path crates/bl-cli
-bl --version   # should print "bl 0.2.x"
+bl --version
 ```
 
 ### 2. Install Python dependencies
@@ -263,6 +263,8 @@ Each run produces:
 - `results/lang_<category>_<platform>_<timestamp>.md` -- per-category detail with output comparison
 - `results/pipe_<category>_<platform>_<timestamp>.md` -- pipeline detail with output comparison
 
+At the end of a run, `scores.yaml`, `summary.md` and that run's per-category files are copied to `results/latest/<platform>/`, the set the docs and website quote. Earlier published sets are kept under `results/archive/`.
+
 ## Methodology
 
 - **Time**: Wall-clock, best of 3 consecutive runs
@@ -274,52 +276,55 @@ Each run produces:
 
 ## Results
 
-### Linux (WSL2)
+BioLang 1.9.1, measured 2026-12-17 by `.github/workflows/benchmarks.yml` on GitHub-hosted runners ([run](https://github.com/oriclabs/biolang/actions/runs/49943977215)). Both jobs ran on an AMD EPYC 7763 with 4 vCPU (2 cores, 4 threads):
 
-*Intel i9-12900K, 16 GB RAM, WSL2 Ubuntu, BioLang 0.2.1, Python 3.12.3, R 4.3.3*
+- **Linux**: runner `ubuntu-24.04`, 15 GB RAM, Python 3.12.16, R 4.6.2
+- **Windows**: runner `windows-2025` (Windows Server 2025, build 26100), 16 GB RAM, Python 3.12.10, R 4.6.2
 
-Source: `results/scores_linux_20260310_213601.yaml`
+Biopython 1.88, NumPy 2.2.6, Bioconductor 3.24 (Biostrings 2.82.0, ShortRead 1.72.1, VariantAnnotation 1.60.1, GenomicRanges 1.66.0), dplyr 1.2.1. BioLang is the released v1.9.1 binary, checksum-verified, not a local build. Each task is the best of 3 runs; times are whole-script, so interpreter startup and library imports are included.
 
-#### Highlights
+Sources: `results/latest/linux/scores.yaml` and `results/latest/windows/scores.yaml` (with `summary.md` beside each). Every figure below comes from those files.
 
-| Task | BioLang | Python | Speedup |
-|---|---|---|---|
-| FASTA Small (30 KB) | 0.129s | 1.031s | **8.0x** |
-| ENCODE Peak Overlap | 0.333s | 2.534s | **7.6x** |
-| FASTA gzipped (1.3 MB) | 0.150s | 1.017s | **6.8x** |
-| E.coli Genome Stats | 0.177s | 1.157s | **6.5x** |
-| FASTA Medium (4.6 MB) | 0.190s | 1.183s | **6.2x** |
-| Protein K-mers | 0.223s | 1.312s | **5.9x** |
-| FASTA Statistics | 0.459s | 1.655s | **3.6x** |
-| K-mer Counting | 6.380s | 20.24s | **3.2x** |
-| FASTA Large gz (10 MB) | 0.434s | 1.345s | **3.1x** |
-| Chr22 21-mer Count | 10.27s | 27.12s | **2.6x** |
-| GC Content (51 MB) | 0.824s | 2.121s | **2.6x** |
-| Human Chr22 Stats | 0.879s | 2.100s | **2.4x** |
-| Write Filtered FASTA | 0.820s | 1.809s | **2.2x** |
-| FASTQ QC | 1.916s | 3.734s | **1.9x** |
-| FASTQ QC Pipeline | 2.527s | 4.857s | **1.9x** |
+### Summary
 
-Python wins on text-heavy parsing where its csv/re modules are optimized C extensions (VCF filtering, CSV wrangling, GFF3 parsing, BED overlap on synthetic data).
+| | Linux | Windows |
+|---|---|---|
+| BioLang faster than Python | 27 of 32 tasks | 19 of 32 tasks |
+| BioLang faster than R | all 21 tasks with an R version | all 21 |
 
-50–70% fewer lines of code than Python across all benchmarks.
+#### Where BioLang is clearly faster
 
-### Windows 11
+| Task | Linux BL / Py | Linux | Windows BL / Py | Windows |
+|---|---|---|---|---|
+| ENCODE Peak Overlap | 0.159s / 5.477s | **34.4x** | 0.217s / 5.119s | **23.6x** |
+| Protein K-mers | 0.020s / 0.238s | **11.9x** | 0.105s / 0.273s | **2.6x** |
+| FASTQ QC Pipeline | 1.032s / 7.887s | **7.6x** | 1.177s / 7.509s | **6.4x** |
+| FASTQ QC | 0.764s / 4.867s | **6.4x** | 0.961s / 4.655s | **4.8x** |
+| E.coli Genome Stats | 0.047s / 0.263s | **5.6x** | 0.132s / 0.297s | **2.2x** |
+| GC Content (51 MB) | 0.591s / 1.375s | **2.3x** | 0.677s / 1.168s | **1.7x** |
+| Chr22 21-mer Count | 21.491s / 43.224s | **2.0x** | 21.917s / 38.536s | **1.8x** |
+| K-mer Counting | 14.893s / 29.391s | **2.0x** | 15.465s / 26.052s | **1.7x** |
 
-*Intel i9-12900K, 32 GB RAM, Windows 11, BioLang 0.2.1, Python 3.12.4, R 4.5.2*
+The k-mer rows are the ones to cite: they run long enough that startup does not matter. BioLang counts canonical 21-mers, which is more work than Python's forward-only count.
 
-Source: `results/scores_windows_20260310_191450.yaml`
+#### Where Python is faster
 
-Note: Windows process creation adds ~1s overhead per benchmark invocation, compressing timing differences on fast tasks.
+| Task | Linux BL / Py | Linux | Windows BL / Py | Windows |
+|---|---|---|---|---|
+| GFF3 Ensembl chr22 | 0.121s / 0.069s | Py 1.8x | 0.175s / 0.092s | Py 1.9x |
+| GFF3 (1.7 MB) | 0.039s / 0.028s | Py 1.4x | 0.109s / 0.043s | Py 2.5x |
+| VCF (2.3 MB) | 0.030s / 0.023s | Py 1.3x | 0.123s / 0.037s | Py 3.3x |
+| ClinVar + Ensembl Annotation | 0.079s / 0.061s | Py 1.3x | 0.158s / 0.090s | Py 1.8x |
+| ClinVar Variants | 0.159s / 0.136s | Py 1.2x | 0.265s / 0.156s | Py 1.7x |
 
-#### Highlights
+On Windows Python also wins CSV (0.1 MB), CSV Join + Group-by, VCF Filtering, BED Interval Overlap, RNA-seq DE Analysis, Multi-Sample Aggregation, Variant Annotation and, narrowly, FASTA Large (51 MB): 13 tasks in all.
 
-| Task | BioLang | Python | Speedup |
-|---|---|---|---|
-| ENCODE Peak Overlap | 1.02s | 3.06s | **3.0x** |
-| K-mer Counting | 6.06s | 17.2s | **2.8x** |
-| Chr22 21-mer Count | 9.08s | 23.3s | **2.6x** |
-| FASTQ QC Pipeline | 2.04s | 4.08s | **2.0x** |
-| FASTQ QC | 2.03s | 3.05s | **1.5x** |
+#### Windows: process startup
 
-Full results with 30 benchmarks and output comparison in `results/`.
+Starting a `bl` process costs far more on the Windows runner than on Linux: the 30 KB FASTA parse, which is almost all startup, takes 0.090s on Windows and 0.008s on Linux. Every BioLang task carries those ~90 ms, so on Windows BioLang loses every task that Python finishes in under 100 ms (nine of them), and the small-file ratios there say more about process creation than about parsing.
+
+#### Compared with the August 2026 set
+
+The previous results (bl 1.0.0 on Linux, bl 1.1.0 on Windows, both on an Intel i9-12900K desktop) are kept in `results/archive/2026-08/`. They are not like-for-like with these: different hardware, a shared 4-vCPU cloud VM instead of a desktop, and different BioLang, Python and R versions. On the runners most speedups over Biopython are smaller than they were in August (K-mer Counting 3.3x then, 2.0x now; GC Content 5.8x then, 2.3x now), because BioLang's times rose more than Python's on this hardware. ENCODE Peak Overlap is the exception: it is wider now.
+
+Full results with output comparison are in `results/latest/`.

@@ -62,9 +62,16 @@ pub fn eulerian_cycle(graph: &Adjacency, start: Option<&str>) -> Option<Vec<Stri
 
     // A cursor per node, so an edge is never scanned twice.
     let mut next_edge: HashMap<&str, usize> = HashMap::new();
+    // Without a start, the smallest node name that has an edge out: the same
+    // walk every run (map order is not), and never a node with no edges, from
+    // which no cycle can begin.
     let begin: &str = match start {
         Some(node) => node,
-        None => graph.keys().next()?.as_str(),
+        None => graph
+            .iter()
+            .filter(|(_, targets)| !targets.is_empty())
+            .map(|(node, _)| node.as_str())
+            .min()?,
     };
 
     let mut stack: Vec<&str> = vec![begin];
@@ -241,6 +248,17 @@ mod tests {
         let graph = graph(&[("a", &["b"]), ("b", &["a"]), ("c", &["d"]), ("d", &["c"])]);
         assert!(is_balanced(&graph), "each piece is balanced on its own");
         assert!(eulerian_cycle(&graph, Some("a")).is_none());
+    }
+
+    #[test]
+    fn without_a_start_the_cycle_begins_at_the_smallest_node_with_edges() {
+        // "D" has no edges; starting there once made the call fail at random.
+        for _ in 0..20 {
+            // Built afresh each time, so each map gets its own hash order.
+            let graph = graph(&[("D", &[]), ("C", &["A"]), ("B", &["C"]), ("A", &["B"])]);
+            let cycle = eulerian_cycle(&graph, None).expect("a cycle");
+            assert_eq!(cycle, vec!["A", "B", "C", "A"]);
+        }
     }
 
     #[test]

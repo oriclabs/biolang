@@ -11,3 +11,11 @@ desktop/dist/
 dist/
 books/
 bench/data/
+# Benchmark suite data and environments: hundreds of megabytes the per-operation
+# harness image never reads (it writes its own inputs under bench/data).
+benchmarks/data/
+benchmarks/data_real/
+benchmarks/data_large/
+benchmarks/data_large_real/
+benchmarks/.venv/
+benchmarks/results/

@@ -1041,3 +1041,78 @@ fn ld_decay_measures_linkage_from_genotypes() {
         assert!(run(&format!("ld_decay([{wrong}])")).is_err(), "{wrong}");
     }
 }
+
+// R: nnls::nnls(A, b)$x / sum, as above (scipy.optimize.nnls agrees). The
+// gene names are not a fourth cell type with a coefficient of 0.
+#[test]
+fn nnls_skips_a_column_of_gene_names() {
+    let code = "let a = table({gene: [\"g1\", \"g2\", \"g3\", \"g4\", \"g5\"], A: [10.0, 0.0, 5.0, 2.0, 7.0], B: [0.0, 8.0, 5.0, 3.0, 1.0], C: [4.0, 4.0, 6.0, 2.0, 5.0]})\nlet x = nnls([3.1, 5.9, 4.2, 2.6, 1.0], a)\n";
+    assert_eq!(number(&format!("{code}len(x)")), 3.0);
+    for (i, want) in [0.23338005743, 0.76661994257, 0.0].iter().enumerate() {
+        let got = number(&format!("{code}x[{i}]"));
+        assert!(close(got, *want, 1e-8), "fraction {i}: {got} vs {want}");
+    }
+}
+
+// The running sum of Subramanian et al. (2005) with p = 0: +1/N_H per hit,
+// -1/(N - N_H) per miss, N_H counting only set genes in the ranking.
+// Worked by hand: N = 20, N_H = 4 (g2 g3 g7 g11; "absent" is not ranked),
+// steps +0.25 and -0.0625, peak after g11 at 0.5625. The second set sits at
+// the bottom: the sum falls to -0.75 just before g18.
+#[test]
+fn gsea_score_is_the_normalised_running_sum() {
+    let ranked = "let r = range(1, 21) |> map(|i| \"g\" + str(i))\n";
+    let first = number(&format!(
+        "{ranked}gsea_score(r, [\"g2\", \"g3\", \"g7\", \"g11\", \"absent\"])"
+    ));
+    assert!(close(first, 0.5625, 1e-12), "{first}");
+    let second = number(&format!(
+        "{ranked}gsea_score(r, [\"g5\", \"g18\", \"g19\", \"g20\"])"
+    ));
+    assert!(close(second, -0.75, 1e-12), "{second}");
+}
+
+// What NCBI BLAST+ blastn (reward 2, penalty -3, gap 5 + 2 per base) reports
+// as length and pident for these pairs, worked by hand: the whole query in
+// the target is 26 columns at 100%; a target holding only the first 20 query
+// bases is 20 at 100%; one mismatch in 30 is 30 at 96.667% (score 55 beats
+// either half); one base missing from the target is 40 columns with one gap
+// at 97.5% (score 78 - 7 = 71).
+#[test]
+fn blast_reports_the_alignment_length_and_identity() {
+    let hit = |query: &str, target: &str, field: &str| {
+        number(&format!(
+            "blast(\"{query}\", [{{id: \"t\", sequence: \"{target}\"}}])[0].{field}"
+        ))
+    };
+    let q26 = "ACGTACGTTAGCTAGCTAGGATCCAT";
+    assert_eq!(
+        hit(q26, "ACGTACGTTAGCTAGCTAGGATCCATGGGG", "alignment_length"),
+        26.0
+    );
+    assert_eq!(
+        hit(q26, "ACGTACGTTAGCTAGCTAGGATCCATGGGG", "identity"),
+        100.0
+    );
+    assert_eq!(
+        hit(q26, "TTTTACGTACGTTAGCTAGCTAGG", "alignment_length"),
+        20.0
+    );
+    let q30 = "GCTAAAGACAATTACATAACATACACGTCA";
+    let one_mismatch = "GGGGGCTAAAGACAATTACCTAACATACACGTCATTTT";
+    assert_eq!(hit(q30, one_mismatch, "alignment_length"), 30.0);
+    assert!(close(
+        hit(q30, one_mismatch, "identity"),
+        2900.0 / 30.0,
+        1e-9
+    ));
+    let q40 = "GCTAAAGACAATTACATAACATACACGTCAGCACGAAACT";
+    let one_gap = "CCCCGCTAAAGACAATTACATAACTACACGTCAGCACGAAACTCCCC";
+    assert_eq!(hit(q40, one_gap, "alignment_length"), 40.0);
+    assert!(close(hit(q40, one_gap, "identity"), 97.5, 1e-9));
+    // A plain sequence is named by its place in the list.
+    assert_eq!(
+        text(&format!("blast(\"{q26}\", [\"TTTT\", \"{q26}\"])[0].id")),
+        "1"
+    );
+}

@@ -2732,6 +2732,7 @@ impl Interpreter {
                                 let span = expr.span;
                                 let result = self.within_limit(limit, |me| {
                                     me.call_function(
+                                        None,
                                         &params,
                                         &body,
                                         &closure_env,
@@ -3500,6 +3501,17 @@ impl Interpreter {
             (Value::Table(t), Value::Int(i)) => match index_in(*i, t.num_rows()) {
                 Some(row) => Ok(Value::Record((t.row_to_record(row)).into())),
                 None => Err(out_of_bounds(*i, t.num_rows(), "row ", expr.span)),
+            },
+            // A matrix row, counted from 0 as lists and mat_col() count.
+            (Value::Matrix(m), Value::Int(i)) => match index_in(*i, m.nrow) {
+                Some(row) => Ok(Value::List(
+                    m.row(row)
+                        .into_iter()
+                        .map(Value::Float)
+                        .collect::<Vec<_>>()
+                        .into(),
+                )),
+                None => Err(out_of_bounds(*i, m.nrow, "row ", expr.span)),
             },
             (Value::Table(t), Value::Str(col_name)) => match t.col_index(col_name) {
                 Some(ci) => Ok(Value::List(
@@ -4450,10 +4462,13 @@ impl Interpreter {
             ("filter" | "where", Value::Table(table)) => {
                 let kept = table.rows.iter().zip(results);
                 let kept = kept.filter(|(_, keep)| keep.is_truthy());
-                Value::Table(bl_core::value::Table::new(
-                    table.columns.clone(),
-                    kept.map(|(row, _)| row.clone()).collect(),
-                ))
+                Value::Table(
+                    bl_core::value::Table::new(
+                        table.columns.clone(),
+                        kept.map(|(row, _)| row.clone()).collect(),
+                    )
+                    .with_meta(table.meta.clone()),
+                )
             }
             _ => Value::Nil,
         }))
@@ -4786,7 +4801,11 @@ impl Interpreter {
                                 kept_rows.push(t.rows[i].clone());
                             }
                         }
-                        Ok(Value::Table(bl_core::value::Table::new(columns, kept_rows)))
+                        // Keeps the variable dictionary, as filter_by does.
+                        Ok(Value::Table(
+                            bl_core::value::Table::new(columns, kept_rows)
+                                .with_meta(t.meta.clone()),
+                        ))
                     }
                     Value::List(items) => {
                         let mut result = Vec::new();
@@ -5115,6 +5134,15 @@ impl Interpreter {
                 // Build new table: add or replace column
                 let mut columns = table.columns.clone();
                 let mut rows = table.rows.to_vec();
+                // The variable dictionary stays, except for a column whose
+                // values were just replaced: its labels described the old ones.
+                let kept: Vec<String> = table
+                    .columns
+                    .iter()
+                    .filter(|c| **c != col_name)
+                    .cloned()
+                    .collect();
+                let meta = table.meta.as_ref().and_then(|m| m.subset(&kept));
 
                 if let Some(ci) = table.col_index(&col_name) {
                     // Replace existing column
@@ -5129,7 +5157,9 @@ impl Interpreter {
                     }
                 }
 
-                Ok(Value::Table(bl_core::value::Table::new(columns, rows)))
+                Ok(Value::Table(
+                    bl_core::value::Table::new(columns, rows).with_meta(meta),
+                ))
             }
             "summarize" => {
                 // summarize(grouped_map, |key, subtable| record)
@@ -5642,6 +5672,7 @@ impl Interpreter {
                                     let mut interp = Interpreter::with_env(env);
                                     let result = interp.within_limit(limit, |interp| {
                                         interp.call_function(
+                                            None,
                                             &params,
                                             &body,
                                             &closure_env,
@@ -6105,6 +6136,10 @@ impl Interpreter {
                         }
                     };
                     let (mut items, is_table, cols) = coll_to_items(&args[0])?;
+                    let meta = match &args[0] {
+                        Value::Table(tbl) => tbl.meta.clone(),
+                        _ => None,
+                    };
                     items = self.sort_compared(items, &func, "sort_by", span)?;
                     if is_table {
                         // Convert records back to table rows
@@ -6118,7 +6153,9 @@ impl Interpreter {
                                 rows.push(row);
                             }
                         }
-                        Ok(Value::Table(bl_core::value::Table::new(cols, rows)))
+                        Ok(Value::Table(
+                            bl_core::value::Table::new(cols, rows).with_meta(meta),
+                        ))
                     } else {
                         Ok(Value::List((items).into()))
                     }
@@ -6162,10 +6199,10 @@ impl Interpreter {
                             keyed.sort_by(|(ka, _), (kb, _)| cmp_keys(ka, kb));
                             let sorted_rows: Vec<Vec<Value>> =
                                 keyed.iter().map(|(_, i)| tbl.rows[*i].clone()).collect();
-                            Ok(Value::Table(bl_core::value::Table::new(
-                                cols.clone(),
-                                sorted_rows,
-                            )))
+                            Ok(Value::Table(
+                                bl_core::value::Table::new(cols.clone(), sorted_rows)
+                                    .with_meta(tbl.meta.clone()),
+                            ))
                         }
                         other => Err(BioLangError::type_error(
                             format!("sort_by() requires List or Table, got {}", other.type_of()),
@@ -6329,6 +6366,7 @@ impl Interpreter {
             ))));
         }
         if *is_generator {
+            let name = fn_name.clone();
             let params = params.clone();
             let body = body.clone();
             let closure_env = *closure_env;
@@ -6343,7 +6381,15 @@ impl Interpreter {
                 interp.yield_collector = Some(Vec::new());
                 crate::stats::Random::for_other_work().during(|| {
                     interp.within_limit(limit, |interp| {
-                        interp.call_function(&params, &body, &closure_env, args, named, span)
+                        interp.call_function(
+                            name.as_deref(),
+                            &params,
+                            &body,
+                            &closure_env,
+                            args,
+                            named,
+                            span,
+                        )
                     })
                 })?;
                 let values = interp.yield_collector.take().unwrap_or_default();
@@ -6359,7 +6405,15 @@ impl Interpreter {
                 let mut interp = Interpreter::with_env(env_snapshot);
                 interp.yield_sender = Some(tx);
                 if let Err(error) = interp.within_limit(limit, |interp| {
-                    interp.call_function(&params, &body, &closure_env, args, named, span)
+                    interp.call_function(
+                        name.as_deref(),
+                        &params,
+                        &body,
+                        &closure_env,
+                        args,
+                        named,
+                        span,
+                    )
                 }) {
                     worker_failure.report_error(error);
                 }
@@ -6373,7 +6427,15 @@ impl Interpreter {
             )));
         }
         match decorated {
-            None => self.call_function(params, body, closure_env, args, named, span),
+            None => self.call_function(
+                fn_name.as_deref(),
+                params,
+                body,
+                closure_env,
+                args,
+                named,
+                span,
+            ),
             // A function of a package runs within the package's limit; one
             // called from code of the same package already does.
             Some(decorated)
@@ -6479,8 +6541,16 @@ impl Interpreter {
     ) -> Result<Value> {
         let mut call = |args: Vec<Value>, named: Vec<(String, Value)>| {
             let (params, body) = (&function.params, &function.body);
-            self.call_function(params, body, &function.closure_env, args, named, span)
-                .map(|result| with_names(result, &decorated.named_returns))
+            self.call_function(
+                function.name.as_deref(),
+                params,
+                body,
+                &function.closure_env,
+                args,
+                named,
+                span,
+            )
+            .map(|result| with_names(result, &decorated.named_returns))
         };
         if !decorated.vectorize {
             return call(args, named);
@@ -6580,8 +6650,10 @@ impl Interpreter {
         ))))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn call_function(
         &mut self,
+        name: Option<&str>,
         params: &[Param],
         body: &[Spanned<Stmt>],
         closure_env: &Option<ClosureScope>,
@@ -6641,6 +6713,12 @@ impl Interpreter {
             Some(module) => Some(module.path.clone()),
             None => self.current_file.as_ref().map(|p| p.display().to_string()),
         };
+        // `span` is the call, in the caller's file: an error about the call
+        // itself (a missing argument) is placed there, not in the function's.
+        let call_file = match &module {
+            Some(module) => SpanFile::Module(module.clone()),
+            None => SpanFile::Run,
+        };
         self.call_stack.push(StackFrame {
             function_name: func_name_for_stack.clone(),
             span: Some(span),
@@ -6682,11 +6760,16 @@ impl Interpreter {
                 } else {
                     self.env.pop_scope(prev);
                     self.call_stack.pop();
-                    return Err(BioLangError::runtime(
-                        ErrorKind::ArityError,
-                        format!("missing argument '{}'", param.name),
-                        Some(span),
-                    ));
+                    let message = match name {
+                        Some(name) => {
+                            format!("{name}() is missing an argument for '{}'", param.name)
+                        }
+                        None => format!("missing argument '{}'", param.name),
+                    };
+                    let mut error =
+                        BioLangError::runtime(ErrorKind::ArityError, message, Some(span));
+                    error.span_file = call_file;
+                    return Err(error);
                 };
                 self.env.define(param.name.clone(), val);
             }
@@ -6861,7 +6944,10 @@ impl Interpreter {
                             kept_rows.push(t.rows[i].clone());
                         }
                     }
-                    return Ok(Value::Table(bl_core::value::Table::new(columns, kept_rows)));
+                    // Keeps the variable dictionary, as filter_by does.
+                    return Ok(Value::Table(
+                        bl_core::value::Table::new(columns, kept_rows).with_meta(t.meta.clone()),
+                    ));
                 }
                 let is_stream = matches!(&list, Value::Stream(_));
                 let mut result = Vec::new();

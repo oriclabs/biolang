@@ -110,3 +110,47 @@ fn test_arguments_are_checked_before_anything_is_sent() {
     assert fails_with(|| gtex.eqtls(1, "Whole_Blood"), "gtex_eqtls() requires Str, got Int")
     assert fails_with(|| gtex.eqtls("ENSG00000164308.16", 2), "gtex_eqtls() requires Str, got Int")
 }
+
+# GTEx's /reference/gene, recorded 2026-12-17 (https://gtexportal.org/api/v2/reference/gene?geneId=...):
+# TP53 and ENSG00000141510 give ENSG00000141510.16; ENSG00000141510.11 gives
+# {"data":[],"paging_info":{"numberOfPages":0,...}}.
+fn fake_lookup(id) {
+    if id == "TP53" || id == "ENSG00000141510" || id == "ENSG00000141510.16" { return "ENSG00000141510.16" }
+    nil
+}
+
+fn test_a_symbol_or_unversioned_id_is_looked_up() {
+    assert gtex.gencode_id_of("TP53", fake_lookup, "eQTLs") == "ENSG00000141510.16"
+    assert gtex.gencode_id_of("ENSG00000141510", fake_lookup, "eQTLs") == "ENSG00000141510.16"
+    assert gtex.gencode_id_of("ENSG00000141510.16", fake_lookup, "eQTLs") == "ENSG00000141510.16"
+}
+
+fn test_a_version_gtex_lacks_is_an_error_naming_the_one_it_has() {
+    assert fails_with(|| gtex.gencode_id_of("ENSG00000141510.11", fake_lookup, "expression"), "GTEx has no gene 'ENSG00000141510.11'; GTEx v8 has ENSG00000141510.16")
+    assert fails_with(|| gtex.gencode_id_of("NOSUCHGENE", fake_lookup, "eQTLs"), "parse error in GTEx eQTLs: GTEx has no gene 'NOSUCHGENE'; give a gene symbol")
+}
+
+# The paging of /association/singleTissueEqtl as recorded 2026-12-17 for
+# ENSG00000164308.16 (ERAP2) in Whole_Blood: 938 rows on 4 pages of 250
+# (rows trimmed to a name each here).
+fn fake_page(page) {
+    let sizes = [250, 250, 250, 188]
+    let rows = range(0, sizes[page]) |> map(|i| {snpId: f"p{page}r{i}"})
+    {data: rows, paging_info: {numberOfPages: 4, page: page, maxItemsPerPage: 250, totalNumberOfItems: 938}}
+}
+
+fn test_every_page_is_read_in_order() {
+    let all = gtex.all_pages(fake_page, "singleTissueEqtl")
+    assert len(all.data) == 938
+    assert all.data[0].snpId == "p0r0"
+    assert all.data[250].snpId == "p1r0"
+    assert all.data[937].snpId == "p3r187"
+}
+
+fn test_a_single_page_is_given_as_it_came() {
+    let one = {data: [{snpId: "a"}], paging_info: {numberOfPages: 1, page: 0}}
+    assert gtex.all_pages(|p| one, "singleTissueEqtl") == one
+    let none = {data: [], paging_info: {numberOfPages: 0, page: 0}}
+    assert gtex.all_pages(|p| none, "singleTissueEqtl") == none
+    assert gtex.all_pages(|p| {singleTissueEqtl: []}, "singleTissueEqtl") == {singleTissueEqtl: []}
+}

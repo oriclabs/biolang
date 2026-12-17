@@ -8,6 +8,7 @@ strict about types: ``6`` and ``6.0`` differ, as they do in BioLang.
 import contextlib
 import io
 import json
+import re
 import math
 import pathlib
 import unittest
@@ -91,10 +92,20 @@ def package_function(name):
     """The function of a bundled package's module that a call step's name
     (``__bl_apis.ncbi_gene``) calls by its private name, or None."""
     alias, _, function = name.partition(".")
-    package = alias[len("__bl_"):] if alias.startswith("__bl_") else None
+    package = (
+        re.sub(r"_(.)", lambda m: "_" if m[1] == "_" else "-", alias[len("__bl_"):])
+        if alias.startswith("__bl_") else None
+    )
     if package not in bl._packages.PACKAGES or not function:
         return None
     return getattr(getattr(bl, package), function, None)
+
+
+class PackageAliases(unittest.TestCase):
+    def test_each_package_has_an_alias_of_its_own(self):
+        names = json.loads(CASES.read_text(encoding="utf-8"))["package_aliases"]["names"]
+        for name, alias in names.items():
+            self.assertEqual(bl._alias(name), alias, name)
 
 
 class Conformance(unittest.TestCase):

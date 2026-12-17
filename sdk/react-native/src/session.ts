@@ -316,9 +316,15 @@ for (const [method, builtin, required, most] of BUILTIN_METHODS) {
 const importedPackages = new WeakMap<BioLang, Set<string>>();
 const packageObjects = new WeakMap<BioLang, Map<string, object>>();
 
+/** The private name a package is imported under: `_` doubled and `-` written
+ * `_h`, so no two package names share one (`a-b` and `a_b` did). */
+export function packageAlias(pkg: string): string {
+  return `__bl_${pkg.replace(/_/g, '__').replace(/-/g, '_h')}`;
+}
+
 /** The session, once it has imported the package; its private name. */
 function importPackage(bl: BioLang, pkg: string): string {
-  const alias = `__bl_${pkg.replace(/-/g, '_')}`;
+  const alias = packageAlias(pkg);
   let imported = importedPackages.get(bl);
   if (!imported) importedPackages.set(bl, (imported = new Set()));
   if (!imported.has(pkg)) {

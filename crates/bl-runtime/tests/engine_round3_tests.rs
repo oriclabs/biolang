@@ -257,7 +257,8 @@ fn scaling_a_sparse_matrix_scales_its_zeros() {
     let row = floats(
         "let sm = normalize_sparse(sparse_matrix([[1, 0, 2]]), \"scale\")\n[0, 1, 2] |> map(|j| sparse_get(sm, 0, j))",
     );
-    let z = 1.5f64.sqrt();
+    // R: scale(c(1, 0, 2)) gives 0, -1, 1 (the sample SD is 1).
+    let z = 1.0;
     close(row[0], 0.0);
     close(row[1], -z);
     close(row[2], z);

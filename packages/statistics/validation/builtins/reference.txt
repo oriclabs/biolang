@@ -35,7 +35,7 @@
 @anova.group_variances.2 0.536111111111111
 @kruskal.statistic 13.1217245989305
 @kruskal.p_value 0.0014146653191029
-@kruskal.epsilon_squared 0.411915725886314
+@kruskal.epsilon_squared 0.452473262032086
 @kruskal.group_rank_sums.0 84
 @kruskal.group_rank_sums.1 154.5
 @kruskal.group_rank_sums.2 226.5

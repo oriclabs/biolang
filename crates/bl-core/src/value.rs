@@ -17,6 +17,16 @@ use std::sync::{Arc, Mutex};
 /// order: `{a: 1, b: 2} == {b: 2, a: 1}`.
 pub type RecordMap = indexmap::IndexMap<String, Value>;
 
+/// An open database a builtin hands out (sqlite()). The language sees it as
+/// an opaque value of type `Database`; it travels in `Value::CompiledClosure`,
+/// the one variant that holds any Rust value, and `inner` is the connection
+/// the builtin that made it reads back.
+pub struct DatabaseHandle {
+    /// The file it was opened from, or ":memory:".
+    pub path: String,
+    pub inner: Box<dyn Any + Send + Sync>,
+}
+
 #[derive(Debug, Clone)]
 pub enum Value {
     Nil,
@@ -1189,6 +1199,7 @@ impl Value {
             Value::Future(_) => Type::Future,
             Value::Kmer(_) => Type::Kmer,
             Value::SparseMatrix(_) => Type::SparseMatrix,
+            Value::CompiledClosure(h) if h.is::<DatabaseHandle>() => Type::Database,
             Value::CompiledClosure(_) => Type::Function,
             Value::Gene(_) => Type::Gene,
             Value::Variant(_) => Type::Variant,
@@ -1361,6 +1372,31 @@ pub fn single_line_cell(value: &str) -> String {
         .collect()
 }
 
+/// A value as one table cell: on one line, and a small non-zero float in
+/// scientific notation (4.1e-8), which would otherwise print as a long run of
+/// zeros that the column width cuts off before any digit shows.
+pub fn table_cell(value: &Value) -> String {
+    if let Value::Float(x) = value {
+        if x.is_finite() && *x != 0.0 && x.abs() < 1e-4 {
+            return scientific(*x);
+        }
+    }
+    single_line_cell(&format!("{value}"))
+}
+
+/// Scientific notation with at most 4 significant digits, trailing zeros
+/// dropped: 4.1e-8, 1.235e-12.
+fn scientific(x: f64) -> String {
+    let text = format!("{x:.3e}");
+    match text.split_once('e') {
+        Some((mantissa, exponent)) if mantissa.contains('.') => {
+            let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
+            format!("{mantissa}e{exponent}")
+        }
+        _ => text,
+    }
+}
+
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -1420,7 +1456,12 @@ impl fmt::Display for Value {
             Value::Protein(seq) => write!(f, "Protein({})", seq.data),
             Value::Stream(s) => write!(f, "<stream {}>", s.label),
             Value::Table(t) => {
-                writeln!(f, "Table: {} rows x {} cols", t.num_rows(), t.num_cols())?;
+                write!(f, "Table: {} rows x {} cols", t.num_rows(), t.num_cols())?;
+                // set_dataset_label's label, so it is seen where the table is.
+                match t.meta.as_ref().and_then(|m| m.dataset_label.as_deref()) {
+                    Some(label) => writeln!(f, ", dataset label {label:?}")?,
+                    None => writeln!(f)?,
+                }
                 if t.columns.is_empty() {
                     return write!(f, "(empty)");
                 }
@@ -1430,7 +1471,7 @@ impl fmt::Display for Value {
                 for row in &t.rows[..show] {
                     for (i, val) in row.iter().enumerate() {
                         if i < widths.len() {
-                            let s = single_line_cell(&format!("{val}"));
+                            let s = table_cell(val);
                             widths[i] = widths[i].max(s.chars().count());
                         }
                     }
@@ -1490,7 +1531,7 @@ impl fmt::Display for Value {
                         .iter()
                         .enumerate()
                         .map(|(i, v)| {
-                            let s = single_line_cell(&format!("{v}"));
+                            let s = table_cell(v);
                             let w = widths.get(i).copied().unwrap_or(0);
                             let slen = s.chars().count();
                             if slen > w {
@@ -1572,7 +1613,10 @@ impl fmt::Display for Value {
                 }
                 write!(f, ")")
             }
-            Value::CompiledClosure(_) => write!(f, "<compiled fn>"),
+            Value::CompiledClosure(h) => match h.downcast_ref::<DatabaseHandle>() {
+                Some(db) => write!(f, "<Database {}>", db.path),
+                None => write!(f, "<compiled fn>"),
+            },
             Value::Gene(gene_) => {
                 let GeneValue {
                     symbol,
@@ -1583,6 +1627,12 @@ impl fmt::Display for Value {
                     biotype,
                     ..
                 } = &**gene_;
+                // An unknown strand shows as ".", as in BED and GFF.
+                let strand = if strand.is_empty() {
+                    "."
+                } else {
+                    strand.as_str()
+                };
                 write!(
                     f,
                     "Gene({symbol} {chrom}:{start}-{end}:{strand} [{biotype}])"
@@ -1757,7 +1807,21 @@ mod table_type_tests {
 
 #[cfg(test)]
 mod single_line_cell_tests {
-    use super::{single_line_cell, Table, Value};
+    use super::{single_line_cell, table_cell, Table, Value};
+
+    #[test]
+    fn a_tiny_float_cell_is_shown_in_scientific_notation() {
+        assert_eq!(table_cell(&Value::Float(0.000000041)), "4.1e-8");
+        assert_eq!(table_cell(&Value::Float(1.23456e-300)), "1.235e-300");
+        assert_eq!(table_cell(&Value::Float(-2e-5)), "-2e-5");
+        // Zero and ordinary numbers print as before.
+        assert_eq!(table_cell(&Value::Float(0.0)), "0.0");
+        assert_eq!(table_cell(&Value::Float(0.5)), "0.5");
+        let table = Table::new(vec!["p".to_string()], vec![vec![Value::Float(4.1e-8)]]);
+        let shown = format!("{}", Value::Table(table));
+        assert!(shown.contains("4.1e-8"), "{shown}");
+        assert!(!shown.contains("0.0000"), "{shown}");
+    }
 
     // A table row is one line. These pin that a value carrying a newline is
     // flattened before it is measured or padded, because the failure is not

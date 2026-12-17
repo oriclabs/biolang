@@ -161,6 +161,54 @@ pub const OPTIONS_AT: &[(usize, &str, &[&str])] = &[
     (4, "max_iter: 100", &["nls"]),
 ];
 
+/// The same option name in the other spelling: `colour_by` for `color_by`
+/// and back.
+fn other_spelling(key: &str) -> Option<String> {
+    if key.contains("colour") {
+        Some(key.replace("colour", "color"))
+    } else if key.contains("color") {
+        Some(key.replace("color", "colour"))
+    } else {
+        None
+    }
+}
+
+/// Rename each option given in the spelling `builtin` does not read
+/// (`colour_by` where it reads `color_by`, or the other way) to the one it
+/// does, so both spellings work. Same rule as check_call for which argument
+/// is the options record.
+pub fn respell(builtin: &str, args: &mut [Value]) {
+    if args.len() < 2 {
+        return;
+    }
+    let Some(Value::Record(options)) = args.last() else {
+        return;
+    };
+    if !options.keys().any(|k| k.contains("colo")) {
+        return;
+    }
+    let Some(accepted) = accepted_keys(builtin) else {
+        return;
+    };
+    let rename = |key: &str| -> Option<String> {
+        if accepted.contains(&key) {
+            return None;
+        }
+        let other = other_spelling(key)?;
+        (accepted.contains(&other.as_str()) && !options.contains_key(&other)).then_some(other)
+    };
+    if !options.keys().any(|k| rename(k).is_some()) {
+        return;
+    }
+    let renamed: RecordMap = options
+        .iter()
+        .map(|(k, v)| (rename(k).unwrap_or_else(|| k.clone()), v.clone()))
+        .collect();
+    if let Some(last) = args.last_mut() {
+        *last = Value::Record(renamed.into());
+    }
+}
+
 /// Refuse an options argument that is not a record, and warn about each key
 /// of the options record in `args` that `builtin` does not read. For the
 /// warning the options record is the last argument, after at least one
@@ -218,6 +266,11 @@ pub fn warn_unknown(builtin: &str, options: &RecordMap, accepted: &[&str]) {
         let mut message = format!("{builtin}(): unknown option '{key}' is ignored");
         if let Some(near) = closest(key, accepted) {
             message.push_str(&format!("; did you mean '{near}'?"));
+        } else if builtin == "plot" && other_spelling(key).is_some() {
+            message.push_str(
+                "; plot() has no colour option: colour by a column with \
+                 layered_plot(table, {x, y, color_by: \"column\"})",
+            );
         }
         bl_core::warnings::warn_once_keyed(
             &format!("unknown option {builtin} {key} @{place}"),
@@ -284,6 +337,34 @@ fn edit_distance(a: &str, b: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// colour and color name the same option, whichever the builtin reads;
+    /// plot() reads neither, so it warns about both alike.
+    #[test]
+    fn colour_and_color_are_one_option() {
+        let options = |key: &str| {
+            let mut map = RecordMap::new();
+            map.insert(key.to_string(), Value::Str("condition".into()));
+            map.insert("x".to_string(), Value::Str("x".into()));
+            vec![Value::Nil, Value::Record(map.into())]
+        };
+        let keys = |args: &[Value]| match args.last() {
+            Some(Value::Record(map)) => map.keys().cloned().collect::<Vec<_>>(),
+            _ => panic!(),
+        };
+        let mut args = options("colour_by");
+        respell("layered_plot", &mut args);
+        assert_eq!(keys(&args), ["color_by", "x"]);
+        let mut args = options("color_by");
+        respell("layered_plot", &mut args);
+        assert_eq!(keys(&args), ["color_by", "x"]);
+
+        let plot = accepted_keys("plot").unwrap();
+        assert!(!plot.contains(&"colour") && !plot.contains(&"color"));
+        let mut args = options("colour");
+        respell("plot", &mut args);
+        assert_eq!(keys(&args), ["colour", "x"]);
+    }
 
     #[test]
     fn the_table_is_sorted_for_lookup() {

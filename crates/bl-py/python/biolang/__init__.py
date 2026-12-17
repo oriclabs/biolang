@@ -101,7 +101,9 @@ _PACKAGE_NAME = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 
 
 def _alias(package: str) -> str:
-    return "__bl_" + package.replace("-", "_")
+    """The private name a package is imported under: ``_`` doubled and ``-``
+    written ``_h``, so no two package names share one (``a-b`` and ``a_b`` did)."""
+    return "__bl_" + package.replace("_", "__").replace("-", "_h")
 
 
 def _import(package: str, where: Session) -> str:

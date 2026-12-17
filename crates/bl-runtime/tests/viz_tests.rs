@@ -1032,3 +1032,23 @@ fn text_plots_refuse_a_format_they_cannot_draw() {
     .to_string();
     assert!(message.contains("\"ascii\", not svg"), "{message}");
 }
+
+#[test]
+fn heatmap_ascii_prints_whole_column_names() {
+    let table = make_table(
+        vec!["gene", "control", "case"],
+        vec![
+            vec![text("g1"), Value::Int(1), Value::Int(3)],
+            vec![text("g2"), Value::Int(2), Value::Int(4)],
+        ],
+    );
+    let (result, out) = printed("heatmap_ascii", vec![table]);
+    result.unwrap();
+    // Two characters each ("co ca") could not tell "control" from "count".
+    assert!(out.contains("control case"), "{out}");
+    // Each cell fills its column, so the shades line up under the names.
+    let header = out.lines().next().unwrap();
+    let row = out.lines().nth(2).unwrap();
+    assert_eq!(header.chars().count(), row.chars().count(), "{out}");
+    assert!(row.contains("░░░░░░░ ████"), "{out}");
+}

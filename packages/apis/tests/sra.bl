@@ -16,18 +16,20 @@ fn field_names(record) {
     names
 }
 
-# SRR390728's esummary document, trimmed.
+# SRR390728's esummary document (uid 90134), trimmed. Recorded 2026-12-17 from
+# https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=sra&id=90134&retmode=json
 fn expxml() {
-    "<Summary><Title>RNA-Seq (polyA+) analysis of DLBCL cell line HS0798</Title><Platform instrument_model=\"Illumina Genome Analyzer IIx\">ILLUMINA</Platform></Summary><Organism taxid=\"9606\" ScientificName=\"Homo sapiens\"/><Library_descriptor><LIBRARY_STRATEGY>RNA-Seq</LIBRARY_STRATEGY></Library_descriptor>"
+    "  <Summary><Title>RNA-Seq (polyA+) analysis of DLBCL cell line HS0798</Title><Platform instrument_model=\"Illumina Genome Analyzer IIx\">ILLUMINA</Platform><Statistics total_runs=\"2\" total_spots=\"16899960\" total_bases=\"1216797120\" total_size=\"1197928306\" load_done=\"true\" cluster_name=\"public\"/></Summary><Experiment acc=\"SRX079566\" ver=\"4\" status=\"public\" name=\"RNA-Seq (polyA+) analysis of DLBCL cell line HS0798\"/><Organism taxid=\"9606\" ScientificName=\"Homo sapiens\"/><Library_descriptor><LIBRARY_NAME>HS0798</LIBRARY_NAME><LIBRARY_STRATEGY>RNA-Seq</LIBRARY_STRATEGY><LIBRARY_SOURCE>TRANSCRIPTOMIC</LIBRARY_SOURCE><LIBRARY_SELECTION>cDNA</LIBRARY_SELECTION><LIBRARY_LAYOUT><PAIRED/></LIBRARY_LAYOUT></Library_descriptor>  "
 }
 
 fn runs() {
-    "<Run acc=\"SRR292241\" total_bases=\"699939648\"/><Run acc=\"SRR390728\" total_bases=\"516857472\"/>"
+    "    <Run acc=\"SRR292241\" total_spots=\"9721384\" total_bases=\"699939648\" load_done=\"true\" is_public=\"true\"/><Run acc=\"SRR390728\" total_spots=\"7178576\" total_bases=\"516857472\" load_done=\"true\" is_public=\"true\"/>    "
 }
 
 fn test_an_attribute_is_read_from_the_first_tag_of_its_name() {
     assert sra.xml_attr(expxml(), "Platform", "instrument_model") == "Illumina Genome Analyzer IIx"
     assert sra.xml_attr(runs(), "Run", "total_bases") == "699939648"
+    assert sra.xml_attr(expxml(), "Statistics", "total_bases") == "1216797120"
     assert sra.xml_attr(expxml(), "Platform", "missing") == nil
     assert sra.xml_attr("", "Run", "acc") == nil
 }
@@ -41,23 +43,32 @@ fn test_a_tag_s_text_is_read_and_trimmed() {
 fn test_a_document_becomes_a_record() {
     let r = sra.describe("SRR390728", {expxml: expxml(), runs: runs()})
     assert field_names(r) == ["accession", "title", "platform", "strategy", "source", "organism", "total_runs", "total_bases", "download_cmd"]
+    assert r.title == "RNA-Seq (polyA+) analysis of DLBCL cell line HS0798"
     assert r.platform == "Illumina Genome Analyzer IIx"
+    assert r.strategy == "RNA-Seq"
+    assert r.source == "TRANSCRIPTOMIC"
     assert r.organism == "Homo sapiens"
     assert r.total_runs == 2
-    assert r.total_bases == 699939648
+    assert r.total_bases == 516857472
     assert r.download_cmd == "fasterq-dump SRR390728 --split-3 -e 8"
 }
 
-# As in BioLang 1.9: the title is read from a field the summary does not
-# have, and the library tags are looked for in mixed case.
+fn test_total_bases_are_the_asked_run_s_or_the_experiment_s() {
+    assert sra.describe("SRR292241", {expxml: expxml(), runs: runs()}).total_bases == 699939648
+    assert sra.describe("srr390728", {expxml: expxml(), runs: runs()}).total_bases == 516857472
+    assert sra.describe("SRX079566", {expxml: expxml(), runs: runs()}).total_bases == 1216797120
+    assert sra.describe("SRX079566", {expxml: "", runs: runs()}).total_bases == nil
+}
+
 fn test_fields_the_summary_lacks_are_nil() {
-    let r = sra.describe("SRR390728", {expxml: expxml(), runs: runs()})
-    assert r.title == nil
-    assert r.strategy == nil
     let empty = sra.describe("X", {})
+    assert empty.title == nil
+    assert empty.strategy == nil
+    assert empty.source == nil
     assert empty.total_runs == 0
     assert empty.total_bases == nil
     assert empty.platform == nil
+    assert sra.describe("X", {title: "Old title"}).title == "Old title"
 }
 
 fn test_an_unknown_accession_gives_an_error_field() {

@@ -259,7 +259,10 @@ fn builtin_container_pull(args: Vec<Value>) -> Result<Value> {
 
     eprintln!("  pulling {image} via {} ...", rt.cmd());
 
-    // Use spawn + inherit stderr so the user sees pull progress in real-time
+    // The runtime's progress ("Pulling from ...", one line per layer,
+    // "Status: ...") goes to stderr with the line above, so the user still
+    // sees it live but the program's stdout does not depend on what the
+    // image cache already held.
     let mut cmd = if rt.is_oci() {
         let mut c = Command::new(rt.cmd());
         c.arg("pull").arg(image);
@@ -276,7 +279,7 @@ fn builtin_container_pull(args: Vec<Value>) -> Result<Value> {
     };
 
     let status = cmd
-        .stdout(std::process::Stdio::inherit())
+        .stdout(std::process::Stdio::from(std::io::stderr()))
         .stderr(std::process::Stdio::inherit())
         .status()
         .map_err(|e| {
