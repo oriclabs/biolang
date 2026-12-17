@@ -162,3 +162,67 @@ fn test_lambda_no_defaults() {
         "lambda should error on missing arg (no defaults)"
     );
 }
+
+#[test]
+fn a_default_that_fails_leaves_the_call() {
+    // Each failed call left its frame on the stack, so past the depth limit
+    // every call was refused as too deep a recursion.
+    assert_eq!(
+        eval(
+            "fn bad(y = 1 / 0) { y }\n\
+             for i in range(0, 700) { try { bad() } catch e { nil } }\n\
+             fn ok() { 1 }\n\
+             ok()"
+        ),
+        Value::Int(1)
+    );
+}
+
+// ── One scope for every turn of a `for` ─────────────────────────────
+
+#[test]
+fn a_for_body_starts_each_turn_without_the_last_ones_variables() {
+    // `seen` is the outer one until the body declares its own.
+    assert_eq!(
+        eval(
+            "let seen = 0\nlet total = 0\n\
+             for i in range(0, 4) { total = total + seen\n let seen = 10 }\n\
+             total"
+        ),
+        Value::Int(0)
+    );
+}
+
+#[test]
+fn closures_made_in_a_for_keep_their_own_turn() {
+    assert_eq!(
+        eval(
+            "let fs = []\n\
+             for i in range(0, 5) { if i % 2 == 0 { fs = push(fs, |x| x + i) } }\n\
+             fs |> map(|f| f(100))"
+        ),
+        Value::List(vec![Value::Int(100), Value::Int(102), Value::Int(104)].into())
+    );
+}
+
+#[test]
+fn a_for_leaves_no_scope_however_it_ends() {
+    for code in [
+        "for i in range(0, 9) { let a = i }",
+        "for i in range(0, 9) { if i == 3 { break } }",
+        "for i in range(0, 9) when i % 2 == 0 { if i == 4 { continue }\n let b = i }",
+        "fn f() { for i in range(0, 9) { if i == 3 { return i } } }\nf()",
+        "try { for i in range(0, 9) { 1 / (i - 3) } } catch e { nil }",
+        "try { for i in range(0, 9) when 1 / (i - 3) > 0 { i } } catch e { nil }",
+        "for i in [] { i }",
+    ] {
+        let tokens = Lexer::new(code).tokenize().unwrap();
+        let program = Parser::new(tokens).parse().unwrap().program;
+        let mut interp = Interpreter::new();
+        interp.run(&program).unwrap();
+        let before = interp.env().scope_count();
+        interp.run(&program).unwrap();
+        assert_eq!(interp.env().scope_count(), before, "{code}");
+        assert!(!interp.env().has("i"), "{code}");
+    }
+}

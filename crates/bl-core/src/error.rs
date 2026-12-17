@@ -35,8 +35,43 @@ pub enum SpanFile {
 }
 
 /// All errors in BioLang.
+///
+/// The details live in a box: every step of the interpreter returns a
+/// `Result<Value>`, and an error held inline made that 128 bytes, copied at
+/// each level of every expression. Boxed, a result is the size of a value.
+/// The fields are reached through `Deref`, as `error.kind`.
+#[derive(Clone)]
+pub struct BioLangError(Box<ErrorInfo>);
+
+impl std::ops::Deref for BioLangError {
+    type Target = ErrorInfo;
+    fn deref(&self) -> &ErrorInfo {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for BioLangError {
+    fn deref_mut(&mut self) -> &mut ErrorInfo {
+        &mut self.0
+    }
+}
+
+impl fmt::Debug for BioLangError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&*self.0, f)
+    }
+}
+
+impl BioLangError {
+    /// The details, owned, so fields can be moved out.
+    pub fn into_info(self) -> ErrorInfo {
+        *self.0
+    }
+}
+
+/// What a [`BioLangError`] holds.
 #[derive(Debug, Clone)]
-pub struct BioLangError {
+pub struct ErrorInfo {
     pub kind: ErrorKind,
     pub message: String,
     pub span: Option<Span>,
@@ -50,7 +85,7 @@ pub struct BioLangError {
     pub span_file: SpanFile,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ErrorKind {
     // Lexer errors
     UnexpectedChar,
@@ -102,7 +137,7 @@ pub enum ErrorKind {
 
 impl BioLangError {
     pub fn new(kind: ErrorKind, message: impl Into<String>, span: Option<Span>) -> Self {
-        Self {
+        Self(Box::new(ErrorInfo {
             kind,
             message: message.into(),
             span,
@@ -110,7 +145,7 @@ impl BioLangError {
             call_stack: Vec::new(),
             suggestions: Vec::new(),
             span_file: SpanFile::Unknown,
-        }
+        }))
     }
 
     pub fn lexer(message: impl Into<String>, span: Span) -> Self {
@@ -135,7 +170,7 @@ impl BioLangError {
 
     /// Create a Return "error" carrying an actual Value.
     pub fn return_val(value: Value, span: Option<Span>) -> Self {
-        Self {
+        Self(Box::new(ErrorInfo {
             kind: ErrorKind::Return,
             message: String::new(),
             span,
@@ -143,7 +178,7 @@ impl BioLangError {
             call_stack: Vec::new(),
             suggestions: Vec::new(),
             span_file: SpanFile::Unknown,
-        }
+        }))
     }
 
     /// Attach a call stack snapshot to this error.

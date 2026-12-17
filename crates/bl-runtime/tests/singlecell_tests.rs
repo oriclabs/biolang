@@ -659,7 +659,7 @@ fn test_read_10x_missing_directory() {
         vec![Value::Str("/nonexistent/path/to/10x".to_string())],
     );
     assert!(result.is_err(), "should fail on missing directory");
-    let msg = result.unwrap_err().message;
+    let msg = result.unwrap_err().into_info().message;
     assert!(
         msg.contains("barcodes.tsv"),
         "error should mention barcodes.tsv, got: {msg}"

@@ -43,6 +43,7 @@ fn the_host_is_asked_when_a_file_was_not_registered() {
     );
     let error = read_registered("other.dta", "read_dta")
         .unwrap_err()
+        .into_info()
         .message;
     set_bytes_hook(None);
     assert!(
@@ -57,6 +58,7 @@ fn an_unknown_file_says_how_to_provide_it() {
     set_bytes_hook(None);
     let error = read_registered("cohort.xlsx", "read_excel")
         .unwrap_err()
+        .into_info()
         .message;
     assert!(error.contains("read_excel(): 'cohort.xlsx'"), "{error}");
     assert!(error.contains("register_file"), "{error}");

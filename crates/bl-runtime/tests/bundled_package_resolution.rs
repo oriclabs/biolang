@@ -34,16 +34,16 @@ fn write_package(root: &Path, name: &str, label: &str) {
 fn run(source: &str) -> Result<Value, String> {
     let tokens = bl_lexer::Lexer::new(source)
         .tokenize()
-        .map_err(|error| error.message)?;
+        .map_err(|error| error.into_info().message)?;
     let parsed = bl_parser::Parser::new(tokens)
         .parse()
-        .map_err(|error| error.message)?;
+        .map_err(|error| error.into_info().message)?;
     if parsed.has_errors() {
         return Err(parsed.errors[0].message.clone());
     }
     bl_runtime::interpreter::Interpreter::new()
         .run(&parsed.program)
-        .map_err(|error| error.message)
+        .map_err(|error| error.into_info().message)
 }
 
 /// `packages/` beside the test binary stands in for `packages/` beside `bl`.

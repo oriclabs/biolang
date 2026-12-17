@@ -833,7 +833,7 @@ pub fn check_request(url: &str) -> Result<()> {
 /// is handed this function and calls it before every request.
 #[cfg(feature = "apis")]
 pub(crate) fn guard_api_request(url: &str) -> std::result::Result<(), String> {
-    check_request(url).map_err(|error| error.message)
+    check_request(url).map_err(|error| error.into_info().message)
 }
 
 #[cfg(test)]

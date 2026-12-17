@@ -19,9 +19,11 @@ use std::rc::Rc;
 pub fn transpile(source: &str) -> Result<String, String> {
     let tokens = Lexer::new(source)
         .tokenize()
-        .map_err(|error| error.message)?;
+        .map_err(|error| error.into_info().message)?;
     let unstable = Rc::new(unstable_names(&tokens));
-    let parsed = Parser::new(tokens).parse().map_err(|error| error.message)?;
+    let parsed = Parser::new(tokens)
+        .parse()
+        .map_err(|error| error.into_info().message)?;
     if parsed.has_errors() {
         return Err(parsed
             .errors

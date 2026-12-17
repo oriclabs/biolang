@@ -21,7 +21,7 @@ fn read(name: &str) -> String {
 }
 
 fn call(name: &str, args: Vec<Value>) -> Result<Value, String> {
-    call_genbank_builtin(name, args).map_err(|e| e.message)
+    call_genbank_builtin(name, args).map_err(|e| e.into_info().message)
 }
 
 fn parse(text: &str) -> Result<Vec<Value>, String> {

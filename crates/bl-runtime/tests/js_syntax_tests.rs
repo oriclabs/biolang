@@ -25,7 +25,7 @@ fn shown(code: &str) -> String {
 fn error(code: &str) -> String {
     match run(code) {
         Ok(value) => panic!("`{code}` gave {value}, expected an error"),
-        Err(error) => error.message,
+        Err(error) => error.into_info().message,
     }
 }
 
@@ -34,7 +34,7 @@ fn parse_error(code: &str) -> String {
     match Parser::new(tokens).parse() {
         Ok(parsed) if !parsed.errors.is_empty() => format!("{:?}", parsed.errors),
         Ok(_) => panic!("`{code}` parsed, expected a parse error"),
-        Err(error) => error.message,
+        Err(error) => error.into_info().message,
     }
 }
 

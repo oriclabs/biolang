@@ -9,7 +9,7 @@ fn try_run(code: &str) -> Result<Value, String> {
     let parsed = bl_parser::Parser::new(tokens).parse().expect("parse");
     bl_runtime::Interpreter::new()
         .run(&parsed.program)
-        .map_err(|e| e.message)
+        .map_err(|e| e.into_info().message)
 }
 
 fn run(code: &str) -> Value {

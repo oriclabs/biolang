@@ -6,12 +6,16 @@ use bl_parser::Parser;
 use bl_runtime::Interpreter;
 
 fn run(source: &str) -> Result<Value, String> {
-    let tokens = Lexer::new(source).tokenize().map_err(|e| e.message)?;
-    let parsed = Parser::new(tokens).parse().map_err(|e| e.message)?;
+    let tokens = Lexer::new(source)
+        .tokenize()
+        .map_err(|e| e.into_info().message)?;
+    let parsed = Parser::new(tokens)
+        .parse()
+        .map_err(|e| e.into_info().message)?;
     assert!(!parsed.has_errors(), "{:?}", parsed.errors);
     Interpreter::new()
         .run(&parsed.program)
-        .map_err(|e| e.message)
+        .map_err(|e| e.into_info().message)
 }
 
 fn holds(source: &str) {

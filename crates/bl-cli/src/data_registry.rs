@@ -727,7 +727,7 @@ fn digest_file(path: &Path) -> Result<(u64, String), String> {
     let mut file =
         File::open(path).map_err(|error| format!("cannot open '{}': {error}", path.display()))?;
     let mut hasher = Sha256::new();
-    let mut buffer = [0u8; 1024 * 1024];
+    let mut buffer = vec![0u8; 1024 * 1024];
     let mut bytes = 0u64;
     loop {
         let count = file
@@ -782,7 +782,7 @@ fn download_file(root: &Path, file: &DatasetFile, force: bool) -> Result<CachedF
             .map_err(|error| format!("cannot create '{}': {error}", temporary.display()))?;
         let mut hasher = Sha256::new();
         let mut bytes = 0u64;
-        let mut buffer = [0u8; 1024 * 1024];
+        let mut buffer = vec![0u8; 1024 * 1024];
         loop {
             let count = input
                 .read(&mut buffer)

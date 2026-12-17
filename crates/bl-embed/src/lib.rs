@@ -357,7 +357,7 @@ pub fn sequence(kind: &str, text: &str) -> Result<Value, Failure> {
     // The host passed the value, so a bad one is an argument error there,
     // whatever the engine calls it inside a script.
     bl_runtime::seq::call_seq_builtin(kind, vec![Value::Str(text.to_string())])
-        .map_err(|e| Failure::new("ArgumentError", e.message))
+        .map_err(|e| Failure::new("ArgumentError", e.into_info().message))
 }
 
 /// Whether `name` can name a variable.
