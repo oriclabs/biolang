@@ -187,6 +187,10 @@ them:
   2026 set, which is kept in `benchmarks/results/archive/2026-08/`.
 
 ### Fixed
+- On Windows, `bl run` spent 55 ms before every script looking on PATH for
+  every external tool BioLang can call (aws, gsutil, rsync and the rest), to
+  warn about missing ones. It now looks only for the tools the script calls,
+  so an empty script runs in 36 ms instead of 89; the warnings are the same.
 - On Windows, `bl` and `bl-lsp` start in about a third of the time: `bl --version`
   went from 92 ms to 34 ms, and `bl run` of an empty script from 153 ms to 88 ms.
   Both executables loaded `opengl32.dll` at start, through the GPU library's
