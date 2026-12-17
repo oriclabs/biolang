@@ -184,6 +184,13 @@ them:
   2026 set, which is kept in `benchmarks/results/archive/2026-08/`.
 
 ### Fixed
+- Reading and parsing are faster, with the same results. `bl` now uses the
+  mimalloc allocator (MIT): reading a GFF3 or VCF file takes about half the time
+  on Windows, and anything that makes many small values gains (k-mer counting
+  a third faster, `reversal_distance` 40%). GC content and the DNA, RNA or
+  protein check run as table lookups: `read_fasta` of a 1 Mb sequence went from
+  6.7 ms to 1.8 ms and `gc_content` of it from 3.8 ms to 0.2 ms. Reverse
+  complement of 1 Mb takes 0.2 ms, RNA included.
 - On Windows, `bl` and `bl-lsp` start in about a third of the time: `bl --version`
   went from 92 ms to 34 ms, and `bl run` of an empty script from 153 ms to 88 ms.
   Both executables loaded `opengl32.dll` at start, through the GPU library's

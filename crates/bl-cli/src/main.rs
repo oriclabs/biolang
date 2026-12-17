@@ -1,3 +1,9 @@
+// Programs that allocate as much as an interpreter does spend a good part of
+// their time in the allocator; mimalloc takes half the time of Windows' heap
+// to read a GFF3 or VCF file, and less than glibc's on Linux.
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 mod data_registry;
 mod events;
 mod lesson_project;
