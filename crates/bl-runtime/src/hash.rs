@@ -22,7 +22,7 @@ pub fn hash_builtin_list() -> Vec<(&'static str, Arity)> {
         ("base64_decode", Arity::Exact(1)),
         ("sketch", Arity::Range(1, 3)),
         ("sketch_dist", Arity::Exact(2)),
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         ("verify_checksum", Arity::Exact(2)),
     ]
 }
@@ -31,7 +31,7 @@ pub fn is_hash_builtin(name: &str) -> bool {
     match name {
         "md5" | "sha1" | "sha256" | "sha512" | "crc32" | "hmac_sha256" | "base64_encode"
         | "base64_decode" | "sketch" | "sketch_dist" => true,
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         "verify_checksum" => true,
         _ => false,
     }
@@ -103,7 +103,7 @@ pub fn call_hash_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "sketch" => builtin_sketch(args),
         "sketch_dist" => builtin_sketch_dist(args),
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         "verify_checksum" => builtin_verify_checksum(args),
         _ => Err(BioLangError::runtime(
             bl_core::error::ErrorKind::TypeError,
@@ -253,10 +253,10 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
 }
 
 /// A file's digest, read a piece at a time, so the file can be of any size.
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 fn file_digest<D: Digest + std::io::Write>(path: &str) -> Result<String> {
     let mut hasher = D::new();
-    std::fs::File::open(path)
+    bl_core::disk::File::open(path)
         .and_then(|mut file| std::io::copy(&mut file, &mut hasher))
         .map_err(|e| {
             BioLangError::runtime(
@@ -268,7 +268,7 @@ fn file_digest<D: Digest + std::io::Write>(path: &str) -> Result<String> {
     Ok(hex::encode(hasher.finalize()))
 }
 
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 fn builtin_verify_checksum(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "verify_checksum")?;
     let expected = require_str(&args[1], "verify_checksum")?;

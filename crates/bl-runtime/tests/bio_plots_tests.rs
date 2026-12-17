@@ -2955,3 +2955,552 @@ fn venn_and_upset_refuse_a_field_that_is_not_a_collection() {
         assert!(message.contains("'B'"), "{name}: {message}");
     }
 }
+
+fn counts(pairs: &[(&str, i64)]) -> Value {
+    make_opts(pairs.iter().map(|(k, v)| (*k, Value::Int(*v))).collect())
+}
+
+/// Counts by region, as UpSetR's fromExpression takes them, give the same
+/// diagram as the items they count, with each set's colours as VennDiagram's.
+#[test]
+fn venn_draws_counts_by_region_in_each_sets_colours() {
+    let given = counts(&[("a", 3), ("b", 2), ("a&b", 1)]);
+    let items = make_opts(vec![
+        (
+            "a",
+            Value::List(
+                vec![1, 2, 3, 4]
+                    .into_iter()
+                    .map(Value::Int)
+                    .collect::<Vec<_>>()
+                    .into(),
+            ),
+        ),
+        (
+            "b",
+            Value::List(
+                vec![4, 5, 6]
+                    .into_iter()
+                    .map(Value::Int)
+                    .collect::<Vec<_>>()
+                    .into(),
+            ),
+        ),
+    ]);
+    let numbers = |v: Value| {
+        let Value::Str(svg) = v else {
+            panic!("expected SVG")
+        };
+        let mut found: Vec<String> = svg
+            .split("</text>")
+            .filter_map(|t| t.rsplit('>').next())
+            .filter(|t| t.parse::<i64>().is_ok())
+            .map(str::to_string)
+            .collect();
+        found.sort();
+        found
+    };
+    let from_counts = call_bio_plots_builtin("venn", vec![given.clone(), svg_opts()]).unwrap();
+    let from_items = call_bio_plots_builtin("venn", vec![items, svg_opts()]).unwrap();
+    assert_eq!(numbers(from_counts), numbers(from_items));
+    let styled = call_bio_plots_builtin(
+        "venn",
+        vec![
+            given,
+            make_opts(vec![
+                (
+                    "fill",
+                    Value::List(
+                        vec![Value::Str("#CC79A7".into()), Value::Str("#56B4E9".into())].into(),
+                    ),
+                ),
+                (
+                    "border",
+                    Value::List(
+                        vec![Value::Str("#D55E00".into()), Value::Str("#0072B2".into())].into(),
+                    ),
+                ),
+                ("name_colors", Value::Str("#E69F00".into())),
+                ("opacity", Value::Float(0.5)),
+            ]),
+        ],
+    )
+    .unwrap();
+    let Value::Str(svg) = styled else {
+        panic!("expected SVG")
+    };
+    assert!(
+        svg.contains(r##"fill="#CC79A7" fill-opacity="0.5" stroke="#D55E00""##),
+        "{svg}"
+    );
+    assert!(svg.contains(r##"fill="#E69F00""##));
+    let bad = call_bio_plots_builtin("venn", vec![counts(&[("a", 1), ("a&a", 2)])]).unwrap_err();
+    assert!(bad.message.contains("twice"), "{}", bad.message);
+    let short = call_bio_plots_builtin(
+        "venn",
+        vec![
+            counts(&[("a", 1), ("b", 2)]),
+            make_opts(vec![(
+                "fill",
+                Value::List(vec![Value::Str("red".into())].into()),
+            )]),
+        ],
+    )
+    .unwrap_err();
+    assert!(
+        short.message.contains("at least 2 colours"),
+        "{}",
+        short.message
+    );
+}
+
+/// UpSetR's layout: regions largest first, the sets from smallest at the top
+/// to largest at the bottom, each with its size.
+#[test]
+fn upset_plot_orders_regions_and_sets_as_upsetr() {
+    let given = counts(&[
+        ("a&c", 1477),
+        ("b&c", 3691),
+        ("c", 4127),
+        ("a", 15927),
+        ("a&b", 17083),
+        ("b", 26222),
+        ("a&b&c", 55058),
+    ]);
+    let Value::Str(svg) =
+        call_bio_plots_builtin("upset_plot", vec![given.clone(), svg_opts()]).unwrap()
+    else {
+        panic!("expected SVG")
+    };
+    let at = |label: &str| {
+        svg.find(&format!(">{label}</text>"))
+            .unwrap_or_else(|| panic!("no {label}"))
+    };
+    assert!(at("55058") < at("26222") && at("26222") < at("17083") && at("15927") < at("1477"));
+    // c holds 64353, a 89545 and b 102054: c on top, b at the bottom.
+    assert!(at("c") < at("a") && at("a") < at("b"));
+    assert!(svg.contains("Intersection Size") && svg.contains("Set Size"));
+    let Value::Str(by_degree) = call_bio_plots_builtin(
+        "upset_plot",
+        vec![
+            given,
+            make_opts(vec![
+                ("order_by", Value::Str("degree".into())),
+                ("format", Value::Str("svg".into())),
+            ]),
+        ],
+    )
+    .unwrap() else {
+        panic!("expected SVG")
+    };
+    let at = |label: &str| by_degree.find(&format!(">{label}</text>")).unwrap();
+    assert!(at("26222") < at("55058"), "one set before three");
+}
+
+/// A table of membership, one true/false column per set, as UpSetR's binary
+/// data frames and interval_membership give, counts each row once.
+#[test]
+fn set_plots_read_a_table_of_membership() {
+    let t = make_table(
+        vec!["region", "a", "b"],
+        vec![
+            vec![
+                Value::Str("r1".into()),
+                Value::Bool(true),
+                Value::Bool(false),
+            ],
+            vec![
+                Value::Str("r2".into()),
+                Value::Bool(true),
+                Value::Bool(true),
+            ],
+            vec![Value::Str("r3".into()), Value::Int(0), Value::Int(1)],
+        ],
+    );
+    let Value::Str(svg) =
+        call_bio_plots_builtin("upset_plot", vec![t.clone(), svg_opts()]).unwrap()
+    else {
+        panic!("expected SVG")
+    };
+    // Three regions of one row each: three dark bars as tall as each other
+    // (the two set-size bars are as long as each other, and wider).
+    let heights: Vec<&str> = svg
+        .split("<rect ")
+        .filter(|r| r.contains(r##"fill="#3B3B3B""##) && r.contains(r#"width="99.4""#))
+        .map(|r| {
+            r.split("height=\"")
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(heights.len(), 3, "{svg}");
+    assert!(heights.iter().all(|h| *h == heights[0]));
+    assert!(
+        !svg.contains(">0.5<"),
+        "a count axis has whole numbers only"
+    );
+    assert!(call_bio_plots_builtin("venn", vec![t.clone(), svg_opts()]).is_ok());
+    let missing = call_bio_plots_builtin(
+        "venn",
+        vec![
+            t,
+            make_opts(vec![(
+                "sets",
+                Value::List(vec![Value::Str("a".into()), Value::Str("z".into())].into()),
+            )]),
+        ],
+    )
+    .unwrap_err();
+    assert!(
+        missing.message.contains("no column 'z'"),
+        "{}",
+        missing.message
+    );
+}
+
+/// interval_membership's n_sets and n_intervals are 1 in every row when no
+/// intervals overlap; they are counts, not sets, and are not drawn as sets.
+#[test]
+fn set_plots_leave_out_the_counts_of_interval_membership() {
+    let t = make_table(
+        vec!["chrom", "start", "end", "a", "b", "n_sets", "n_intervals"],
+        vec![
+            vec![
+                Value::Str("chr1".into()),
+                Value::Int(0),
+                Value::Int(10),
+                Value::Bool(true),
+                Value::Bool(false),
+                Value::Int(1),
+                Value::Int(1),
+            ],
+            vec![
+                Value::Str("chr1".into()),
+                Value::Int(20),
+                Value::Int(30),
+                Value::Bool(false),
+                Value::Bool(true),
+                Value::Int(1),
+                Value::Int(1),
+            ],
+        ],
+    );
+    for name in ["venn", "upset_plot"] {
+        let Value::Str(svg) = call_bio_plots_builtin(name, vec![t.clone(), svg_opts()]).unwrap()
+        else {
+            panic!("expected SVG")
+        };
+        assert!(
+            !svg.contains(">n_sets<") && !svg.contains(">n_intervals<"),
+            "{name}: {svg}"
+        );
+        assert!(svg.contains(">a<") && svg.contains(">b<"), "{name}");
+    }
+}
+
+// ── Batch D: plots that left out what a reader needs ───────────
+
+fn svg_text(value: Value) -> String {
+    match value {
+        Value::Str(svg) => svg.to_string(),
+        other => panic!("expected SVG, got {}", other.type_of()),
+    }
+}
+
+/// The height of the figure, from its svg tag.
+fn svg_height(svg: &str) -> f64 {
+    let start = svg.find("height=\"").unwrap() + 8;
+    svg[start..start + svg[start..].find('"').unwrap()]
+        .parse()
+        .unwrap()
+}
+
+fn text_y(svg: &str, label: &str) -> f64 {
+    let end = svg
+        .find(&format!(">{label}</text>"))
+        .unwrap_or_else(|| panic!("no text {label}: {svg}"));
+    let start = svg[..end].rfind("<text").unwrap();
+    let tag = &svg[start..end];
+    let y = tag.find(" y=\"").unwrap() + 4;
+    tag[y..y + tag[y..].find('"').unwrap()].parse().unwrap()
+}
+
+fn text_x(svg: &str, label: &str) -> f64 {
+    let end = svg.find(&format!(">{label}</text>")).unwrap();
+    let start = svg[..end].rfind("<text").unwrap();
+    let tag = &svg[start..end];
+    let x = tag.find(" x=\"").unwrap() + 4;
+    tag[x..x + tag[x..].find('"').unwrap()].parse().unwrap()
+}
+
+fn heatmap_input() -> Value {
+    make_table(
+        vec!["gene", "s1", "s2", "s3"],
+        vec![
+            vec![
+                Value::Str("g1".into()),
+                Value::Float(1.0),
+                Value::Float(2.0),
+                Value::Float(-1.0),
+            ],
+            vec![
+                Value::Str("g2".into()),
+                Value::Float(2.0),
+                Value::Float(1.5),
+                Value::Float(0.2),
+            ],
+            vec![
+                Value::Str("g3".into()),
+                Value::Float(-1.0),
+                Value::Float(-2.0),
+                Value::Float(1.0),
+            ],
+        ],
+    )
+}
+
+#[test]
+fn clustered_heatmap_default_theme_names_columns_and_draws_its_key() {
+    let svg = svg_text(call_bio_plots_builtin("clustered_heatmap", vec![heatmap_input()]).unwrap());
+    for column in ["s1", "s2", "s3"] {
+        assert!(
+            svg.contains(&format!(">{column}</text>")),
+            "{column}: {svg}"
+        );
+    }
+    assert!(svg.contains(">value</text>"), "{svg}");
+    assert!(
+        svg.contains(">2.00</text>") && svg.contains(">-2.00</text>"),
+        "{svg}"
+    );
+}
+
+#[test]
+fn clustered_heatmap_takes_heatmap_scheme_names() {
+    let draw = |colors: &str| {
+        call_bio_plots_builtin(
+            "clustered_heatmap",
+            vec![
+                heatmap_input(),
+                make_opts(vec![("colors", Value::Str(colors.into()))]),
+            ],
+        )
+        .map(svg_text)
+    };
+    let plain =
+        svg_text(call_bio_plots_builtin("clustered_heatmap", vec![heatmap_input()]).unwrap());
+    let rdbu = draw("rdbu").unwrap();
+    let viridis = draw("viridis").unwrap();
+    assert_ne!(rdbu, plain);
+    assert_ne!(viridis, plain);
+    // rdbu is centred on zero: its extremes are the strong red and blue.
+    assert!(
+        rdbu.contains("rgb(178,24,43)") && rdbu.contains("rgb(33,102,172)"),
+        "{rdbu}"
+    );
+    // viridis starts at its dark purple.
+    assert!(viridis.contains("rgb(68,1,84)"), "{viridis}");
+    let error = draw("rainbow").unwrap_err();
+    assert!(format!("{error}").contains("rdbu"), "{error}");
+}
+
+#[test]
+fn density_of_several_columns_names_the_curves() {
+    let table = make_table(
+        vec!["control", "treated"],
+        (0..5)
+            .map(|i| vec![Value::Float(i as f64), Value::Float(i as f64 * 1.5 + 1.0)])
+            .collect(),
+    );
+    let svg = svg_text(call_bio_plots_builtin("density", vec![table]).unwrap());
+    assert!(svg.contains("data-biolang-legend=\"density\""), "{svg}");
+    assert!(
+        svg.contains(">control</text>") && svg.contains(">treated</text>"),
+        "{svg}"
+    );
+    // One curve needs no key.
+    let one = svg_text(
+        call_bio_plots_builtin(
+            "density",
+            vec![Value::List(
+                vec![Value::Float(1.0), Value::Float(2.0), Value::Float(4.0)].into(),
+            )],
+        )
+        .unwrap(),
+    );
+    assert!(!one.contains("data-biolang-legend"), "{one}");
+}
+
+#[test]
+fn violin_tails_stay_inside_the_figure() {
+    let table = make_table(
+        vec!["a", "b"],
+        vec![
+            vec![Value::Float(1.0), Value::Float(2.0)],
+            vec![Value::Float(2.0), Value::Float(3.0)],
+            vec![Value::Float(2.5), Value::Float(3.5)],
+            vec![Value::Float(3.0), Value::Float(5.0)],
+            vec![Value::Float(4.0), Value::Float(6.0)],
+        ],
+    );
+    let svg = svg_text(call_bio_plots_builtin("violin", vec![table]).unwrap());
+    let height = svg_height(&svg);
+    for polygon in svg.split("<polygon points=\"").skip(1) {
+        let points = &polygon[..polygon.find('"').unwrap()];
+        for pair in points.split_whitespace() {
+            let y: f64 = pair.split(',').nth(1).unwrap().parse().unwrap();
+            // Inside the panel, which ends 60 above the bottom edge.
+            assert!((0.0..=height - 60.0 + 0.5).contains(&y), "{y} in {svg}");
+        }
+    }
+}
+
+#[test]
+fn oncoprint_names_samples_and_keys_mutation_types() {
+    let table = make_table(
+        vec!["sample", "gene", "type"],
+        vec![
+            vec![
+                Value::Str("S1".into()),
+                Value::Str("TP53".into()),
+                Value::Str("missense".into()),
+            ],
+            vec![
+                Value::Str("S2".into()),
+                Value::Str("TP53".into()),
+                Value::Str("nonsense".into()),
+            ],
+            vec![
+                Value::Str("S3".into()),
+                Value::Str("KRAS".into()),
+                Value::Str("amplification".into()),
+            ],
+        ],
+    );
+    let svg = svg_text(call_bio_plots_builtin("oncoprint", vec![table.clone()]).unwrap());
+    for sample in ["S1", "S2", "S3"] {
+        assert!(
+            svg.contains(&format!(">{sample}</text>")),
+            "{sample}: {svg}"
+        );
+    }
+    assert!(
+        svg.contains("data-biolang-legend=\"mutation type\""),
+        "{svg}"
+    );
+    for kind in ["missense", "nonsense", "amplification"] {
+        assert!(svg.contains(&format!(">{kind}</text>")), "{kind}: {svg}");
+    }
+    // A type with no usual colour takes a palette colour, not missense's red.
+    let reds = svg.matches("fill=\"#e15759\"").count();
+    assert_eq!(reds, 2, "missense cell and its key only: {svg}");
+    let viridis = svg_text(
+        call_bio_plots_builtin(
+            "oncoprint",
+            vec![
+                table,
+                make_opts(vec![("palette", Value::Str("viridis".into()))]),
+            ],
+        )
+        .unwrap(),
+    );
+    assert!(!viridis.contains("#e15759"), "{viridis}");
+}
+
+#[test]
+fn dot_plot_z_score_key_fits_a_few_genes() {
+    let matrix = Matrix::new(
+        vec![1.0, 0.0, 2.0, 0.0, 3.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0, 3.0],
+        4,
+        3,
+    )
+    .unwrap();
+    let labels = Value::List(
+        ["a", "a", "b", "b"]
+            .iter()
+            .map(|label| Value::Str((*label).into()))
+            .collect::<Vec<_>>()
+            .into(),
+    );
+    for theme in ["biolang", "publication"] {
+        let svg = svg_text(
+            call_bio_plots_builtin(
+                "dot_plot",
+                vec![
+                    Value::Matrix(matrix.clone().into()),
+                    labels.clone(),
+                    make_opts(vec![("theme", Value::Str(theme.into()))]),
+                ],
+            )
+            .unwrap(),
+        );
+        assert!(text_y(&svg, "-2.5") < svg_height(&svg), "{theme}: {svg}");
+    }
+}
+
+#[test]
+fn alignment_view_keeps_consensus_and_title_inside() {
+    let seqs = Value::List(
+        vec![
+            make_opts(vec![
+                ("id", Value::Str("a".into())),
+                ("sequence", Value::Str("ACGTACGT".into())),
+            ]),
+            make_opts(vec![
+                ("id", Value::Str("b".into())),
+                ("sequence", Value::Str("ACGTTCGT".into())),
+            ]),
+        ]
+        .into(),
+    );
+    let svg = svg_text(call_bio_plots_builtin("alignment_view", vec![seqs]).unwrap());
+    // Right-aligned at x: the text runs about 40 px to the left of it.
+    assert!(text_x(&svg, "Consensus") >= 45.0, "{svg}");
+    let title_x = text_x(&svg, "Multiple Sequence Alignment");
+    assert!(title_x >= 110.0, "centred title runs off the left: {svg}");
+}
+
+#[test]
+fn phylo_tree_circular_and_faceted_trees_name_their_tips() {
+    let newick = Value::Str("((A:1,B:1):1,(C:1,D:1):1);".into());
+    let circular = svg_text(
+        call_bio_plots_builtin(
+            "phylo_tree",
+            vec![
+                newick.clone(),
+                make_opts(vec![("layout", Value::Str("circular".into()))]),
+            ],
+        )
+        .unwrap(),
+    );
+    for tip in ["A", "B", "C", "D"] {
+        assert!(
+            circular.contains(&format!(">{tip}</text>")),
+            "{tip}: {circular}"
+        );
+    }
+    let trees = Value::List(
+        vec![
+            newick.clone(),
+            Value::Str("((A:1,C:1):1,(B:1,D:1):1);".into()),
+        ]
+        .into(),
+    );
+    let plain = svg_text(call_bio_plots_builtin("phylo_tree", vec![trees.clone()]).unwrap());
+    // ggtree's multiPhylo facets name no tips unless asked.
+    assert!(!plain.contains(">A</text>"), "{plain}");
+    let labelled = svg_text(
+        call_bio_plots_builtin(
+            "phylo_tree",
+            vec![
+                trees,
+                make_opts(vec![("show_tip_labels", Value::Bool(true))]),
+            ],
+        )
+        .unwrap(),
+    );
+    assert_eq!(labelled.matches(">A</text>").count(), 2, "{labelled}");
+}

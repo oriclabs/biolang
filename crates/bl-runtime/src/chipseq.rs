@@ -1,6 +1,6 @@
 //! ChIP-seq / ATAC-seq analysis builtins.
 //!
-//! Functions: merge_peaks, consensus_peaks, frip_score,
+//! Functions: merge_peaks, consensus_peaks, interval_membership, frip_score,
 //! tss_enrichment, peak_annotation.
 
 use bl_core::error::{BioLangError, ErrorKind, Result};
@@ -13,6 +13,7 @@ pub fn chipseq_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
         ("merge_peaks", Arity::Exact(1)),
         ("consensus_peaks", Arity::Range(1, 2)),
+        ("interval_membership", Arity::Range(1, 2)),
         ("frip_score", Arity::Exact(2)),
         ("tss_enrichment", Arity::Exact(2)),
         ("peak_annotation", Arity::Exact(2)),
@@ -22,7 +23,12 @@ pub fn chipseq_builtin_list() -> Vec<(&'static str, Arity)> {
 pub fn is_chipseq_builtin(name: &str) -> bool {
     matches!(
         name,
-        "merge_peaks" | "consensus_peaks" | "frip_score" | "tss_enrichment" | "peak_annotation"
+        "merge_peaks"
+            | "consensus_peaks"
+            | "interval_membership"
+            | "frip_score"
+            | "tss_enrichment"
+            | "peak_annotation"
     )
 }
 
@@ -30,6 +36,7 @@ pub fn call_chipseq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     match name {
         "merge_peaks" => builtin_merge_peaks(args),
         "consensus_peaks" => builtin_consensus_peaks(args),
+        "interval_membership" => builtin_interval_membership(args),
         "frip_score" => builtin_frip_score(args),
         "tss_enrichment" => builtin_tss_enrichment(args),
         "peak_annotation" => builtin_peak_annotation(args),
@@ -209,6 +216,115 @@ fn builtin_consensus_peaks(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
 
+    Ok(Value::Table(Table::new(columns, rows)))
+}
+
+// ── interval_membership ──────────────────────────────────────────────
+
+/// The intervals of several named tables merged into regions, and which
+/// tables have an interval in each: as ChIPpeakAnno's findOverlapsOfPeaks with
+/// connectedPeaks = "merge" counts them, a cluster of connected intervals is
+/// one region however many it holds. Intervals that overlap join; so do ones
+/// that touch, as GRanges' reduce() joins them, unless {touching: false}.
+fn builtin_interval_membership(args: Vec<Value>) -> Result<Value> {
+    let func = "interval_membership";
+    let Value::Record(sets) = &args[0] else {
+        return Err(BioLangError::type_error(
+            format!(
+                "{func}() takes a Record of tables, one per set, such as {{rep1: a, rep2: b}}; got {}",
+                args[0].type_of()
+            ),
+            None,
+        ));
+    };
+    if sets.is_empty() {
+        return Err(BioLangError::type_error(
+            format!("{func}() needs at least one table"),
+            None,
+        ));
+    }
+    let touching = match args.get(1) {
+        None | Some(Value::Nil) => true,
+        Some(Value::Record(o)) => {
+            crate::options::warn_unknown(func, o, &["touching"]);
+            match o.get("touching") {
+                None => true,
+                Some(Value::Bool(b)) => *b,
+                Some(other) => {
+                    return Err(BioLangError::type_error(
+                        format!(
+                            "{func}(): touching must be true or false, got {}",
+                            other.type_of()
+                        ),
+                        None,
+                    ))
+                }
+            }
+        }
+        Some(other) => {
+            return Err(BioLangError::type_error(
+                format!(
+                    "{func}(): options must be a Record, got {}",
+                    other.type_of()
+                ),
+                None,
+            ))
+        }
+    };
+    let names: Vec<String> = sets.keys().cloned().collect();
+    if let Some(clash) = names
+        .iter()
+        .find(|n| ["chrom", "start", "end", "n_sets", "n_intervals"].contains(&n.as_str()))
+    {
+        return Err(BioLangError::type_error(
+            format!("{func}(): a set cannot be called '{clash}', a column of the result"),
+            None,
+        ));
+    }
+    let mut pooled: Vec<(String, i64, i64, usize)> = Vec::new();
+    for (k, (name, value)) in sets.iter().enumerate() {
+        let table = require_table(value, &format!("{func}() set '{name}'"))?;
+        pooled.extend(
+            extract_peaks(table, func)?
+                .into_iter()
+                .map(|(chrom, start, end)| (chrom, start, end, k)),
+        );
+    }
+    pooled.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    // Half-open coordinates: a next interval touches when it starts where the
+    // region ends, and overlaps when it starts before.
+    let mut regions: Vec<(String, i64, i64, Vec<bool>, i64)> = Vec::new();
+    for (chrom, start, end, k) in pooled {
+        if let Some(last) = regions.last_mut() {
+            let joins = if touching {
+                start <= last.2
+            } else {
+                start < last.2
+            };
+            if last.0 == chrom && joins {
+                last.2 = last.2.max(end);
+                last.3[k] = true;
+                last.4 += 1;
+                continue;
+            }
+        }
+        let mut members = vec![false; names.len()];
+        members[k] = true;
+        regions.push((chrom, start, end, members, 1));
+    }
+    let mut columns = vec!["chrom".to_string(), "start".into(), "end".into()];
+    columns.extend(names.iter().cloned());
+    columns.extend(["n_sets".to_string(), "n_intervals".into()]);
+    let rows = regions
+        .into_iter()
+        .map(|(chrom, start, end, members, n)| {
+            let mut row = vec![Value::Str(chrom), Value::Int(start), Value::Int(end)];
+            let sets = members.iter().filter(|m| **m).count();
+            row.extend(members.into_iter().map(Value::Bool));
+            row.extend([Value::Int(sets as i64), Value::Int(n)]);
+            row
+        })
+        .collect();
     Ok(Value::Table(Table::new(columns, rows)))
 }
 

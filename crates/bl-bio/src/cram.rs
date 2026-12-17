@@ -9,9 +9,8 @@
 //! the region, a read without an alignment (placed beside its mate) counting
 //! as one base at its position.
 
-use std::fs::File;
+use bl_core::disk::{self, File};
 use std::io;
-use std::path::Path;
 
 use bl_core::bio_rows::named;
 use bl_core::error::{BioLangError, ErrorKind, Result};
@@ -114,18 +113,17 @@ fn repository(func: &str, reference: Option<&str>) -> Result<fasta::Repository> 
         }));
     };
     let path = resolve_data_path(reference);
-    if !Path::new(&path).exists() {
+    if !disk::exists(&path) {
         return Err(io_error(format!("{func}(): reference not found: {path}")));
     }
     let fai = format!("{path}.fai");
-    if !Path::new(&fai).exists() {
+    if !disk::exists(&fai) {
         return Err(io_error(format!(
             "{func}(): the reference needs an index beside it ({fai}). \
              Make one with index_file(\"{path}\") or `samtools faidx`"
         )));
     }
-    let reader = fasta::io::indexed_reader::Builder::default()
-        .build_from_path(&path)
+    let reader = crate::region::indexed_fasta(&path)
         .map_err(|e| io_error(format!("{func}(): cannot open reference '{path}': {e}")))?;
     Ok(fasta::Repository::new(Reference {
         reader: Some(reader),
@@ -170,8 +168,10 @@ impl CramReads {
         let repository = repository(func, options.reference.as_deref())?;
         let mut reader = cram::io::reader::Builder::default()
             .set_reference_sequence_repository(repository.clone())
-            .build_from_path(&path)
-            .map_err(|e| io_error(format!("{func}(): cannot open '{path}': {e}")))?;
+            .build_from_reader(
+                File::open(&path)
+                    .map_err(|e| io_error(format!("{func}(): cannot open '{path}': {e}")))?,
+            );
         let header = reader
             .read_header()
             .map_err(|e| io_error(format!("{func}(): '{path}' is not a readable CRAM: {e}")))?;
@@ -190,13 +190,14 @@ impl CramReads {
                     return Err(unknown_name(func, &name, &names));
                 };
                 let crai = format!("{path}.crai");
-                if !Path::new(&crai).exists() {
+                if !disk::exists(&crai) {
                     return Err(io_error(format!(
                         "{func}(): reading a region needs an index beside the file ({crai}). \
                          Make one with `samtools index {path}`"
                     )));
                 }
-                let index = cram::crai::fs::read(&crai)
+                let index = File::open(&crai)
+                    .and_then(|file| cram::crai::io::Reader::new(file).read_index())
                     .map_err(|e| io_error(format!("{func}(): cannot read index {crai}: {e}")))?;
                 let interval = region.interval();
                 // One index entry per slice, so a container can be listed
@@ -348,7 +349,7 @@ impl CramReads {
 /// version this reader does not read (2.x, the experimental 4.0).
 fn refuse_other_formats(path: &str, func: &str) -> Result<()> {
     let mut head = [0u8; 6];
-    let read = std::fs::File::open(path)
+    let read = bl_core::disk::File::open(path)
         .and_then(|mut f| std::io::Read::read(&mut f, &mut head))
         .unwrap_or(0);
     if read == 6 && &head[..4] == b"CRAM" {
@@ -372,6 +373,21 @@ fn refuse_other_formats(path: &str, func: &str) -> Result<()> {
     Err(io_error(format!(
         "{func}(): '{path}' is not a CRAM file (it does not start with \"CRAM\").{hint}"
     )))
+}
+
+/// Each read of a CRAM, decoded a container at a time, given to `f`. No
+/// reference is given, so a CRAM whose reads need one to decode fails with
+/// the message saying so.
+pub(crate) fn each_read(
+    path: &str,
+    func: &'static str,
+    mut f: impl FnMut(&sam::alignment::RecordBuf),
+) -> Result<()> {
+    let mut reads = CramReads::open(path, func, &CramOptions::default())?;
+    while let Some(read) = reads.next_read()? {
+        f(&read);
+    }
+    Ok(())
 }
 
 /// A CRAM, or the part of it in `options.region`, as the table `read_bam`

@@ -150,9 +150,9 @@ var cpm = new Table(
         ["EGFR", 300, 291, 305, 298],
     ]);
 var result = bl.DiffExpr(cpm, new JsonArray(0, 0, 1, 1));
-for (var i = 0; i < result.RowCount; i++)
+foreach (var (gene, change) in result.Column<string>("gene").Zip(result.Column<double>("log2fc")))
 {
-    Console.WriteLine($"{result.Column("gene")[i]}: {(double)result.Column("log2fc")[i]!:F3}");
+    Console.WriteLine($"{gene}: {change:F3}");
 }
 // TP53: 1.025
 // MYC: -0.062
@@ -160,7 +160,7 @@ for (var i = 0; i < result.RowCount; i++)
 ```
 
 `DiffExpr` returns a `Table`, with `Columns`, `Rows`, `RowCount` and
-`Column(name)`.
+`Column(name)`; `Column<T>(name)` gives a column as `T`.
 
 ## Calling by name, and running code
 

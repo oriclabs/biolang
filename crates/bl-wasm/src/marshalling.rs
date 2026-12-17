@@ -417,6 +417,17 @@ fn matrix_to_js(matrix: &Matrix, budget: &mut usize) -> Result<JsValue, JsValue>
         consume(budget, names.iter().map(String::len).sum::<usize>())?;
         set(&object, "columnNames", &strings_to_array(names).into())?;
     }
+    if let Some(levels) = matrix.levels.as_ref().filter(|levels| !levels.is_empty()) {
+        let pairs = Array::new();
+        for (factor, categories) in levels {
+            consume(budget, categories.iter().map(String::len).sum::<usize>())?;
+            pairs.push(&Array::of2(
+                &JsValue::from_str(factor),
+                &strings_to_array(categories).into(),
+            ));
+        }
+        set(&object, "levels", &pairs.into())?;
+    }
     Ok(object.into())
 }
 
@@ -656,6 +667,19 @@ fn js_matrix_to_value(value: &JsValue) -> Result<Value, JsValue> {
     let column_names = Reflect::get(value, &JsValue::from_str("columnNames"))?;
     if !column_names.is_undefined() && !column_names.is_null() {
         matrix.col_names = Some(strings_from_array(&column_names)?);
+    }
+    let levels = Reflect::get(value, &JsValue::from_str("levels"))?;
+    if !levels.is_undefined() && !levels.is_null() {
+        let mut factors = Vec::new();
+        for pair in Array::from(&levels).iter() {
+            let pair = Array::from(&pair);
+            let factor = pair
+                .get(0)
+                .as_string()
+                .ok_or_else(|| error("a factor's name must be a string"))?;
+            factors.push((factor, strings_from_array(&pair.get(1))?));
+        }
+        matrix.levels = Some(factors);
     }
     Ok(Value::Matrix(matrix.into()))
 }

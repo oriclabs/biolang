@@ -80,12 +80,23 @@ BioLang with `bl_eval()` and pass its name.
 
 ## On this page
 
+- [Help](#help)
 - [Values](#values)
 - [Running BioLang code](#running-biolang-code)
 - [Behaviour](#behaviour)
 - [Only run scripts you trust](#only-run-scripts-you-trust)
 - [Building from source](#building-from-source)
 - [Licence](#licence)
+
+## Help
+
+```r
+bl_help("align")      # its signature, what it does and an example
+bl_help("phred")      # the functions about Phred scores
+```
+
+Settings a function takes as a record are a named list:
+`bl$align(a, b, list(gap_open = -5L))`.
 
 ## Values
 

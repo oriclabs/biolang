@@ -61,6 +61,12 @@ export class BioMatrixValue {
   /** The column names, or null. */
   readonly columnNames: string[] | null;
   /**
+   * Of a design from modelMatrix(), the categories of each factor, the
+   * reference first; null for any other matrix. A contrast with `versus`
+   * needs them.
+   */
+  readonly levels: Record<string, string[]> | null;
+  /**
    * Makes a matrix from its shape and cells.
    *
    * @throws TypeError when data is not a Float64Array; RangeError when its length is not nrow times ncol.
@@ -68,11 +74,19 @@ export class BioMatrixValue {
   constructor(value: {
     nrow: number; ncol: number; data: Float64Array;
     rowNames?: string[] | null; columnNames?: string[] | null;
+    levels?: Record<string, string[]> | null;
   });
   /** The shape, as [nrow, ncol]. */
   readonly shape: [number, number];
   /** The cell at a row and column, counted from 0. */
   at(row: number, column: number): number;
+  /** The cells, row by row (the same as `data`), as a handle of a large matrix gives them. */
+  toFloat64Array(): Float64Array;
+  /**
+   * The rows as arrays of numbers. A large matrix comes as a handle, which has
+   * the same `toArrays()`, `rowNames`, `columnNames` and `shape`.
+   */
+  toArrays(): number[][];
   /** A copy of one row, counted from 0. */
   row(index: number): Float64Array;
 }
@@ -204,6 +218,18 @@ export class BioValueHandle {
   readonly disposed: boolean;
   /** The shape as [rows, columns] for a table or matrix; else null. */
   readonly shape: [number, number] | null;
+  /** Of a matrix, its row names, copied once and the same array after (null when it has none), as a small matrix has them; else the field rowNames. */
+  readonly rowNames: any;
+  /** Of a matrix, its column names, copied once and the same array after (null when it has none), as a small matrix has them; else the field columnNames. */
+  readonly columnNames: any;
+  /**
+   * The rows of a matrix as arrays of numbers, copied, as `toArrays()` of a
+   * small matrix gives them.
+   *
+   * @throws TypeError when the value is not a matrix.
+   * @throws Error when the handle was disposed.
+   */
+  toArrays(): number[][];
   /**
    * One field of the value (a column of a table, a field of a record), copied.
    *

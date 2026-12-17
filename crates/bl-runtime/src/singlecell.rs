@@ -3873,7 +3873,7 @@ fn count_sketch_rows(matrix: &[Vec<f64>], width: usize) -> Vec<Vec<f64>> {
                 let hash = (feature as u64)
                     .wrapping_mul(0x9e3779b97f4a7c15)
                     .rotate_left(17);
-                let bucket = (hash as usize) % width;
+                let bucket = (hash % width as u64) as usize;
                 let sign = if hash & (1_u64 << 63) == 0 { 1.0 } else { -1.0 };
                 sketch[bucket] += sign * value;
             }
@@ -4968,12 +4968,12 @@ fn build_cross_rp_tree(
     *state = state
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);
-    let first_position = (*state as usize) % indices.len();
+    let first_position = (*state % indices.len() as u64) as usize;
     let first = indices[first_position];
     *state = state
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);
-    let mut second_position = (*state as usize) % indices.len();
+    let mut second_position = (*state % indices.len() as u64) as usize;
     if second_position == first_position {
         second_position = (second_position + 1) % indices.len();
     }
@@ -7395,12 +7395,12 @@ fn rp_tree_candidates(
     *state = state
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);
-    let first_position = (*state as usize) % indices.len();
+    let first_position = (*state % indices.len() as u64) as usize;
     let first = indices[first_position];
     *state = state
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);
-    let mut second_position = (*state as usize) % indices.len();
+    let mut second_position = (*state % indices.len() as u64) as usize;
     if second_position == first_position {
         second_position = (second_position + 1) % indices.len();
     }
@@ -8034,108 +8034,140 @@ fn builtin_leiden_graph(args: Vec<Value>) -> Result<Value> {
     ))
 }
 
+/// Doublet scores as Scrublet computes them (Wolock, Lopez and Klein 2019,
+/// Cell Systems 8:281): artificial doublets are made by adding the counts of
+/// two different cells; every cell is normalised to the mean total count of
+/// the observed cells and log1p-transformed; and a cell's score is the
+/// likelihood that it is a doublet, from the share of artificial doublets
+/// among its nearest neighbours. Scrublet looks for neighbours in 30
+/// principal components of z-scored variable genes; this looks in all genes.
 fn builtin_doublet_score(args: Vec<Value>) -> Result<Value> {
-    let mat = require_matrix(&args[0], "doublet_score")?;
+    const FUNC: &str = "doublet_score";
+    // Scrublet's defaults: expected_doublet_rate 0.1, sim_doublet_ratio 2,
+    // n_neighbors round(0.5 * sqrt(cells)).
+    const EXPECTED_RATE: f64 = 0.1;
+    let matrix = singlecell_matrix(&args[0], FUNC)?;
+    let (n_cells, n_genes) = matrix.dimensions();
     let n_simulated = if args.len() > 1 {
-        bl_core::bio_rows::whole_number(&args[1], "doublet_score")?
+        bl_core::bio_rows::whole_number(&args[1], FUNC)?
     } else {
-        500
+        2 * n_cells
+    };
+    if n_cells < 2 || n_simulated == 0 {
+        return Ok(Value::List(vec![Value::Float(0.0); n_cells].into()));
+    }
+
+    // Each cell as its non-zero (gene, count) pairs, genes ascending.
+    let observed: Vec<Vec<(usize, f64)>> = (0..n_cells)
+        .map(|cell| match &matrix {
+            SingleCellMatrix::Sparse(sparse) => (sparse.indptr[cell]..sparse.indptr[cell + 1])
+                .map(|position| (sparse.indices[position], sparse.data[position]))
+                .filter(|(_, value)| *value != 0.0)
+                .collect(),
+            _ => matrix
+                .dense_row(cell)
+                .iter()
+                .take(n_genes)
+                .enumerate()
+                .filter(|(_, value)| **value != 0.0)
+                .map(|(gene, value)| (gene, *value))
+                .collect(),
+        })
+        .collect();
+
+    let added = |a: &[(usize, f64)], b: &[(usize, f64)]| -> Vec<(usize, f64)> {
+        let mut sum = Vec::with_capacity(a.len() + b.len());
+        let (mut i, mut j) = (0, 0);
+        while i < a.len() || j < b.len() {
+            if j == b.len() || (i < a.len() && a[i].0 < b[j].0) {
+                sum.push(a[i]);
+                i += 1;
+            } else if i == a.len() || b[j].0 < a[i].0 {
+                sum.push(b[j]);
+                j += 1;
+            } else {
+                sum.push((a[i].0, a[i].1 + b[j].1));
+                i += 1;
+                j += 1;
+            }
+        }
+        sum
     };
 
-    let n_cells = mat.len();
-    if n_cells < 2 {
-        return Ok(Value::List(
-            mat.iter()
-                .map(|_| Value::Float(0.0))
-                .collect::<Vec<_>>()
-                .into(),
-        ));
-    }
-    let n_genes = mat[0].len();
-
-    // Generate artificial doublets via deterministic LCG pairs
+    // Artificial doublets from pairs of different cells, by a fixed-seed LCG.
     let lcg_next = |s: u64| -> u64 {
         s.wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407)
     };
     let mut lcg_state: u64 = 12345;
-    let mut artificial: Vec<Vec<f64>> = Vec::with_capacity(n_simulated);
+    let mut points = observed.clone();
     for _ in 0..n_simulated {
         lcg_state = lcg_next(lcg_state);
-        let i = (lcg_state as usize) % n_cells;
+        let i = ((lcg_state >> 33) % n_cells as u64) as usize;
         lcg_state = lcg_next(lcg_state);
-        let j = (lcg_state as usize) % n_cells;
-        let summed: Vec<f64> = (0..n_genes)
-            .map(|g| mat[i].get(g).copied().unwrap_or(0.0) + mat[j].get(g).copied().unwrap_or(0.0))
-            .collect();
-        artificial.push(summed);
+        let j = (i + 1 + ((lcg_state >> 33) % (n_cells as u64 - 1)) as usize) % n_cells;
+        points.push(added(&observed[i], &observed[j]));
     }
 
-    // Pearson correlation between two equal-length vectors
-    let pearson = |a: &[f64], b: &[f64]| -> f64 {
-        let n = a.len() as f64;
-        if n == 0.0 {
-            return 0.0;
+    let total = |row: &[(usize, f64)]| row.iter().map(|(_, value)| value).sum::<f64>();
+    let target = observed.iter().map(|row| total(row)).sum::<f64>() / n_cells as f64;
+    for row in &mut points {
+        let sum = total(row);
+        let scale = if sum > 0.0 { target / sum } else { 1.0 };
+        for (_, value) in row.iter_mut() {
+            *value = (*value * scale).ln_1p();
         }
-        let mean_a = a.iter().sum::<f64>() / n;
-        let mean_b = b.iter().sum::<f64>() / n;
-        let num: f64 = a
-            .iter()
-            .zip(b.iter())
-            .map(|(&x, &y)| (x - mean_a) * (y - mean_b))
-            .sum();
-        let da: f64 = a
-            .iter()
-            .map(|&x| (x - mean_a) * (x - mean_a))
-            .sum::<f64>()
-            .sqrt();
-        let db: f64 = b
-            .iter()
-            .map(|&y| (y - mean_b) * (y - mean_b))
-            .sum::<f64>()
-            .sqrt();
-        if da == 0.0 || db == 0.0 {
-            0.0
-        } else {
-            num / (da * db)
+    }
+    // Squared Euclidean distance of two sparse rows, from their differences
+    // (not from norms and a dot product, which loses the small distances).
+    let distance = |a: &[(usize, f64)], b: &[(usize, f64)]| -> f64 {
+        let (mut i, mut j, mut sum) = (0, 0, 0.0);
+        while i < a.len() || j < b.len() {
+            let difference = if j == b.len() || (i < a.len() && a[i].0 < b[j].0) {
+                i += 1;
+                a[i - 1].1
+            } else if i == a.len() || b[j].0 < a[i].0 {
+                j += 1;
+                b[j - 1].1
+            } else {
+                i += 1;
+                j += 1;
+                a[i - 1].1 - b[j - 1].1
+            };
+            sum += difference * difference;
         }
+        sum
     };
 
-    // For each real cell find the nearest artificial doublet (max correlation)
-    let mut raw_scores: Vec<f64> = mat
-        .iter()
+    let ratio = n_simulated as f64 / n_cells as f64;
+    let k = ((0.5 * (n_cells as f64).sqrt()).round() as usize).max(1);
+    let k_adjusted = ((k as f64 * (1.0 + ratio)).round() as usize).clamp(1, points.len() - 1);
+    let scores: Vec<Value> = (0..n_cells)
         .map(|cell| {
-            artificial
+            let mut distances: Vec<(f64, usize)> = (0..points.len())
+                .filter(|&other| other != cell)
+                .map(|other| (distance(&points[cell], &points[other]), other))
+                .collect();
+            let nearest =
+                |a: &(f64, usize), b: &(f64, usize)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
+            distances.select_nth_unstable_by(k_adjusted - 1, nearest);
+            let doublets = distances[..k_adjusted]
                 .iter()
-                .map(|art| pearson(cell, art))
-                .fold(f64::NEG_INFINITY, f64::max)
-                .max(0.0)
+                .filter(|(_, other)| *other >= n_cells)
+                .count();
+            let q = (doublets as f64 + 1.0) / (k_adjusted as f64 + 2.0);
+            let rho = EXPECTED_RATE;
+            let likelihood = q * rho / ratio / (1.0 - rho - q * (1.0 - rho - rho / ratio));
+            Value::Float(likelihood)
         })
         .collect();
-
-    // Normalise to [0, 1]
-    let min_s = raw_scores.iter().cloned().fold(f64::INFINITY, f64::min);
-    let max_s = raw_scores.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-    let range = max_s - min_s;
-    if range > 0.0 {
-        for s in &mut raw_scores {
-            *s = (*s - min_s) / range;
-        }
-    }
-
-    Ok(Value::List(
-        raw_scores
-            .into_iter()
-            .map(Value::Float)
-            .collect::<Vec<_>>()
-            .into(),
-    ))
+    Ok(Value::List(scores.into()))
 }
 
 // â”€â”€ Section 6 extensions: Seurat-compatible single-cell ops â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 fn read_lines_from_path(path: &std::path::Path) -> Result<Vec<String>> {
-    let file = std::fs::File::open(path).map_err(|e| {
+    let file = bl_core::disk::File::open(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("read_10x(): cannot open {}: {e}", path.display()),
@@ -8144,7 +8176,7 @@ fn read_lines_from_path(path: &std::path::Path) -> Result<Vec<String>> {
     })?;
     let is_gz = path.extension().is_some_and(|e| e == "gz");
     if is_gz {
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         {
             use flate2::read::MultiGzDecoder;
             BufReader::new(MultiGzDecoder::new(file))
@@ -8160,7 +8192,7 @@ fn read_lines_from_path(path: &std::path::Path) -> Result<Vec<String>> {
                 })
                 .collect()
         }
-        #[cfg(not(feature = "native"))]
+        #[cfg(not(feature = "files"))]
         Err(BioLangError::runtime(
             ErrorKind::IOError,
             "read_10x(): .gz support requires native feature",
@@ -8184,7 +8216,7 @@ fn read_lines_from_path(path: &std::path::Path) -> Result<Vec<String>> {
 
 /// Open a text file for reading, transparently decompressing `.gz`.
 fn open_text_reader(path: &std::path::Path) -> Result<Box<dyn BufRead + Send>> {
-    let file = std::fs::File::open(path).map_err(|e| {
+    let file = bl_core::disk::File::open(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("read_10x(): cannot open {}: {e}", path.display()),
@@ -8192,13 +8224,13 @@ fn open_text_reader(path: &std::path::Path) -> Result<Box<dyn BufRead + Send>> {
         )
     })?;
     if path.extension().is_some_and(|e| e == "gz") {
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         {
             return Ok(Box::new(BufReader::new(flate2::read::MultiGzDecoder::new(
                 file,
             ))));
         }
-        #[cfg(not(feature = "native"))]
+        #[cfg(not(feature = "files"))]
         {
             return Err(BioLangError::runtime(
                 ErrorKind::IOError,
@@ -8413,7 +8445,7 @@ fn read_10x_impl(args: Vec<Value>, sparse: bool) -> Result<Value> {
     };
 
     // A Cell Ranger .h5 matrix rather than the matrix folder.
-    if dir.is_file() {
+    if bl_core::disk::is_file(dir) {
         let mut options = crate::h5ad::TenxOptions::default();
         if let Some(Value::Int(n)) = args.get(1) {
             if *n != 1 && *n != 2 {
@@ -8431,7 +8463,7 @@ fn read_10x_impl(args: Vec<Value>, sparse: bool) -> Result<Value> {
     let find_file = |names: &[&str]| -> Option<std::path::PathBuf> {
         names.iter().find_map(|n| {
             let p = dir.join(n);
-            if p.exists() {
+            if bl_core::disk::exists(&p) {
                 Some(p)
             } else {
                 None
@@ -8714,33 +8746,70 @@ fn builtin_cell_cycle_score(args: Vec<Value>) -> Result<Value> {
         ));
     }
 
+    // Scored as scanpy's score_genes and Seurat's AddModuleScore do (Tirosh
+    // et al. 2016): the mean of the set's genes less the mean of control
+    // genes of like expression. Genes are put in 25 bins by mean expression,
+    // ranked as scanpy ranks them; the controls of a set are the other genes
+    // of every bin a set gene is in. scanpy draws ctrl_size of them at
+    // random and this takes them all, so the same data scores the same.
+    let (sums, _) = matrix.column_moments();
+    let means: Vec<f64> = sums.iter().map(|sum| sum / n_cells.max(1) as f64).collect();
+    let n_bins = 25.0_f64;
+    let per_bin = ((n_genes as f64 / (n_bins - 1.0)).round_ties_even() as usize).max(1);
+    let mut sorted_means = means.clone();
+    sorted_means.sort_by(f64::total_cmp);
+    let bin_of: Vec<usize> = means
+        .iter()
+        .map(|mean| {
+            // Rank "min": 1 + the number of genes with a smaller mean.
+            let below = sorted_means.partition_point(|other| other < mean);
+            (1 + below) / per_bin
+        })
+        .collect();
+    let gene_set = |indices: &[usize]| -> Vec<usize> {
+        let mut unique = indices.to_vec();
+        unique.sort_unstable();
+        unique.dedup();
+        unique
+    };
+    let controls = |set: &[usize]| -> Vec<usize> {
+        let bins: HashSet<usize> = set.iter().map(|&gene| bin_of[gene]).collect();
+        (0..n_genes)
+            .filter(|gene| bins.contains(&bin_of[*gene]) && set.binary_search(gene).is_err())
+            .collect()
+    };
+    let s_set = gene_set(&s_idx);
+    let g2m_set = gene_set(&g2m_idx);
+    let s_control = controls(&s_set);
+    let g2m_control = controls(&g2m_set);
+    // No genes is a mean of 0: a set with no control genes is not corrected.
+    let mean_of = |cell: usize, genes: &[usize]| -> f64 {
+        if genes.is_empty() {
+            0.0
+        } else {
+            genes
+                .iter()
+                .map(|&gene| matrix.value_at(cell, gene))
+                .sum::<f64>()
+                / genes.len() as f64
+        }
+    };
+
     let scores: Vec<Value> = (0..n_cells)
         .map(|cell| {
-            let s_score = if s_idx.is_empty() {
-                0.0
-            } else {
-                s_idx
-                    .iter()
-                    .map(|&gene| matrix.value_at(cell, gene))
-                    .sum::<f64>()
-                    / s_idx.len() as f64
-            };
-            let g2m_score = if g2m_idx.is_empty() {
-                0.0
-            } else {
-                g2m_idx
-                    .iter()
-                    .map(|&gene| matrix.value_at(cell, gene))
-                    .sum::<f64>()
-                    / g2m_idx.len() as f64
-            };
-            let phase = if s_score > g2m_score && s_score > 0.1 {
-                "S"
-            } else if g2m_score >= s_score && g2m_score > 0.1 {
-                "G2M"
-            } else {
-                "G1"
-            };
+            let s_score = mean_of(cell, &s_set) - mean_of(cell, &s_control);
+            let g2m_score = mean_of(cell, &g2m_set) - mean_of(cell, &g2m_control);
+            // scanpy's score_genes_cell_cycle: G1 when both scores are below
+            // 0, otherwise the larger, S when they are equal. With no genes
+            // in either set there is nothing to call: G1.
+            let phase =
+                if (s_score < 0.0 && g2m_score < 0.0) || (s_set.is_empty() && g2m_set.is_empty()) {
+                    "G1"
+                } else if g2m_score > s_score {
+                    "G2M"
+                } else {
+                    "S"
+                };
             let mut rec = RecordMap::new();
             rec.insert("s_score".to_string(), Value::Float(s_score));
             rec.insert("g2m_score".to_string(), Value::Float(g2m_score));
@@ -10065,18 +10134,44 @@ fn builtin_wnn_graph(args: Vec<Value>) -> Result<Value> {
         })
         .collect();
 
-    // Merge edges from both modalities, keep top-k by weight
+    // How close j is to i in one modality, as Hao et al. (2021, Cell 184:3573)
+    // measure it: exp(-max(d(i,j) - d(i, nearest), 0) / (sigma_i - d(i, nearest))),
+    // 1 for the nearest cell and falling with distance. The bandwidth sigma_i
+    // here is the mean distance to the cell's k neighbours in that modality.
+    let closeness = |mat: &[Vec<f64>], near: &[(usize, f64)], i: usize, j: usize| -> f64 {
+        let Some(&(_, nearest)) = near.first() else {
+            return 0.0;
+        };
+        let sigma = near.iter().map(|(_, d)| d).sum::<f64>() / near.len() as f64;
+        let beyond = (euclid(&mat[i], &mat[j]) - nearest).max(0.0);
+        let width = sigma - nearest;
+        if width > 0.0 {
+            (-beyond / width).exp()
+        } else if beyond == 0.0 {
+            1.0
+        } else {
+            0.0
+        }
+    };
+
+    // The neighbours of either modality are the candidates; each is weighted
+    // by its closeness in both, mixed by the cell's modality weight, and the
+    // k closest are kept.
     let mut rows: Vec<Vec<Value>> = Vec::new();
     for i in 0..n {
         let ai = alpha[i];
-        let mut edges: HashMap<usize, f64> = HashMap::new();
-        for &(j, _) in &knn_a[i] {
-            edges.entry(j).or_insert(ai);
-        }
-        for &(j, _) in &knn_b[i] {
-            edges.entry(j).or_insert(1.0 - ai);
-        }
-        let mut sorted: Vec<(usize, f64)> = edges.into_iter().collect();
+        let mut candidates: Vec<usize> =
+            knn_a[i].iter().chain(&knn_b[i]).map(|&(j, _)| j).collect();
+        candidates.sort_unstable();
+        candidates.dedup();
+        let mut sorted: Vec<(usize, f64)> = candidates
+            .into_iter()
+            .map(|j| {
+                let weight = ai * closeness(&mat_a, &knn_a[i], i, j)
+                    + (1.0 - ai) * closeness(&mat_b, &knn_b[i], i, j);
+                (j, weight)
+            })
+            .collect();
         // Equal weights in the order of the cells, so that the same data
         // always keeps the same neighbours.
         sorted.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));

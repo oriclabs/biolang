@@ -53,14 +53,13 @@ fn builtin_read_gmt(args: Vec<Value>) -> Result<Value> {
     };
 
     bl_core::memory::ensure_file(&path, "read_gmt()")?;
-    let file = std::fs::File::open(&path).map_err(|e| {
+    let reader = crate::text_files::open(&path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("read_gmt() failed to read '{}': {}", path, e),
             None,
         )
     })?;
-    let reader = Box::new(std::io::BufReader::new(file));
     gene_sets_of(LineReader::new(reader, "read_gmt", &path))
 }
 
@@ -420,7 +419,7 @@ fn builtin_gsea(args: Vec<Value>) -> Result<Value> {
                 rng ^= rng << 13;
                 rng ^= rng >> 7;
                 rng ^= rng << 17;
-                let j = (rng as usize) % (i + 1);
+                let j = (rng % (i + 1) as u64) as usize;
                 let tmp = perm_ranked[i].1;
                 perm_ranked[i].1 = perm_ranked[j].1;
                 perm_ranked[j].1 = tmp;
@@ -434,12 +433,20 @@ fn builtin_gsea(args: Vec<Value>) -> Result<Value> {
         // (b + 1) / (m + 1), Phipson and Smyth (2010): the observed ordering
         // is itself one of the possible ones, so a permutation p-value cannot
         // be zero. count / m reported 0 for any strong set.
-        let as_extreme = if es >= 0.0 {
-            null_es.iter().filter(|&&e| e >= es).count()
+        // The score is compared with those of its own sign only (Subramanian et
+        // al. 2005): among all of them the p-value came out about half as large.
+        let (as_extreme, of_its_sign) = if es >= 0.0 {
+            (
+                null_es.iter().filter(|&&e| e >= es).count(),
+                null_es.iter().filter(|&&e| e >= 0.0).count(),
+            )
         } else {
-            null_es.iter().filter(|&&e| e <= es).count()
+            (
+                null_es.iter().filter(|&&e| e <= es).count(),
+                null_es.iter().filter(|&&e| e < 0.0).count(),
+            )
         };
-        let p_value = (as_extreme + 1) as f64 / (n_perms + 1) as f64;
+        let p_value = (as_extreme + 1) as f64 / (of_its_sign + 1) as f64;
 
         // Leading edge genes
         // The set's genes that build the score: those ranked up to the peak

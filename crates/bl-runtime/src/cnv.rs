@@ -2,6 +2,8 @@
 //!
 //! Functions: log2_ratios, cbs_segment, cn_call, allele_specific_cn, cnv_summary.
 
+use bl_core::bio_core::cbs::{self, CbsOptions};
+use bl_core::bio_core::parallel::Run;
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{Arity, Table, Value};
@@ -11,7 +13,7 @@ use bl_core::value::{Arity, Table, Value};
 pub fn cnv_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
         ("log2_ratios", Arity::Range(2, 3)),
-        ("cbs_segment", Arity::Exact(1)),
+        ("cbs_segment", Arity::Range(1, 2)),
         ("cn_call", Arity::Exact(2)),
         ("allele_specific_cn", Arity::Exact(2)),
         ("cnv_summary", Arity::Exact(1)),
@@ -72,94 +74,11 @@ fn require_f64_list(val: &Value, func: &str) -> Result<Vec<f64>> {
     }
 }
 
-/// Welch t-test p-value for two samples.
-fn welch_t_pvalue(a: &[f64], b: &[f64]) -> f64 {
-    if a.len() < 2 || b.len() < 2 {
-        return 1.0;
-    }
-    let n1 = a.len() as f64;
-    let n2 = b.len() as f64;
-    let mean1 = a.iter().sum::<f64>() / n1;
-    let mean2 = b.iter().sum::<f64>() / n2;
-    let var1 = a.iter().map(|&x| (x - mean1).powi(2)).sum::<f64>() / (n1 - 1.0);
-    let var2 = b.iter().map(|&x| (x - mean2).powi(2)).sum::<f64>() / (n2 - 1.0);
-    let se = (var1 / n1 + var2 / n2).sqrt();
-    if se == 0.0 {
-        // Neither side varies. Two different constants are as different as
-        // data can be; two equal ones are not different at all.
-        return if mean1 == mean2 { 1.0 } else { 0.0 };
-    }
-    let t = (mean1 - mean2).abs() / se;
-    // Welch-Satterthwaite df
-    let df_num = (var1 / n1 + var2 / n2).powi(2);
-    let df_den = (var1 / n1).powi(2) / (n1 - 1.0) + (var2 / n2).powi(2) / (n2 - 1.0);
-    let df = if df_den == 0.0 { 1.0 } else { df_num / df_den };
-    (2.0 * bl_core::bio_core::stats_ops::students_t_sf(t, df)).min(1.0)
-}
-
 fn mean(v: &[f64]) -> f64 {
     if v.is_empty() {
         return 0.0;
     }
     v.iter().sum::<f64>() / v.len() as f64
-}
-
-// ── CBS segmentation ─────────────────────────────────────────────────
-
-struct Segment {
-    start: usize,
-    end: usize, // exclusive
-}
-
-fn cbs_recursive(ratios: &[f64], offset: usize, segments: &mut Vec<Segment>) {
-    let n = ratios.len();
-    if n < 5 {
-        segments.push(Segment {
-            start: offset,
-            end: offset + n,
-        });
-        return;
-    }
-
-    // Find split point minimising within-segment variance
-    let mut best_split = None;
-    let mut best_score = f64::INFINITY;
-
-    for split in 2..(n - 2) {
-        let left = &ratios[..split];
-        let right = &ratios[split..];
-        let n_l = left.len() as f64;
-        let n_r = right.len() as f64;
-        let var_l: f64 = {
-            let m = mean(left);
-            left.iter().map(|&x| (x - m).powi(2)).sum::<f64>() / n_l
-        };
-        let var_r: f64 = {
-            let m = mean(right);
-            right.iter().map(|&x| (x - m).powi(2)).sum::<f64>() / n_r
-        };
-        let score = var_l * n_l + var_r * n_r;
-        if score < best_score {
-            best_score = score;
-            best_split = Some(split);
-        }
-    }
-
-    if let Some(split) = best_split {
-        let left = &ratios[..split];
-        let right = &ratios[split..];
-        let p = welch_t_pvalue(left, right);
-        if p < 0.05 {
-            cbs_recursive(left, offset, segments);
-            cbs_recursive(right, offset + split, segments);
-            return;
-        }
-    }
-
-    segments.push(Segment {
-        start: offset,
-        end: offset + n,
-    });
 }
 
 // ── log2_ratios ──────────────────────────────────────────────────────
@@ -222,27 +141,84 @@ fn builtin_log2_ratios(args: Vec<Value>) -> Result<Value> {
 
 // ── cbs_segment ──────────────────────────────────────────────────────
 
+/// Circular binary segmentation (Olshen et al. 2004). Bins without a ratio
+/// (nil or NaN) belong to the segment before them and count in neither its
+/// mean nor `n_bins`.
 fn builtin_cbs_segment(args: Vec<Value>) -> Result<Value> {
-    let ratios = require_f64_list(&args[0], "cbs_segment")?;
-
-    let mut raw_segments: Vec<Segment> = Vec::new();
-    cbs_recursive(&ratios, 0, &mut raw_segments);
-    raw_segments.sort_by_key(|s| s.start);
-
-    // Merge adjacent segments whose means differ by < 0.1
-    let mut merged: Vec<(usize, usize, f64)> = Vec::new(); // (start, end, mean)
-    for seg in &raw_segments {
-        let seg_mean = mean(&ratios[seg.start..seg.end]);
-        if let Some(last) = merged.last_mut() {
-            if (last.2 - seg_mean).abs() < 0.1 {
-                last.1 = seg.end;
-                let slice = &ratios[last.0..last.1];
-                last.2 = mean(slice);
-                continue;
+    let wrong = |message: String| BioLangError::type_error(message, None);
+    let Value::List(items) = &args[0] else {
+        return Err(wrong("cbs_segment() requires List".into()));
+    };
+    let mut options = CbsOptions::default();
+    match args.get(1) {
+        None | Some(Value::Nil) => {}
+        Some(Value::Record(given) | Value::Map(given)) => {
+            for (name, value) in given.iter() {
+                let whole = || value.as_whole().filter(|n| *n >= 0);
+                match name.as_str() {
+                    "alpha" => {
+                        options.alpha = value
+                            .as_float()
+                            .filter(|alpha| *alpha > 0.0 && *alpha < 1.0)
+                            .ok_or_else(|| {
+                                wrong(format!(
+                                    "cbs_segment() alpha must be between 0 and 1, got {value}"
+                                ))
+                            })?
+                    }
+                    "min_width" => {
+                        options.min_width =
+                            whole().filter(|n| *n >= 1).ok_or_else(|| {
+                                wrong(format!(
+                                    "cbs_segment() min_width must be 1 or more, got {value}"
+                                ))
+                            })? as usize
+                    }
+                    "seed" => {
+                        options.seed = whole().ok_or_else(|| {
+                            wrong(format!(
+                                "cbs_segment() seed must be a whole number, got {value}"
+                            ))
+                        })? as u64
+                    }
+                    other => {
+                        return Err(wrong(format!(
+                            "cbs_segment(): unknown option '{other}'; the options are alpha, min_width, seed"
+                        )))
+                    }
+                }
             }
         }
-        merged.push((seg.start, seg.end, seg_mean));
+        Some(other) => {
+            return Err(wrong(format!(
+                "cbs_segment(): options must be a Record, got {}",
+                other.type_of()
+            )))
+        }
     }
+    let mut ratios = Vec::with_capacity(items.len());
+    let mut bins = Vec::with_capacity(items.len());
+    for (i, item) in items.iter().enumerate() {
+        match item {
+            Value::Nil => continue,
+            Value::Float(ratio) if ratio.is_nan() => continue,
+            Value::Float(ratio) if ratio.is_finite() => ratios.push(*ratio),
+            Value::Int(ratio) => ratios.push(*ratio as f64),
+            other => {
+                return Err(wrong(format!(
+                    "cbs_segment(): bin {} has no finite ratio: {other}",
+                    i + 1
+                )))
+            }
+        }
+        bins.push(i);
+    }
+    let segments = if ratios.is_empty() {
+        Vec::new()
+    } else {
+        cbs::segment(&ratios, &options, &Run::new(&crate::interrupt::stopper()))
+            .map_err(|message| BioLangError::runtime(ErrorKind::TypeError, message, None))?
+    };
 
     let col_names = vec![
         "start".to_string(),
@@ -250,14 +226,19 @@ fn builtin_cbs_segment(args: Vec<Value>) -> Result<Value> {
         "mean_ratio".to_string(),
         "n_bins".to_string(),
     ];
-    let rows: Vec<Vec<Value>> = merged
+    // The first bin of the profile and the last belong to a segment as well.
+    let bin = |i: usize| match i {
+        0 => 0,
+        _ => bins.get(i).copied().unwrap_or(items.len()) as i64,
+    };
+    let rows: Vec<Vec<Value>> = segments
         .into_iter()
-        .map(|(s, e, m)| {
+        .map(|(from, to)| {
             vec![
-                Value::Int(s as i64),
-                Value::Int(e as i64),
-                Value::Float(m),
-                Value::Int((e - s) as i64),
+                Value::Int(bin(from)),
+                Value::Int(bin(to)),
+                Value::Float(mean(&ratios[from..to])),
+                Value::Int((to - from) as i64),
             ]
         })
         .collect();
@@ -344,8 +325,10 @@ fn builtin_allele_specific_cn(args: Vec<Value>) -> Result<Value> {
         .map(|(&b, &r)| {
             let total_cn = ((2.0 * 2f64.powf(r)).round() as i64).clamp(0, 8);
             let minor_allele_frac = b.min(1.0 - b);
+            // At most half the copies: rounding 3 x 0.5 up gave minor 2 and
+            // major 1, and the major allele is by definition the larger.
             let minor_cn =
-                ((total_cn as f64 * minor_allele_frac).round() as i64).clamp(0, total_cn);
+                ((total_cn as f64 * minor_allele_frac).round() as i64).clamp(0, total_cn / 2);
             let major_cn = total_cn - minor_cn;
             vec![
                 Value::Int(total_cn),

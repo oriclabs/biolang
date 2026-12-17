@@ -93,6 +93,27 @@ extern "C" {
     #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "readChunk")]
     fn js_read_chunk(path: &str, offset: f64, length: u32) -> Result<JsValue, JsValue>;
 
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "createFile")]
+    fn js_create_file(path: &str) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "writeFile")]
+    fn js_write_file(number: u32, bytes: &[u8]) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "closeFile")]
+    fn js_close_file(number: u32, keep: bool) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "request")]
+    fn js_request(request: &str) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "wait")]
+    fn js_wait(milliseconds: f64) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(catch, js_namespace = ["window", "__blFetch"], js_name = "variable")]
+    fn js_variable(name: &str) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(js_namespace = ["performance"], js_name = "now")]
+    fn js_now() -> f64;
+
     #[wasm_bindgen(catch, js_namespace = ["window", "__blCallbacks"], js_name = "call")]
     fn js_host_callback(name: &str, args: &JsValue) -> Result<JsValue, JsValue>;
 }
@@ -173,6 +194,121 @@ fn js_read_chunk_closure(
     Err(format!(
         "could not read '{path}': the page returned something other than bytes"
     ))
+}
+
+/// The files of the JavaScript program around the module, for the readers and
+/// writers that open files themselves (`bl_core::disk`). Reading goes through
+/// the files handed over and `__blFetch.readChunk`, as above. Writing needs
+/// `createFile`, `writeFile` and `closeFile`, which only a host that allows it
+/// has; each gives a string starting "ERROR:" when it fails.
+#[cfg(target_arch = "wasm32")]
+struct PageFiles;
+
+#[cfg(target_arch = "wasm32")]
+impl bl_core::disk::host::Host for PageFiles {
+    fn read(
+        &self,
+        path: &str,
+        offset: u64,
+        length: usize,
+    ) -> std::result::Result<Option<Vec<u8>>, String> {
+        bl_runtime::browser_files::read_piece_of(path, offset, length)
+    }
+
+    fn create(&self, path: &str) -> std::result::Result<u32, String> {
+        let answer = js_create_file(path)
+            .map_err(|_| "files cannot be written from this page".to_string())?;
+        match refusal(&answer) {
+            Some(reason) => Err(reason),
+            None => answer
+                .as_f64()
+                .map(|number| number as u32)
+                .ok_or_else(|| "the page did not say which file to write to".to_string()),
+        }
+    }
+
+    fn write(&self, number: u32, bytes: &[u8]) -> std::result::Result<(), String> {
+        done(js_write_file(number, bytes))
+    }
+
+    fn close(&self, number: u32, keep: bool) -> std::result::Result<(), String> {
+        done(js_close_file(number, keep))
+    }
+}
+
+/// The database functions send their requests through `__blFetch.request`,
+/// which takes and gives JSON. A host without it can still answer those that
+/// only read an address, with `__blFetch.sync`.
+#[cfg(all(target_arch = "wasm32", feature = "apis"))]
+struct PageRequests;
+
+#[cfg(all(target_arch = "wasm32", feature = "apis"))]
+impl bl_apis::around::Host for PageRequests {
+    fn send(
+        &self,
+        request: &bl_apis::around::Request,
+    ) -> std::result::Result<bl_apis::around::Answer, String> {
+        #[derive(serde::Deserialize)]
+        struct Reply {
+            status: u16,
+            headers: std::collections::HashMap<String, String>,
+            body: String,
+        }
+        let asked = serde_json::json!({
+            "method": request.method,
+            "url": request.url,
+            "headers": request.headers,
+            "body": request.body,
+            "seconds": request.timeout_secs,
+        });
+        let Ok(answer) = js_request(&asked.to_string()) else {
+            if request.body.is_some() {
+                return Err("this page cannot send data".to_string());
+            }
+            return js_fetch_closure(request.url).map(|body| bl_apis::around::Answer {
+                status: 200,
+                body,
+                ..Default::default()
+            });
+        };
+        let text = answer
+            .as_string()
+            .ok_or_else(|| "the page gave no answer".to_string())?;
+        if let Some(reason) = text.strip_prefix("ERROR:") {
+            return Err(reason.to_string());
+        }
+        let reply: Reply = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+        Ok(bl_apis::around::Answer {
+            status: reply.status,
+            headers: reply.headers,
+            body: reply.body,
+        })
+    }
+
+    fn now(&self) -> f64 {
+        js_now()
+    }
+
+    fn wait(&self, milliseconds: f64) {
+        let _ = js_wait(milliseconds);
+    }
+
+    fn variable(&self, name: &str) -> Option<String> {
+        js_variable(name).ok()?.as_string()
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn refusal(answer: &JsValue) -> Option<String> {
+    let text = answer.as_string()?;
+    Some(text.strip_prefix("ERROR:").unwrap_or(&text).to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn done(answer: Result<JsValue, JsValue>) -> std::result::Result<(), String> {
+    let answer =
+        answer.map_err(|error| javascript_error_text(&error, || "the page failed".to_string()))?;
+    refusal(&answer).map_or(Ok(()), Err)
 }
 
 fn install_host_callback_hooks() {
@@ -296,6 +432,10 @@ pub fn init() {
     console_error_panic_hook::set_once();
 
     // Install fetch hooks for CSV and bio I/O (FASTA, FASTQ, VCF, BED, GFF)
+    #[cfg(target_arch = "wasm32")]
+    bl_core::disk::host::set_host(Some(std::rc::Rc::new(PageFiles)));
+    #[cfg(all(target_arch = "wasm32", feature = "apis"))]
+    bl_apis::around::set_host(Some(std::rc::Rc::new(PageRequests)));
     install_fetch_hooks();
     install_host_callback_hooks();
     bl_runtime::browser_files::set_bytes_hook(Some(Arc::new(js_fetch_bytes_closure)));
@@ -446,6 +586,20 @@ fn execute_value_in(
     })();
     put_interpreter(cell, interpreter);
     result
+}
+
+/// What a record, map or table has under a name that need not be one that
+/// BioLang code can write after a dot, such as the gene HLA-A.
+fn named_part(value: &Value, name: &str) -> Option<Value> {
+    match value {
+        Value::Record(map) | Value::Map(map) => map.get(name).cloned(),
+        Value::Table(table) => {
+            let column = table.col_index(name)?;
+            let cells = table.rows.iter().map(|row| row[column].clone());
+            Some(Value::List(cells.collect::<Vec<_>>().into()))
+        }
+        _ => None,
+    }
 }
 
 fn field_value_in(
@@ -981,7 +1135,6 @@ impl WasmSession {
         optional: bool,
         maximum_inline_bytes: usize,
     ) -> Result<JsValue, JsValue> {
-        validate_host_identifier(field)?;
         let handles = self.handles.borrow();
         let converted = marshalling::js_to_value(value, &|session, id, generation| {
             if session != self.session_id || generation != self.generation.get() {
@@ -990,6 +1143,10 @@ impl WasmSession {
             handles.get(&id).cloned()
         })?;
         drop(handles);
+        if let Some(found) = named_part(&converted, field) {
+            return self.marshal_or_store(found, maximum_inline_bytes);
+        }
+        validate_host_identifier(field)?;
         let mut interpreter = take_interpreter(&self.interpreter);
         let result = field_value_in(&mut interpreter, converted, field, optional)
             .map_err(|error| js_error(&error));

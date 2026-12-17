@@ -1,0 +1,5 @@
+﻿task,language,time_sec,loc
+3_kmer_count,biolang,15.465,7
+3_kmer_count,python,26.052,15
+10_chr22_kmers,biolang,21.917,7
+10_chr22_kmers,python,38.536,16

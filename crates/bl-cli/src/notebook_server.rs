@@ -520,7 +520,8 @@ fn handle_notebook(mut request: Request, state: &Arc<ServerState>) {
                 }
                 _ => {}
             }
-            if let Err(error) = std::fs::write(&state.notebook_path, update.source.as_bytes()) {
+            if let Err(error) = bl_core::disk::write(&state.notebook_path, update.source.as_bytes())
+            {
                 return api_error(request, 500, "save_failed", error.to_string());
             }
             document.source = update.source;

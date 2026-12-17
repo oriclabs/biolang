@@ -1,9 +1,5 @@
-#[path = "../src/crispr.rs"]
-mod crispr;
-#[path = "../src/immune.rs"]
-mod immune;
-
 use bl_core::value::{Table, Value};
+use bl_runtime::{crispr, immune};
 
 // ── crispr tests ──────────────────────────────────────────────────────
 

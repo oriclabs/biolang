@@ -539,7 +539,8 @@ fn builtin_col_means(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_pca(args: Vec<Value>) -> Result<Value> {
     let m = require_matrix(&args[0], "pca")?;
-    let n_components = if let Some(value) = args.get(1) {
+    let (count, sign) = crate::stats::pca_count_and_sign(&args)?;
+    let n_components = if let Some(value) = count {
         require_int(value, "pca")? as usize
     } else {
         50_usize.min(m.nrow).min(m.ncol)
@@ -551,30 +552,12 @@ fn builtin_pca(args: Vec<Value>) -> Result<Value> {
         rows.push(m.row(i));
     }
 
-    let res = bl_core::bio_core::stats_ops::principal_component_analysis(&rows, n_components)
+    let mut res = bl_core::bio_core::stats_ops::principal_component_analysis(&rows, n_components)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
+    bl_core::bio_core::stats_ops::orient_components(&mut res, sign);
 
-    let mut result = RecordMap::new();
-    result.insert(
-        "explained_variance".to_string(),
-        Value::List(
-            res.explained_variance
-                .into_iter()
-                .map(Value::Float)
-                .collect::<Vec<_>>()
-                .into(),
-        ),
-    );
-    result.insert(
-        "explained_variance_ratio".to_string(),
-        Value::List(
-            res.explained_variance_ratio
-                .into_iter()
-                .map(Value::Float)
-                .collect::<Vec<_>>()
-                .into(),
-        ),
-    );
+    // The same fields as for a table, and two of them as matrices.
+    let mut result = crate::stats::pca_fields(&res);
 
     // components as Matrix
     if !res.components.is_empty() {
@@ -610,8 +593,11 @@ fn builtin_cor_matrix(args: Vec<Value>) -> Result<Value> {
                 bl_core::bio_core::stats_ops::pearson_correlation(&cols[i], &cols[j]);
         }
     }
-    let result = Matrix::new(data, ncol, ncol)
+    let mut result = Matrix::new(data, ncol, ncol)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
+    // A row and a column for each column of the input, under its name.
+    result.row_names = m.col_names.clone();
+    result.col_names = m.col_names.clone();
     Ok(Value::Matrix(result.into()))
 }
 
@@ -634,8 +620,11 @@ fn builtin_cov_matrix(args: Vec<Value>) -> Result<Value> {
             data[i * ncol + j] = cov;
         }
     }
-    let result = Matrix::new(data, ncol, ncol)
+    let mut result = Matrix::new(data, ncol, ncol)
         .map_err(|e| BioLangError::runtime(ErrorKind::TypeError, e, None))?;
+    // A row and a column for each column of the input, under its name.
+    result.row_names = m.col_names.clone();
+    result.col_names = m.col_names.clone();
     Ok(Value::Matrix(result.into()))
 }
 

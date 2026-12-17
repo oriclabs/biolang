@@ -3,7 +3,7 @@ use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::value::RecordMap;
 use bl_core::value::{BioSequence, StreamFailure, StreamValue, Table, Value};
 
-use std::fs::File;
+use bl_core::disk::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -43,14 +43,14 @@ pub(crate) fn resolve_data_path(path: &str) -> String {
         return path.to_string();
     }
     // If file exists in CWD, use it (backwards compatible default)
-    if p.exists() {
+    if disk::exists(p) {
         return path.to_string();
     }
     // Check BIOLANG_DATA_DIR
     if let Ok(data_dir) = std::env::var("BIOLANG_DATA_DIR") {
         if !data_dir.is_empty() {
             let resolved = PathBuf::from(&data_dir).join(path);
-            if resolved.exists() {
+            if disk::exists(&resolved) {
                 return resolved.to_string_lossy().to_string();
             }
         }
@@ -83,11 +83,15 @@ fn resolve_write_path(path: &str) -> String {
 
 /// Read a FASTA file, returning a Stream of records.
 /// Each record is a Record { id: Str, description: Str, seq: DNA(...), length: Int }.
-/// Supports .gz compressed files.
+/// Supports .gz compressed files. FASTA text, such as `ncbi_sequence()` gives,
+/// is read itself.
 pub fn read_fasta(path: &str) -> Result<Value> {
+    if is_fasta_text(path) {
+        return read_fasta_from_text(path.trim_start(), "text");
+    }
     let path = resolve_data_path(path);
     let path_obj = Path::new(&path);
-    if !path_obj.exists() {
+    if !disk::exists(path_obj) {
         // Try fetch hook (WASM local file registry)
         if let Some(Ok(text)) = try_bio_fetch(&path) {
             if !text.starts_with("ERROR:") {
@@ -121,7 +125,13 @@ pub fn read_fasta(path: &str) -> Result<Value> {
     }
 }
 
-/// Parse FASTA from an in-memory string (used by WASM fetch hook).
+/// Whether a string is FASTA text rather than a path: a header and a line after it.
+pub fn is_fasta_text(text: &str) -> bool {
+    let text = text.trim_start();
+    text.starts_with('>') && text.contains('\n')
+}
+
+/// Parse FASTA from an in-memory string.
 fn read_fasta_from_text(text: &str, path: &str) -> Result<Value> {
     let cursor = std::io::Cursor::new(text.as_bytes().to_vec());
     let reader = noodles_fasta::io::Reader::new(BufReader::new(cursor));
@@ -266,7 +276,7 @@ pub fn read_fasta_table(path: &str) -> Result<Value> {
 pub fn read_fastq(path: &str) -> Result<Value> {
     let path = resolve_data_path(path);
     let path_obj = Path::new(&path);
-    if !path_obj.exists() {
+    if !disk::exists(path_obj) {
         // Try fetch hook (WASM local file registry)
         if let Some(Ok(text)) = try_bio_fetch(&path) {
             if !text.starts_with("ERROR:") {
@@ -819,6 +829,12 @@ pub fn read_gff(path: &str) -> Result<Value> {
     gff_table(open_lines(path, "read_gff", "gff")?)
 }
 
+/// Read a GTF file as records whose attributes are records too.
+pub fn read_gtf(path: &str) -> Result<Value> {
+    let records = open_lines(path, "read_gtf", "gff")?.all(bl_core::bio_rows::gtf_record)?;
+    Ok(Value::List(records.into()))
+}
+
 /// The rows of GFF lines, as [`bed_table`] for BED.
 pub(crate) fn gff_table(lines: LineReader) -> Result<Value> {
     let columns = GFF_COLUMNS.iter().map(|c| c.to_string()).collect();
@@ -854,7 +870,7 @@ pub(crate) fn open_lines(path: &str, func: &str, format: &str) -> Result<LineRea
 fn read_file_content(path: &str, func: &str) -> Result<String> {
     let path = resolve_data_path(path);
     let path_obj = Path::new(&path);
-    if !path_obj.exists() {
+    if !disk::exists(path_obj) {
         // Try fetch hook (WASM local file registry)
         if let Some(Ok(text)) = try_bio_fetch(&path) {
             if !text.starts_with("ERROR:") {
@@ -869,7 +885,7 @@ fn read_file_content(path: &str, func: &str) -> Result<String> {
     }
     bl_core::memory::ensure_file(&path, &format!("{func}()"))?;
     check_format_mismatch(&path, func)?;
-    std::fs::read_to_string(&path).map_err(|e| {
+    bl_core::disk::read_to_string(&path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("{func}(): cannot read file '{path}': {e}"),
@@ -890,7 +906,7 @@ fn parse_int_field(s: &str) -> Value {
 /// Returns Record { valid, format, errors, lines_checked }.
 pub fn validate_file(path: &str) -> Result<Value> {
     let path_obj = Path::new(path);
-    if !path_obj.exists() {
+    if !disk::exists(path_obj) {
         return Err(BioLangError::runtime(
             ErrorKind::IOError,
             format!("file not found: {path}"),
@@ -1516,7 +1532,7 @@ fn warn_without_end_marker(path: &str) {
 pub fn read_bam(path: &str) -> Result<Value> {
     let path = resolve_data_path(path);
     let path_obj = Path::new(&path);
-    if !path_obj.exists() {
+    if !disk::exists(path_obj) {
         return Err(BioLangError::runtime(
             ErrorKind::IOError,
             format!("file not found: {path}"),
@@ -1563,6 +1579,86 @@ pub fn read_bam(path: &str) -> Result<Value> {
     }
 
     Ok(Value::Table(Table::new(columns, rows)))
+}
+
+/// What a pass over the reads of a BAM needs of one, without its letters.
+pub struct PlacedRead<'a> {
+    pub name: &'a [u8],
+    pub flags: u16,
+    /// 255 where the aligner gave none.
+    pub mapq: u8,
+    pub chrom: &'a str,
+    /// Counted from 0.
+    pub start: usize,
+    pub cigar: &'a [(char, usize)],
+}
+
+/// Hands every mapped read of a BAM to `each`, one at a time, so a file of any
+/// size takes the memory of one read. Returns the names of its references.
+pub fn each_placed_read(
+    path: &str,
+    func: &str,
+    mut each: impl FnMut(&PlacedRead<'_>),
+) -> Result<Vec<String>> {
+    use noodles_sam::alignment::record::cigar::op::Kind;
+
+    let path = resolve_data_path(path);
+    if !disk::exists(Path::new(&path)) {
+        return Err(BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("file not found: {path}"),
+            None,
+        ));
+    }
+    check_format_mismatch(&path, "bam")?;
+    warn_without_end_marker(&path);
+    let failed = |e: std::io::Error| bam_error(func, &e);
+    let mut reader = noodles_bam::io::Reader::new(block_file(open_file(&path)?));
+    let header = reader.read_header().map_err(failed)?;
+    let chroms: Vec<String> = header
+        .reference_sequences()
+        .iter()
+        .map(|(name, _)| name.to_string())
+        .collect();
+    let mut record = noodles_bam::Record::default();
+    let mut cigar = Vec::new();
+    while reader.read_record(&mut record).map_err(failed)? != 0 {
+        let reference = record.reference_sequence_id().transpose().map_err(failed)?;
+        let start = record.alignment_start().transpose().map_err(failed)?;
+        let (Some(reference), Some(start)) = (reference, start) else {
+            continue;
+        };
+        let Some(chrom) = chroms.get(reference) else {
+            continue;
+        };
+        cigar.clear();
+        for op in record.cigar().iter() {
+            let op = op.map_err(failed)?;
+            let kind = match op.kind() {
+                Kind::Match => 'M',
+                Kind::Insertion => 'I',
+                Kind::Deletion => 'D',
+                Kind::Skip => 'N',
+                Kind::SoftClip => 'S',
+                Kind::HardClip => 'H',
+                Kind::Pad => 'P',
+                Kind::SequenceMatch => '=',
+                Kind::SequenceMismatch => 'X',
+            };
+            cigar.push((kind, op.len()));
+        }
+        each(&PlacedRead {
+            name: record.name().map_or(&b""[..], |name| name.as_ref()),
+            flags: record.flags().bits(),
+            mapq: record
+                .mapping_quality()
+                .map_or(255, |quality| quality.get()),
+            chrom,
+            start: usize::from(start) - 1,
+            cigar: &cigar,
+        });
+    }
+    Ok(chroms)
 }
 
 // ── MAF reader ──────────────────────────────────────────────────
@@ -1825,7 +1921,7 @@ unsafe impl Send for BamIter {}
 
 pub fn read_bam_stream(path: &str) -> Result<Value> {
     let path_obj = Path::new(path);
-    if !path_obj.exists() {
+    if !disk::exists(path_obj) {
         return Err(BioLangError::runtime(
             ErrorKind::IOError,
             format!("file not found: {path}"),
@@ -1883,7 +1979,7 @@ pub fn read_bedgraph_stream(path: &str) -> Result<Value> {
 
 fn check_file_exists(path: &str) -> Result<String> {
     let path = resolve_data_path(path);
-    if !Path::new(&path).exists() {
+    if !disk::exists(&path) {
         return Err(BioLangError::runtime(
             ErrorKind::IOError,
             format!("file not found: {path}"),

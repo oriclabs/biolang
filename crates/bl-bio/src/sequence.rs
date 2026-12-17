@@ -39,6 +39,7 @@ pub fn bio_builtin_list() -> Vec<(&'static str, Arity)> {
         ("read_vcf", Arity::Range(1, 2)),
         ("read_bed", Arity::Range(1, 2)),
         ("read_gff", Arity::Range(1, 2)),
+        ("read_gtf", Arity::Exact(1)),
         ("read_sam", Arity::Range(1, 2)),
         ("read_bam", Arity::Range(1, 2)),
         ("read_cram", Arity::Range(1, 2)),
@@ -355,6 +356,7 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 crate::io::read_gff_stream(&path)
             }
         }
+        "read_gtf" => crate::io::read_gtf(&require_str(&args[0], "read_gtf")?),
         "read_gff" => {
             let path = require_str(&args[0], "read_gff")?;
             match region_arg(&args, "read_gff")? {
@@ -689,7 +691,7 @@ fn suggest_bio_builtin(name: &str) -> Option<String> {
 
 /// Open a FASTQ file (plain or gzipped) and return a boxed BufRead.
 fn open_fastq_reader(path: &str) -> Result<Box<dyn std::io::BufRead>> {
-    let file = std::fs::File::open(path).map_err(|e| {
+    let file = bl_core::disk::File::open(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("cannot open '{path}': {e}"),
@@ -1786,17 +1788,7 @@ fn parse_gff_attr_str(attr: &str) -> RecordMap {
     let is_gtf = attr.contains("\" ") || attr.contains("\";");
     if is_gtf {
         // GTF: gene_id "ENSG..."; gene_name "TP53";
-        for field in attr.split(';') {
-            let field = field.trim();
-            if field.is_empty() {
-                continue;
-            }
-            if let Some((k, v)) = field.split_once(char::is_whitespace) {
-                let k = k.trim();
-                let v = v.trim().trim_matches('"');
-                result.insert(k.to_string(), Value::Str(v.to_string()));
-            }
-        }
+        result = bl_core::bio_rows::gtf_attributes(attr);
     } else {
         // GFF3: ID=gene1;Name=TP53;Dbxref=GeneID:1234,HGNC:5678
         for field in attr.split(';') {
@@ -2672,7 +2664,8 @@ fn builtin_cpm(args: Vec<Value>) -> Result<Value> {
 fn builtin_codon_usage(args: Vec<Value>) -> Result<Value> {
     let data = get_seq_data(&args[0], "codon_usage")?;
     let seq = data.to_uppercase();
-    let mut counts: HashMap<String, i64> = HashMap::new();
+    // Sorted by codon, so the record's key order is the same every run.
+    let mut counts: std::collections::BTreeMap<String, i64> = std::collections::BTreeMap::new();
 
     let bases = seq.as_bytes();
     let n_codons = bases.len() / 3;
@@ -2833,7 +2826,7 @@ fn open_bam_reader(
     noodles_sam::Header,
     noodles_bam::io::Reader<noodles_bgzf::io::Reader<crate::bgzf_blocks::BlockFile>>,
 )> {
-    let file = std::fs::File::open(path).map_err(|e| {
+    let file = bl_core::disk::File::open(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("cannot open '{path}': {e}"),
@@ -3231,39 +3224,59 @@ fn builtin_coverage_hist(args: Vec<Value>) -> Result<Value> {
     )))
 }
 
-/// gc_bias(bam_path) -> Table
-/// Compute GC content vs coverage bias from a BAM file.
+/// The GC percentage bin (0-100) of a mapped primary read, or None for a
+/// read gc_bias leaves out: unmapped, secondary, supplementary, no bases or
+/// nothing but Ns.
+fn gc_bias_bin(flags: u16, seq: &[u8]) -> Option<usize> {
+    if flags & (0x4 | 0x100 | 0x800) != 0 || seq.is_empty() || seq == b"*" {
+        return None;
+    }
+    let counts = bio_core::seq_ops::gc_counts(seq);
+    if counts.1 == 0 {
+        return None;
+    }
+    let gc_pct = (bio_core::seq_ops::gc_fraction(counts) * 100.0).round() as usize;
+    Some(gc_pct.min(100))
+}
+
+/// gc_bias(path) -> Table
+/// Compute GC content vs coverage bias from a BAM, SAM or CRAM file.
 /// Groups reads into GC% bins (0-100) and reports normalized coverage.
+/// The format comes from the name, as read_sam and read_cram take it: a
+/// `.sam` (or `.sam.gz`) file is read as SAM text, a `.cram` as CRAM (whose
+/// reads must not need a reference to decode), anything else as BAM.
 fn builtin_gc_bias(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "gc_bias")?;
-    let (header, mut reader) = open_bam_reader(&path)?;
+    let lower = path.to_ascii_lowercase();
 
     let mut bin_counts = vec![0i64; 101];
     let mut total_reads: i64 = 0;
-
-    let mut record = noodles_sam::alignment::RecordBuf::default();
-    while read_next_bam(&mut reader, &header, &mut record)? {
-        let flags = record.flags();
-        if flags.is_unmapped() || flags.is_secondary() || flags.is_supplementary() {
-            continue;
+    let mut count = |bin: Option<usize>| {
+        if let Some(bin) = bin {
+            bin_counts[bin] += 1;
+            total_reads += 1;
         }
+    };
 
-        // RecordBuf sequence is a Vec<u8> of ASCII bases
-        let seq = record.sequence().as_ref();
-        let len = seq.len();
-        if len == 0 {
-            continue;
+    if lower.ends_with(".sam") || lower.ends_with(".sam.gz") {
+        let bins = crate::io::open_lines(&path, "gc_bias", "sam")?.all(|line| {
+            Ok(bl_core::bio_rows::sam_read(line)?
+                .map(|read| gc_bias_bin(read.flag, read.seq.as_bytes())))
+        })?;
+        bins.into_iter().for_each(&mut count);
+    } else if lower.ends_with(".cram") {
+        crate::cram::each_read(&path, "gc_bias", |read| {
+            count(gc_bias_bin(read.flags().bits(), read.sequence().as_ref()))
+        })?;
+    } else {
+        let (header, mut reader) = open_bam_reader(&path)?;
+        let mut record = noodles_sam::alignment::RecordBuf::default();
+        while read_next_bam(&mut reader, &header, &mut record)? {
+            count(gc_bias_bin(
+                record.flags().bits(),
+                record.sequence().as_ref(),
+            ));
         }
-
-        // A read of nothing but Ns has no GC to place in a bin.
-        let counts = bio_core::seq_ops::gc_counts(seq);
-        if counts.1 == 0 {
-            continue;
-        }
-        let gc_pct = (bio_core::seq_ops::gc_fraction(counts) * 100.0).round() as usize;
-        let gc_pct = gc_pct.min(100);
-        bin_counts[gc_pct] += 1;
-        total_reads += 1;
     }
 
     let expected = if total_reads > 0 {

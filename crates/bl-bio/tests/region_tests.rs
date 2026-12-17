@@ -51,10 +51,10 @@ fn message(result: bl_core::error::Result<Value>) -> String {
 
 /// 4000 reads of 50 bases, three bases apart on chr1 then chr2: enough to
 /// span many compressed blocks, so a query has something to skip.
+/// The header says the reads are sorted, also when they are not.
 fn write_bam(path: &std::path::Path, sorted: bool) {
-    let order = if sorted { "coordinate" } else { "unsorted" };
     let header: sam::Header =
-        format!("@HD\tVN:1.6\tSO:{order}\n@SQ\tSN:chr1\tLN:20000\n@SQ\tSN:chr2\tLN:20000\n")
+        "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr1\tLN:20000\n@SQ\tSN:chr2\tLN:20000\n"
             .parse()
             .unwrap();
     let mut writer = noodles_bam::io::Writer::new(std::fs::File::create(path).unwrap());
@@ -67,6 +67,7 @@ fn write_bam(path: &std::path::Path, sorted: bool) {
     .collect();
     for reference in 0..2usize {
         for i in 0..2000usize {
+            let i = if sorted { i } else { 1999 - i };
             let record = sam::alignment::RecordBuf::builder()
                 .set_name(format!("r{reference}_{i}"))
                 .set_flags(sam::alignment::record::Flags::empty())

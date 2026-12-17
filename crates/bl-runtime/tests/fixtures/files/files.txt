@@ -1,0 +1,15 @@
+a.vcf tests/data/test.vcf
+a.fa tests/data/test.fa
+a.fq tests/data/test.fq
+a.sam tests/data/test.sam
+a.maf tests/data/test.maf
+a.bedgraph tests/data/test.bedgraph
+track.bw tests/data/bigwig/track.bw
+sets.gmt crates/bl-runtime/tests/fixtures/gsea/sets.gmt
+reads.bam crates/bl-runtime/tests/fixtures/browser_reads.bam
+ref.fa crates/bl-bio/tests/fixtures/cram/ref.fa
+embedded.cram crates/bl-bio/tests/fixtures/cram/embedded.cram
+v30.cram crates/bl-bio/tests/fixtures/cram/v30.cram
+v31.cram crates/bl-bio/tests/fixtures/cram/v31.cram
+sorted.bam crates/bl-runtime/tests/fixtures/files/sorted.bam
+v30.cram.crai crates/bl-bio/tests/fixtures/cram/v30.cram.crai

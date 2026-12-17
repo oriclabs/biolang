@@ -14,7 +14,7 @@ version = "0.1.0"
 track = "algorithmic-heights"
 description = "The Algorithmic Heights track: sorting, heaps, graph search and shortest paths, written in BioLang rather than called from a builtin."
 list_url = "https://rosalind.info/problems/list-view/?location=algorithmic-heights"
-requires = ">=0.4"
+requires = ">=1.0"
 
 license = "MIT"
 # Rosalind asks that solutions not be posted outside their site, so the

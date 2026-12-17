@@ -104,6 +104,18 @@ expect_kind(bl_eval("undefined_thing"), "NameError")
 printed <- capture.output(ignored <- bl_eval('println("hello")'))
 stopifnot(identical(printed, "hello"))
 
+# bl_help() says what a builtin does, or finds those about a word.
+printed <- capture.output(entry <- bl_help("align"))
+stopifnot(
+  startsWith(printed[1], "align(seq1, seq2"),
+  any(grepl("Example", printed)),
+  identical(entry$name, "align")
+)
+invisible(capture.output(found <- bl_help("Phred")))
+stopifnot("mean_phred" %in% found)
+stopifnot(inherits(try(bl_help("no_such_thing"), silent = TRUE), "try-error"))
+stopifnot(all(bl_builtins() %in% .subset2(biolang:::.bl_help_table(), "name")))
+
 # Warnings are R warnings.
 warned <- character()
 invisible(withCallingHandlers(

@@ -17,6 +17,9 @@ pub mod bio_plots;
 pub mod bio_wasm;
 pub mod biostat;
 pub mod browser_files;
+/// The version of BioLang, for programs that keep or export its results.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub mod builtins;
 pub mod checker;
 pub mod chipseq;
@@ -101,7 +104,7 @@ pub mod viz;
 pub mod xport;
 
 // Native-only (require filesystem, network, or subprocess)
-#[cfg(feature = "native")]
+#[cfg(feature = "apis")]
 pub mod apis;
 
 pub mod capabilities;
@@ -116,9 +119,9 @@ pub mod anndata_zarr;
 pub mod blosc;
 #[cfg(feature = "native")]
 pub mod container;
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 pub mod enrich;
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 pub mod fs;
 #[cfg(feature = "native")]
 pub mod http;
@@ -143,6 +146,8 @@ pub mod references;
 pub mod sqlite;
 #[cfg(feature = "native")]
 pub mod transfer;
+#[cfg(feature = "files")]
+mod tumor;
 #[cfg(feature = "native")]
 pub mod workspace;
 

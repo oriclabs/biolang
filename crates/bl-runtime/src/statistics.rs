@@ -82,28 +82,6 @@ fn require_float(val: &Value, func: &str) -> Result<f64> {
     to_f64(val).ok_or_else(|| BioLangError::type_error(format!("{func}() requires a number"), None))
 }
 
-/// Inverse normal CDF via Beasley-Springer-Moro algorithm.
-fn probit(p: f64) -> f64 {
-    if p <= 0.0 {
-        return -8.0;
-    }
-    if p >= 1.0 {
-        return 8.0;
-    }
-    // rational approximation; splits at p = 0.5
-    let (sign, q) = if p < 0.5 { (-1.0, p) } else { (1.0, 1.0 - p) };
-    let r = (-2.0 * q.ln()).sqrt();
-    let c0 = 2.515517;
-    let c1 = 0.802853;
-    let c2 = 0.010328;
-    let d1 = 1.432788;
-    let d2 = 0.189269;
-    let d3 = 0.001308;
-    let num = c0 + c1 * r + c2 * r * r;
-    let den = 1.0 + d1 * r + d2 * r * r + d3 * r * r * r;
-    sign * (r - num / den)
-}
-
 /// LCG pseudo-random number generator (deterministic seed).
 fn lcg_next(state: u64) -> u64 {
     state.wrapping_mul(1664525).wrapping_add(1013904223) & 0xFFFF_FFFF
@@ -114,19 +92,6 @@ fn vec_mean(v: &[f64]) -> f64 {
         return 0.0;
     }
     v.iter().sum::<f64>() / v.len() as f64
-}
-
-fn vec_median(v: &mut Vec<f64>) -> f64 {
-    if v.is_empty() {
-        return 0.0;
-    }
-    v.sort_by(|a, b| a.order(b));
-    let n = v.len();
-    if n.is_multiple_of(2) {
-        (v[n / 2 - 1] + v[n / 2]) / 2.0
-    } else {
-        v[n / 2]
-    }
 }
 
 // ── bh_adjust(p_values) ───────────────────────────────────────────────
@@ -218,7 +183,7 @@ fn builtin_bootstrap_ci(args: Vec<Value>) -> Result<Value> {
         let mut sample = Vec::with_capacity(n);
         for _ in 0..n {
             state = lcg_next(state);
-            sample.push(vals[(state as usize) % n]);
+            sample.push(vals[(state % n as u64) as usize]);
         }
         boot_means.push(vec_mean(&sample));
     }
@@ -257,23 +222,9 @@ fn builtin_bootstrap_ci(args: Vec<Value>) -> Result<Value> {
 
 fn builtin_genomic_inflation(args: Vec<Value>) -> Result<Value> {
     let ps = require_float_list(&args[0], "genomic_inflation")?;
-    if ps.is_empty() {
-        return Ok(Value::Float(1.0));
-    }
-
-    // Convert p → chi2(1) via probit: z = Φ⁻¹(1-p), chi2 = z²
-    let mut chi2: Vec<f64> = ps
-        .iter()
-        .map(|&p| {
-            let z = probit(1.0 - p.clamp(1e-300, 1.0));
-            z * z
-        })
-        .collect();
-
-    let median_obs = vec_median(&mut chi2);
-    // Expected median of chi2(1) = 0.4549
-    let lambda = median_obs / 0.4549;
-    Ok(Value::Float(lambda.max(0.0)))
+    Ok(Value::Float(
+        bl_core::bio_core::stats_ops::genomic_inflation(&ps),
+    ))
 }
 
 // ── pearson_correlation(x, y) ─────────────────────────────────────────

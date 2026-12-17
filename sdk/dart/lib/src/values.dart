@@ -177,7 +177,7 @@ class Matrix {
   /// Throws an [ArgumentError] if [data] does not hold `nrow * ncol`
   /// values.
   Matrix(this.nrow, this.ncol, List<double> data,
-      {this.rowNames, this.colNames})
+      {this.rowNames, this.colNames, this.levels})
       : data = List.unmodifiable(data) {
     if (data.length != nrow * ncol) {
       throw ArgumentError('${data.length} values do not fill $nrow x $ncol');
@@ -199,6 +199,11 @@ class Matrix {
 
   /// The column names, or null when the columns have none.
   final List<String>? colNames;
+
+  /// Of a design from modelMatrix(), the categories of each factor, the
+  /// reference first; null for any other matrix. A contrast with `versus`
+  /// needs them. Two matrices that differ only here are equal.
+  final Map<String, List<String>>? levels;
 
   /// The value at [row] and [column], both counted from 0.
   double at(int row, int column) => data[row * ncol + column];
@@ -355,6 +360,8 @@ abstract final class Wire {
           [for (final x in m['data'] as List) (decode(x) as num).toDouble()],
           rowNames: (m['row_names'] as List?)?.cast<String>(),
           colNames: (m['col_names'] as List?)?.cast<String>(),
+          levels: (m['levels'] as Map?)?.map((factor, categories) => MapEntry(
+              factor as String, (categories as List).cast<String>())),
         );
       case r'$opaque':
         final o = (body as Map).cast<String, Object?>();
@@ -401,6 +408,11 @@ abstract final class Wire {
               'row_names': _checkTexts(value.rowNames!, 'a row name'),
             if (value.colNames != null)
               'col_names': _checkTexts(value.colNames!, 'a column name'),
+            if (value.levels != null)
+              'levels': {
+                for (final MapEntry(:key, :value) in value.levels!.entries)
+                  key: _checkTexts(value, 'a category')
+              },
           }
         },
       Opaque(handle: final int handle) => {r'$handle': handle},

@@ -575,3 +575,112 @@ fn the_reference_is_the_one_chosen_and_may_be_a_coded_value() {
     ));
     assert_eq!(coded.unwrap(), Value::Bool(true));
 }
+
+/// A factor with four levels tested as a whole, at DESeq2's dispersions.
+#[test]
+fn a_reduced_design_gives_the_likelihood_ratio_test_of_deseq2() {
+    let theirs = csv("few_lrt.csv");
+    let given: Vec<String> = theirs["dispersion"]
+        .iter()
+        .map(|d| format!("{d:?}"))
+        .collect();
+    let code = format!(
+        "let counts = read_csv(\"{0}/few_counts.csv\")\nlet samples = read_csv(\"{0}/few_samples.csv\")\nlet fit = nb_fit(counts, model_matrix(samples, \"~ cell + dex\", {{rows: \"sample\"}}), {{dispersions: [{1}]}})\nnb_test(fit, {{reduced: model_matrix(samples, \"~ dex\", {{rows: \"sample\"}})}}, {{alpha: 0.05, cooks: false, filter: false}})",
+        folder(),
+        given.join(", ")
+    );
+    let found = run(&code).unwrap();
+    assert_eq!(field(&found, "df").to_string(), "3");
+    let results = field(&found, "results");
+    for (name, close) in [("stat", 1e-4), ("pvalue", 1e-4), ("padj", 1e-4)] {
+        for (g, (ours, theirs)) in column(&results, name).iter().zip(&theirs[name]).enumerate() {
+            assert!(
+                (ours - theirs).abs() < close * theirs.abs().max(1.0),
+                "{name} of gene {g}: {ours}, DESeq2 {theirs}"
+            );
+        }
+    }
+    let found = |padj: &[f64]| padj.iter().map(|p| *p < 0.05).collect::<Vec<_>>();
+    assert_eq!(found(&column(&results, "padj")), found(&theirs["padj"]));
+}
+
+#[test]
+fn a_reduced_design_must_be_part_of_the_design() {
+    let start = "let samples = table({s: [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\"], g: [\"x\", \"x\", \"x\", \"y\", \"y\", \"y\"], h: [1, 2, 4, 1, 2, 4]})\nlet counts = table({gene: [\"g1\", \"g2\", \"none\"], a: [10, 200, 0], b: [12, 180, 0], c: [30, 210, 0], d: [41, 190, 0], e: [39, 230, 0], f: [70, 170, 0]})\nlet fit = nb_fit(counts, model_matrix(samples, \"~ g\", {rows: \"s\"}))\n";
+    let message = |code: &str| run(&format!("{start}{code}")).unwrap_err();
+    let other =
+        message("nb_test(fit, {reduced: model_matrix(samples, \"~ 0 + h\", {rows: \"s\"})})");
+    assert!(other.contains("not part of the design"), "{other}");
+    let same = message("nb_test(fit, {reduced: model_matrix(samples, \"~ g\", {rows: \"s\"})})");
+    assert!(same.contains("must have fewer"), "{same}");
+    let size = message(
+        "nb_test(fit, {reduced: model_matrix(samples, \"~ 1\", {rows: \"s\"})}, {threshold: 1.0})",
+    );
+    assert!(size.contains("no threshold"), "{size}");
+    // The dispersions of a fit can be given to another, also when a gene has
+    // no counts and so no dispersion.
+    run(&format!("{start}nb_fit(counts, model_matrix(samples, \"~ 1\", {{rows: \"s\"}}), {{dispersions: fit.genes |> col(\"dispersion\")}})")).unwrap();
+    let missing = message("nb_fit(counts, model_matrix(samples, \"~ 1\", {rows: \"s\"}), {dispersions: [nil, 0.1, nil]})");
+    assert!(missing.contains("one for each gene"), "{missing}");
+}
+
+/// A curve of one's own, as another program fitted it, gives DESeq2's
+/// formula at that curve; a wrong one is an error that says what it needs.
+#[test]
+fn vst_takes_a_given_curve() {
+    let code = r#"let counts = table({gene: ["a", "b"], s1: [10, 0], s2: [20, 3], s3: [40, 7]})
+vst(counts, {size_factors: [1.0, 1.0, 1.0], trend: {asymptotic: 0.05, extra: 1.5}}) |> matrix_at(0, 2)"#;
+    let (a0, a1, q) = (0.05_f64, 1.5_f64, 40.0_f64);
+    let b = 1.0 + a1;
+    let want = ((b + 2.0 * a0 * q + 2.0 * (a0 * q * (b + a0 * q)).sqrt()) / (4.0 * a0)).log2();
+    let got = number(&run(code).unwrap());
+    assert!((got - want).abs() < 1e-12, "{got} {want}");
+    let error = run(r#"vst(table({gene: ["a"], s1: [1], s2: [2]}), {trend: {asymptotic: 0.05}})"#)
+        .unwrap_err();
+    assert!(error.contains("trend needs extra"), "{error}");
+}
+
+#[test]
+fn given_gene_wise_estimates_are_shrunk_as_found_ones_are() {
+    let fit = run(&with_data(
+        "let found = nb_fit(counts, design)\nlet again = nb_fit(counts, design, {gene_dispersions: found.genes.gene_dispersion})\n{found: found, again: again}",
+    ))
+    .unwrap();
+    for what in ["gene_dispersion", "trend_dispersion", "dispersion"] {
+        let a = column(&field(&fit, "found.genes"), what);
+        let b = column(&field(&fit, "again.genes"), what);
+        assert_eq!(a.len(), b.len());
+        for (x, y) in a.iter().zip(&b) {
+            assert!(x == y || (x.is_nan() && y.is_nan()), "{what}: {x} and {y}");
+        }
+    }
+    let both = run(&with_data(
+        "let d = nb_fit(counts, design).genes.gene_dispersion\nnb_fit(counts, design, {dispersions: d, gene_dispersions: d})",
+    ));
+    assert!(format!("{:?}", both.unwrap_err()).contains("not both"));
+}
+
+/// With nsub the curve comes from that many rows spanning the means, as
+/// DESeq2's vst() fits it; the rest of the transformation is the same.
+#[test]
+fn vst_can_fit_its_curve_to_rows_spanning_the_means() {
+    let all = run(&with_data("vst(counts) |> matrix_at(4, 0)")).unwrap();
+    let some = run(&with_data("vst(counts, {nsub: 40}) |> matrix_at(4, 0)")).unwrap();
+    let (all, some) = (number(&all), number(&some));
+    assert!(
+        all.is_finite() && some.is_finite() && all != some,
+        "{all} {some}"
+    );
+    for (code, says) in [
+        ("vst(counts, {nsub: 100000})", "fewer than the 100000"),
+        ("vst(counts, {nsub: 1})", "nsub must be a whole number"),
+        ("vst(counts, {nsub: 2.5})", "nsub must be a whole number"),
+        (
+            "vst(nb_fit(counts, design), {nsub: 40})",
+            "a fit already has its curve",
+        ),
+    ] {
+        let error = run(&with_data(code)).unwrap_err();
+        assert!(error.contains(says), "{code}: {error}");
+    }
+}

@@ -192,7 +192,9 @@ pub fn suggest(kind: &ErrorKind, message: &str) -> Vec<Hint> {
 
         ErrorKind::TypeError => {
             let mut hints = Vec::new();
-            if lower.contains("stream") {
+            // Only where a stream was given: a message that lists Stream among
+            // the things a function takes is about some other value.
+            if lower.contains("got stream") {
                 // The single most common surprise for anyone new to the
                 // pipe-first style.
                 hints.push(Hint::new(
@@ -219,10 +221,16 @@ pub fn suggest(kind: &ErrorKind, message: &str) -> Vec<Hint> {
             Some("strings"),
         )],
 
-        ErrorKind::AssertionFailed => vec![Hint::new(
-            "add a message to say what was expected: `assert condition, \"why\"`",
-            Some("testing"),
-        )],
+        // Only when the assert had no message: with one, the script has
+        // already said what was expected.
+        ErrorKind::AssertionFailed
+            if lower.starts_with("assertion failed: expression evaluated to") =>
+        {
+            vec![Hint::new(
+                "add a message to say what was expected: `assert condition, \"why\"`",
+                Some("testing"),
+            )]
+        }
 
         // The module was found and loaded; only the name is wrong, so
         // installing anything would not help.
@@ -280,6 +288,17 @@ mod tests {
             "index -5 out of bounds (len 2)",
         );
         assert!(hints[0].contains("-1 to -2"), "{hints:?}");
+    }
+
+    #[test]
+    fn the_stream_hint_is_for_a_stream() {
+        let hint = |message| {
+            texts(ErrorKind::TypeError, message)
+                .iter()
+                .any(|h| h.contains("collect()"))
+        };
+        assert!(hint("len() requires List, got Stream"));
+        assert!(!hint("reduce() requires List, Table or Stream, got Int"));
     }
 
     #[test]

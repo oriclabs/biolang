@@ -158,6 +158,8 @@ pub struct KruskalWallisResult {
     pub group_ranks: Vec<f64>,
     pub tie_correction: f64,
     pub epsilon_squared: f64,
+    /// (H - k + 1) / (n - k), rstatix's eta squared; can be negative.
+    pub eta_squared_h: f64,
     pub total_n: usize,
 }
 
@@ -167,6 +169,8 @@ pub struct PcaResult {
     pub explained_variance_ratio: Vec<f64>,
     pub components: Vec<Vec<f64>>,
     pub transformed_data: Vec<Vec<f64>>,
+    /// The mean of each feature, taken off before the analysis.
+    pub mean: Vec<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -426,6 +430,24 @@ pub fn normal_sf(x: f64) -> f64 {
         return f64::NAN;
     }
     normal_cdf(-x)
+}
+
+/// The genomic inflation factor of two-sided p-values: the median of their
+/// chi-squares on one degree of freedom, as a share of qchisq(0.5, 1).
+pub fn genomic_inflation(p_values: &[f64]) -> f64 {
+    if p_values.is_empty() {
+        return 1.0;
+    }
+    let chi_square = |p: &f64| normal_quantile((p / 2.0).clamp(1e-300, 0.5)).powi(2);
+    let mut values: Vec<f64> = p_values.iter().map(chi_square).collect();
+    values.sort_by(f64::total_cmp);
+    let middle = values.len() / 2;
+    let median = if values.len().is_multiple_of(2) {
+        (values[middle - 1] + values[middle]) / 2.0
+    } else {
+        values[middle]
+    };
+    median / 0.454_936_423_119_572_7
 }
 
 pub fn normal_quantile(p: f64) -> f64 {
@@ -786,55 +808,219 @@ pub fn noncentral_f_cdf(f: f64, df1: f64, df2: f64, noncentrality: f64) -> f64 {
     total.clamp(0.0, 1.0)
 }
 
-fn simpson_integral<F>(function: F, lower: f64, upper: f64, intervals: usize) -> f64
-where
-    F: Fn(f64) -> f64,
-{
-    let intervals = if intervals % 2 == 0 {
-        intervals
-    } else {
-        intervals + 1
-    };
-    let width = (upper - lower) / intervals as f64;
-    let mut total = function(lower) + function(upper);
-    for index in 1..intervals {
-        let weight = if index % 2 == 0 { 2.0 } else { 4.0 };
-        total += weight * function(lower + index as f64 * width);
-    }
-    total * width / 3.0
+// ── Tukey's studentized range distribution ─────────────────────────────────
+//
+// Q = R / s, where R is the range of k independent standard normals and
+// s^2 ~ chi-square(df) / df independently. Conditional on s, Q exceeds q when
+// R exceeds q s, so
+//
+//   P(Q > q) = integral over s of  f(s) P(R > q s) ds.
+//
+// Both integrals are evaluated by adaptive Gauss-Kronrod quadrature. The two
+// tails are computed separately and neither as one minus the other: the
+// old version integrated the CDF and subtracted it from 1, which lost every
+// digit below about 1e-7 and returned p = 0 where the answer is 4e-8.
+
+/// Standard normal upper tail, accurate in relative terms far into the tail.
+fn normal_upper(x: f64) -> f64 {
+    0.5 * libm::erfc(x / std::f64::consts::SQRT_2)
 }
 
-/// CDF of the range of `groups` independent standard-normal observations.
+// Gauss-Kronrod 7/15 abscissae and weights (QUADPACK, public domain).
+const KRONROD_NODES: [f64; 8] = [
+    0.991_455_371_120_812_6,
+    0.949_107_912_342_758_5,
+    0.864_864_423_359_769_1,
+    0.741_531_185_599_394_4,
+    0.586_087_235_467_691_1,
+    0.405_845_151_377_397_2,
+    0.207_784_955_007_898_5,
+    0.0,
+];
+const KRONROD_WEIGHTS: [f64; 8] = [
+    0.022_935_322_010_529_22,
+    0.063_092_092_629_978_55,
+    0.104_790_010_322_250_18,
+    0.140_653_259_715_525_92,
+    0.169_004_726_639_267_9,
+    0.190_350_578_064_785_4,
+    0.204_432_940_075_298_9,
+    0.209_482_141_084_727_83,
+];
+const GAUSS_WEIGHTS: [f64; 4] = [
+    0.129_484_966_168_869_7,
+    0.279_705_391_489_276_7,
+    0.381_830_050_505_118_9,
+    0.417_959_183_673_469_4,
+];
+
+/// One Gauss-Kronrod 7/15 panel: the Kronrod estimate and its distance from
+/// the embedded Gauss estimate, an upper bound on the error.
+fn kronrod_panel<F: Fn(f64) -> f64>(function: &F, lower: f64, upper: f64) -> (f64, f64) {
+    let centre = 0.5 * (lower + upper);
+    let half = 0.5 * (upper - lower);
+    let middle = function(centre);
+    let mut kronrod = middle * KRONROD_WEIGHTS[7];
+    let mut gauss = middle * GAUSS_WEIGHTS[3];
+    for (index, node) in KRONROD_NODES.iter().take(7).enumerate() {
+        let offset = half * node;
+        let pair = function(centre - offset) + function(centre + offset);
+        kronrod += KRONROD_WEIGHTS[index] * pair;
+        if index % 2 == 1 {
+            gauss += GAUSS_WEIGHTS[index / 2] * pair;
+        }
+    }
+    (kronrod * half, ((kronrod - gauss) * half).abs())
+}
+
+/// Globally adaptive Gauss-Kronrod quadrature: starts from `panels` equal
+/// panels and keeps halving the one with the largest error until the summed
+/// error is below `relative` of the total (or `absolute`).
+fn adaptive_integral<F: Fn(f64) -> f64>(
+    function: F,
+    lower: f64,
+    upper: f64,
+    panels: usize,
+    relative: f64,
+    absolute: f64,
+) -> f64 {
+    let width = (upper - lower) / panels as f64;
+    let mut parts: Vec<(f64, f64, f64, f64)> = (0..panels)
+        .map(|index| {
+            let a = lower + index as f64 * width;
+            let b = if index + 1 == panels {
+                upper
+            } else {
+                a + width
+            };
+            let (value, error) = kronrod_panel(&function, a, b);
+            (a, b, value, error)
+        })
+        .collect();
+    for _ in 0..2_000 {
+        let total: f64 = parts.iter().map(|part| part.2).sum();
+        let error: f64 = parts.iter().map(|part| part.3).sum();
+        if error <= absolute.max(relative * total.abs()) {
+            break;
+        }
+        let worst = (0..parts.len())
+            .max_by(|&i, &j| parts[i].3.total_cmp(&parts[j].3))
+            .unwrap_or(0);
+        let (a, b, _, _) = parts[worst];
+        let middle = 0.5 * (a + b);
+        if middle <= a || middle >= b {
+            break;
+        }
+        let (left, left_error) = kronrod_panel(&function, a, middle);
+        let (right, right_error) = kronrod_panel(&function, middle, b);
+        parts[worst] = (a, middle, left, left_error);
+        parts.push((middle, b, right, right_error));
+    }
+    parts.iter().map(|part| part.2).sum()
+}
+
+/// The two tails of the range of `groups` independent standard normals:
+/// `upper` false gives P(R <= r), true gives P(R > r).
 ///
-/// The integral is the defining normal-range probability
-/// `k integral phi(x) [Phi(x+r)-Phi(x)]^(k-1) dx`. It is evaluated directly,
-/// keeping this MIT implementation independent of statistical package code.
-fn normal_range_cdf(range: f64, groups: usize) -> f64 {
+/// With a = P(Z > x), b = P(x < Z <= x + r) and m = k - 1, the range is at most
+/// r when the smallest value is at x and the others fall within r of it:
+/// P(R <= r) = k integral phi(x) b^m dx. Since k integral phi(x) a^m dx = 1,
+/// P(R > r) = k integral phi(x) (a^m - b^m) dx, and a^m - b^m is written as
+/// -a^m expm1(m ln(1 - c / a)) with c = a - b = P(Z > x + r), so no digits
+/// cancel however small the tail is.
+fn normal_range_tail(range: f64, groups: usize, upper: bool) -> f64 {
     if groups < 2 || range <= 0.0 {
-        return 0.0;
+        return if upper { 1.0 } else { 0.0 };
     }
-    if range >= 16.0 {
-        return 1.0;
+    if range.is_infinite() {
+        return if upper { 0.0 } else { 1.0 };
     }
-    let exponent = (groups - 1) as i32;
-    let result = simpson_integral(
-        |location| {
-            let probability = (normal_cdf(location + range) - normal_cdf(location)).clamp(0.0, 1.0);
-            groups as f64 * normal_pdf(location) * probability.powi(exponent)
-        },
-        -9.0,
-        9.0,
-        160,
-    );
+    let k = groups as f64;
+    let m = (groups - 1) as i32;
+    let integrand = |x: f64| -> f64 {
+        let density = k * normal_pdf(x);
+        if density == 0.0 {
+            return 0.0;
+        }
+        if upper {
+            let a = normal_upper(x);
+            if a <= 0.0 {
+                return 0.0;
+            }
+            let ratio = (normal_upper(x + range) / a).min(1.0);
+            density * a.powi(m) * -(m as f64 * (-ratio).ln_1p()).exp_m1()
+        } else {
+            let b = if x >= 0.0 {
+                normal_upper(x) - normal_upper(x + range)
+            } else if x + range <= 0.0 {
+                normal_upper(-(x + range)) - normal_upper(-x)
+            } else {
+                1.0 - normal_upper(x + range) - normal_upper(-x)
+            };
+            density * b.max(0.0).powi(m)
+        }
+    };
+    // Both integrands are bounded by a Gaussian in x centred on -r/2 with
+    // standard deviation 1/sqrt(2); eight units either side leave out less
+    // than exp(-64) of it.
+    let centre = -range / 2.0;
+    let result = adaptive_integral(integrand, centre - 8.0, centre + 8.0, 10, 1e-12, 1e-300);
     result.clamp(0.0, 1.0)
 }
 
-/// CDF of Tukey's studentized-range distribution.
-///
-/// Conditional on the independently estimated variance, the numerator is a
-/// normal range. Integrating that probability over its chi-square denominator
-/// gives the finite-degrees-of-freedom distribution used by Tukey HSD and the
-/// Tukey-Kramer unequal-size extension.
+/// One tail of the studentized range distribution (see `normal_range_tail`).
+fn studentized_range_tail(q: f64, groups: usize, df: f64, upper: bool) -> f64 {
+    if df > 1e6 {
+        return normal_range_tail(q, groups, upper);
+    }
+    // s = sqrt(chi-square / df) = e^t. In t the density of the chi-square
+    // part is smooth over many orders of magnitude of s, which the tails need.
+    let half = df / 2.0;
+    let log_constant = std::f64::consts::LN_2 + half * half.ln() - ln_gamma(half);
+    // Limits on the chi-square value with less than 1e-25 of its mass beyond:
+    // P(X < x) <= (x/2)^(df/2) / Gamma(df/2 + 1) below, and the exact upper tail above.
+    let lowest = 2.0 * ((ln_gamma(half + 1.0) - 25.0 * std::f64::consts::LN_10) / half).exp();
+    let mut highest = df + 10.0 * (2.0 * df).sqrt() + 60.0;
+    while regularized_gamma_q(half, highest / 2.0) > 1e-25 {
+        highest *= 1.5;
+    }
+    let lower = 0.5 * (lowest / df).ln();
+    let upper_limit = 0.5 * (highest / df).ln();
+    let integrand = |t: f64| -> f64 {
+        let log_density = log_constant + df * t - half * (2.0 * t).exp();
+        let density = log_density.exp();
+        if density == 0.0 {
+            return 0.0;
+        }
+        density * normal_range_tail(q * t.exp(), groups, upper)
+    };
+    let result = adaptive_integral(integrand, lower, upper_limit, 24, 1e-11, 1e-300);
+    result.clamp(0.0, 1.0)
+}
+
+/// Upper tail of Tukey's studentized-range distribution, P(Q > q), as R's
+/// `ptukey(q, k, df, lower.tail = FALSE)`; accurate in relative terms in
+/// the far tail, where the p-values of strong Tukey HSD comparisons lie.
+pub fn studentized_range_sf(q: f64, groups: usize, df: f64) -> f64 {
+    if q.is_nan() || df.is_nan() || groups < 2 || df <= 0.0 {
+        return f64::NAN;
+    }
+    if q <= 0.0 {
+        return 1.0;
+    }
+    if q.is_infinite() {
+        return 0.0;
+    }
+    let tail = studentized_range_tail(q, groups, df, true);
+    if tail > 0.5 {
+        1.0 - studentized_range_tail(q, groups, df, false)
+    } else {
+        tail
+    }
+}
+
+/// CDF of Tukey's studentized-range distribution, P(Q <= q), as R's
+/// `ptukey(q, k, df)`.
 pub fn studentized_range_cdf(q: f64, groups: usize, df: f64) -> f64 {
     if q.is_nan() || df.is_nan() || groups < 2 || df <= 0.0 {
         return f64::NAN;
@@ -845,29 +1031,15 @@ pub fn studentized_range_cdf(q: f64, groups: usize, df: f64) -> f64 {
     if q.is_infinite() {
         return 1.0;
     }
-    if df >= 1_000.0 {
-        return normal_range_cdf(q, groups);
+    let tail = studentized_range_tail(q, groups, df, true);
+    if tail > 0.5 {
+        studentized_range_tail(q, groups, df, false)
+    } else {
+        1.0 - tail
     }
-
-    let shape = df / 2.0;
-    let log_normalizer = shape * 2.0_f64.ln() + ln_gamma(shape);
-    let upper = df + 14.0 * (2.0 * df).sqrt() + 60.0;
-    let result = simpson_integral(
-        |chi_square| {
-            if chi_square <= 0.0 {
-                return 0.0;
-            }
-            let log_density = (shape - 1.0) * chi_square.ln() - chi_square / 2.0 - log_normalizer;
-            let scaled_range = q * (chi_square / df).sqrt();
-            log_density.exp() * normal_range_cdf(scaled_range, groups)
-        },
-        0.0,
-        upper,
-        240,
-    );
-    result.clamp(0.0, 1.0)
 }
 
+/// The q with P(Q <= q) = probability, as R's `qtukey`.
 pub fn studentized_range_quantile(probability: f64, groups: usize, df: f64) -> f64 {
     if !probability.is_finite()
         || probability <= 0.0
@@ -877,20 +1049,40 @@ pub fn studentized_range_quantile(probability: f64, groups: usize, df: f64) -> f
     {
         return f64::NAN;
     }
-    let mut lower = 0.0;
-    let mut upper = 4.0;
-    while studentized_range_cdf(upper, groups, df) < probability && upper < 1.0e4 {
-        upper *= 2.0;
+    // Root of P(Q > q) - (1 - p), solved on the upper tail so a probability
+    // near 1 keeps its digits; Illinois false position on a bracket.
+    let target = 1.0 - probability;
+    let excess = |q: f64| studentized_range_sf(q, groups, df) - target;
+    let (mut low, mut low_value) = (0.0, 1.0 - target);
+    let mut high = 4.0;
+    let mut high_value = excess(high);
+    while high_value > 0.0 && high < 1.0e4 {
+        low = high;
+        low_value = high_value;
+        high *= 2.0;
+        high_value = excess(high);
     }
-    for _ in 0..38 {
-        let midpoint = (lower + upper) / 2.0;
-        if studentized_range_cdf(midpoint, groups, df) < probability {
-            lower = midpoint;
-        } else {
-            upper = midpoint;
+    for _ in 0..100 {
+        if high_value == 0.0 || (high - low).abs() <= 1e-12 * high {
+            break;
         }
+        let next = high - high_value * (high - low) / (high_value - low_value);
+        let next = if next > low.min(high) && next < low.max(high) {
+            next
+        } else {
+            0.5 * (low + high)
+        };
+        let value = excess(next);
+        if (value > 0.0) == (high_value > 0.0) {
+            low_value *= 0.5;
+        } else {
+            low = high;
+            low_value = high_value;
+        }
+        high = next;
+        high_value = value;
     }
-    (lower + upper) / 2.0
+    high
 }
 
 /// The upper tail of the chi-square distribution: P(X > chi2).
@@ -1638,9 +1830,7 @@ pub fn tukey_hsd(groups: &[Vec<f64>], confidence: f64) -> Result<TukeyHsdResult,
                     + 1.0 / analysis.group_sizes[group_b] as f64))
                 .sqrt();
             let q_statistic = mean_difference.abs() / standard_error;
-            let p_value = (1.0
-                - studentized_range_cdf(q_statistic, groups.len(), analysis.df_within))
-            .clamp(0.0, 1.0);
+            let p_value = studentized_range_sf(q_statistic, groups.len(), analysis.df_within);
             comparisons.push(TukeyComparison {
                 group_a,
                 group_b,
@@ -2557,11 +2747,20 @@ pub fn kruskal_wallis_test(groups: &[Vec<f64>]) -> Result<KruskalWallisResult, S
     let h_stat = uncorrected_h / tie_correction;
     let df = groups.len() - 1;
     let p_value = chi_square_sf(h_stat, df);
-    let epsilon_squared = if all_values.len() > groups.len() {
-        // The rank analogue of ANOVA's adjusted effect size. Some texts give
-        // epsilon squared as H / (n - 1) instead; this is the form the
-        // package's R validation pins.
-        (h_stat - groups.len() as f64 + 1.0) / (all_values.len() as f64 - groups.len() as f64)
+    // Epsilon squared as Tomczak & Tomczak (2014) give it: H / ((n^2 - 1) /
+    // (n + 1)) = H / (n - 1). It lies in [0, 1]. The form used before,
+    // (H - k + 1) / (n - k), is the eta squared of rstatix's
+    // kruskal_effsize and goes below zero when H < k - 1; it is still
+    // reported, as eta_squared_h.
+    let n = all_values.len() as f64;
+    let k = groups.len() as f64;
+    let epsilon_squared = if n > 1.0 {
+        h_stat / (n - 1.0)
+    } else {
+        f64::NAN
+    };
+    let eta_squared_h = if n > k {
+        (h_stat - k + 1.0) / (n - k)
     } else {
         f64::NAN
     };
@@ -2572,6 +2771,7 @@ pub fn kruskal_wallis_test(groups: &[Vec<f64>]) -> Result<KruskalWallisResult, S
         group_ranks,
         tie_correction,
         epsilon_squared,
+        eta_squared_h,
         total_n: all_values.len(),
     })
 }
@@ -2661,28 +2861,84 @@ pub fn symmetric_eigen(matrix: &[Vec<f64>]) -> (Vec<f64>, Vec<Vec<f64>>) {
         .iter()
         .map(|&k| {
             let mut column: Vec<f64> = v.iter().map(|row| row[k]).collect();
-            let sum: f64 = column.iter().sum();
-            let flip = if sum.abs() > 1e-8 {
-                sum < 0.0
-            } else {
-                let largest =
-                    column
-                        .iter()
-                        .copied()
-                        .fold(0.0_f64, |m, x| if x.abs() > m.abs() { x } else { m });
-                largest < 0.0
-            };
-            if flip {
-                for x in &mut column {
-                    *x = -*x;
-                }
-            }
+            set_sign(&mut column);
             column
         })
         .collect();
     (values, vectors)
 }
 
+/// How to choose each component's sign, which the data leave open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PcaSign {
+    /// BioLang's own: its loadings sum to a positive number.
+    Sum,
+    /// Its largest loading positive, as scikit-learn 1.5 and later.
+    Loading,
+    /// Its largest score positive, as scikit-learn before 1.5.
+    Score,
+}
+
+impl PcaSign {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "sum" => Some(Self::Sum),
+            "loading" => Some(Self::Loading),
+            "score" => Some(Self::Score),
+            _ => None,
+        }
+    }
+}
+
+/// Turn each component of `result` by `rule`: its loadings and its scores
+/// together, so the analysis stays the same.
+pub fn orient_components(result: &mut PcaResult, rule: PcaSign) {
+    // The entry largest in size, the first of equals, as numpy's argmax.
+    let largest = |values: &mut dyn Iterator<Item = f64>| {
+        values.fold(0.0_f64, |m, x| if x.abs() > m.abs() { x } else { m })
+    };
+    for c in 0..result.components.len() {
+        let pick = match rule {
+            PcaSign::Sum => continue,
+            PcaSign::Loading => largest(&mut result.components[c].iter().copied()),
+            PcaSign::Score => largest(&mut result.transformed_data.iter().map(|row| row[c])),
+        };
+        if pick < 0.0 {
+            for x in &mut result.components[c] {
+                *x = -*x;
+            }
+            for row in &mut result.transformed_data {
+                row[c] = -row[c];
+            }
+        }
+    }
+}
+
+/// An eigenvector's sign is arbitrary. This makes its entries sum to a
+/// positive number or, when they sum to about zero, its largest one positive.
+fn set_sign(column: &mut [f64]) {
+    let sum: f64 = column.iter().sum();
+    let flip = if sum.abs() > 1e-8 {
+        sum < 0.0
+    } else {
+        let largest = column
+            .iter()
+            .copied()
+            .fold(0.0_f64, |m, x| if x.abs() > m.abs() { x } else { m });
+        largest < 0.0
+    };
+    if flip {
+        for x in column {
+            *x = -*x;
+        }
+    }
+}
+
+/// Principal components of `matrix` (a row for each sample), as R's `prcomp`
+/// finds them: centred, not scaled, and exact also when two components explain
+/// nearly the same share. The components are the eigenvectors of the features'
+/// covariance. With more features than samples, as in a table of genes, they
+/// are found through the samples' own cross product, which is much smaller.
 pub fn principal_component_analysis(
     matrix: &[Vec<f64>],
     n_components: usize,
@@ -2692,85 +2948,317 @@ pub fn principal_component_analysis(
     }
     let n_samples = matrix.len();
     let n_features = matrix[0].len();
+    if let Some(row) = matrix.iter().position(|row| row.len() != n_features) {
+        return Err(format!(
+            "PCA needs rows of one length: the first has {n_features} values, row {} has {}",
+            row + 1,
+            matrix[row].len()
+        ));
+    }
+    if matrix.iter().flatten().any(|x| !x.is_finite()) {
+        return Err("PCA needs finite values; the data has NaN or infinity".into());
+    }
     let n_comp = n_components.min(n_features);
 
-    let mut col_means = vec![0.0; n_features];
+    let mut mean = vec![0.0; n_features];
     for row in matrix {
-        for (j, &v) in row.iter().enumerate() {
-            col_means[j] += v;
+        for (sum, &v) in mean.iter_mut().zip(row) {
+            *sum += v;
         }
     }
-    for m in &mut col_means {
+    for m in &mut mean {
         *m /= n_samples as f64;
     }
-
     let centered: Vec<Vec<f64>> = matrix
         .iter()
-        .map(|row| {
-            row.iter()
-                .enumerate()
-                .map(|(j, &v)| v - col_means[j])
-                .collect()
-        })
+        .map(|row| row.iter().zip(&mean).map(|(&v, m)| v - m).collect())
         .collect();
 
-    let mut cov = vec![vec![0.0; n_features]; n_features];
-    for row in &centered {
-        for i in 0..n_features {
-            for j in i..n_features {
-                cov[i][j] += row[i] * row[j];
+    // The share of each component is of the total variance, over every
+    // feature, not just of the components asked for: R's prcomp and
+    // scikit-learn report it so.
+    let denom = (n_samples - 1).max(1) as f64;
+    let total_var = centered.iter().flatten().map(|x| x * x).sum::<f64>() / denom;
+    if !total_var.is_finite() {
+        return Err("PCA needs smaller values; their squares are too large to add".into());
+    }
+
+    let wide = n_samples < n_features;
+    let side = n_samples.min(n_features);
+    let wanted = n_comp.min(side);
+    let (values, vectors) = if side <= PCA_WHOLE {
+        symmetric_eigen(&cross_product(&centered, wide))
+    } else {
+        leading_eigen(&centered, wide, wanted)
+    };
+
+    // A covariance can't have negative eigenvalues; any below zero are
+    // rounding error, as is anything this small beside the largest.
+    let smallest = values.first().copied().unwrap_or(0.0) * side as f64 * 1e-15;
+    let mut explained_variance = Vec::with_capacity(n_comp);
+    let mut components: Vec<Vec<f64>> = Vec::with_capacity(n_comp);
+    for (value, vector) in values.into_iter().zip(vectors).take(wanted) {
+        if value <= smallest {
+            break;
+        }
+        let mut component = if wide {
+            combine_rows(&centered, &vector)
+        } else {
+            vector
+        };
+        if take_off(&mut component, &components) == 0.0 {
+            break;
+        }
+        set_sign(&mut component);
+        explained_variance.push(value / denom);
+        components.push(component);
+    }
+    // Components that explain nothing: any directions across the others.
+    let mut feature = 0;
+    while components.len() < n_comp {
+        let mut component = vec![0.0; n_features];
+        component[feature] = 1.0;
+        feature += 1;
+        if take_off(&mut component, &components) > 1e-6 {
+            set_sign(&mut component);
+            explained_variance.push(0.0);
+            components.push(component);
+        }
+    }
+
+    let explained_variance_ratio = explained_variance
+        .iter()
+        .map(|&e| if total_var > 0.0 { e / total_var } else { 0.0 })
+        .collect();
+    let transformed_data = centered
+        .iter()
+        .map(|row| components.iter().map(|c| inner(row, c)).collect())
+        .collect();
+    Ok(PcaResult {
+        explained_variance,
+        explained_variance_ratio,
+        components,
+        transformed_data,
+        mean,
+    })
+}
+
+/// The largest cross product that is solved whole, for all its eigenvectors.
+const PCA_WHOLE: usize = 200;
+
+fn inner(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+/// `x`'s rows added together, each `weights` times.
+fn combine_rows(x: &[Vec<f64>], weights: &[f64]) -> Vec<f64> {
+    let mut sum = vec![0.0; x[0].len()];
+    for (row, w) in x.iter().zip(weights) {
+        for (s, v) in sum.iter_mut().zip(row) {
+            *s += w * v;
+        }
+    }
+    sum
+}
+
+/// Makes `vector` a unit vector at right angles to the unit vectors `others`.
+/// Gives the share of its length that was left, or 0 if there was none.
+fn take_off(vector: &mut [f64], others: &[Vec<f64>]) -> f64 {
+    let before = inner(vector, vector).sqrt();
+    // Twice: the first pass leaves rounding error behind.
+    for _ in 0..2 {
+        for other in others {
+            let along = inner(vector, other);
+            for (v, o) in vector.iter_mut().zip(other) {
+                *v -= along * o;
             }
         }
     }
-    let denom = (n_samples - 1).max(1) as f64;
-    #[allow(clippy::needless_range_loop)]
-    for i in 0..n_features {
-        for j in i..n_features {
-            cov[i][j] /= denom;
-            cov[j][i] = cov[i][j];
+    let length = inner(vector, vector).sqrt();
+    if length <= before * 1e-12 {
+        return 0.0;
+    }
+    for v in vector.iter_mut() {
+        *v /= length;
+    }
+    length / before
+}
+
+/// X'X or, for a wide X, XX'. Only the upper triangle is filled.
+#[allow(clippy::needless_range_loop)]
+fn cross_product(x: &[Vec<f64>], wide: bool) -> Vec<Vec<f64>> {
+    let side = if wide { x.len() } else { x[0].len() };
+    let mut cross = vec![vec![0.0; side]; side];
+    if wide {
+        for i in 0..side {
+            for j in i..side {
+                cross[i][j] = inner(&x[i], &x[j]);
+            }
+        }
+    } else {
+        for row in x {
+            for i in 0..side {
+                for j in i..side {
+                    cross[i][j] += row[i] * row[j];
+                }
+            }
         }
     }
+    cross
+}
 
-    // Total variance is the trace of the covariance, over every component,
-    // not just the ones asked for: R's prcomp and scikit-learn report each
-    // component's share of it.
-    let total_var: f64 = (0..n_features).map(|i| cov[i][i]).sum();
-    if cov.iter().flatten().any(|x| !x.is_finite()) {
-        return Err("PCA needs finite values; the data has NaN or infinity".into());
-    }
-
-    // The components are the covariance's eigenvectors, largest variance
-    // first. A covariance can't have negative eigenvalues; any below zero are
-    // rounding error.
-    let (mut eigenvalues, mut eigenvectors) = symmetric_eigen(&cov);
-    eigenvalues.truncate(n_comp);
-    eigenvectors.truncate(n_comp);
-    for value in &mut eigenvalues {
-        *value = value.max(0.0);
-    }
-
-    let explained_variance_ratio = if total_var > 0.0 {
-        eigenvalues.iter().map(|&e| e / total_var).collect()
-    } else {
-        vec![0.0; n_comp]
-    };
-
-    let transformed_data: Vec<Vec<f64>> = centered
-        .iter()
-        .map(|row| {
-            eigenvectors
-                .iter()
-                .map(|ev| row.iter().zip(ev).map(|(a, b)| a * b).sum())
-                .collect()
+/// Eigenvalues, largest first, and eigenvectors of the symmetric matrix with
+/// `diagonal` and, beside it, `beside`, by the implicit QL method. With
+/// `last_only` each vector is only its last entry, which is much quicker.
+fn tridiagonal_eigen(
+    diagonal: &[f64],
+    beside: &[f64],
+    last_only: bool,
+) -> (Vec<f64>, Vec<Vec<f64>>) {
+    let n = diagonal.len();
+    let mut d = diagonal.to_vec();
+    let mut e = beside[..n].to_vec();
+    e[n - 1] = 0.0;
+    let mut vectors: Vec<Vec<f64>> = (0..n)
+        .map(|k| {
+            if last_only {
+                vec![if k + 1 == n { 1.0 } else { 0.0 }]
+            } else {
+                (0..n).map(|i| if i == k { 1.0 } else { 0.0 }).collect()
+            }
         })
         .collect();
+    for low in 0..n {
+        // A few rounds each are enough; the limit only guards against a hang.
+        for _ in 0..200 {
+            let high = (low..n - 1)
+                .find(|&i| e[i].abs() <= f64::EPSILON * (d[i].abs() + d[i + 1].abs()))
+                .unwrap_or(n - 1);
+            if high == low {
+                break;
+            }
+            let shift = (d[low + 1] - d[low]) / (2.0 * e[low]);
+            let root = shift.hypot(1.0);
+            let mut g = d[high] - d[low] + e[low] / (shift + root.copysign(shift));
+            let (mut sine, mut cosine, mut moved) = (1.0, 1.0, 0.0);
+            let mut split = false;
+            for i in (low..high).rev() {
+                let f = sine * e[i];
+                let b = cosine * e[i];
+                let length = f.hypot(g);
+                e[i + 1] = length;
+                if length == 0.0 {
+                    d[i + 1] -= moved;
+                    e[high] = 0.0;
+                    split = true;
+                    break;
+                }
+                sine = f / length;
+                cosine = g / length;
+                g = d[i + 1] - moved;
+                let turn = (d[i] - g) * sine + 2.0 * cosine * b;
+                moved = sine * turn;
+                d[i + 1] = g + moved;
+                g = cosine * turn - b;
+                let (left, right) = vectors.split_at_mut(i + 1);
+                for (x, y) in left[i].iter_mut().zip(right[0].iter_mut()) {
+                    let was = *y;
+                    *y = sine * *x + cosine * was;
+                    *x = cosine * *x - sine * was;
+                }
+            }
+            if split {
+                continue;
+            }
+            d[low] -= moved;
+            e[low] = g;
+            e[high] = 0.0;
+        }
+    }
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&i, &j| d[j].total_cmp(&d[i]));
+    (
+        order.iter().map(|&k| d[k]).collect(),
+        order
+            .iter()
+            .map(|&k| std::mem::take(&mut vectors[k]))
+            .collect(),
+    )
+}
 
-    Ok(PcaResult {
-        explained_variance: eigenvalues,
-        explained_variance_ratio,
-        components: eigenvectors,
-        transformed_data,
-    })
+/// The `wanted` largest eigenvalues of X'X (XX' for a wide X) and their
+/// vectors, by the Lanczos method with every step kept at right angles to all
+/// earlier ones. It only multiplies by X, so a large table stays quick, and it
+/// goes on until the vectors have settled.
+fn leading_eigen(x: &[Vec<f64>], wide: bool, wanted: usize) -> (Vec<f64>, Vec<Vec<f64>>) {
+    let side = if wide { x.len() } else { x[0].len() };
+    let apply = |v: &[f64]| -> Vec<f64> {
+        if wide {
+            let y = combine_rows(x, v);
+            x.iter().map(|row| inner(row, &y)).collect()
+        } else {
+            let y: Vec<f64> = x.iter().map(|row| inner(row, v)).collect();
+            combine_rows(x, &y)
+        }
+    };
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut random = || -> Vec<f64> {
+        (0..side)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+            })
+            .collect()
+    };
+
+    let mut basis: Vec<Vec<f64>> = Vec::new();
+    let (mut diagonal, mut beside): (Vec<f64>, Vec<f64>) = (Vec::new(), Vec::new());
+    let mut next = random();
+    take_off(&mut next, &basis);
+    let mut check = (2 * wanted + 30).min(side);
+    loop {
+        let mut w = apply(&next);
+        let size = inner(&w, &w).sqrt();
+        diagonal.push(inner(&next, &w));
+        basis.push(next);
+        let left = take_off(&mut w, &basis);
+        let mut link = left * size;
+        if left == 0.0 && basis.len() < side {
+            // Nothing new in this direction: go on from another one.
+            link = 0.0;
+            loop {
+                w = random();
+                if take_off(&mut w, &basis) > 0.0 {
+                    break;
+                }
+            }
+        }
+        beside.push(link);
+        next = w;
+
+        let m = basis.len();
+        if m < check {
+            continue;
+        }
+        // How much a vector can still change is told by its last entry alone.
+        let (values, last) = tridiagonal_eigen(&diagonal, &beside, true);
+        let settled = last
+            .iter()
+            .take(wanted)
+            .all(|v| (link * v[0]).abs() <= 1e-11 * values[0].abs());
+        if m == side || settled {
+            let (values, vectors) = tridiagonal_eigen(&diagonal, &beside, false);
+            let found = vectors
+                .iter()
+                .take(wanted)
+                .map(|v| combine_rows(&basis, v))
+                .collect();
+            return (values[..wanted].to_vec(), found);
+        }
+        check = (m + wanted / 2 + 10).min(side);
+    }
 }
 
 pub fn factor_analysis(
@@ -3033,6 +3521,16 @@ pub fn holm_bonferroni_correction(p_values: &[f64]) -> MultipleTestingResult {
 }
 
 pub fn kendall_tau(x: &[f64], y: &[f64]) -> Result<CorrelationResult, String> {
+    kendall_tau_alternative(x, y, "two.sided")
+}
+
+/// Kendall's tau-b with its large-sample p-value for `alternative`
+/// "two.sided", "greater" (positive association) or "less".
+pub fn kendall_tau_alternative(
+    x: &[f64],
+    y: &[f64],
+    alternative: &str,
+) -> Result<CorrelationResult, String> {
     if x.len() != y.len() || x.len() < 2 {
         return Err("x and y must have same length and at least 2 observations".into());
     }
@@ -3100,7 +3598,12 @@ pub fn kendall_tau(x: &[f64], y: &[f64]) -> Result<CorrelationResult, String> {
         var_s += v2 / (9.0 * nf * (nf - 1.0) * (nf - 2.0));
     }
     let p_value = if var_s > 0.0 {
-        2.0 * normal_sf((s / var_s.sqrt()).abs())
+        let z = s / var_s.sqrt();
+        match alternative {
+            "greater" => normal_sf(z),
+            "less" => normal_sf(-z),
+            _ => (2.0 * normal_sf(z.abs())).min(1.0),
+        }
     } else {
         f64::NAN
     };
@@ -3352,10 +3855,109 @@ fn invert_square_matrix(matrix: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
     Some(augmented.into_iter().map(|row| row[n..].to_vec()).collect())
 }
 
+/// How `cox_ph` treats events at the same time. With few of them the two agree;
+/// with many, Efron's is nearer to the exact likelihood.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoxTies {
+    Breslow,
+    Efron,
+}
+
+/// The gradient and the information matrix of the Cox partial likelihood.
+///
+/// `order` lists the subjects from the latest time to the earliest, so that the
+/// sums over those still at risk only grow. They are kept relative to the
+/// largest `eta` among them, which keeps `exp` from overflowing.
+fn cox_score(
+    time: &[f64],
+    event: &[bool],
+    rows: &[Vec<f64>],
+    order: &[usize],
+    beta: &[f64],
+    ties: CoxTies,
+) -> (Vec<f64>, Vec<Vec<f64>>) {
+    let p = beta.len();
+    let eta: Vec<f64> = rows
+        .iter()
+        .map(|row| row.iter().zip(beta).map(|(x, b)| x * b).sum())
+        .collect();
+    let mut gradient = vec![0.0; p];
+    let mut information = vec![vec![0.0; p]; p];
+    let mut highest = f64::NEG_INFINITY;
+    let (mut sum, mut sum_x, mut sum_xx) = (0.0, vec![0.0; p], vec![vec![0.0; p]; p]);
+    let mut from = 0;
+    while from < order.len() {
+        let now = time[order[from]];
+        let until = from
+            + order[from..]
+                .iter()
+                .take_while(|&&i| time[i] == now)
+                .count();
+        let tied = &order[from..until];
+        let top = tied.iter().map(|&i| eta[i]).fold(highest, f64::max);
+        if top > highest {
+            let shrink = (highest - top).exp();
+            sum *= shrink;
+            for k in 0..p {
+                sum_x[k] *= shrink;
+                sum_xx[k].iter_mut().for_each(|value| *value *= shrink);
+            }
+            highest = top;
+        }
+        // The same sums over the subjects whose event this is.
+        let mut events = 0usize;
+        let (mut died, mut died_x, mut died_xx) = (0.0, vec![0.0; p], vec![vec![0.0; p]; p]);
+        for &i in tied {
+            let weight = (eta[i] - highest).exp();
+            let x = &rows[i];
+            sum += weight;
+            for k in 0..p {
+                sum_x[k] += weight * x[k];
+                for l in 0..p {
+                    sum_xx[k][l] += weight * x[k] * x[l];
+                }
+            }
+            if event[i] {
+                events += 1;
+                died += weight;
+                for k in 0..p {
+                    gradient[k] += x[k];
+                    died_x[k] += weight * x[k];
+                    for l in 0..p {
+                        died_xx[k][l] += weight * x[k] * x[l];
+                    }
+                }
+            }
+        }
+        for nth in 0..events {
+            // Efron (1977): of the subjects with an event now, the nth has a
+            // share of those before it already gone.
+            let gone = match ties {
+                CoxTies::Breslow => 0.0,
+                CoxTies::Efron => nth as f64 / events as f64,
+            };
+            let total = sum - gone * died;
+            let mean: Vec<f64> = (0..p)
+                .map(|k| (sum_x[k] - gone * died_x[k]) / total)
+                .collect();
+            for k in 0..p {
+                gradient[k] -= mean[k];
+                for l in 0..p {
+                    information[k][l] +=
+                        (sum_xx[k][l] - gone * died_xx[k][l]) / total - mean[k] * mean[l];
+                }
+            }
+        }
+        from = until;
+    }
+    (gradient, information)
+}
+
 pub fn cox_ph(
     time: &[f64],
     event: &[bool],
     covariates: &[Vec<f64>],
+    ties: CoxTies,
 ) -> Result<CoxPhResult, String> {
     if time.len() != event.len() || time.is_empty() {
         return Err("time and event must have same non-zero length".into());
@@ -3393,67 +3995,17 @@ pub fn cox_ph(
         })
         .collect::<Vec<_>>();
 
-    // Full multivariable Newton-Raphson for the Breslow partial likelihood.
+    // Full multivariable Newton-Raphson.
     let mut beta = vec![0.0; p];
     let max_iter = 50;
     let tol = 1e-8;
 
-    // Sort by time
     let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|&a, &b| time[a].order(&time[b]));
+    order.sort_by(|&a, &b| time[b].order(&time[a]));
 
     for _ in 0..max_iter {
-        let mut gradient = vec![0.0; p];
-        let mut hessian = vec![vec![0.0; p]; p];
-
-        for &i in &order {
-            if !event[i] {
-                continue;
-            }
-            let mut risk_sum = 0.0;
-            let mut weighted_x = vec![0.0; p];
-            let mut weighted_xx = vec![vec![0.0; p]; p];
-            let maximum_eta = order
-                .iter()
-                .filter(|index| time[**index] >= time[i])
-                .map(|index| {
-                    (0..p)
-                        .map(|k| beta[k] * model_covariates[*index][k])
-                        .sum::<f64>()
-                })
-                .max_by(f64::total_cmp)
-                .unwrap_or(0.0);
-
-            for &j in &order {
-                if time[j] >= time[i] {
-                    let eta: f64 = (0..p).map(|k| beta[k] * model_covariates[j][k]).sum();
-                    let w = (eta - maximum_eta).exp();
-                    risk_sum += w;
-                    for k in 0..p {
-                        weighted_x[k] += w * model_covariates[j][k];
-                        for l in 0..p {
-                            weighted_xx[k][l] +=
-                                w * model_covariates[j][k] * model_covariates[j][l];
-                        }
-                    }
-                }
-            }
-
-            if risk_sum > 0.0 {
-                for k in 0..p {
-                    gradient[k] += model_covariates[i][k] - weighted_x[k] / risk_sum;
-                    for l in 0..p {
-                        hessian[k][l] -= weighted_xx[k][l] / risk_sum
-                            - (weighted_x[k] * weighted_x[l]) / (risk_sum * risk_sum);
-                    }
-                }
-            }
-        }
-
-        let information = hessian
-            .iter()
-            .map(|row| row.iter().map(|value| -*value).collect::<Vec<_>>())
-            .collect::<Vec<_>>();
+        let (gradient, information) =
+            cox_score(time, event, &model_covariates, &order, &beta, ties);
         let covariance = invert_square_matrix(&information)
             .ok_or_else(|| "Cox information matrix is singular".to_string())?;
         let delta = covariance
@@ -3473,47 +4025,8 @@ pub fn cox_ph(
 
     // Standard errors from diagonal of information matrix
     let mut se = vec![0.0; p];
-    let mut info = vec![vec![0.0; p]; p];
-    for &i in &order {
-        if !event[i] {
-            continue;
-        }
-        let mut risk_sum = 0.0;
-        let mut weighted_x = vec![0.0; p];
-        let mut weighted_xx = vec![vec![0.0; p]; p];
-        let maximum_eta = order
-            .iter()
-            .filter(|index| time[**index] >= time[i])
-            .map(|index| {
-                (0..p)
-                    .map(|k| beta[k] * model_covariates[*index][k])
-                    .sum::<f64>()
-            })
-            .max_by(f64::total_cmp)
-            .unwrap_or(0.0);
-        for &j in &order {
-            if time[j] >= time[i] {
-                let eta: f64 = (0..p).map(|k| beta[k] * model_covariates[j][k]).sum();
-                let w = (eta - maximum_eta).exp();
-                risk_sum += w;
-                for k in 0..p {
-                    weighted_x[k] += w * model_covariates[j][k];
-                    for l in 0..p {
-                        weighted_xx[k][l] += w * model_covariates[j][k] * model_covariates[j][l];
-                    }
-                }
-            }
-        }
-        if risk_sum > 0.0 {
-            for k in 0..p {
-                for l in 0..p {
-                    info[k][l] += weighted_xx[k][l] / risk_sum
-                        - (weighted_x[k] * weighted_x[l]) / (risk_sum * risk_sum);
-                }
-            }
-        }
-    }
-    let covariance = invert_square_matrix(&info)
+    let (_, information) = cox_score(time, event, &model_covariates, &order, &beta, ties);
+    let covariance = invert_square_matrix(&information)
         .ok_or_else(|| "fitted Cox information matrix is singular".to_string())?;
     for k in 0..p {
         se[k] = covariance[k][k].max(0.0).sqrt();
@@ -4098,6 +4611,16 @@ fn has_ties(values: &[f64]) -> bool {
 /// concordant pairs is distributed as the number of inversions of a random
 /// permutation, which is built up one element at a time.
 pub fn kendall_exact_p_value(x: &[f64], y: &[f64]) -> Result<f64, String> {
+    kendall_exact_p_value_alternative(x, y, "two.sided")
+}
+
+/// The exact Kendall p-value for `alternative` "two.sided", "greater"
+/// (many concordant pairs) or "less".
+pub fn kendall_exact_p_value_alternative(
+    x: &[f64],
+    y: &[f64],
+    alternative: &str,
+) -> Result<f64, String> {
     let n = x.len();
     if n != y.len() || n < 2 {
         return Err("x and y must have the same length and at least 2 observations".into());
@@ -4134,7 +4657,11 @@ pub fn kendall_exact_p_value(x: &[f64], y: &[f64]) -> Result<f64, String> {
     }
     let at_most: f64 = probability[..=concordant].iter().sum();
     let at_least: f64 = probability[concordant..].iter().sum();
-    Ok((2.0 * at_most.min(at_least)).min(1.0))
+    Ok(match alternative {
+        "greater" => at_least.min(1.0),
+        "less" => at_most.min(1.0),
+        _ => (2.0 * at_most.min(at_least)).min(1.0),
+    })
 }
 
 /// P(sum of squared rank differences >= `threshold`) for `n` pairs under
@@ -4203,6 +4730,16 @@ fn spearman_upper_tail(n: usize, threshold: f64) -> f64 {
 /// Exact two-sided p-value for Spearman's rho, as R's `cor.test` reports for
 /// small samples without ties.
 pub fn spearman_exact_p_value(x: &[f64], y: &[f64]) -> Result<f64, String> {
+    spearman_exact_p_value_alternative(x, y, "two.sided")
+}
+
+/// The exact Spearman p-value for `alternative` "two.sided", "greater"
+/// (positive association: a small sum of squared rank differences) or "less".
+pub fn spearman_exact_p_value_alternative(
+    x: &[f64],
+    y: &[f64],
+    alternative: &str,
+) -> Result<f64, String> {
     let n = x.len();
     if n != y.len() || n < 2 {
         return Err("x and y must have the same length and at least 2 observations".into());
@@ -4222,13 +4759,20 @@ pub fn spearman_exact_p_value(x: &[f64], y: &[f64]) -> Result<f64, String> {
         .sum::<f64>()
         .round();
     let n_f = n as f64;
-    let tail = if q > (n_f * n_f * n_f - n_f) / 6.0 {
-        spearman_upper_tail(n, q)
-    } else {
-        // The statistic moves in steps of 2, so P(S <= q) = 1 - P(S >= q + 2).
-        1.0 - spearman_upper_tail(n, q + 2.0)
-    };
-    Ok((2.0 * tail).min(1.0))
+    // The statistic moves in steps of 2, so P(S <= q) = 1 - P(S >= q + 2).
+    let at_most = || 1.0 - spearman_upper_tail(n, q + 2.0);
+    Ok(match alternative {
+        "greater" => at_most(),
+        "less" => spearman_upper_tail(n, q),
+        _ => {
+            let tail = if q > (n_f * n_f * n_f - n_f) / 6.0 {
+                spearman_upper_tail(n, q)
+            } else {
+                at_most()
+            };
+            (2.0 * tail).min(1.0)
+        }
+    })
 }
 
 #[cfg(test)]
@@ -4322,5 +4866,101 @@ mod non_finite_tests {
                 result.f_statistic
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod studentized_range_tests {
+    use super::*;
+
+    fn close(found: f64, expected: f64, relative: f64) {
+        assert!(
+            ((found - expected) / expected).abs() < relative,
+            "found {found:e}, expected {expected:e}"
+        );
+    }
+
+    #[test]
+    fn kronrod_rule_integrates_smooth_functions_exactly() {
+        let (value, _) = kronrod_panel(&|x: f64| x.exp(), 0.0, 1.0);
+        close(value, std::f64::consts::E - 1.0, 1e-14);
+        let weights: f64 = KRONROD_WEIGHTS[7] + 2.0 * KRONROD_WEIGHTS[..7].iter().sum::<f64>();
+        let gauss: f64 = GAUSS_WEIGHTS[3] + 2.0 * GAUSS_WEIGHTS[..3].iter().sum::<f64>();
+        close(weights, 2.0, 1e-15);
+        close(gauss, 2.0, 1e-15);
+    }
+
+    #[test]
+    fn matches_r_ptukey_in_the_body() {
+        // R 4.5.2: ptukey(q, k, df, lower.tail = FALSE), and lower.tail = TRUE
+        // where that tail is the small one.
+        let upper = [
+            (3.5, 3, 10.0, 0.077103310838660399),
+            (1.0, 3, 10.0, 0.76489081057879771),
+            (5.0, 4, 12.0, 0.018599202244321322),
+            (8.0, 3, 15.0, 0.00012738799593015049),
+            (6.0, 10, 5.0, 0.089399804886099887),
+            (3.0, 20, 40.0, 0.82703133696133202),
+            (4.0, 2, 1000.0, 0.0047711858375605321),
+            (3.3, 3, f64::INFINITY, 0.05131090641898628),
+        ];
+        for (q, k, df, p) in upper {
+            close(studentized_range_sf(q, k, df), p, 1e-6);
+            close(studentized_range_cdf(q, k, df), 1.0 - p, 1e-6);
+        }
+        // The second is R integrate() of the defining integral: R's ptukey
+        // gives 1.8225317e-9, 2e-5 off.
+        let lower = [
+            (0.5, 5, 20.0, 0.0036329946062000321),
+            (0.2, 10, 8.0, 1.8225695363100967e-09),
+        ];
+        for (q, k, df, p) in lower {
+            close(studentized_range_cdf(q, k, df), p, 1e-6);
+        }
+    }
+
+    #[test]
+    fn two_groups_are_a_t_test_far_into_the_tail() {
+        // With k = 2, Q = sqrt(2) |t|: R 2 * pt(q / sqrt(2), df, lower.tail = FALSE).
+        // R's own ptukey gives 0.000765497 for the first, 5e-4 off: it
+        // returns one minus its lower tail.
+        let cases = [
+            (20.0, 3.0, 0.00076588435834003797),
+            (5.0, 10.0, 0.0053967818416573252),
+            (12.0, 40.0, 1.7595568733145655e-10),
+        ];
+        for (q, df, p) in cases {
+            close(studentized_range_sf(q, 2, df), p, 1e-8);
+        }
+    }
+
+    #[test]
+    fn deep_tail_matches_direct_integration() {
+        // R 4.5.2 integrate() of dchisq(s, df) times the normal-range tail,
+        // nested, at rel.tol 1e-12. R's ptukey gives 6.37e-11 and 1.21e-10
+        // for the last two: below about 1e-9 it has no digits left.
+        let cases = [
+            (9.0, 4, 26.0, 5.5490754079874814e-06),
+            (10.0, 3, 30.0, 2.163656442903509e-07),
+            (12.0, 4, 60.0, 4.3789270568384327e-11),
+            (15.0, 3, 100.0, 1.3944550767305942e-17),
+        ];
+        for (q, k, df, p) in cases {
+            close(studentized_range_sf(q, k, df), p, 1e-6);
+        }
+    }
+
+    #[test]
+    fn quantile_matches_r_qtukey() {
+        close(
+            studentized_range_quantile(0.95, 3, 10.0),
+            3.8767767491915595,
+            1e-7,
+        );
+        close(
+            studentized_range_quantile(0.99, 5, 20.0),
+            5.2932525116882436,
+            1e-7,
+        );
     }
 }

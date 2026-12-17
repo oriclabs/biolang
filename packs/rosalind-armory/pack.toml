@@ -13,6 +13,9 @@
 #   deterministic  false when the correct answer legitimately changes over time.
 #   asserted       true when the file carries `test_*` functions that `bl test`
 #                  verifies against Rosalind's published sample answer.
+#   sdks           true when the problem is also solved in Python, R, JavaScript,
+#                  React Native, C#, Go and Dart, with each SDK's own methods and
+#                  no BioLang code. CI runs those too (sdk/check.py there).
 
 [pack]
 id = "rosalind-armory"
@@ -21,7 +24,7 @@ version = "0.1.0"
 track = "bioinformatics-armory"
 description = "The Rosalind Bioinformatics Armory, all 15 problems: 14 solved and one partial."
 list_url = "https://rosalind.info/problems/list-view/?location=bioinformatics-armory"
-requires = ">=0.4"
+requires = ">=1.0"
 
 # Solutions are MIT, same as BioLang. Problem statements belong to Rosalind:
 # each file paraphrases Given/Return in a line or two and links to the source
@@ -45,6 +48,7 @@ file = "examples/ini.bl"
 url = "https://rosalind.info/problems/ini/"
 status = "solved"
 asserted = true
+sdks = true
 topics = ["sequence", "counting"]
 
 [[problem]]
@@ -57,6 +61,7 @@ network = true
 deterministic = false
 asserted = false
 note = "Entrez record counts grow as GenBank is updated, so no fixed answer can be asserted."
+sdks = true
 topics = ["databases", "entrez"]
 
 [[problem]]
@@ -67,6 +72,7 @@ url = "https://rosalind.info/problems/frmt/"
 status = "solved"
 network = true
 asserted = false
+sdks = true
 topics = ["databases", "fasta"]
 
 [[problem]]
@@ -87,7 +93,8 @@ url = "https://rosalind.info/problems/need/"
 status = "solved"
 network = true
 asserted = true
-note = "Reproduces the EMBOSS Needle score of 257 using align() with affine gaps (match 5, mismatch -4, gap_open -9, gap_extend -1). Asserted, but excluded from the hermetic CI gate because it fetches from NCBI."
+note = "Reproduces the EMBOSS Needle score of 257 using align() with affine gaps (match 5, mismatch -4, gap_open -9, gap_extend -1). It reads its two sequences from NCBI; CI checks the answer against recorded responses, and live in a separate job."
+sdks = true
 topics = ["alignment"]
 
 [[problem]]
@@ -97,6 +104,7 @@ file = "examples/tfsq.bl"
 url = "https://rosalind.info/problems/tfsq/"
 status = "solved"
 asserted = true
+sdks = true
 topics = ["fastq", "formats"]
 
 [[problem]]
@@ -106,6 +114,7 @@ file = "examples/phre.bl"
 url = "https://rosalind.info/problems/phre/"
 status = "solved"
 asserted = true
+sdks = true
 topics = ["fastq", "quality"]
 
 [[problem]]
@@ -115,6 +124,7 @@ file = "examples/ptra.bl"
 url = "https://rosalind.info/problems/ptra/"
 status = "solved"
 asserted = true
+sdks = true
 topics = ["translation", "codon-tables"]
 
 [[problem]]
@@ -124,6 +134,7 @@ file = "examples/filt.bl"
 url = "https://rosalind.info/problems/filt/"
 status = "solved"
 asserted = true
+sdks = true
 topics = ["fastq", "quality"]
 
 [[problem]]
@@ -133,6 +144,7 @@ file = "examples/rvco.bl"
 url = "https://rosalind.info/problems/rvco/"
 status = "solved"
 asserted = true
+sdks = true
 topics = ["sequence"]
 
 [[problem]]
@@ -144,6 +156,7 @@ status = "solved"
 asserted = true
 slow = true
 note = "Brute-force O(n^3) window scan; ~25 s. A motif-index approach would be the natural follow-up."
+sdks = true
 topics = ["alignment", "motifs"]
 
 [[problem]]
@@ -153,6 +166,7 @@ file = "examples/bphr.bl"
 url = "https://rosalind.info/problems/bphr/"
 status = "solved"
 asserted = true
+sdks = true
 topics = ["fastq", "quality"]
 
 [[problem]]
@@ -162,6 +176,7 @@ file = "examples/clus.bl"
 url = "https://rosalind.info/problems/clus/"
 status = "solved"
 asserted = true
+sdks = true
 topics = ["alignment", "fasta"]
 
 [[problem]]
@@ -171,6 +186,7 @@ file = "examples/orfr.bl"
 url = "https://rosalind.info/problems/orfr/"
 status = "solved"
 asserted = true
+sdks = true
 topics = ["orf", "translation"]
 
 [[problem]]
@@ -180,4 +196,5 @@ file = "examples/bfil.bl"
 url = "https://rosalind.info/problems/bfil/"
 status = "solved"
 asserted = true
+sdks = true
 topics = ["fastq", "quality", "trimming"]

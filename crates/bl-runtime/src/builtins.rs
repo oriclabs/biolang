@@ -158,7 +158,7 @@ pub fn flush_trailing_newline() {
 pub fn register_builtins(env: &mut Environment) {
     // The database clients pick their own hosts, so the host allowlist is
     // enforced where they make the request.
-    #[cfg(feature = "native")]
+    #[cfg(feature = "apis")]
     bl_apis::client::set_request_guard(crate::policy::guard_api_request);
     for (name, arity) in builtin_registrations() {
         env.define(
@@ -471,7 +471,7 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
     // registered keeps the runtime's arity. Letting bl-bio's entry replace it
     // made `flank`, `gc_bias` and `vcf_filter` refuse arguments that the
     // implementation actually reached accepts.
-    #[cfg(feature = "native")]
+    #[cfg(feature = "files")]
     for (name, arity) in bl_bio::bio_builtin_list() {
         if !builtins.iter().any(|(known, _)| *known == name) {
             builtins.push((name, arity));
@@ -484,7 +484,7 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
     builtins.push(("rank", Arity::Range(1, 3)));
     // Native BioLang also supports file-oriented FASTQ trimming in addition to
     // the two-argument Quality-value operation from the statistics module.
-    #[cfg(feature = "native")]
+    #[cfg(feature = "files")]
     for entry in builtins
         .iter_mut()
         .filter(|(name, _)| *name == "trim_quality")
@@ -607,6 +607,12 @@ fn format_for_print(val: &Value) -> String {
                 biotype,
                 ..
             } = &**gene_;
+            // An unknown strand shows as ".", as in BED and GFF.
+            let strand = if strand.is_empty() {
+                "."
+            } else {
+                strand.as_str()
+            };
             format!("{symbol} {chrom}:{start}-{end}:{strand} [{biotype}]")
         }
         Value::Variant(variant_) => {
@@ -676,7 +682,7 @@ fn refuse_consumed_stream(name: &str, args: &[Value]) -> Result<()> {
     ))
 }
 
-pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
+pub fn call_builtin(name: &str, mut args: Vec<Value>) -> Result<Value> {
     if let Some(callback) = name.strip_prefix(crate::host_callback::HOST_CALLBACK_PREFIX) {
         return crate::host_callback::call_host_callback(callback, args);
     }
@@ -686,6 +692,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     // unchanged; only a remote or sandboxed run narrows it.
     crate::policy::check(name, &args)?;
     refuse_consumed_stream(name, &args)?;
+    crate::options::respell(name, &mut args);
     crate::options::check_call(name, &args)?;
     match name {
         "print" => {
@@ -701,7 +708,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             Ok(Value::Nil)
         }
         "len" => match &args[0] {
-            Value::Str(s) => Ok(Value::Int(s.len() as i64)),
+            // Characters, as str_len counts: len("naïve") is 5, not its 6 bytes.
+            Value::Str(s) => Ok(Value::Int(s.chars().count() as i64)),
             Value::List(l) => Ok(Value::Int(l.len() as i64)),
             Value::Map(m) | Value::Record(m) => Ok(Value::Int(m.len() as i64)),
             Value::DNA(seq) | Value::RNA(seq) | Value::Protein(seq) => {
@@ -1326,7 +1334,10 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 )),
                 Value::Table(t) => {
                     let rows = t.rows.iter().take(n).cloned().collect();
-                    Ok(Value::Table(Table::new(t.columns.clone(), rows)))
+                    // Keeps the variable dictionary, as select and arrange do.
+                    Ok(Value::Table(
+                        Table::new(t.columns.clone(), rows).with_meta(t.meta.clone()),
+                    ))
                 }
                 Value::Stream(s) => {
                     let mut items = Vec::new();
@@ -1366,7 +1377,9 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 Value::Table(t) => {
                     let skip = t.rows.len().saturating_sub(n);
                     let rows = t.rows.iter().skip(skip).cloned().collect();
-                    Ok(Value::Table(Table::new(t.columns.clone(), rows)))
+                    Ok(Value::Table(
+                        Table::new(t.columns.clone(), rows).with_meta(t.meta.clone()),
+                    ))
                 }
                 other => Err(BioLangError::type_error(
                     format!("tail() requires List or Table, got {}", other.type_of()),
@@ -1510,6 +1523,8 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         },
         "table" | "to_table" => {
             match &args[0] {
+                // Already a table: nothing to do.
+                Value::Table(_) => Ok(args[0].clone()),
                 Value::Matrix(matrix) => Ok(crate::matrix::named_table(matrix)),
                 // table([{a: 1, b: 2}, ...]) — List of Records (row-oriented)
                 Value::List(items) => {
@@ -2222,15 +2237,18 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             let items = match &args[0] {
                 Value::List(l) => l,
                 Value::Str(s) => {
+                    // Positions count characters, not bytes, so an index can
+                    // never land inside a character such as "É".
+                    let length = s.chars().count();
                     let start = bl_core::bio_rows::whole_number(&args[1], "slice")?;
                     let end = if args.len() > 2 {
                         bl_core::bio_rows::whole_number(&args[2], "slice")?
                     } else {
-                        s.len()
+                        length
                     };
-                    let end = end.min(s.len());
+                    let end = end.min(length);
                     let start = start.min(end);
-                    return Ok(Value::Str(s[start..end].to_string()));
+                    return Ok(Value::Str(s.chars().skip(start).take(end - start).collect()));
                 }
                 Value::DNA(seq) | Value::RNA(seq) | Value::Protein(seq) => {
                     let start = bl_core::bio_rows::whole_number(&args[1], "slice")?;
@@ -2306,16 +2324,19 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             )),
         },
         "trim_quality" => match args.first() {
-            Some(Value::Quality(_)) => crate::stats::call_stats_builtin("trim_quality", args),
+            Some(Value::Quality(_) | Value::Record(_) | Value::Table(_)) if args.len() == 2 => {
+                crate::stats::call_stats_builtin("trim_quality", args)
+            }
             // Two arguments: a FASTQ record's quality string and a threshold.
             // The file form takes three (input, output, threshold).
             Some(Value::Str(_)) if args.len() == 2 => {
                 crate::stats::call_stats_builtin("trim_quality", args)
             }
-            #[cfg(feature = "native")]
+            #[cfg(feature = "files")]
             Some(Value::Str(_)) => bl_bio::call_bio_builtin("trim_quality", args),
             _ => Err(BioLangError::type_error(
-                "trim_quality() requires a Quality value or FASTQ input path",
+                "trim_quality() requires a quality string, a read or a table of reads and a threshold, \
+                 or a FASTQ path, an output path and a threshold",
                 None,
             )),
         },
@@ -2382,7 +2403,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 Value::Str(s) => s.clone(),
                 other => format!("{other}"),
             };
-            Err(BioLangError::runtime(ErrorKind::TypeError, msg, None))
+            Err(BioLangError::runtime(ErrorKind::Error, msg, None))
         }
         // ── Type predicates ────────────────────────────────────
         "is_nil" => Ok(Value::Bool(matches!(args[0], Value::Nil))),
@@ -2732,7 +2753,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             Some(module) => (module.call)(name, args),
             None => unreachable!("module_for answered twice differently"),
         },
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         _ => {
             // The index goes beside the file as the reader resolves it, which
             // a data directory can put outside the folder writes are confined
@@ -2758,7 +2779,7 @@ pub fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 result
             }
         }
-        #[cfg(not(feature = "native"))]
+        #[cfg(not(feature = "files"))]
         _ => {
             let mut err = BioLangError::runtime(
                 ErrorKind::NameError,
@@ -2829,7 +2850,8 @@ fn builtin_gene(args: Vec<Value>) -> Result<Value> {
                     chrom: String::new(),
                     start: 0,
                     end: 0,
-                    strand: "+".into(),
+                    // Not known from a symbol alone; "+" claimed a strand.
+                    strand: String::new(),
                     biotype: String::new(),
                     description: String::new(),
                 },
@@ -4829,19 +4851,51 @@ fn builtin_pwm_scan(args: &[Value]) -> Result<Value> {
         return Ok(Value::List((vec![]).into()));
     }
 
+    // The log-odds of A, C, G and T at each position: log2(share / 0.25).
+    let weights = pwm
+        .iter()
+        .enumerate()
+        .map(|(position, shares)| {
+            let mut weights = [0.0; 4];
+            for (i, base) in ["A", "C", "G", "T"].into_iter().enumerate() {
+                let share = match shares {
+                    Value::Record(shares) => shares
+                        .get(base)
+                        .or_else(|| shares.get("U").filter(|_| base == "T")),
+                    Value::List(shares) if shares.len() == 4 => shares.get(i),
+                    _ => None,
+                };
+                // A share of 1 may come as a whole number.
+                let share = share
+                    .and_then(Value::as_float)
+                    .filter(|share| share.is_finite() && *share >= 0.0);
+                let share = share.ok_or_else(|| {
+                    BioLangError::type_error(
+                        format!(
+                            "pwm_scan(): position {} of the PWM has no share of 0 or more for {base}; each position is a record {{A, C, G, T}}, as pwm() makes",
+                            position + 1
+                        ),
+                        None,
+                    )
+                })?;
+                weights[i] = (share.max(0.001) / 0.25).log2(); // 0.001 stands for 0
+            }
+            Ok(weights)
+        })
+        .collect::<Result<Vec<[f64; 4]>>>()?;
+
     let mut hits = Vec::new();
     let seq_bytes = seq.as_bytes();
     for i in 0..=(seq.len() - pwm_len) {
         let mut score = 0.0f64;
-        for (j, pos_rec) in pwm.iter().enumerate() {
-            if let Value::Record(rec) = pos_rec {
-                let base = (seq_bytes[i + j] as char).to_ascii_uppercase().to_string();
-                if let Some(Value::Float(f)) = rec.get(&base) {
-                    // Log-odds score: log2(freq / 0.25)
-                    let freq = f.max(0.001); // pseudocount
-                    score += (freq / 0.25).log2();
-                }
-            }
+        for (weights, base) in weights.iter().zip(&seq_bytes[i..]) {
+            score += match base.to_ascii_uppercase() {
+                b'A' => weights[0],
+                b'C' => weights[1],
+                b'G' => weights[2],
+                b'T' | b'U' => weights[3],
+                _ => 0.0,
+            };
         }
         if score >= threshold {
             let mut rec = RecordMap::new();
@@ -6324,7 +6378,13 @@ fn checkpoint_name(value: &Value, func: &str) -> Result<String> {
     Ok(name)
 }
 
-/// Where a checkpoint lives: `~/.biolang/checkpoints/<name>.json`.
+/// Where a checkpoint lives: `~/.biolang/checkpoints/<name>.json`. The program
+/// around a build without a file system knows what `~` is (npm/index.js).
+#[cfg(not(feature = "native"))]
+fn checkpoint_path(name: &str, _func: &str) -> Result<std::path::PathBuf> {
+    Ok(format!("~/.biolang/checkpoints/{name}.json").into())
+}
+
 #[cfg(feature = "native")]
 fn checkpoint_path(name: &str, func: &str) -> Result<std::path::PathBuf> {
     let home = dirs::home_dir().ok_or_else(|| {
@@ -6346,65 +6406,53 @@ fn checkpoint_path(name: &str, func: &str) -> Result<std::path::PathBuf> {
 /// sequence is kept as its letters and a table as a list of records.
 fn builtin_checkpoint(args: Vec<Value>) -> Result<Value> {
     let name = checkpoint_name(&args[0], "checkpoint")?;
-    #[cfg(feature = "native")]
-    {
-        let path = checkpoint_path(&name, "checkpoint")?;
-        let io_error = |e: std::io::Error| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("checkpoint(): cannot write '{}': {e}", path.display()),
-                None,
-            )
-        };
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(io_error)?;
-        }
-        let json = serde_json::to_string(&crate::json::value_to_json(&args[1])).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("checkpoint(): cannot save the value as JSON: {e}"),
-                None,
-            )
-        })?;
-        std::fs::write(&path, json).map_err(io_error)?;
+    let path = checkpoint_path(&name, "checkpoint")?;
+    let io_error = |e: std::io::Error| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("checkpoint(): cannot write '{}': {e}", path.display()),
+            None,
+        )
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(io_error)?;
     }
-    #[cfg(not(feature = "native"))]
-    let _ = name;
+    let json = serde_json::to_string(&crate::json::value_to_json(&args[1])).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("checkpoint(): cannot save the value as JSON: {e}"),
+            None,
+        )
+    })?;
+    bl_core::disk::write(&path, json).map_err(io_error)?;
     Ok(args[1].clone())
 }
 
 fn builtin_resume_checkpoint(args: Vec<Value>) -> Result<Value> {
     let name = checkpoint_name(&args[0], "resume_checkpoint")?;
-    #[cfg(feature = "native")]
-    {
-        let path = checkpoint_path(&name, "resume_checkpoint")?;
-        if !path.exists() {
-            return Ok(Value::Nil);
-        }
-        let contents = std::fs::read_to_string(&path).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("resume_checkpoint(): cannot read '{}': {e}", path.display()),
-                None,
-            )
-        })?;
-        let json: serde_json::Value = serde_json::from_str(&contents).map_err(|e| {
-            BioLangError::runtime(
-                ErrorKind::IOError,
-                format!(
-                    "resume_checkpoint(): '{}' is not a saved checkpoint: {e}",
-                    path.display()
-                ),
-                None,
-            )
-        })?;
-        return Ok(crate::json::json_to_value(json));
+    let path = checkpoint_path(&name, "resume_checkpoint")?;
+    if !bl_core::disk::exists(&path) {
+        return Ok(Value::Nil);
     }
-    #[cfg(not(feature = "native"))]
-    {
-        let _ = name;
-        Ok(Value::Nil)
-    }
+    let contents = bl_core::disk::read_to_string(&path).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("resume_checkpoint(): cannot read '{}': {e}", path.display()),
+            None,
+        )
+    })?;
+    let json: serde_json::Value = serde_json::from_str(&contents).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!(
+                "resume_checkpoint(): '{}' is not a saved checkpoint: {e}",
+                path.display()
+            ),
+            None,
+        )
+    })?;
+    Ok(crate::json::json_to_value(json))
 }
 
 // ── Builtin modules ─────────────────────────────────────────────────────
@@ -6508,7 +6556,7 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::json::is_json_builtin,
             call: crate::json::call_json_builtin,
         },
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         Module {
             name: "fs",
             list: crate::fs::fs_builtin_list,
@@ -6656,14 +6704,14 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::bio_ops::is_bio_ops_builtin,
             call: crate::bio_ops::call_bio_ops_builtin,
         },
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         Module {
             name: "enrich",
             list: crate::enrich::enrich_builtin_list,
             claims: crate::enrich::is_enrich_builtin,
             call: crate::enrich::call_enrich_builtin,
         },
-        #[cfg(feature = "native")]
+        #[cfg(feature = "apis")]
         Module {
             name: "apis",
             list: crate::apis::apis_builtin_list,
@@ -6884,6 +6932,13 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::popgen::is_popgen_builtin,
             call: crate::popgen::call_popgen_builtin,
         },
+        #[cfg(feature = "files")]
+        Module {
+            name: "tumor",
+            list: crate::tumor::tumor_builtin_list,
+            claims: crate::tumor::is_tumor_builtin,
+            call: crate::tumor::call_tumor_builtin,
+        },
         #[cfg(feature = "builtins-omics")]
         Module {
             name: "crispr",
@@ -6996,7 +7051,7 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::seq_properties::is_seq_properties_builtin,
             call: crate::seq_properties::call_seq_properties_builtin,
         },
-        #[cfg(all(not(feature = "native"), feature = "builtins-ncbi"))]
+        #[cfg(all(not(feature = "apis"), feature = "builtins-ncbi"))]
         Module {
             name: "ncbi_wasm",
             list: crate::ncbi_wasm::ncbi_wasm_builtin_list,

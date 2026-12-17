@@ -27,7 +27,7 @@ pub fn genbank_builtin_list() -> Vec<(&'static str, Arity)> {
         ("feature_seq", Arity::Range(2, 3)),
         ("feature_translate", Arity::Range(2, 3)),
         // Like the other writers, only where there is a file system.
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         ("write_genbank", Arity::Range(2, 3)),
     ]
 }
@@ -41,7 +41,7 @@ pub fn is_genbank_builtin(name: &str) -> bool {
             | "genbank_text"
             | "feature_seq"
             | "feature_translate"
-    ) || (cfg!(feature = "native") && name == "write_genbank")
+    ) || (cfg!(feature = "files") && name == "write_genbank")
 }
 
 pub fn call_genbank_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
@@ -52,7 +52,7 @@ pub fn call_genbank_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "genbank_text" => builtin_genbank_text(args),
         "feature_seq" => builtin_feature_seq(args),
         "feature_translate" => builtin_feature_translate(args),
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         "write_genbank" => builtin_write_genbank(args),
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
@@ -335,7 +335,7 @@ fn one_record_text(value: &Value, n: usize, flavor: Flavor, func: &str) -> Resul
 }
 
 /// write_genbank(records, path, {format}) — returns how many were written.
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 fn builtin_write_genbank(args: Vec<Value>) -> Result<Value> {
     let func = "write_genbank";
     let path = str_arg(&args, 1, func, "path")?;
@@ -621,8 +621,9 @@ fn feature_from_value(value: &Value, length: Option<i64>, circular: bool) -> Bui
 
 /// A record's sequence and the feature asked for, which may be given as a
 /// location alone.
-struct Wanted {
-    sequence: String,
+struct Wanted<'a> {
+    /// Borrowed: a genome is not copied for each of its genes.
+    sequence: &'a str,
     rna: bool,
     protein: bool,
     feature: Feature,
@@ -641,8 +642,8 @@ fn sequence_letters(value: &Value) -> Option<String> {
     }
 }
 
-impl Wanted {
-    fn from_args(args: &[Value], func: &str) -> Result<Self> {
+impl<'a> Wanted<'a> {
+    fn from_args(args: &'a [Value], func: &str) -> Result<Self> {
         let Value::Record(source) = &args[0] else {
             return Err(type_error(
                 func,
@@ -663,7 +664,7 @@ impl Wanted {
                 ),
             ));
         };
-        let sequence = sequence.data.clone();
+        let sequence = sequence.data.as_str();
         let circular = matches!(source.get("topology"), Some(Value::Str(t)) if t == "circular");
         let length = Some(sequence.len() as i64);
         let feature = match &args[1] {
@@ -696,12 +697,12 @@ impl Wanted {
         let references =
             map_field(opts, "references").map_err(|reason| type_error(func, reason))?;
         let find = |name: &str| sequence_letters(references?.get(name)?);
-        extract(&self.sequence, self.location(), self.rna, &find)
+        extract(self.sequence, self.location(), self.rna, &find)
             .map_err(|reason| type_error(func, format!("{}: {reason}", self.name())))
     }
 
     /// Every value of a qualifier.
-    fn qualifier<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> + 'a {
+    fn qualifier<'q>(&'q self, name: &'q str) -> impl Iterator<Item = &'q str> + 'q {
         self.feature
             .qualifiers
             .iter()

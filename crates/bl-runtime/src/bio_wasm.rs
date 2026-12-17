@@ -16,7 +16,7 @@ use std::io::{BufRead, BufReader, Cursor};
 use std::sync::Arc;
 
 use bl_core::bio_rows::{
-    as_record, bed_column_name, bed_values, gff_values, named, vcf_variant, GFF_COLUMNS,
+    as_record, bed_column_name, bed_values, gff_values, gtf_record, vcf_variant, GFF_COLUMNS,
 };
 use bl_core::error::{BioLangError, ErrorKind, Result};
 use bl_core::line_reader::LineReader;
@@ -31,17 +31,23 @@ const PIECE: usize = 1 << 20;
 
 // ── Registration ────────────────────────────────────────────────
 
+/// A path, and where the readers of `bl-bio` are there too, options.
+#[cfg(feature = "files")]
+const WITH_OPTIONS: Arity = Arity::Range(1, 2);
+#[cfg(not(feature = "files"))]
+const WITH_OPTIONS: Arity = Arity::Exact(1);
+
 pub fn bio_wasm_builtin_list() -> Vec<(&'static str, Arity)> {
     vec![
         ("read_text", Arity::Exact(1)),
-        ("read_fasta", Arity::Exact(1)),
+        ("read_fasta", WITH_OPTIONS),
         ("read_fastq", Arity::Exact(1)),
-        ("read_vcf", Arity::Exact(1)),
-        ("read_bed", Arity::Exact(1)),
-        ("read_gff", Arity::Exact(1)),
+        ("read_vcf", WITH_OPTIONS),
+        ("read_bed", WITH_OPTIONS),
+        ("read_gff", WITH_OPTIONS),
         ("read_gtf", Arity::Exact(1)),
-        ("read_bam", Arity::Exact(1)),
-        ("read_sam", Arity::Exact(1)),
+        ("read_bam", WITH_OPTIONS),
+        ("read_sam", WITH_OPTIONS),
         ("fasta", Arity::Range(1, 2)),
         ("fastq", Arity::Range(1, 2)),
         ("vcf", Arity::Range(1, 2)),
@@ -75,6 +81,15 @@ pub fn is_bio_wasm_builtin(name: &str) -> bool {
 }
 
 pub fn call_bio_wasm_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
+    // A region, and whatever else the options say, is for the full readers.
+    // They open files themselves, and no addresses.
+    #[cfg(feature = "files")]
+    if matches!(
+        args.get(1),
+        Some(Value::Record(_) | Value::Map(_) | Value::Str(_))
+    ) {
+        return bl_bio::call_bio_builtin(name, args);
+    }
     match name {
         "read_text" => read_text(args),
         "read_fasta" => parse_fasta(args),
@@ -100,6 +115,12 @@ pub fn call_bio_wasm_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
 
 fn read_text(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args, "read_text")?;
+    if is_gzip(&path) {
+        let reader = open_source(&path, "read_text")?;
+        let failed = |e: std::io::Error| io_error("read_text", e);
+        let what = "what read_text() decompressed";
+        return crate::text_files::read_all(reader, what, failed).map(Value::Str);
+    }
     Ok(Value::Str(fetch_file_text(&path, "read_text")?))
 }
 
@@ -202,8 +223,15 @@ pub struct Lines {
 
 impl Lines {
     fn open(path: &str, fn_name: &'static str, failure: StreamFailure) -> Result<Lines> {
+        let text = path.trim_start();
+        let is_fasta_text =
+            fn_name.ends_with("fasta") && text.starts_with('>') && text.contains('\n');
         Ok(Lines {
-            reader: open_source(path, fn_name)?,
+            reader: if is_fasta_text {
+                Box::new(Cursor::new(text.as_bytes().to_vec()))
+            } else {
+                open_source(path, fn_name)?
+            },
             buf: String::new(),
             failure,
             fn_name,
@@ -540,39 +568,11 @@ fn parse_gff(args: Vec<Value>) -> Result<Value> {
 
 // ── GTF ─────────────────────────────────────────────────────────
 
-/// A GTF line's attributes: `gene_id "BRCA1"; transcript_id "NM_007294";`.
-fn gtf_attributes(text: &str) -> RecordMap {
-    // Parse GTF attributes (col 8): key "value"; pairs
-    // Format: gene_id "BRCA1"; transcript_id "NM_007294";
-    let mut attrs: RecordMap = RecordMap::new();
-    for item in text.split(';') {
-        let item = item.trim();
-        if item.is_empty() {
-            continue;
-        }
-        // Split on first whitespace: key "value"
-        if let Some((key, value)) = item.split_once(char::is_whitespace) {
-            let key = key.trim();
-            let value = value.trim().trim_matches('"');
-            attrs.insert(key.to_string(), Value::Str(value.to_string()));
-        } else {
-            attrs.insert(item.to_string(), Value::Bool(true));
-        }
-    }
-    attrs
-}
-
 fn parse_gtf(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args, "read_gtf")?;
-    let records = open_lines(&path, "read_gtf")?.all(|line| {
-        Ok(gff_values(line)?.map(|mut row| {
-            if let Some(Value::Str(text)) = row.pop() {
-                row.push(Value::Record(gtf_attributes(&text).into()));
-            }
-            named(GFF_COLUMNS.iter().map(|c| c.to_string()), row)
-        }))
-    })?;
-    Ok(Value::List(records.into()))
+    Ok(Value::List(
+        open_lines(&path, "read_gtf")?.all(gtf_record)?.into(),
+    ))
 }
 
 #[cfg(test)]
@@ -794,14 +794,14 @@ mod streaming_tests {
         );
     }
 
+    /// What a build without the full readers (`files`) says.
     #[test]
     fn streams_say_regions_need_the_desktop_app() {
         browser_files::register_file("r.vcf", b"chr1\t10\t.\tA\tG\t50\tPASS\t.\n".to_vec());
         let options = Value::Record(
             RecordMap::from([("region".to_string(), Value::Str("chr1:1-20".into()))]).into(),
         );
-        let error =
-            call_bio_wasm_builtin("vcf", vec![Value::Str("r.vcf".into()), options]).unwrap_err();
+        let error = stream_reader("vcf", vec![Value::Str("r.vcf".into()), options]).unwrap_err();
         assert!(error.message.contains("index"), "{}", error.message);
     }
 

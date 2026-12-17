@@ -19,9 +19,9 @@ pub fn text_builtin_list() -> Vec<(&'static str, Arity)> {
         ("tee", Arity::Exact(2)),
         #[cfg(feature = "native")]
         ("shell", Arity::Range(1, 2)),
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         ("count_lines", Arity::Exact(1)),
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         ("stream_lines", Arity::Exact(1)),
         ("stream_concat", Arity::Exact(2)),
     ];
@@ -50,8 +50,8 @@ fn is_native_text_builtin(name: &str) -> bool {
 }
 
 #[cfg(not(feature = "native"))]
-fn is_native_text_builtin(_name: &str) -> bool {
-    false
+fn is_native_text_builtin(name: &str) -> bool {
+    cfg!(feature = "files") && matches!(name, "count_lines" | "stream_lines")
 }
 
 /// Execute a text processing builtin by name.
@@ -69,9 +69,9 @@ pub fn call_text_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "tee" => builtin_tee(args),
         #[cfg(feature = "native")]
         "shell" => builtin_shell(args),
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         "count_lines" => builtin_count_lines(args),
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         "stream_lines" => builtin_stream_lines(args),
         "stream_concat" => builtin_stream_concat(args),
         _ => Err(BioLangError::runtime(
@@ -104,7 +104,27 @@ fn compile_regex(pattern: &str, func: &str) -> Result<regex::Regex> {
     })
 }
 
-/// Resolve input to lines: auto-detects file path (native), List, or Str.
+/// The text of the file that `text` names, or None when it is text itself.
+fn text_of_file(text: &str, func: &str) -> Result<Option<String>> {
+    // No file has a name of several lines, and a large text is not looked up.
+    if text.is_empty() || text.len() > 4096 || text.contains('\n') {
+        return Ok(None);
+    }
+    let path = std::path::Path::new(text);
+    if !bl_core::disk::is_file(path) {
+        return Ok(None);
+    }
+    bl_core::memory::ensure_file(path, &format!("{func}()"))?;
+    bl_core::disk::read_to_string(path).map(Some).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("{func}() cannot read file '{text}': {e}"),
+            None,
+        )
+    })
+}
+
+/// Resolve input to lines: the path of a file, a List, or text.
 fn resolve_input_lines(input: &Value, func: &str) -> Result<Vec<String>> {
     match input {
         Value::List(items) => {
@@ -115,20 +135,8 @@ fn resolve_input_lines(input: &Value, func: &str) -> Result<Vec<String>> {
             Ok(lines)
         }
         Value::Str(s) => {
-            #[cfg(feature = "native")]
-            {
-                let path = std::path::Path::new(s.as_str());
-                if path.is_file() {
-                    bl_core::memory::ensure_file(path, &format!("{func}()"))?;
-                    let content = std::fs::read_to_string(path).map_err(|e| {
-                        BioLangError::runtime(
-                            ErrorKind::IOError,
-                            format!("{func}() cannot read file '{s}': {e}"),
-                            None,
-                        )
-                    })?;
-                    return Ok(split_lines(&content));
-                }
+            if let Some(content) = text_of_file(s, func)? {
+                return Ok(split_lines(&content));
             }
             Ok(split_lines(s))
         }
@@ -274,16 +282,17 @@ fn builtin_cut(args: Vec<Value>) -> Result<Value> {
     let delimiter = require_str(&args[1], "cut")?;
 
     // Parse fields: single Int or List of Ints
+    let field = |value: &Value| value.as_whole().and_then(|n| usize::try_from(n).ok());
     let fields: Vec<usize> = match &args[2] {
-        Value::Int(n) => vec![*n as usize],
+        one if field(one).is_some() => field(one).into_iter().collect(),
         Value::List(items) => {
             let mut fs = Vec::with_capacity(items.len());
             for item in items.iter() {
-                match item {
-                    Value::Int(n) => fs.push(*n as usize),
-                    other => {
+                match field(item) {
+                    Some(n) => fs.push(n),
+                    None => {
                         return Err(BioLangError::type_error(
-                            format!("cut() fields must be Int, got {}", other.type_of()),
+                            format!("cut() fields must be whole numbers from 0, got {item}"),
                             None,
                         ));
                     }
@@ -448,19 +457,8 @@ fn builtin_wc(args: Vec<Value>) -> Result<Value> {
 fn resolve_input_text(input: &Value, func: &str) -> Result<String> {
     match input {
         Value::Str(s) => {
-            #[cfg(feature = "native")]
-            {
-                let path = std::path::Path::new(s.as_str());
-                if path.is_file() {
-                    bl_core::memory::ensure_file(path, &format!("{func}()"))?;
-                    return std::fs::read_to_string(path).map_err(|e| {
-                        BioLangError::runtime(
-                            ErrorKind::IOError,
-                            format!("{func}() cannot read file '{s}': {e}"),
-                            None,
-                        )
-                    });
-                }
+            if let Some(content) = text_of_file(s, func)? {
+                return Ok(content);
             }
             Ok(s.clone())
         }
@@ -477,7 +475,7 @@ fn resolve_input_text(input: &Value, func: &str) -> Result<String> {
 fn builtin_tee(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[1], "tee")?;
     let display = format!("{}", args[0]);
-    std::fs::write(path, &display).map_err(|e| {
+    bl_core::disk::write(path, &display).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("tee() cannot write to '{path}': {e}"),
@@ -571,11 +569,11 @@ fn builtin_shell(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Record((rec).into()))
 }
 
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 fn builtin_count_lines(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "count_lines")?;
     use std::io::{BufRead, BufReader};
-    let file = std::fs::File::open(path).map_err(|e| {
+    let file = bl_core::disk::File::open(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("count_lines() cannot open '{path}': {e}"),
@@ -600,11 +598,11 @@ fn builtin_count_lines(args: Vec<Value>) -> Result<Value> {
 
 // ── stream_lines (native only) ──────────────────────────────────
 
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 fn builtin_stream_lines(args: Vec<Value>) -> Result<Value> {
     let path = require_str(&args[0], "stream_lines")?;
     use bl_core::line_reader::{Line, LineReader};
-    let file = std::fs::File::open(path).map_err(|e| {
+    let file = bl_core::disk::File::open(path).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("stream_lines() cannot open '{path}': {e}"),
@@ -668,7 +666,7 @@ mod tests {
     #[test]
     fn shell_runs_in_the_folder_it_is_given() {
         let folder = tempfile::tempdir().unwrap();
-        std::fs::write(folder.path().join("only_here.txt"), "x").unwrap();
+        bl_core::disk::write(folder.path().join("only_here.txt"), "x").unwrap();
         let list = if cfg!(windows) { "dir /b" } else { "ls" };
         let mut options = bl_core::value::RecordMap::new();
         let path = folder.path().to_string_lossy().into_owned();

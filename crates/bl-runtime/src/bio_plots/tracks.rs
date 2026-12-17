@@ -2645,10 +2645,23 @@ pub(super) fn builtin_alignment_view(args: Vec<Value>) -> Result<Value> {
     if fmt == "svg" {
         let cell_w = 12.0;
         let cell_h = 16.0;
-        let label_w = ids.iter().map(|s| s.len()).max().unwrap_or(4) as f64 * 7.0 + 10.0;
+        // Room on the left for the longest name and for "Consensus", which
+        // is longer than short ids and was cut off.
+        let label_w = ids
+            .iter()
+            .map(|s| s.len())
+            .max()
+            .unwrap_or(4)
+            .max("Consensus".len()) as f64
+            * 7.0
+            + 10.0;
         let pos_h = 20.0;
         let cons_h = 18.0;
-        let w_auto = label_w + display_len as f64 * cell_w + 40.0;
+        // Wide enough for the title too: a short alignment made a figure
+        // narrower than its title, which ran off the left edge.
+        let theme = plot_theme(&opts);
+        let w_auto = (label_w + display_len as f64 * cell_w + 40.0)
+            .max(label_w + estimate_text_width(&title, theme.title_size) + 20.0);
         let h_auto = pos_h + (sequences.len() + 1) as f64 * cell_h + cons_h + 60.0;
         let w = get_opt_f64(&opts, "width", w_auto.min(1200.0));
         let h = get_opt_f64(&opts, "height", h_auto.min(800.0));

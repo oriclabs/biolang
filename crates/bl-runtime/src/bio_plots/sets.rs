@@ -52,19 +52,69 @@ pub(super) fn builtin_oncoprint(args: Vec<Value>) -> Result<Value> {
     .into();
 
     if fmt == "svg" {
+        // The mutation types in the order first seen, each with its colour:
+        // the usual one for a known type, otherwise the next palette colour.
+        // A named palette colours every type.
+        let theme = plot_theme(&opts);
+        let mut type_order: Vec<String> = Vec::new();
+        for mt in &mut_types {
+            if !type_order.contains(mt) {
+                type_order.push(mt.clone());
+            }
+        }
+        let mut type_fill: HashMap<String, String> = HashMap::new();
+        if theme.palette.is_some() {
+            for (index, mt) in type_order.iter().enumerate() {
+                let colour = theme.category(index, type_order.len(), PALETTE[0]);
+                type_fill.insert(mt.clone(), colour.to_string());
+            }
+        } else {
+            for mt in &type_order {
+                if let Some(colour) = type_colors.get(mt.as_str()) {
+                    type_fill.insert(mt.clone(), (*colour).to_string());
+                }
+            }
+            // The other types take palette colours no type already has.
+            let mut spare = PALETTE
+                .iter()
+                .filter(|colour| !type_colors.values().any(|used| used == *colour));
+            for mt in &type_order {
+                if !type_fill.contains_key(mt) {
+                    let colour = spare.next().copied().unwrap_or("#999999");
+                    type_fill.insert(mt.clone(), colour.to_string());
+                }
+            }
+        }
         let cell = 12.0;
+        let label_size = 9.0;
+        let widest_sample = sample_order
+            .iter()
+            .map(|name| estimate_text_width(name, label_size))
+            .fold(0.0, f64::max);
+        let widest_type = type_order
+            .iter()
+            .map(|name| estimate_text_width(name, theme.legend_size))
+            .fold(0.0, f64::max);
+        // Sample names run down at 45 degrees below the grid; the key of
+        // mutation types stands to its right.
+        let bottom = (widest_sample * 0.72 + 18.0).clamp(40.0, 160.0);
+        let right = (widest_type + 40.0).clamp(80.0, 220.0);
         let w = get_opt_f64(
             &opts,
             "width",
-            (sample_order.len() as f64 * cell + 120.0).max(400.0),
+            (sample_order.len() as f64 * cell + 100.0 + right).max(400.0),
         );
         let h = get_opt_f64(
             &opts,
             "height",
-            (gene_order.len() as f64 * cell + 60.0).max(200.0),
+            (gene_order.len() as f64 * cell + 40.0 + bottom)
+                .max(200.0)
+                .max(type_order.len() as f64 * 16.0 + 60.0 + bottom),
         );
         let mut c = themed_canvas(w, h, &opts);
         c.margin.left = 100.0;
+        c.margin.right = right.min(w * 0.45);
+        c.margin.bottom = bottom.min(h * 0.5);
         let cw = c.plot_width() / sample_order.len().max(1) as f64;
         let ch = c.plot_height() / gene_order.len().max(1) as f64;
         for gi in 0..gene_order.len() {
@@ -85,11 +135,27 @@ pub(super) fn builtin_oncoprint(args: Vec<Value>) -> Result<Value> {
                         y + ch * 0.15,
                         cw - 1.0,
                         ch * 0.7,
-                        type_colors.get(mt.as_str()).copied().unwrap_or("#e15759"),
+                        type_fill.get(mt).map_or("#e15759", String::as_str),
                     );
                 }
             }
         }
+        let label_y = c.margin.top + c.plot_height() + 8.0;
+        let step = (8.0 / cw.max(1.0)).ceil().max(1.0) as usize;
+        for (si, sample) in sample_order.iter().enumerate().step_by(step) {
+            let x = c.margin.left + (si as f64 + 0.5) * cw;
+            c.add_text_rotated(x, label_y, sample, 45.0, "start", label_size);
+        }
+        let legend_x = c.margin.left + c.plot_width() + 14.0;
+        let legend_size = theme.legend_size;
+        c.elements
+            .push(r#"<g data-biolang-legend="mutation type">"#.to_string());
+        for (index, mt) in type_order.iter().enumerate() {
+            let y = c.margin.top + 10.0 + 16.0 * index as f64;
+            c.add_rect(legend_x, y - 8.0, 10.0, 10.0, &type_fill[mt]);
+            c.add_text(legend_x + 15.0, y + 1.0, mt, "start", legend_size);
+        }
+        c.elements.push("</g>".to_string());
         finish_themed_canvas(&mut c, &opts, "OncoPrint");
         return Ok(Value::Str(c.render()));
     }
@@ -115,34 +181,240 @@ pub(super) fn builtin_oncoprint(args: Vec<Value>) -> Result<Value> {
 
 /// The named sets of a record, each field a List or a Set. Any other field
 /// was read as an empty set, so a record of Sets drew every count as 0.
-fn named_sets(value: &Value, func: &str) -> Result<Vec<(String, HashSet<String>)>> {
+/// The sets of a Venn diagram or UpSet plot as the number of items in each
+/// region, indexed by the sets the region is in (bit i for set i).
+pub(super) struct SetRegions {
+    pub(super) names: Vec<String>,
+    pub(super) counts: Vec<usize>,
+}
+
+impl SetRegions {
+    /// How many items a set holds, in every region it is part of.
+    pub(super) fn size(&self, set: usize) -> usize {
+        self.counts
+            .iter()
+            .enumerate()
+            .filter(|(mask, _)| mask & (1 << set) != 0)
+            .fold(0usize, |sum, (_, count)| sum.saturating_add(*count))
+    }
+}
+
+/// Sets given as a Record of Lists or Sets of items, or as the count of each
+/// region by the names of its sets joined with &, as UpSetR's fromExpression
+/// takes them: {a: 15927, "a&b": 17083, ...}. The `sets` option, a List of the
+/// names, orders them; otherwise they come as first named.
+pub(super) fn set_regions(value: &Value, opts: &RecordMap, func: &str) -> Result<SetRegions> {
+    let fail = |message: String| BioLangError::type_error(format!("{func}(): {message}"), None);
+    // A table of membership, one true/false (or 1/0) column per set and a row per
+    // item, as UpSetR's binary data frames and interval_membership give.
+    if let Value::Table(t) = value {
+        let flag = |v: &Value| match v {
+            Value::Bool(b) => Some(*b),
+            Value::Int(0) => Some(false),
+            Value::Int(1) => Some(true),
+            _ => None,
+        };
+        let names: Vec<String> = match opts.get("sets") {
+            Some(Value::List(given)) => given
+                .iter()
+                .map(|v| match v {
+                    Value::Str(s) => Ok(s.to_string()),
+                    other => Err(fail(format!(
+                        "sets must name columns, got {}",
+                        other.type_of()
+                    ))),
+                })
+                .collect::<Result<_>>()?,
+            _ => t
+                .columns
+                .iter()
+                .enumerate()
+                // interval_membership's counts are 1 in every row when no peaks overlap: they are not sets.
+                .filter(|(c, name)| {
+                    !matches!(name.as_str(), "n_sets" | "n_intervals")
+                        && !t.rows.is_empty()
+                        && t.rows.iter().all(|r| flag(&r[*c]).is_some())
+                })
+                .map(|(_, name)| name.clone())
+                .collect(),
+        };
+        if names.len() > 20 {
+            return Err(fail("at most 20 sets can be drawn".into()));
+        }
+        let columns: Vec<usize> = names
+            .iter()
+            .map(|n| {
+                t.columns
+                    .iter()
+                    .position(|c| c == n)
+                    .ok_or_else(|| fail(format!("there is no column '{n}'")))
+            })
+            .collect::<Result<_>>()?;
+        let mut counts = vec![0usize; 1 << names.len()];
+        for row in t.rows.iter() {
+            let mut mask = 0;
+            for (k, &c) in columns.iter().enumerate() {
+                match flag(&row[c]) {
+                    Some(true) => mask |= 1 << k,
+                    Some(false) => {}
+                    None => {
+                        return Err(fail(format!(
+                            "column '{}' must hold true/false or 1/0, not {}",
+                            names[k], row[c]
+                        )))
+                    }
+                }
+            }
+            counts[mask] += 1;
+        }
+        return Ok(SetRegions { names, counts });
+    }
     let Value::Record(map) = value else {
-        return Err(BioLangError::type_error(
-            format!(
-                "{func}() requires a Record of Lists or Sets, got {}",
-                value.type_of()
-            ),
-            None,
-        ));
+        return Err(fail(format!(
+            "takes a Record of Lists or Sets, a Record of counts such as {{a: 10, \"a&b\": 4}}, or a Table of true/false columns; got {}",
+            value.type_of()
+        )));
     };
-    map.iter()
-        .map(|(name, field)| {
+    let count = |v: &Value| match v {
+        Value::Int(n) if *n >= 0 => Some(*n as usize),
+        Value::Float(f) if *f >= 0.0 && f.fract() == 0.0 && f.is_finite() => Some(*f as usize),
+        _ => None,
+    };
+    let counted = !map.is_empty()
+        && map
+            .values()
+            .all(|v| matches!(v, Value::Int(_) | Value::Float(_)));
+    let mut names: Vec<String> = Vec::new();
+    let mut regions: Vec<(usize, usize)> = Vec::new();
+    if counted {
+        for (key, v) in map.iter() {
+            let n = count(v).ok_or_else(|| {
+                fail(format!(
+                    "the count of '{key}' must be a whole number, 0 or more"
+                ))
+            })?;
+            let mut mask = 0usize;
+            for part in key.split('&').map(str::trim) {
+                if part.is_empty() {
+                    return Err(fail(format!("'{key}' has an empty set name")));
+                }
+                let at = names.iter().position(|v| v == part).unwrap_or_else(|| {
+                    names.push(part.to_string());
+                    names.len() - 1
+                });
+                if at >= 20 {
+                    return Err(fail("at most 20 sets can be drawn".into()));
+                }
+                if mask & (1 << at) != 0 {
+                    return Err(fail(format!("'{key}' names '{part}' twice")));
+                }
+                mask |= 1 << at;
+            }
+            regions.push((mask, n));
+        }
+    } else {
+        if map.len() > 20 {
+            return Err(fail("at most 20 sets can be drawn".into()));
+        }
+        let mut where_: HashMap<String, usize> = HashMap::new();
+        for (k, (name, field)) in map.iter().enumerate() {
+            names.push(name.clone());
             let items: &[Value] = match field {
                 Value::List(items) => items,
                 Value::Set(items) => items,
                 other => {
-                    return Err(BioLangError::type_error(
-                        format!(
-                            "{func}(): field '{name}' is {}, not a List or Set",
-                            other.type_of()
-                        ),
-                        None,
-                    ))
+                    return Err(fail(format!(
+                        "field '{name}' is {}, not a List or Set of items or a count",
+                        other.type_of()
+                    )))
                 }
             };
-            Ok((name.clone(), items.iter().map(|v| format!("{v}")).collect()))
-        })
-        .collect()
+            for item in items {
+                *where_.entry(format!("{item}")).or_default() |= 1 << k;
+            }
+        }
+        regions.extend(where_.into_values().map(|mask| (mask, 1)));
+    }
+    // An order of the user's: each set's new place.
+    let place: Vec<usize> = match opts.get("sets") {
+        None | Some(Value::Nil) => (0..names.len()).collect(),
+        Some(Value::List(given)) => {
+            let given: Vec<String> = given
+                .iter()
+                .map(|v| match v {
+                    Value::Str(s) => Ok(s.to_string()),
+                    other => Err(fail(format!(
+                        "sets must name the sets, got {}",
+                        other.type_of()
+                    ))),
+                })
+                .collect::<Result<_>>()?;
+            let mut sorted = given.clone();
+            sorted.sort();
+            let mut known = names.clone();
+            known.sort();
+            if sorted != known {
+                return Err(fail(format!(
+                    "sets must name each of {} once",
+                    names.join(", ")
+                )));
+            }
+            let place = names
+                .iter()
+                .map(|n| given.iter().position(|g| g == n).unwrap())
+                .collect();
+            names = given;
+            place
+        }
+        Some(other) => {
+            return Err(fail(format!(
+                "sets must be a List of names, got {}",
+                other.type_of()
+            )))
+        }
+    };
+    let mut counts = vec![0usize; 1 << names.len()];
+    for (mask, n) in regions {
+        let moved: usize = (0..place.len())
+            .filter(|k| mask & (1 << k) != 0)
+            .map(|k| 1 << place[k])
+            .sum();
+        counts[moved] = counts[moved].saturating_add(n);
+    }
+    Ok(SetRegions { names, counts })
+}
+
+/// A value made safe for an SVG attribute.
+fn attr_text(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+/// A colour per set: one colour for all, or a List with one for each.
+fn set_colours(opts: &RecordMap, key: &str, n: usize, func: &str) -> Result<Option<Vec<String>>> {
+    let fail = || {
+        BioLangError::type_error(
+            format!("{func}(): {key} must be a colour, or a List of at least {n} colours"),
+            None,
+        )
+    };
+    match opts.get(key) {
+        None | Some(Value::Nil) => Ok(None),
+        Some(Value::Str(c)) => Ok(Some(vec![c.to_string(); n])),
+        Some(Value::List(items)) if items.len() >= n => items
+            .iter()
+            .map(|v| match v {
+                Value::Str(c) => Ok(c.to_string()),
+                _ => Err(fail()),
+            })
+            .collect::<Result<Vec<_>>>()
+            .map(Some),
+        Some(_) => Err(fail()),
+    }
 }
 
 /// A circle or ellipse of a Venn diagram, in units of a circle's radius: its
@@ -282,26 +554,56 @@ pub(super) fn builtin_venn(args: Vec<Value>) -> Result<Value> {
     let opts = parse_options(&args);
     let fmt = get_opt_str(&opts, "format", "svg").to_string();
 
-    let sets = named_sets(&args[0], "venn")?;
-    if sets.len() < 2 || sets.len() > 4 {
+    let regions = set_regions(&args[0], &opts, "venn")?;
+    let n = regions.names.len();
+    if !(2..=4).contains(&n) {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
             "venn() needs 2-4 sets",
             None,
         ));
     }
-    let names: Vec<&str> = sets.iter().map(|(n, _)| n.as_str()).collect();
-    let set_refs: Vec<&HashSet<String>> = sets.iter().map(|(_, s)| s).collect();
+    let names: Vec<&str> = regions.names.iter().map(String::as_str).collect();
 
     if fmt == "svg" {
         let w = get_opt_f64(&opts, "width", 500.0);
         let h = get_opt_f64(&opts, "height", 400.0);
         let mut c = themed_canvas(w, h, &opts);
-        let colors = ["#4e79a7", "#e15759", "#59a14f", "#edc948"];
-        let shapes = venn_layout(sets.len());
+        // Each set's fill, outline and name colour, as VennDiagram's fill, col and
+        // cat.col; the outline follows the fill unless given.
+        let fills = set_colours(&opts, "fill", n, "venn")?.unwrap_or_else(|| {
+            ["#4e79a7", "#e15759", "#59a14f", "#edc948"][..n]
+                .iter()
+                .map(|v| v.to_string())
+                .collect()
+        });
+        let borders = set_colours(&opts, "border", n, "venn")?.unwrap_or_else(|| fills.clone());
+        let name_colours = set_colours(&opts, "name_colors", n, "venn")?;
+        let opacity = get_opt_f64(&opts, "opacity", 0.25);
+        let line_width = get_opt_f64(&opts, "line_width", 2.0);
+        let name_size = get_opt_f64(&opts, "name_size", 12.0);
+        let count_size = get_opt_f64(&opts, "count_size", 14.0);
+        if !(0.0..=1.0).contains(&opacity)
+            || !(line_width >= 0.0)
+            || !(name_size > 0.0)
+            || !(count_size > 0.0)
+        {
+            return Err(BioLangError::type_error(
+                "venn(): opacity must be from 0 to 1, line_width 0 or more, name_size and count_size above 0",
+                None,
+            ));
+        }
+        // Without a title the diagram takes the whole page, as VennDiagram's does.
+        if get_opt_str(&opts, "title", "x").is_empty() {
+            c.margin.top = 10.0;
+            c.margin.bottom = 10.0;
+            c.margin.left = 10.0;
+            c.margin.right = 10.0;
+        }
+        let shapes = venn_layout(n);
         let name_points: Vec<(f64, f64)> = shapes
             .iter()
-            .map(|shape| venn_name_point(shape, sets.len()))
+            .map(|shape| venn_name_point(shape, n))
             .collect();
 
         // Fit the shapes and their names to the plot area.
@@ -326,14 +628,11 @@ pub(super) fn builtin_venn(args: Vec<Value>) -> Result<Value> {
 
         for (j, shape) in shapes.iter().enumerate() {
             let (cx, cy) = at(shape.x, shape.y);
+            // The fill alone is see-through, so the outline stays solid.
             let style = format!(
-                r#"fill="{0}" {1}="0.25" stroke="{0}" stroke-width="2""#,
-                colors[j],
-                if c.theme.is_dark() {
-                    "fill-opacity"
-                } else {
-                    "opacity"
-                }
+                r#"fill="{}" fill-opacity="{opacity}" stroke="{}" stroke-width="{line_width}""#,
+                attr_text(&fills[j]),
+                attr_text(&borders[j])
             );
             c.elements.push(if shape.tilt == 0.0 && shape.rx == shape.ry {
                 format!(
@@ -349,23 +648,32 @@ pub(super) fn builtin_venn(args: Vec<Value>) -> Result<Value> {
                 )
             });
             let (nx, ny) = at(name_points[j].0, name_points[j].1);
-            c.add_text(nx, ny, names[j], "middle", 12.0);
+            match &name_colours {
+                Some(colours) => c.add_text_styled(
+                    nx,
+                    ny,
+                    names[j],
+                    "middle",
+                    name_size,
+                    "normal",
+                    &attr_text(&colours[j]),
+                ),
+                None => c.add_text(nx, ny, names[j], "middle", name_size),
+            }
         }
 
         // The count of each region: the items in exactly those sets.
-        let mut region_counts = vec![0usize; 1 << sets.len()];
-        let all_items: HashSet<&String> = set_refs.iter().flat_map(|s| s.iter()).collect();
-        for item in all_items {
-            let mask: usize = (0..sets.len())
-                .filter(|&i| set_refs[i].contains(item))
-                .map(|i| 1 << i)
-                .sum();
-            region_counts[mask] += 1;
-        }
+        let region_counts = &regions.counts;
         for (mask, point) in venn_label_points(&shapes).into_iter().enumerate() {
             if let Some((x, y)) = point {
                 let (x, y) = at(x, y);
-                c.add_text(x, y + 4.0, &region_counts[mask].to_string(), "middle", 14.0);
+                c.add_text(
+                    x,
+                    y + count_size * 0.3,
+                    &region_counts[mask].to_string(),
+                    "middle",
+                    count_size,
+                );
             }
         }
         finish_themed_canvas(&mut c, &opts, "Venn Diagram");
@@ -373,21 +681,29 @@ pub(super) fn builtin_venn(args: Vec<Value>) -> Result<Value> {
     }
 
     let mut out = String::from("  Venn Diagram\n");
-    for (name, set) in &sets {
-        out.push_str(&format!("  {name}: {} items\n", set.len()));
+    for (i, name) in names.iter().enumerate() {
+        out.push_str(&format!("  {name}: {} items\n", regions.size(i)));
     }
     out.push('\n');
-    for i in 0..sets.len() {
-        for j in (i + 1)..sets.len() {
-            let inter = set_refs[i].intersection(set_refs[j]).count();
-            out.push_str(&format!("  {} ∩ {} = {}\n", names[i], names[j], inter));
+    let within = |bits: usize| -> usize {
+        regions
+            .counts
+            .iter()
+            .enumerate()
+            .filter(|(mask, _)| mask & bits == bits)
+            .fold(0usize, |sum, (_, c)| sum.saturating_add(*c))
+    };
+    for i in 0..n {
+        for j in (i + 1)..n {
+            out.push_str(&format!(
+                "  {} ∩ {} = {}\n",
+                names[i],
+                names[j],
+                within((1 << i) | (1 << j))
+            ));
         }
     }
-    let mut common: HashSet<String> = set_refs[0].clone();
-    for s in &set_refs[1..] {
-        common = common.intersection(s).cloned().collect();
-    }
-    out.push_str(&format!("  All: {} shared\n", common.len()));
+    out.push_str(&format!("  All: {} shared\n", within((1 << n) - 1)));
     write_output(&out);
     Ok(Value::Nil)
 }
@@ -398,8 +714,8 @@ pub(super) fn builtin_upset(args: Vec<Value>) -> Result<Value> {
     let opts = parse_options(&args);
     let fmt = get_opt_str(&opts, "format", "svg").to_string();
 
-    let sets = named_sets(&args[0], "upset")?;
-    let n = sets.len();
+    let regions = set_regions(&args[0], &opts, "upset")?;
+    let n = regions.names.len();
     if n < 2 {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -407,20 +723,14 @@ pub(super) fn builtin_upset(args: Vec<Value>) -> Result<Value> {
             None,
         ));
     }
-
-    // Compute all intersection combinations
-    let all_items: HashSet<String> = sets.iter().flat_map(|(_, s)| s.iter().cloned()).collect();
-    let mut combos: Vec<(Vec<bool>, usize)> = Vec::new();
-    for mask in 1..(1u32 << n) {
-        let membership: Vec<bool> = (0..n).map(|i| mask & (1 << i) != 0).collect();
-        let count = all_items
-            .iter()
-            .filter(|item| (0..n).all(|i| membership[i] == sets[i].1.contains(*item)))
-            .count();
-        if count > 0 {
-            combos.push((membership, count));
-        }
-    }
+    let sets: Vec<(String, ())> = regions.names.iter().map(|v| (v.clone(), ())).collect();
+    let mut combos: Vec<(Vec<bool>, usize)> = regions
+        .counts
+        .iter()
+        .enumerate()
+        .filter(|(mask, count)| *mask > 0 && **count > 0)
+        .map(|(mask, count)| ((0..n).map(|i| mask & (1 << i) != 0).collect(), *count))
+        .collect();
     combos.sort_by(|a, b| b.1.cmp(&a.1));
 
     if fmt == "svg" {
@@ -1294,7 +1604,27 @@ fn render_phylo_single(canvas: &mut SvgCanvas, root: &TreeNode, opts: &RecordMap
         } else if !point.leaf && show_node_points {
             canvas.add_circle_with_opacity(x, y, node_radius, node_colour, node_opacity);
         }
-        if point.leaf && show_tip_labels && layout_name != "circular" {
+        if point.leaf && show_tip_labels && layout_name == "circular" {
+            // Out from the tip along its spoke, reading away from the centre.
+            let angle = -std::f64::consts::FRAC_PI_2
+                + 2.0 * std::f64::consts::PI * point.y / layout.leaf_count.max(1) as f64;
+            let (dx, dy) = (angle.cos(), angle.sin());
+            canvas.add_text_styled(
+                x + 7.0 * dx,
+                y + 7.0 * dy + 4.0,
+                &point.name,
+                if dx > 0.3 {
+                    "start"
+                } else if dx < -0.3 {
+                    "end"
+                } else {
+                    "middle"
+                },
+                get_opt_f64(opts, "tip_label_size", 11.0),
+                "normal",
+                tip_label_colour,
+            );
+        } else if point.leaf && show_tip_labels {
             canvas.add_text_styled(
                 x + 6.0,
                 y + 4.0,
@@ -1392,6 +1722,7 @@ fn render_phylo_facets(canvas: &mut SvgCanvas, values: &[Value], opts: &RecordMa
         ));
     }
     let columns = get_opt_usize(opts, "columns", 4).clamp(1, 8);
+    let show_tip_labels = phylo_bool(opts, "show_tip_labels", false);
     let rows = values.len().div_ceil(columns);
     // Match ggplot2's facet_wrap geometry rather than treating each facet as
     // a touching cell.  The explicit gutters are especially important for
@@ -1432,7 +1763,22 @@ fn render_phylo_facets(canvas: &mut SvgCanvas, values: &[Value], opts: &RecordMa
         );
         let left = x0 + 9.5;
         let top = y0 + strip_h + 2.5;
-        let width = (panel_width - 18.75).max(1.0);
+        // Facets follow ggtree's multiPhylo view, which names no tips; asked
+        // for, the names stand at the tips and the branches make room.
+        let tip_label_size = get_opt_f64(opts, "tip_label_size", 9.0);
+        let label_room = if show_tip_labels {
+            let letters = layout
+                .points
+                .values()
+                .filter(|point| point.leaf)
+                .map(|point| point.name.chars().count())
+                .max()
+                .unwrap_or(0) as f64;
+            (letters * tip_label_size * 0.6 + 8.0).min(panel_width * 0.5)
+        } else {
+            0.0
+        };
+        let width = (panel_width - 18.75 - label_room).max(1.0);
         let height = (panel_height - strip_h - 8.0).max(1.0);
         let x_scale = Scale {
             domain: (0.0, layout.max_x),
@@ -1477,6 +1823,17 @@ fn render_phylo_facets(canvas: &mut SvgCanvas, values: &[Value], opts: &RecordMa
                 "#111111",
                 0.9,
             );
+        }
+        if show_tip_labels {
+            for point in layout.points.values().filter(|point| point.leaf) {
+                canvas.add_text(
+                    x_scale.map(point.x) + 4.0,
+                    y_scale.map(point.y) + tip_label_size * 0.35,
+                    &point.name,
+                    "start",
+                    tip_label_size,
+                );
+            }
         }
     }
     canvas.set_accessible_description(format!(
@@ -1531,28 +1888,24 @@ pub(super) fn render_tree_ascii(node: &TreeNode, out: &mut String, prefix: &str,
 pub(super) fn builtin_upset_plot(args: Vec<Value>) -> Result<Value> {
     let opts = parse_options(&args);
     let fmt = get_opt_str(&opts, "format", "svg").to_string();
-    let title = get_opt_str(&opts, "title", "UpSet Plot").to_string();
-    let min_size = get_opt_f64(&opts, "min_size", 1.0) as usize;
-
-    let sets: Vec<(String, HashSet<String>)> = match &args[0] {
-        Value::Record(map) => map
-            .iter()
-            .map(|(n, v)| {
-                let items: HashSet<String> = match v {
-                    Value::List(l) => l.iter().map(|x| format!("{x}")).collect(),
-                    _ => HashSet::new(),
-                };
-                (n.clone(), items)
-            })
-            .collect(),
-        _ => {
-            return Err(BioLangError::type_error(
-                "upset_plot() requires Record of Lists",
-                None,
-            ))
-        }
-    };
-    let n = sets.len();
+    let title = get_opt_str(&opts, "title", "").to_string();
+    let min_size = get_opt_f64(&opts, "min_size", 1.0).max(1.0) as usize;
+    let order_by = get_opt_str(&opts, "order_by", "freq").to_string();
+    if !["freq", "degree"].contains(&order_by.as_str()) {
+        return Err(BioLangError::type_error(
+            "upset_plot(): order_by must be freq or degree",
+            None,
+        ));
+    }
+    let scale = get_opt_f64(&opts, "text_scale", 1.0);
+    if !(scale > 0.0) {
+        return Err(BioLangError::type_error(
+            "upset_plot(): text_scale must be above 0",
+            None,
+        ));
+    }
+    let regions = set_regions(&args[0], &opts, "upset_plot")?;
+    let n = regions.names.len();
     if n < 2 {
         return Err(BioLangError::runtime(
             ErrorKind::TypeError,
@@ -1560,122 +1913,236 @@ pub(super) fn builtin_upset_plot(args: Vec<Value>) -> Result<Value> {
             None,
         ));
     }
-
-    // Compute all intersection combinations (exclusive membership)
-    let all_items: HashSet<String> = sets.iter().flat_map(|(_, s)| s.iter().cloned()).collect();
-    let mut combos: Vec<(Vec<bool>, usize)> = Vec::new();
-    for mask in 1..(1u32 << n) {
-        let membership: Vec<bool> = (0..n).map(|i| mask & (1 << i) != 0).collect();
-        let count = all_items
-            .iter()
-            .filter(|item| (0..n).all(|i| membership[i] == sets[i].1.contains(*item)))
-            .count();
-        if count >= min_size {
-            combos.push((membership, count));
+    // Each region with items: which sets, how many. As UpSetR's order.by:
+    // freq, the largest first; degree, the fewest sets first, then the largest.
+    let mut combos: Vec<(usize, usize)> = regions
+        .counts
+        .iter()
+        .enumerate()
+        .filter(|(mask, count)| *mask > 0 && **count >= min_size)
+        .map(|(mask, count)| (mask, *count))
+        .collect();
+    combos.sort_by(|a, b| {
+        let by_size = b.1.cmp(&a.1);
+        if order_by == "degree" {
+            a.0.count_ones().cmp(&b.0.count_ones()).then(by_size)
+        } else {
+            by_size.then(a.0.count_ones().cmp(&b.0.count_ones()))
         }
-    }
-    combos.sort_by(|a, b| b.1.cmp(&a.1));
-
-    // Set sizes
-    let set_sizes: Vec<usize> = sets.iter().map(|(_, s)| s.len()).collect();
-    let max_set_size = *set_sizes.iter().max().unwrap_or(&1);
+    });
+    let limit = get_opt_f64(&opts, "max_intersections", 40.0).max(1.0) as usize;
+    combos.truncate(limit);
+    let set_sizes: Vec<usize> = (0..n).map(|i| regions.size(i)).collect();
+    // The sets from top to bottom, the largest at the bottom, as UpSetR draws them.
+    let mut rows: Vec<usize> = (0..n).collect();
+    rows.sort_by(|&a, &b| set_sizes[a].cmp(&set_sizes[b]).then(b.cmp(&a)));
 
     if fmt == "svg" {
         let w = get_opt_f64(&opts, "width", 700.0);
         let h = get_opt_f64(&opts, "height", 500.0);
         let mut c = SvgCanvas::for_options(w, h, &opts);
-        let left_bar_w = 100.0;
-        c.margin.left = left_bar_w + 60.0;
-        c.margin.bottom = 40.0;
-        let nc = combos.len().min(25);
-        let dot_area_h = n as f64 * 20.0 + 20.0;
-        let bar_area_h = c.plot_height() - dot_area_h;
-        let bar_w = if nc > 0 {
-            c.plot_width() / nc as f64
-        } else {
-            c.plot_width()
-        };
-        let max_count = combos.iter().map(|(_, c)| *c).max().unwrap_or(1) as f64;
-        let dot_top = c.margin.top + bar_area_h + 15.0;
+        let ink = "#3B3B3B";
+        let empty = "#D4D4D4";
+        let stripe = "#F0F0F0";
+        let text = c.theme.text_colour;
+        let tick = 9.6 * scale;
+        let label = 11.0 * scale;
+        let top = if title.is_empty() { 15.0 } else { 40.0 };
+        let bottom = 18.0 + tick + label;
+        // About 70% of the height for the bars, 30% for the matrix, as mb.ratio.
+        let body = h - top - bottom;
+        let bars_h = body * 0.7;
+        let row_h = body * 0.3 / n as f64;
+        let widest_name = regions
+            .names
+            .iter()
+            .map(|v| crate::plot::estimate_text_width(v, label))
+            .fold(0.0, f64::max);
+        let sets_w = (w * 0.25).max(80.0);
+        let names_w = widest_name + 12.0;
+        let matrix_left = sets_w + names_w;
+        let axis_room =
+            crate::plot::estimate_text_width(&combos.first().map_or(0, |v| v.1).to_string(), tick)
+                + 8.0
+                + label
+                + 6.0;
+        let matrix_left = matrix_left.max(axis_room + 10.0);
+        let col_w = (w - matrix_left - 10.0) / combos.len().max(1) as f64;
+        let bars_bottom = top + bars_h;
+        let matrix_top = bars_bottom + 4.0;
+        let row_y = |row: usize| matrix_top + (row as f64 + 0.5) * row_h;
+        let radius = (row_h.min(col_w) * 0.14).clamp(1.5, 5.0);
 
-        // Top: intersection size bars
-        for (ci, (membership, count)) in combos.iter().take(nc).enumerate() {
-            let x = c.margin.left + ci as f64 * bar_w + bar_w * 0.15;
-            let bw = bar_w * 0.7;
-            let bh = (*count as f64 / max_count) * bar_area_h * 0.9;
-            c.add_rect(x, c.margin.top + bar_area_h - bh, bw, bh, "#333");
+        // Intersection sizes, with their scale on the left.
+        let largest = combos.iter().map(|v| v.1).max().unwrap_or(1) as f64;
+        let breaks = whole_breaks(largest * 1.1, 4);
+        let top_of = breaks.last().copied().unwrap_or(largest).max(largest * 1.1);
+        let y_of = |v: f64| bars_bottom - v / top_of * (bars_h - 10.0);
+        c.add_line(matrix_left, y_of(0.0), matrix_left, y_of(top_of), text, 0.8);
+        c.add_line(matrix_left, bars_bottom, w - 10.0, bars_bottom, text, 0.8);
+        for b in &breaks {
+            let y = y_of(*b);
+            c.add_line(matrix_left - 4.0, y, matrix_left, y, text, 0.8);
             c.add_text(
-                x + bw / 2.0,
-                c.margin.top + bar_area_h - bh - 5.0,
+                matrix_left - 6.0,
+                y + tick / 3.0,
+                &format_count(*b),
+                "end",
+                tick,
+            );
+        }
+        c.add_text_rotated(
+            matrix_left - axis_room + label * 0.8,
+            top + bars_h / 2.0,
+            "Intersection Size",
+            -90.0,
+            "middle",
+            label,
+        );
+        // The matrix: every other row shaded, then each region's dots.
+        for (r, _) in rows.iter().enumerate() {
+            if r % 2 == 0 {
+                c.add_rect(
+                    matrix_left,
+                    matrix_top + r as f64 * row_h,
+                    w - 10.0 - matrix_left,
+                    row_h,
+                    stripe,
+                );
+            }
+        }
+        for (k, &(mask, count)) in combos.iter().enumerate() {
+            let x = matrix_left + (k as f64 + 0.5) * col_w;
+            let bar = col_w * 0.6;
+            c.add_rect(
+                x - bar / 2.0,
+                y_of(count as f64),
+                bar,
+                bars_bottom - y_of(count as f64),
+                ink,
+            );
+            c.add_text(
+                x,
+                y_of(count as f64) - 4.0,
                 &count.to_string(),
                 "middle",
-                9.0,
+                tick * 0.9,
             );
-
-            // Bottom: dot matrix
-            let dx = x + bw / 2.0;
-            let mut active_ys: Vec<f64> = Vec::new();
-            for (si, &active) in membership.iter().enumerate() {
-                let dy = dot_top + si as f64 * 20.0;
-                c.add_circle(dx, dy, 5.0, if active { "#333" } else { "#ddd" });
-                if active {
-                    active_ys.push(dy);
-                }
+            let active: Vec<f64> = rows
+                .iter()
+                .enumerate()
+                .filter(|(_, &set)| mask & (1 << set) != 0)
+                .map(|(r, _)| row_y(r))
+                .collect();
+            if active.len() > 1 {
+                let (lo, hi) = (active[0], active[active.len() - 1]);
+                c.add_line(x, lo, x, hi, ink, 1.5);
             }
-            // Connect active dots with a line
-            if active_ys.len() > 1 {
-                let y_min = active_ys.iter().cloned().fold(f64::INFINITY, f64::min);
-                let y_max = active_ys.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-                c.add_line(dx, y_min, dx, y_max, "#333", 2.0);
+            for (r, &set) in rows.iter().enumerate() {
+                let on = mask & (1 << set) != 0;
+                c.elements.push(format!(
+                    r#"<circle cx="{x:.1}" cy="{:.1}" r="{radius:.1}" fill="{}" />"#,
+                    row_y(r),
+                    if on { ink } else { empty }
+                ));
             }
         }
-
-        // Left: set size bars and labels
-        for (si, (name, _)) in sets.iter().enumerate() {
-            let y = dot_top + si as f64 * 20.0;
-            c.add_text(c.margin.left - left_bar_w - 5.0, y + 4.0, name, "end", 10.0);
-            let bar_len = (set_sizes[si] as f64 / max_set_size as f64) * left_bar_w * 0.9;
+        // Set sizes: bars growing leftwards, the names beside the matrix.
+        let biggest = set_sizes.iter().copied().max().unwrap_or(1) as f64;
+        let size_breaks = whole_breaks(biggest, 4);
+        let reach = size_breaks.last().copied().unwrap_or(biggest).max(biggest);
+        let sets_right = sets_w - 6.0;
+        let sets_left = 10.0;
+        let x_of = |v: f64| sets_right - v / reach * (sets_right - sets_left);
+        for (r, &set) in rows.iter().enumerate() {
+            let y = row_y(r);
+            let thick = row_h * 0.45;
             c.add_rect(
-                c.margin.left - bar_len - 2.0,
-                y - 6.0,
-                bar_len,
-                12.0,
-                c.theme
-                    .category(si, set_sizes.len(), PALETTE[si % PALETTE.len()]),
+                x_of(set_sizes[set] as f64),
+                y - thick / 2.0,
+                sets_right - x_of(set_sizes[set] as f64),
+                thick,
+                ink,
             );
             c.add_text(
-                c.margin.left - bar_len - 8.0,
-                y + 4.0,
-                &set_sizes[si].to_string(),
+                matrix_left - 6.0,
+                y + label / 3.0,
+                &regions.names[set],
                 "end",
-                8.0,
+                label,
             );
         }
-
-        c.draw_title(&title);
+        let axis_y = matrix_top + n as f64 * row_h + 2.0;
+        c.add_line(sets_left, axis_y, sets_right, axis_y, text, 0.8);
+        for b in &size_breaks {
+            let x = x_of(*b);
+            c.add_line(x, axis_y, x, axis_y + 4.0, text, 0.8);
+            c.add_text(x, axis_y + 6.0 + tick, &format_count(*b), "middle", tick);
+        }
+        c.add_text(
+            (sets_left + sets_right) / 2.0,
+            axis_y + 10.0 + tick + label,
+            "Set Size",
+            "middle",
+            label,
+        );
+        if !title.is_empty() {
+            c.draw_title(&title);
+        }
         return Ok(Value::Str(c.render()));
     }
 
     // ASCII fallback
-    let max_name = sets.iter().map(|(n, _)| n.len()).max().unwrap_or(4);
+    let max_name = regions.names.iter().map(|v| v.len()).max().unwrap_or(4);
     let nc = combos.len().min(15);
-    let max_count = combos.iter().map(|(_, c)| *c).max().unwrap_or(1);
-    let mut out = format!("  {title}\n");
+    let mut out = format!(
+        "  {}\n",
+        if title.is_empty() {
+            "UpSet Plot"
+        } else {
+            &title
+        }
+    );
     out.push_str(&format!("  {:>w$}  ", "count", w = max_name));
     for (_, count) in combos.iter().take(nc) {
-        let _bar_len = (*count as f64 / max_count as f64 * 5.0).ceil() as usize;
         out.push_str(&format!("{:>3} ", count));
     }
     out.push('\n');
-    for (si, (name, _)) in sets.iter().enumerate() {
-        out.push_str(&format!("  {:>w$}  ", name, w = max_name));
-        for (membership, _) in combos.iter().take(nc) {
-            out.push_str(if membership[si] { " ●  " } else { " ·  " });
+    for &set in &rows {
+        out.push_str(&format!("  {:>w$}  ", regions.names[set], w = max_name));
+        for (mask, _) in combos.iter().take(nc) {
+            out.push_str(if mask & (1 << set) != 0 {
+                " ●  "
+            } else {
+                " ·  "
+            });
         }
-        out.push_str(&format!("  ({})\n", set_sizes[si]));
+        out.push_str(&format!("  ({})\n", set_sizes[set]));
     }
     write_output(&out);
     Ok(Value::Nil)
+}
+
+/// Breaks for an axis of counts, from 0: ggplot's choice, whole numbers only.
+fn whole_breaks(top: f64, m: usize) -> Vec<f64> {
+    let breaks: Vec<f64> = crate::plot::extended_breaks(0.0, top.max(1.0), m)
+        .into_iter()
+        .filter(|v| v.fract() == 0.0 && *v >= 0.0)
+        .collect();
+    if breaks.len() >= 2 {
+        breaks
+    } else {
+        (0..=top.max(1.0).ceil() as i64).map(|v| v as f64).collect()
+    }
+}
+
+/// An axis number as R writes it: whole numbers plainly, no exponent.
+fn format_count(v: f64) -> String {
+    if v.fract() == 0.0 && v.abs() < 1e15 {
+        format!("{}", v as i64)
+    } else {
+        format!("{v}")
+    }
 }
 
 // ── 24. alignment_view (MSA) ────────────────────────────────────

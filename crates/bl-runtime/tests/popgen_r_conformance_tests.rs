@@ -47,10 +47,14 @@ fn hardy_weinberg_p_value_matches_pchisq() {
 
 #[test]
 fn genomic_inflation_matches_r() {
-    close(
-        number("lambda_gc([0.01, 0.2, 0.5, 0.7, 0.9, 0.04, 0.33, 0.000000001, 0.061])"),
-        3.61011853895,
-    );
+    for name in ["lambda_gc", "genomic_inflation"] {
+        close(
+            number(&format!(
+                "{name}([0.01, 0.2, 0.5, 0.7, 0.9, 0.04, 0.33, 0.000000001, 0.061])"
+            )),
+            3.61011853895,
+        );
+    }
 }
 
 #[test]

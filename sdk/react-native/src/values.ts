@@ -94,6 +94,12 @@ export class BioMatrixValue {
   readonly rowNames: string[] | null;
   /** The column names, or null. */
   readonly columnNames: string[] | null;
+  /**
+   * Of a design from modelMatrix(), the categories of each factor, the
+   * reference first; null for any other matrix. A contrast with `versus`
+   * needs them.
+   */
+  readonly levels: { [factor: string]: string[] } | null;
 
   /** A matrix of these values; throws a TypeError when there are not nrow x ncol of them. */
   constructor(value: {
@@ -102,6 +108,7 @@ export class BioMatrixValue {
     data: ArrayLike<number>;
     rowNames?: string[] | null;
     columnNames?: string[] | null;
+    levels?: { [factor: string]: string[] } | null;
   }) {
     const data = Float64Array.from(value.data);
     if (data.length !== value.nrow * value.ncol) {
@@ -112,6 +119,7 @@ export class BioMatrixValue {
     this.data = data;
     this.rowNames = value.rowNames ?? null;
     this.columnNames = value.columnNames ?? null;
+    this.levels = value.levels ?? null;
   }
 
   /** The number of rows and of columns. */

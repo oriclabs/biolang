@@ -10,6 +10,11 @@ export interface BioLangOptions {
   cwd?: string;
   /** Whether BioLang code may read http and https URLs (fetched with curl); true by default. */
   network?: boolean;
+  /**
+   * Whether BioLang may write files, such as with `writeFasta`; false by default, so
+   * that code you did not write changes nothing on your disk unless you allow it.
+   */
+  write?: boolean;
   /** Receives what BioLang prints during evalValue, callValue and direct calls; run() returns its output instead. */
   onOutput?: (text: string) => void;
 }
@@ -34,7 +39,7 @@ export class BioLang extends BioLangSession {
   /**
    * Loads the WebAssembly module (once per process, or again after a trap) and opens a session on it.
    *
-   * @param options Where files are read from, whether URLs may be fetched, and where printing goes.
+   * @param options Where files are read from, whether URLs may be fetched and files written, and where printing goes.
    * @returns A new session; call `dispose()` when done with it.
    */
   static create(options?: BioLangOptions): Promise<BioLang>;

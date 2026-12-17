@@ -271,10 +271,11 @@ fn test_normalize_scale() {
     let normed = sm.normalize_scale();
     assert_eq!(normed.nnz(), 2);
     // mean = (4+8+0)/3 = 4.0
-    // var = ((4-4)^2 + (8-4)^2 + (0-4)^2)/3 = (0+16+16)/3 = 32/3
-    // std = sqrt(32/3)
+    // sample var = ((4-4)^2 + (8-4)^2 + (0-4)^2)/(3-1) = 32/2 = 16, as R's
+    // scale(c(4, 8, 0)) uses
+    // std = 4
     let mean = 4.0;
-    let std_dev = (32.0 / 3.0_f64).sqrt();
+    let std_dev = 4.0;
     let expected_0 = (4.0 - mean) / std_dev;
     let expected_1 = (8.0 - mean) / std_dev;
     assert!((normed.get(0, 0) - expected_0).abs() < 1e-10);

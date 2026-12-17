@@ -389,12 +389,24 @@ The generated code maps Nextflow constructs to BioLang equivalents:
 
 - `params.*` become `let` bindings at the top
 - each `process` becomes a stage, `stage name -> { ... }`, inside a
-  `pipeline` block; the stage is a record of the process's container, CPU
-  and memory directives, its inputs and outputs, and its script as `run`
+  `pipeline` block; the stage is a record of the process's container, conda,
+  CPU and memory directives, its inputs and outputs, its `script`, and `run`:
+  a function that runs the script with `container_run(image, cmd)` when the
+  process names a container, with `tool(package, cmd)` when it names one conda
+  package (`bioconda::fastqc=0.12.1`), and with `shell(cmd)` otherwise
+- the script still uses Nextflow's variables (`${reads}`), so a TODO comment
+  says to put the inputs' values into the command before calling `run`
 - workflow block lines are kept, in order, as comments
 
-The result is BioLang that parses and runs: running it gives the stage
-records, so `bl check` passes before you start editing.
+`nf_parse` follows `include { X } from './modules/x'` for relative paths
+(`./modules/x`, `./modules/x.nf` or `./modules/x/main.nf`), so the processes
+of included modules are listed and converted too; each process's `file` says
+which file it came from. `nf_to_bl` also takes the path directly:
+`nf_to_bl("main.nf")`.
+
+The result is BioLang that parses and runs: running it builds the stage
+records and runs no command, so `bl check` passes before you start editing.
+It is a starting point, not a pipeline that runs unmodified.
 
 This is a starting point -- edit the generated skeleton to add BioLang-specific
 features like pipe chains, error handling, and parallel execution.

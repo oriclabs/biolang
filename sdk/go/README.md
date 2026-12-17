@@ -204,6 +204,12 @@ _, err = s.EvalContext(ctx, "while true { }") // stopped when ctx ends
 Sequences are checked as BioLang's `dna()` checks them. Structs are
 refused; pass a map.
 
+A Go map has no order, so a record's fields, and the columns of a table
+made from a `[]map[string]any` (`s.ToTable(records)`), arrive sorted by
+name. To keep the order you want, build the table in Go:
+`biolang.TableFromRecords([]string{"gene", "count"}, records)`, or
+`biolang.Table{Columns, Rows}`.
+
 ## Behaviour
 
 - **Errors** are `*biolang.Error` with `Kind`, `Message`, and the `Output`

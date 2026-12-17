@@ -1,5 +1,10 @@
 #!/usr/bin/env node
-/** Generate the public JavaScript builtin surface from the shipped WASM module. */
+/**
+ * Generate the public JavaScript builtin surface from the shipped WASM module.
+ *
+ * With --known-names it takes the names from npm/wasm-builtins.json, which an
+ * earlier run wrote, and needs no WASM: enough when only help texts changed.
+ */
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -27,11 +32,17 @@ globalThis.window = globalThis;
 globalThis.__blFiles = {};
 globalThis.__blFetch = { sync: () => "ERROR:offline JavaScript SDK generation" };
 
-const module_ = await import(pathToFileURL(wasmModule).href);
-await module_.default({ module_or_path: readFileSync(wasmBinary) });
-module_.init();
+async function listBuiltins() {
+  if (process.argv.includes("--known-names")) {
+    return JSON.parse(readFileSync(path.join(packageRoot, "wasm-builtins.json"), "utf8")).builtins;
+  }
+  const module_ = await import(pathToFileURL(wasmModule).href);
+  await module_.default({ module_or_path: readFileSync(wasmBinary) });
+  module_.init();
+  return JSON.parse(module_.list_builtins());
+}
 
-const builtins = JSON.parse(module_.list_builtins())
+const builtins = (await listBuiltins())
   .map(({ name, arity }) => ({ name, arity }))
   .sort((left, right) => left.name.localeCompare(right.name));
 

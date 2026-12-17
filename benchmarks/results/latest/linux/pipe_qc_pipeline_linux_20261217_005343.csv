@@ -1,0 +1,3 @@
+task,language,time_sec,loc
+qc_pipeline,biolang,1.032,11
+qc_pipeline,python,7.887,14

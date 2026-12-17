@@ -9,12 +9,63 @@
 import { BioLangSession } from "./session.js";
 import { version } from "./version.js";
 
+/** Waits. Where a page may not sleep, it keeps the processor busy. */
+function wait(milliseconds) {
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+  } catch {
+    const end = performance.now() + milliseconds;
+    while (performance.now() < end);
+  }
+}
+
+/**
+ * One request of a database function, as JSON: { method, url, headers, body }.
+ * Gives the answer as JSON, or a string starting "ERROR:" when there is none.
+ * The browser follows redirects by itself. Not every database lets a page of another site read its answers.
+ */
+function request(text) {
+  const { method, url, headers, body } = JSON.parse(text);
+  try {
+    const sent = new XMLHttpRequest();
+    sent.open(method, url, false);
+    for (const [name, value] of headers) {
+      // The browser keeps this one to itself.
+      if (name.toLowerCase() !== "accept-encoding") sent.setRequestHeader(name, value);
+    }
+    sent.send(body);
+    const named = sent.getAllResponseHeaders().trim().split("\r\n").filter(Boolean).map((line) => {
+      const colon = line.indexOf(":");
+      return [line.slice(0, colon).toLowerCase(), line.slice(colon + 1).trim()];
+    });
+    return JSON.stringify({ status: sent.status, headers: Object.fromEntries(named), body: sent.responseText });
+  } catch (error) {
+    return "ERROR:" + String(error?.message ?? error);
+  }
+}
+
+const NO_NETWORK = "ERROR:network access is disabled (pass { network: true })";
+
+// write_csv(), save_svg() and the other writers ask for a file to write to. A
+// page has no disk, so say what to do instead of failing on a missing hook.
+const NO_DISK = "ERROR:a browser has no disk to write files to. Keep the result as "
+  + "text instead: plot() and the other charts return SVG, json_stringify() gives "
+  + "JSON, to_markdown() and to_html() a table, to_newick() a tree; hand it to the "
+  + "page (as a download, say), or write files from Node with "
+  + "BioLang.create({ write: true })";
+
 function createBridge(options) {
+  const allowNetwork = options.network !== false;
   const custom = options.fetchSync;
   const customBytes = options.fetchBytesSync;
   globalThis.window ??= globalThis;
   globalThis.__blFiles ??= {};
   const bridge = {
+    // With a fetchSync of its own, a page decides what is read, and from where.
+    ...(custom || typeof XMLHttpRequest === "undefined" ? {}
+      : { request: allowNetwork ? request : () => NO_NETWORK }),
+    wait,
+    createFile: () => NO_DISK,
     sync(url) {
       if (custom) {
         try {
@@ -23,6 +74,7 @@ function createBridge(options) {
           return "ERROR:" + String(error?.message ?? error);
         }
       }
+      if (!allowNetwork) return NO_NETWORK;
       // The interpreter calls this mid-evaluation and cannot await, so this is
       // a synchronous XMLHttpRequest. It is deprecated on the main thread and
       // unavailable in workers; supply `fetchSync` to avoid it.
@@ -51,6 +103,7 @@ function createBridge(options) {
           return "ERROR:" + String(error?.message ?? error);
         }
       }
+      if (!allowNetwork) return NO_NETWORK;
       try {
         if (typeof XMLHttpRequest === "undefined") {
           return "ERROR:'" + url + "' has not been provided; hand it over with registerFile";
@@ -78,8 +131,12 @@ function createBridge(options) {
 
 export class BioLang extends BioLangSession {
   /**
-   * @param {{ fetchSync?: (url: string) => string,
+   * @param {{ network?: boolean,
+   *           fetchSync?: (url: string) => string,
    *           fetchBytesSync?: (url: string) => Uint8Array | string }} [options]
+   *   network         allow requests, of files by their address and of databases
+   *                   (default: true). What a fetchSync of your own does is up
+   *                   to it, and files handed over with registerFile need none
    *   fetchSync       synchronous reader for file and URL access
    *   fetchBytesSync  synchronous reader for binary files (.sav, .dta, .xlsx,
    *                   .pzfx); or hand them over with registerFile

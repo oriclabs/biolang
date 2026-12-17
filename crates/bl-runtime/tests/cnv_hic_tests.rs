@@ -1,9 +1,8 @@
-#[path = "../src/cnv.rs"]
-mod cnv;
 #[path = "../src/hic.rs"]
 mod hic;
 
 use bl_core::value::{Table, Value};
+use bl_runtime::cnv;
 
 fn float_list(vals: &[f64]) -> Value {
     Value::List(
@@ -76,18 +75,58 @@ fn test_cbs_segment_flat() {
     }
 }
 
+fn ends(result: Value) -> Vec<i64> {
+    let Value::Table(table) = result else {
+        panic!("expected Table")
+    };
+    let end = |row: &Vec<Value>| row[1].as_whole().unwrap();
+    table.rows.iter().map(end).collect()
+}
+
 #[test]
 fn test_cbs_segment_step() {
-    // Clear step: 10 zeros then 10 twos - should produce at least 2 segments
     let mut vals = vec![0.0f64; 10];
     vals.extend(vec![2.0f64; 10]);
-    let ratios = float_list(&vals);
-    let result = cnv::call_cnv_builtin("cbs_segment", vec![ratios]).unwrap();
-    if let Value::Table(t) = result {
-        assert!(!t.rows.is_empty());
-    } else {
-        panic!("expected Table");
+    let result = cnv::call_cnv_builtin("cbs_segment", vec![float_list(&vals)]).unwrap();
+    assert_eq!(ends(result), [10, 20]);
+}
+
+/// Cut where DNAcopy cuts, also where noise looks like a change.
+#[test]
+fn cbs_segment_cuts_where_dnacopy_does() {
+    let file = include_str!("fixtures/cbs/profiles.txt");
+    let profiles = file.lines().filter(|line| !line.starts_with('#'));
+    for line in profiles {
+        let (values, expected) = line.split_once(" : ").unwrap();
+        let values: Vec<f64> = values.split(' ').map(|v| v.parse().unwrap()).collect();
+        let expected: Vec<i64> = expected.split(' ').map(|v| v.parse().unwrap()).collect();
+        let result = cnv::call_cnv_builtin("cbs_segment", vec![float_list(&values)]).unwrap();
+        assert_eq!(ends(result), expected);
     }
+}
+
+/// Bins without a ratio keep their places and count in no mean.
+#[test]
+fn cbs_segment_leaves_out_missing_bins() {
+    let mut vals = vec![Value::Float(0.0); 10];
+    vals.extend(vec![Value::Float(2.0); 10]);
+    vals[0] = Value::Nil;
+    vals[10] = Value::Float(f64::NAN);
+    vals[19] = Value::Nil;
+    let result = cnv::call_cnv_builtin("cbs_segment", vec![Value::List(vals.into())]).unwrap();
+    let Value::Table(table) = result else {
+        panic!("expected Table")
+    };
+    let row = |from, to, mean, n| {
+        vec![
+            Value::Int(from),
+            Value::Int(to),
+            Value::Float(mean),
+            Value::Int(n),
+        ]
+    };
+    let rows: Vec<Vec<Value>> = table.rows.to_vec();
+    assert_eq!(rows, [row(0, 11, 0.0, 9), row(11, 20, 2.0, 8)]);
 }
 
 #[test]

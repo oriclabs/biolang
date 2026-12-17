@@ -22,7 +22,7 @@
 //! | `{"$map": {...}}` | a Map |
 //! | `{"$record": {...}}` | a Record with a key that starts with `$` |
 //! | `{"$table": {"columns": [...], "rows": [[...], ...]}}` | a Table |
-//! | `{"$matrix": {"nrow": n, "ncol": m, "data": [...], "row_names": [...]?, "col_names": [...]?}}` | a Matrix, row-major |
+//! | `{"$matrix": {"nrow": n, "ncol": m, "data": [...], "row_names": [...]?, "col_names": [...]?, "levels": {"factor": ["reference", ...]}?}}` | a Matrix, row-major; a design keeps the categories of its factors in `levels` |
 //!
 //! A value with none of these forms (a Variant, an Interval, a Stream, a
 //! function...) goes out as a handle: the session keeps the value, and the
@@ -296,6 +296,45 @@ impl Serialize for Floats<'_> {
     }
 }
 
+/// The categories of each factor of a design, in the design's order.
+struct Levels<'a>(&'a [(String, Vec<String>)]);
+
+impl Serialize for Levels<'_> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(
+            self.0
+                .iter()
+                .map(|(factor, categories)| (factor, categories)),
+        )
+    }
+}
+
+struct LevelsSeed;
+
+impl<'de> DeserializeSeed<'de> for LevelsSeed {
+    type Value = Vec<(String, Vec<String>)>;
+
+    fn deserialize<D: Deserializer<'de>>(self, reader: D) -> Result<Self::Value, D::Error> {
+        reader.deserialize_map(self)
+    }
+}
+
+impl<'de> Visitor<'de> for LevelsSeed {
+    type Value = Vec<(String, Vec<String>)>;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("$matrix levels to hold an array of strings for each factor")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let mut levels = Vec::new();
+        while let Some(factor) = map.next_entry::<String, Vec<String>>()? {
+            levels.push(factor);
+        }
+        Ok(levels)
+    }
+}
+
 struct MatrixBody<'a>(&'a Matrix);
 
 impl Serialize for MatrixBody<'_> {
@@ -310,6 +349,9 @@ impl Serialize for MatrixBody<'_> {
         }
         if let Some(names) = &m.col_names {
             map.serialize_entry("col_names", names)?;
+        }
+        if let Some(levels) = m.levels.as_ref().filter(|levels| !levels.is_empty()) {
+            map.serialize_entry("levels", &Levels(levels))?;
         }
         map.end()
     }
@@ -917,7 +959,7 @@ impl<'de> Visitor<'de> for MatrixSeed<'_> {
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
         let (mut nrow, mut ncol, mut data) = (None, None, None);
-        let (mut row_names, mut col_names) = (None, None);
+        let (mut row_names, mut col_names, mut levels) = (None, None, None);
         let names = |key: &str| format!("$matrix {key} is an array of strings");
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
@@ -936,6 +978,7 @@ impl<'de> Visitor<'de> for MatrixSeed<'_> {
                             .map_err(|_| A::Error::custom(names("col_names")))?,
                     )
                 }
+                "levels" => levels = Some(map.next_value_seed(LevelsSeed)?),
                 _ => {
                     map.next_value::<IgnoredAny>()?;
                 }
@@ -949,6 +992,7 @@ impl<'de> Visitor<'de> for MatrixSeed<'_> {
             .map_err(A::Error::custom)?;
         built.row_names = row_names;
         built.col_names = col_names;
+        built.levels = levels;
         Ok(Value::Matrix(built.into()))
     }
 }
@@ -1009,6 +1053,7 @@ mod tests {
             r#"{"$record":{"$id":1,"name":"x"}}"#,
             r#"{"$table":{"columns":["gene","n"],"rows":[["TP53",1],["MYC",2]]}}"#,
             r#"{"$matrix":{"nrow":2,"ncol":2,"data":[1.0,2.0,3.0,{"$float":"NaN"}],"row_names":["a","b"]}}"#,
+            r#"{"$matrix":{"nrow":1,"ncol":1,"data":[1.0],"levels":{"group":["b","a"],"batch":["x"]}}}"#,
         ] {
             round_trip(text);
         }

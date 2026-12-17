@@ -9,7 +9,7 @@ pub fn markdown_builtin_list() -> Vec<(&'static str, Arity)> {
         ("to_markdown", Arity::Exact(1)),
         ("to_html", Arity::Exact(1)),
     ];
-    #[cfg(feature = "native")]
+    #[cfg(feature = "files")]
     {
         builtins.push(("write_markdown", Arity::Exact(2)));
         builtins.push(("write_html", Arity::Exact(2)));
@@ -20,7 +20,7 @@ pub fn markdown_builtin_list() -> Vec<(&'static str, Arity)> {
 pub fn is_markdown_builtin(name: &str) -> bool {
     match name {
         "to_markdown" | "to_html" => true,
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         "write_markdown" | "write_html" => true,
         _ => false,
     }
@@ -30,9 +30,9 @@ pub fn call_markdown_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
     match name {
         "to_markdown" => builtin_to_markdown(args),
         "to_html" => builtin_to_html(args),
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         "write_markdown" => builtin_write_markdown(args),
-        #[cfg(feature = "native")]
+        #[cfg(feature = "files")]
         "write_html" => builtin_write_html(args),
         _ => Err(BioLangError::runtime(
             ErrorKind::NameError,
@@ -524,7 +524,7 @@ fn builtin_to_html(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Str(value_to_html(&args[0], None)))
 }
 
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 fn builtin_write_markdown(args: Vec<Value>) -> Result<Value> {
     let md = value_to_markdown(&args[0]);
     let path = match &args[1] {
@@ -539,7 +539,7 @@ fn builtin_write_markdown(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    std::fs::write(path, md).map_err(|e| {
+    bl_core::disk::write(path, md).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("write_markdown() failed: {e}"),
@@ -549,7 +549,7 @@ fn builtin_write_markdown(args: Vec<Value>) -> Result<Value> {
     Ok(Value::Str(path.to_string()))
 }
 
-#[cfg(feature = "native")]
+#[cfg(feature = "files")]
 fn builtin_write_html(args: Vec<Value>) -> Result<Value> {
     let html = value_to_html(&args[0], None);
     let path = match &args[1] {
@@ -561,7 +561,7 @@ fn builtin_write_html(args: Vec<Value>) -> Result<Value> {
             ))
         }
     };
-    std::fs::write(path, html).map_err(|e| {
+    bl_core::disk::write(path, html).map_err(|e| {
         BioLangError::runtime(
             ErrorKind::IOError,
             format!("write_html() failed: {e}"),

@@ -48,6 +48,36 @@ func (t Table) Column(name string) ([]any, bool) {
 	return nil, false
 }
 
+// TableFromRecords makes a Table of records with the columns in the order
+// given. A Go map has no order, so a []map[string]any passed to a builtin
+// (ToTable, Table) arrives with its columns sorted by name; build the Table
+// here, or as Table{Columns, Rows}, to keep the order you want. A record
+// without one of the columns has nil there; a key not among the columns is
+// an error, so a misspelt column name is not dropped without a word.
+func TableFromRecords(columns []string, records []map[string]any) (Table, error) {
+	known := make(map[string]bool, len(columns))
+	for _, c := range columns {
+		if known[c] {
+			return Table{}, argumentError("the column %q is named twice", c)
+		}
+		known[c] = true
+	}
+	rows := make([][]any, len(records))
+	for i, record := range records {
+		for key := range record {
+			if !known[key] {
+				return Table{}, argumentError("record %d has %q, which is not one of the columns %q", i, key, columns)
+			}
+		}
+		row := make([]any, len(columns))
+		for j, c := range columns {
+			row[j] = record[c]
+		}
+		rows[i] = row
+	}
+	return Table{Columns: append([]string(nil), columns...), Rows: rows}, nil
+}
+
 // Records returns the rows as maps.
 func (t Table) Records() []map[string]any {
 	records := make([]map[string]any, len(t.Rows))
@@ -66,6 +96,10 @@ type Matrix struct {
 	NRow, NCol         int
 	Data               []float64
 	RowNames, ColNames []string
+	// Levels are, for a design from ModelMatrix, the categories of each
+	// factor, the reference first; nil for any other matrix. A contrast with
+	// "versus" needs them.
+	Levels map[string][]string
 }
 
 // At returns the value at a row and column.
@@ -253,6 +287,14 @@ func toWire(value any, depth int) (any, error) {
 		}
 		if v.ColNames != nil {
 			body["col_names"] = v.ColNames
+		}
+		if v.Levels != nil {
+			for factor, categories := range v.Levels {
+				if err := texts(append([]string{factor}, categories...), "a category"); err != nil {
+					return nil, err
+				}
+			}
+			body["levels"] = v.Levels
 		}
 		return map[string]any{"$matrix": body}, nil
 	case Opaque:
@@ -460,6 +502,12 @@ func tagged(tag string, body any) (any, error) {
 		data, _ := object["data"].([]any)
 		matrix := Matrix{NRow: size("nrow"), NCol: size("ncol"), Data: make([]float64, len(data)),
 			RowNames: strs(object["row_names"]), ColNames: strs(object["col_names"])}
+		if levels, ok := object["levels"].(map[string]any); ok {
+			matrix.Levels = make(map[string][]string, len(levels))
+			for factor, categories := range levels {
+				matrix.Levels[factor] = strs(categories)
+			}
+		}
 		for i, x := range data {
 			d, err := fromWire(x)
 			if err != nil {

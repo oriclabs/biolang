@@ -17,6 +17,16 @@ use std::sync::{Arc, Mutex};
 /// order: `{a: 1, b: 2} == {b: 2, a: 1}`.
 pub type RecordMap = indexmap::IndexMap<String, Value>;
 
+/// An open database a builtin hands out (sqlite()). The language sees it as
+/// an opaque value of type `Database`; it travels in `Value::CompiledClosure`,
+/// the one variant that holds any Rust value, and `inner` is the connection
+/// the builtin that made it reads back.
+pub struct DatabaseHandle {
+    /// The file it was opened from, or ":memory:".
+    pub path: String,
+    pub inner: Box<dyn Any + Send + Sync>,
+}
+
 #[derive(Debug, Clone)]
 pub enum Value {
     Nil,
@@ -141,6 +151,15 @@ pub struct EnumInstance {
     pub fields: Vec<Value>,
 }
 
+/// The scope a function was made in: its place among the interpreter's scopes,
+/// and the mark of that scope. Parallel and lazy work runs in a copy of the
+/// interpreter, where another scope can have the same place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClosureScope {
+    pub at: usize,
+    pub mark: u64,
+}
+
 /// The fields of a [`Value::Function`]. Held behind a pointer so the
 /// variant does not set the size of every `Value`.
 #[derive(Debug, Clone)]
@@ -149,7 +168,7 @@ pub struct FunctionValue {
     pub params: Vec<Param>,
     pub body: Vec<Spanned<Stmt>>,
     /// Captured environment (lexical scope at definition time)
-    pub closure_env: Option<usize>,
+    pub closure_env: Option<ClosureScope>,
     /// Documentation string from `## ...` comments
     pub doc: Option<String>,
     /// Whether this is a generator function (fn*)
@@ -158,6 +177,59 @@ pub struct FunctionValue {
     /// being traced, so that a pipe inside a function imported from another
     /// file is reported against that file and not the caller's.
     pub file: Option<Arc<std::path::PathBuf>>,
+    /// What the decorators above it ask of a call; `None` for most functions.
+    pub decorated: Option<Box<Decorated>>,
+}
+
+/// What the decorators above a function, `async` and named returns ask of a
+/// call.
+///
+/// It belongs to the function and not to its name: another function of the
+/// same name has nothing of it, and the function keeps it wherever it goes.
+#[derive(Clone, Default)]
+pub struct Decorated {
+    /// `@validate`: the arguments are checked against the types declared.
+    pub validate: bool,
+    /// `@vectorize`: called for each item of a list given first.
+    pub vectorize: bool,
+    /// `@time_it`: says how long each call took.
+    pub time_it: bool,
+    /// `async fn`: a call gives a future.
+    pub is_async: bool,
+    /// `@parallel`, and the number of threads if it says one.
+    pub parallel: Option<Option<usize>>,
+    /// The names of named returns; empty without.
+    pub named_returns: Vec<String>,
+    /// `@once`: the first call's result. Copies of the function share it.
+    pub once: Option<Arc<Mutex<Option<Kept>>>>,
+    /// `@memoize`: the results so far, by arguments. Copies share it.
+    pub memoize: Option<Arc<Mutex<std::collections::HashMap<String, Kept>>>>,
+}
+
+/// A result that `@once` or `@memoize` keeps.
+#[derive(Clone)]
+pub struct Kept {
+    pub value: Value,
+    /// Whether it is, or holds, a function. Interpreters that run beside each
+    /// other share what is kept, and cannot all use such a function.
+    pub has_function: bool,
+}
+
+/// Without what `@once` and `@memoize` have kept, which changes from one call
+/// to the next.
+impl fmt::Debug for Decorated {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Decorated")
+            .field("validate", &self.validate)
+            .field("vectorize", &self.vectorize)
+            .field("time_it", &self.time_it)
+            .field("is_async", &self.is_async)
+            .field("parallel", &self.parallel)
+            .field("named_returns", &self.named_returns)
+            .field("once", &self.once.is_some())
+            .field("memoize", &self.memoize.is_some())
+            .finish()
+    }
 }
 
 /// The fields of a [`Value::PluginFunction`]. Held behind a pointer so the
@@ -344,7 +416,7 @@ pub enum FutureState {
     Pending {
         params: Vec<Param>,
         body: Vec<Spanned<Stmt>>,
-        closure_env: Option<usize>,
+        closure_env: Option<ClosureScope>,
         args: Vec<Value>,
         /// Arguments passed by name, bound when the future is awaited.
         named: Vec<(String, Value)>,
@@ -1104,6 +1176,7 @@ impl Value {
             Value::Future(_) => Type::Future,
             Value::Kmer(_) => Type::Kmer,
             Value::SparseMatrix(_) => Type::SparseMatrix,
+            Value::CompiledClosure(h) if h.is::<DatabaseHandle>() => Type::Database,
             Value::CompiledClosure(_) => Type::Function,
             Value::Gene(_) => Type::Gene,
             Value::Variant(_) => Type::Variant,
@@ -1276,6 +1349,31 @@ pub fn single_line_cell(value: &str) -> String {
         .collect()
 }
 
+/// A value as one table cell: on one line, and a small non-zero float in
+/// scientific notation (4.1e-8), which would otherwise print as a long run of
+/// zeros that the column width cuts off before any digit shows.
+pub fn table_cell(value: &Value) -> String {
+    if let Value::Float(x) = value {
+        if x.is_finite() && *x != 0.0 && x.abs() < 1e-4 {
+            return scientific(*x);
+        }
+    }
+    single_line_cell(&format!("{value}"))
+}
+
+/// Scientific notation with at most 4 significant digits, trailing zeros
+/// dropped: 4.1e-8, 1.235e-12.
+fn scientific(x: f64) -> String {
+    let text = format!("{x:.3e}");
+    match text.split_once('e') {
+        Some((mantissa, exponent)) if mantissa.contains('.') => {
+            let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
+            format!("{mantissa}e{exponent}")
+        }
+        _ => text,
+    }
+}
+
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -1335,7 +1433,12 @@ impl fmt::Display for Value {
             Value::Protein(seq) => write!(f, "Protein({})", seq.data),
             Value::Stream(s) => write!(f, "<stream {}>", s.label),
             Value::Table(t) => {
-                writeln!(f, "Table: {} rows x {} cols", t.num_rows(), t.num_cols())?;
+                write!(f, "Table: {} rows x {} cols", t.num_rows(), t.num_cols())?;
+                // set_dataset_label's label, so it is seen where the table is.
+                match t.meta.as_ref().and_then(|m| m.dataset_label.as_deref()) {
+                    Some(label) => writeln!(f, ", dataset label {label:?}")?,
+                    None => writeln!(f)?,
+                }
                 if t.columns.is_empty() {
                     return write!(f, "(empty)");
                 }
@@ -1345,7 +1448,7 @@ impl fmt::Display for Value {
                 for row in &t.rows[..show] {
                     for (i, val) in row.iter().enumerate() {
                         if i < widths.len() {
-                            let s = single_line_cell(&format!("{val}"));
+                            let s = table_cell(val);
                             widths[i] = widths[i].max(s.chars().count());
                         }
                     }
@@ -1405,7 +1508,7 @@ impl fmt::Display for Value {
                         .iter()
                         .enumerate()
                         .map(|(i, v)| {
-                            let s = single_line_cell(&format!("{v}"));
+                            let s = table_cell(v);
                             let w = widths.get(i).copied().unwrap_or(0);
                             let slen = s.chars().count();
                             if slen > w {
@@ -1487,7 +1590,10 @@ impl fmt::Display for Value {
                 }
                 write!(f, ")")
             }
-            Value::CompiledClosure(_) => write!(f, "<compiled fn>"),
+            Value::CompiledClosure(h) => match h.downcast_ref::<DatabaseHandle>() {
+                Some(db) => write!(f, "<Database {}>", db.path),
+                None => write!(f, "<compiled fn>"),
+            },
             Value::Gene(gene_) => {
                 let GeneValue {
                     symbol,
@@ -1498,6 +1604,12 @@ impl fmt::Display for Value {
                     biotype,
                     ..
                 } = &**gene_;
+                // An unknown strand shows as ".", as in BED and GFF.
+                let strand = if strand.is_empty() {
+                    "."
+                } else {
+                    strand.as_str()
+                };
                 write!(
                     f,
                     "Gene({symbol} {chrom}:{start}-{end}:{strand} [{biotype}])"
@@ -1672,7 +1784,21 @@ mod table_type_tests {
 
 #[cfg(test)]
 mod single_line_cell_tests {
-    use super::{single_line_cell, Table, Value};
+    use super::{single_line_cell, table_cell, Table, Value};
+
+    #[test]
+    fn a_tiny_float_cell_is_shown_in_scientific_notation() {
+        assert_eq!(table_cell(&Value::Float(0.000000041)), "4.1e-8");
+        assert_eq!(table_cell(&Value::Float(1.23456e-300)), "1.235e-300");
+        assert_eq!(table_cell(&Value::Float(-2e-5)), "-2e-5");
+        // Zero and ordinary numbers print as before.
+        assert_eq!(table_cell(&Value::Float(0.0)), "0.0");
+        assert_eq!(table_cell(&Value::Float(0.5)), "0.5");
+        let table = Table::new(vec!["p".to_string()], vec![vec![Value::Float(4.1e-8)]]);
+        let shown = format!("{}", Value::Table(table));
+        assert!(shown.contains("4.1e-8"), "{shown}");
+        assert!(!shown.contains("0.0000"), "{shown}");
+    }
 
     // A table row is one line. These pin that a value carrying a newline is
     // flattened before it is measured or padded, because the failure is not
@@ -1761,6 +1887,7 @@ mod layout_tests {
             doc: None,
             is_generator: false,
             file: None,
+            decorated: None,
         }));
         let copy = function.clone();
         let (Value::Function(a), Value::Function(b)) = (&function, &copy) else {

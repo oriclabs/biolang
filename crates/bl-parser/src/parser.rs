@@ -542,8 +542,7 @@ impl Parser {
         let mut decorators = Vec::new();
         while self.check(&TokenKind::At) {
             self.advance(); // @
-            let name = self.expect_ident()?;
-            decorators.push(name);
+            decorators.push(self.parse_decorator()?);
             self.skip_newlines();
         }
         let is_async = if self.check(&TokenKind::Async) {
@@ -555,6 +554,55 @@ impl Parser {
         self.parse_fn_with_doc(None, decorators, is_async)
     }
 
+    /// What follows the `@`: a name, and for `@parallel` its options.
+    fn parse_decorator(&mut self) -> Result<Decorator> {
+        // `parallel` is a word of the language, for `parallel for`.
+        let name = if self.check(&TokenKind::Parallel) {
+            self.advance();
+            "parallel".to_string()
+        } else {
+            self.expect_ident()?
+        };
+        let mut options = Vec::new();
+        if self.check(&TokenKind::LParen) {
+            let open = self.current_span();
+            self.advance();
+            self.skip_newlines();
+            while !self.check(&TokenKind::RParen) && !self.is_at_end() {
+                let at = self.current_span();
+                let option = self.parse_arg()?;
+                match option.name {
+                    Some(given) if name == "parallel" && given == "workers" => {
+                        options.push((given, option.value));
+                    }
+                    _ if name == "parallel" => {
+                        return Err(BioLangError::new(
+                            ErrorKind::UnexpectedToken,
+                            "@parallel has one option, workers: @parallel(workers: 4)",
+                            Some(at),
+                        ));
+                    }
+                    _ => {
+                        return Err(BioLangError::new(
+                            ErrorKind::UnexpectedToken,
+                            format!("@{name} has no options: write @{name}"),
+                            Some(open),
+                        ));
+                    }
+                }
+                self.skip_newlines();
+                if self.check(&TokenKind::Comma) {
+                    self.advance();
+                    self.skip_newlines();
+                } else {
+                    break;
+                }
+            }
+            self.expect(TokenKind::RParen)?;
+        }
+        Ok(Decorator { name, options })
+    }
+
     fn parse_async_fn(&mut self) -> Result<Spanned<Stmt>> {
         self.advance(); // consume 'async'
         self.parse_fn_with_doc(None, Vec::new(), true)
@@ -563,7 +611,7 @@ impl Parser {
     fn parse_fn_with_doc(
         &mut self,
         doc: Option<String>,
-        decorators: Vec<String>,
+        decorators: Vec<Decorator>,
         is_async: bool,
     ) -> Result<Spanned<Stmt>> {
         let start = self.current_span();

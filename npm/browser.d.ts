@@ -19,6 +19,11 @@ export interface BioLangOptions {
   fetchSync?: (url: string) => string;
   /** Synchronous reader for binary files (.sav, .dta, .xlsx, .pzfx) not handed over with registerFile. */
   fetchBytesSync?: (url: string) => Uint8Array | string;
+  /**
+   * Whether BioLang may send requests, for files by their address and to databases; true by
+   * default. A `fetchSync` of your own is always asked, and decides for itself.
+   */
+  network?: boolean;
   /** Receives what BioLang prints during evalValue, callValue and direct calls; run() returns its output instead. */
   onOutput?: (text: string) => void;
 }

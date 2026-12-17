@@ -1,5 +1,6 @@
 pub mod ast;
 pub mod bio_rows;
+pub mod disk;
 pub mod error;
 pub mod gc;
 pub mod hints;

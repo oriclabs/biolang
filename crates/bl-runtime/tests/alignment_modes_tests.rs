@@ -152,3 +152,42 @@ fn without_a_matrix_the_match_scores_still_apply() {
     ]);
     assert_eq!(got, 8);
 }
+
+#[test]
+fn an_alignment_says_where_it_lies_in_each_sequence() {
+    let (a, b) = ("CAGCACTTGGATTCTCGG", "CAGCGTGG");
+    let int = |n: i64| Value::Int(n);
+    for (mode, gap, want) in [
+        ("global", -1, [0, 18, 0, 8]),
+        ("semiglobal", -1, [0, 10, 0, 8]),
+        ("local", -9, [0, 4, 0, 4]),
+        ("fitting", -1, [0, 10, 0, 8]),
+    ] {
+        let args = vec![s(a), s(b), s(mode), int(1), int(-1), int(gap)];
+        let Value::Record(fields) = call_seq_builtin("align", args).expect("align") else {
+            panic!("align() gives a record");
+        };
+        let at = |name: &str| match fields.get(name) {
+            Some(Value::Int(n)) => *n as usize,
+            other => panic!("{name}: {other:?}"),
+        };
+        let ends = [at("start1"), at("end1"), at("start2"), at("end2")];
+        assert_eq!(ends, want, "{mode}");
+        // The parts are the aligned sequences without their gaps.
+        for (seq, name, from, to) in [(a, "aligned1", 0, 1), (b, "aligned2", 2, 3)] {
+            let Some(Value::Str(aligned)) = fields.get(name) else {
+                panic!("{name}");
+            };
+            assert_eq!(
+                &seq[ends[from]..ends[to]],
+                aligned.replace('-', ""),
+                "{mode}"
+            );
+        }
+    }
+    let args = vec![s("AAAA"), s("CCCC"), s("local")];
+    let Value::Record(fields) = call_seq_builtin("align", args).expect("align") else {
+        panic!("align() gives a record");
+    };
+    assert_eq!(fields.get("start1"), fields.get("end1"), "nothing aligned");
+}

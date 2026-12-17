@@ -275,6 +275,42 @@ pub const GFF_COLUMNS: [&str; 9] = [
     "attributes",
 ];
 
+/// A GTF line's attributes: `gene_id "BRCA1"; tag "basic"; tag "MANE";`. A
+/// name given twice, as `tag` often is, has the list of its values.
+pub fn gtf_attributes(text: &str) -> RecordMap {
+    let mut attributes = RecordMap::new();
+    let mut quoted = false;
+    // A semicolon between quotes is part of the value.
+    let items = text.split(|c| {
+        quoted ^= c == '"';
+        c == ';' && !quoted
+    });
+    for item in items.map(str::trim).filter(|item| !item.is_empty()) {
+        let (name, value) = match item.split_once(char::is_whitespace) {
+            Some((name, value)) => (name, Value::Str(value.trim().trim_matches('"').to_string())),
+            None => (item, Value::Bool(true)),
+        };
+        match attributes.get_mut(name) {
+            None => {
+                attributes.insert(name.to_string(), value);
+            }
+            Some(Value::List(values)) => std::sync::Arc::make_mut(values).push(value),
+            Some(first) => *first = Value::List(vec![first.clone(), value].into()),
+        }
+    }
+    attributes
+}
+
+/// The record of one GTF line, its attributes a record too.
+pub fn gtf_record(line: &str) -> Parsed<Value> {
+    Ok(gff_values(line)?.map(|mut row| {
+        if let Some(Value::Str(text)) = row.pop() {
+            row.push(Value::Record(gtf_attributes(&text).into()));
+        }
+        named(GFF_COLUMNS.iter().map(|c| c.to_string()), row)
+    }))
+}
+
 /// One GFF line's nine values; `attributes` is the text as the file has it,
 /// and empty when the line leaves it out. The sequences that may follow the
 /// features (`##FASTA`) end them.

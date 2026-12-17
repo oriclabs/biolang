@@ -7,6 +7,282 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- `nb_fit(counts, design, {gene_dispersions: ...})` starts from given gene-wise
+  estimates, such as DESeq2's, and still fits the curve and shrinks towards it.
+  Given DESeq2's estimates, the curve is DESeq2's to six digits.
+- `select(t, ["a", "b"])` takes the names in one list as well as one by one,
+  and `to_table()` of a table gives it back.
+- `ma_plot(res, {alpha: 0.05, y_limits: [-2, 2], x_scale: "log10"})` draws as DESeq2's `plotMA(res, ylim = c(-2, 2))` does: the genes with padj below alpha in blue, changes beyond the limits as triangles at the edge, the mean in counts.
+- `pca(data, n, {sign: "loading"})` turns each component as scikit-learn 1.5 and later do (and so PyDESeq2), `{sign: "score"}` as scikit-learn before 1.5. BioLang's own rule stays the default.
+- `clustered_heatmap` takes pheatmap's colours with `colors: "rdylbu"`, the same 100 as R's, and `column_label_angle: 90` for upright column names; with `row_labels_side: "right"` it is laid out as pheatmap's.
+- `pca_plot(t, {palette: "ggplot"})` gives the groups ggplot's colours in sorted order, as ggplot and DESeq2's `plotPCA` do.
+- `dispersion_plot(fit)` draws the dispersions of what `nb_fit` returns as DESeq2's `plotDispEsts` does: each gene's own estimate in black, the curve in red, the final values in blue, and circled the genes that kept their own.
+- `layered_plot` counts and estimates as ggplot does: `{geom: "bar"}` counts
+  the rows of each category (geom_bar), stacked by fill or colour, and
+  `{geom: "density"}` draws a Gaussian kernel density estimate for each group
+  (geom_density). `facet_layout: "rows"` or `"columns"` lays the panels out as
+  facet_grid, `theme: "base"` draws as R's base graphics (`plot(factor)`),
+  `font_family` sets the typeface, Bool values read TRUE and FALSE (level lists
+  may still name them in lower case), and tick
+  labels turn scientific (1e+06) where R's format() would. The grey theme's
+  facet strips lose their border, as in ggplot.
+- `layered_plot` draws bars and reference lines as ggplot does:
+  `{geom: "col", fill_by: "antibody"}` stacks bars from zero (geom_col), and
+  `{geom: "hline", yintercept: 20, linetype: "dashed"}` and `vline` cross the
+  panel (geom_hline, geom_vline); both count in the axis range. `flip: true`
+  lays x up the left side (coord_flip), for every kind of layer. `minor_grid`,
+  `title_align: "center"`, `legend_title` and `legend_title_align` give
+  ggplot's minor grid lines, centred title and legend headings.
+- `layered_plot` layers take `{geom: "abline", intercept, slope, color}`, a straight line on the axes as drawn, so on log axes, as ggplot's `geom_abline`. With `expand` given, `x_limits` and `y_limits` widen as ggplot's do; without it they stay exact.
+- `clustered_heatmap` takes `colors` as a list, each colour an equal share of the range as pheatmap's `color` gives it, with a key of as many blocks; `border: false` leaves the cell borders off and `border: "#999999"` colours them. With `palette: "ggplot"` the groups of `column_annotations` are listed in sorted order.
+- `layered_plot(t, {y_limits: [-2, 2], oob: "squish"})` draws values beyond the
+  limits at the edge instead of cutting them off, as DESeq2's `plotMA` does.
+- `layered_plot(t, {y_scale: "log10"})` draws a log y axis, as `x_scale` does
+  for x: for a dispersion plot, say. Values of 0 or below are left out and
+  counted, and very small or large powers of ten are written as `1e-8`.
+- JavaScript: a matrix reads the same whether it is small or held in
+  BioLang's memory as a handle: both have `rowNames`, `columnNames`, `shape`,
+  `toFloat64Array()` and `toArrays()` (its rows as arrays of numbers).
+- `vst(counts, {trend: {asymptotic, extra}})` uses a dispersion curve of its own,
+  such as the one DESeq2 fitted. With DESeq2's curve its values are DESeq2's.
+- `read_gtf()` works in every package, not only in JavaScript: a GTF file as
+  records whose attributes are a record too, such as `{gene_id, gene_name}`.
+  An attribute given twice, as `tag` often is, has the list of its values.
+- `read_text()`, `read_lines()` and `read_gmt()` read files compressed as `.gz`,
+  as the other readers do.
+- `read_csv()` and `read_tsv()` read a compressed table from a web address, such
+  as the `.txt.gz` files of GEO.
+- JavaScript has nearly all the functions of the other packages: 1,227 of 1,316,
+  where 1.9.1 has 1,084. New are reading a region of a BAM, VCF, BED, GFF or
+  FASTA file, indexes, `bgzip`, CRAM and bigWig, trimming and filtering reads
+  from file to file, writing files, and the public databases (NCBI, Ensembl,
+  UniProt, KEGG, PDB, STRING, gnomAD and others).
+- JavaScript keeps the databases' answers in memory for a day while the program
+  runs, up to 32 MB, so that the same question is asked once. The variables
+  `BIOLANG_API_CACHE` and `BIOLANG_API_CACHE_TTL_SECS` work as elsewhere.
+- JavaScript writes files only in a session opened with
+  `BioLang.create({ write: true })`. A file that was there stays until the new
+  one is complete.
+
+- `@parallel` above a function runs it on several threads: `map`, `filter`,
+  `flat_map` and `each` over a list or a table call it for several items at
+  once. `@parallel(workers: 4)` sets how many. The results are in the order of
+  the list and do not depend on the number of threads, also when the function
+  draws random numbers. What it assigns outside itself is lost after each item.
+  In JavaScript, which has no threads here, the items are done one after another.
+- `mutation_burden()` gives the mutations per megabase of each sample of a MAF
+  or VCF table. It counts those that change the protein, as the Friends of
+  Cancer Research harmonization project does, and those in the target regions.
+  Its other columns say how many variants were left out and why.
+- `msi_score()` compares the lengths of short repeats in a tumor BAM with those
+  in its normal, as MSIsensor does, and gives the percent that differ.
+  `microsatellites()` finds the repeats in a FASTA file.
+
+- `nb_test(fit, {reduced: design})` makes a likelihood ratio test: which genes
+  fit a design with terms left out worse. Use it for a factor with more than two
+  levels, or for a time course.
+
+- `trim_quality()` trims a read, its sequence together with its quality, and
+  every read of a table. `mean_phred()`, `min_phred()`, `max_phred()`,
+  `error_rate()` and `gc_content()` of a column give a value for each row.
+- `reduce()` goes over the rows of a table, as `map()` and `filter()` do.
+- `read_json()` and `write_json()` read and write compressed files, named
+  `.gz`. `write_json()` wrote plain text under such a name.
+- `align()` takes its settings as a record, so a call names only those it
+  changes: `align(a, b, {gap_open: -5})`.
+- `iupac_scan()`, `pwm_from_seqs()`, `pwm_scan()` and `motif_enrichment()` take
+  DNA and RNA as well as text, and read U as T. An item of a list that is not a
+  sequence is named by its place.
+- Python: keyword arguments, sent as the record of options a function takes
+  last: `bl.align(a, b, gap_open=-5)`. Sequences join with `+` and answer `in`,
+  which was always False. Editors and type checkers know what each function
+  returns, and `help(bl.align)` says what it does. `table["seq"]` is a column.
+- R: `bl_help("align")` shows a function's signature, what it does and an
+  example, and `bl_help("phred")` lists the functions about a word.
+- C#: `table.Column<double>("score")` and `table.Column<Dna>("seq")` give a
+  column's values in that type, and `Wire.Letters(orf["protein"])` the letters
+  of a sequence inside a record.
+- `cox_ph()` takes `{ties: "efron"}`, the way R and lifelines treat events at the
+  same time. Breslow's stays the default.
+- `cbs_segment()` takes `alpha`, `min_width` and `seed`, and leaves out bins that
+  have no ratio.
+- `align()` says which part of each sequence is aligned: `start1`, `end1`,
+  `start2` and `end2`, from 0 and half-open.
+- `read_fasta()` and `fasta()` also take FASTA text, such as `ncbi_sequence()`
+  and `uniprot_fasta()` give: `read_fasta(ncbi_sequence("NM_007294"))`.
+
+### Results to check
+
+These functions gave wrong results up to 1.9.1. Look again at what you took from
+them:
+
+- `gsea()`: the p-values were about half of what they should be, and so was the
+  false discovery rate. A score is now compared with the shuffled ones of its own
+  sign, as the method says, and the p-values are those of fgsea. The scores
+  themselves were right, and so were the p-values of `gsea_multilevel()`.
+- `cbs_segment()` cut profiles at places where only the noise changes. It now is
+  circular binary segmentation, as its name says, and cuts where DNAcopy does. It
+  no longer joins neighbours that differ by less than 0.1.
+- `pwm_scan()` took no notice of a share written as a whole number, 1 instead of
+  1.0, and gave that base no score. From JavaScript this was every profile with
+  a base that is always the same, as 1.0 is 1 there. In RNA every U scored nothing.
+- `kaplan_meier()`, `cox_ph()` and the Kaplan-Meier plot counted an event of 2 as
+  an event. In data that says 1 for censored and 2 for an event, as R's examples
+  do, everyone had one. Anything but 1, 0, true and false is now an error.
+- `par_map()` and `par_filter()` with a function that changes a variable outside
+  itself: an item saw what the items before it on the same thread had assigned,
+  so results could differ from run to run. Every item now starts with the
+  variables as they are at the call.
+- A function made and returned inside `par_map()`, a step of a stream, a
+  generator or `await_all()` used the wrong variables, never ended, or ended the
+  program. It is now an error that says so. A function that `@memoize` or `@once`
+  had kept in one thread did the same in another, and is worked out again there.
+- `genomic_inflation()` took the p-values as one-sided, and gave too little for
+  inflated ones: 5.9 for a median p-value of 0.05, which is 8.4. `lambda_gc()`
+  was right, and both are now the same.
+- `ld_decay()` was described as linkage disequilibrium, but from frequencies it
+  gives only the largest r² they allow, for linked and unlinked variants alike.
+  The help now says so. With `genotypes` in place of `freq` it measures r².
+- `mode()` rounded every number first: the mode of 1.5, 2.5 and 2.5 was 3. It is
+  now 2.5, the number that is there most often.
+- `quantile_norm()` gave two equal values of a sample the larger of their two
+  targets. They now get the mean of both, as in limma's `normalizeQuantiles()`.
+  Its help said that rows are samples; columns are.
+- `normalize_counts()` takes each row as a sample, also for `quantile`, which
+  took the columns. `rpkm` and, for several samples, `zscore` were errors, and
+  `tpm` with a wrong number of lengths gave nothing. A list of the counts of one
+  sample works with every method.
+
+### Changed
+
+- Every package names `oriclabs` as its author (PyPI, npm, NuGet, R-universe and
+  the Rust crates); 1.9.2 and earlier keep the name they were published with.
+
+- A linear axis of `layered_plot()` is marked where ggplot marks it: by the
+  extended algorithm of Talbot, Lin and Hanrahan, so bars to 125 are marked at
+  0, 40, 80 and 120. Tick labels are grey, as ggplot's.
+- In the npm package, a large matrix's `rowNames` and `columnNames` are copied
+  once and the same array given after, as a small matrix gives its own, so
+  `m.rowNames[i]` in a loop no longer copies every name each time.
+- A log axis of `layered_plot()` is marked at whole powers of ten, every second
+  or third when it spans many, and writes them all as `1e-8` once one needs it.
+- `par_map()` and `par_filter()` hand each thread the next item when it is
+  done with one, so items that take long no longer hold up a whole share of the
+  list. When several items fail, the error is that of the first in the list.
+- `index_file()` looks at the order of the reads in a BAM file itself, and no
+  longer at what the header says about it. A file that is sorted but not marked
+  so can now be indexed, and one that is marked but not sorted is an error.
+- `write_csv()` and `write_tsv()` write very small and very large numbers with
+  an exponent: `1e-200`, and not two hundred zeros.
+- A decorator that does not exist, such as `@paralel`, is named in a warning. It
+  was ignored without a word.
+- The published benchmarks are BioLang 1.9.1 on GitHub-hosted runners
+  (ubuntu-24.04 and windows-2025, AMD EPYC 7763, 4 vCPU), run by
+  `.github/workflows/benchmarks.yml`. BioLang is faster than Python on 27 of 32
+  tasks on Linux and 19 of 32 on Windows, with smaller margins than the August
+  2026 set, which is kept in `benchmarks/results/archive/2026-08/`.
+
+### Fixed
+- On Windows, `bl` and `bl-lsp` start in about a third of the time: `bl --version`
+  went from 92 ms to 34 ms, and `bl run` of an empty script from 153 ms to 88 ms.
+  Both executables loaded `opengl32.dll` at start, through the GPU library's
+  OpenGL backend, and a process that has loaded it takes about 60 ms longer to
+  exit. The DLL is now delay-loaded and the GPU code uses DirectX 12 or Vulkan on
+  Windows; `WGPU_BACKEND=gl` still selects OpenGL.
+- The shrunken changes of `nb_shrink` no longer depend on the last bit of the arithmetic: near the peak the search went on or stopped as rounding fell, so the packages for other languages could differ from BioLang in the seventh digit. It now goes on to where the slope is zero.
+- A heatmap's colour key over a narrow range wrote the same label twice ("1.00, 1.00, 0.99"); it now has as many decimals as keep them apart.
+
+- `pca_plot(t, {precomputed: true})` no longer labels its axes "PC1 (0.0%)":
+  without `pc1_variance_percent` and `pc2_variance_percent`, which it now
+  documents, an axis says only "PC1".
+- `cor_matrix()` and `cov_matrix()` keep the names of the columns, on both
+  the rows and the columns, so a table of a correlation says which sample
+  is which. They came back as V1, V2, ...
+- `nb_test(fit, {reduced: ...})` lost digits of the statistic where the two
+  likelihoods are large: it is now the difference sample by sample, so the
+  packages give the same value to nine digits.
+- In JavaScript, `read_csv()` and `read_tsv()` could not read `.gz` files, and
+  `{stream: true}` could not read any file.
+- `read_csv()` and `read_tsv()` stopped at 10 MB when reading from a web address.
+- A GTF value with a `;` between its quotes was cut at the `;`, also in
+  `parse_gff_attributes()`.
+- **`nb_fit()` missed most changed genes in some studies.** The curve of the
+  dispersion over the mean was given up when its first step went below 0, and
+  one average dispersion was used for every gene. In study GSE50499 it found 672
+  genes where DESeq2 finds 6,511; now it finds 6,468, all of them DESeq2's. Run an analysis again if
+  its `notes` say "the dispersions do not follow the curve". `vst()` uses the
+  same curve.
+- `nb_test()` leaves out genes with a low mean at the same mean as DESeq2. The
+  curve that decides it was smoothed over more points than there. With DESeq2's
+  dispersions both now find the same genes.
+- **`pca()` on a table or a list stopped too early** when two components explain
+  nearly the same share: later scores were up to 5% off. It now gives what
+  R's `prcomp` gives. A matrix gets the same fields as a table (`scores`,
+  `loadings`, `mean`), besides its own `components` and `transformed`, and a
+  matrix with many more features than samples no longer needs much memory.
+- `nb_fit()`, `nb_test()` and `nb_shrink()` gave slightly different numbers, from
+  the 5th digit on, in builds made by different compilers, such as `bl` and the
+  R package. The search for a gene's dispersion now goes on to the last digits.
+- `nb_fit()` takes the dispersions of an earlier fit also when some genes have
+  no counts.
+- `resume_checkpoint()` is described and typed as giving the saved value. The
+  help and the types said text.
+- `kaplan_meier()` and `cox_ph()` take events written as 1.0 and 0.0, as every
+  plain number from R is. So do `reversal_distance()`, `cut()` and the
+  `ms_level` of `read_mzml()` with a list of whole numbers.
+- The Kaplan-Meier plot takes a column of true and false.
+- `network: false` in a browser also holds for files read by their address. It
+  held in Node only.
+- `save_svg()` and `save_plot()` work in JavaScript, in a session with
+  `write: true`. `save_` functions, `write_excel()` and `checkpoint()` leave the
+  old file when they fail.
+- `wc()`, `grep()` and `grep_count()` read the file in JavaScript too when they
+  are given its path. They counted and searched the letters of the path.
+- `checkpoint()` saves in JavaScript, in a session with `write: true`, and
+  `resume_checkpoint()` finds it. It saved nothing and did not say so. Without
+  `write: true` it is now an error.
+- A large result in JavaScript gives its parts by any name: `genes.field("HLA-A")`
+  and a column called "the word" were refused as no BioLang identifier.
+- A region that starts after its end, `chr1:1520-1500`, is an error. Readers gave
+  the reads over both ends, or nothing.
+- `bl.read10x()`, `read10xH5()` and `read10xSparse()` work in JavaScript. Only
+  `bl.read_10x()` did.
+- A writer that fails leaves the old file also when it has a very long name, when
+  its folder takes no new files, and when another program has it open. In 1.9.1
+  the old file was emptied first in these cases. Where there can be no new file
+  beside the old one, writing is now refused. `write_text()` and the other
+  writers of whole files, `bl fmt` and saving a notebook follow the same rule.
+- JavaScript draws the same random numbers as the other packages from one seed in
+  `gsea()`, `shuffle()`, the bootstrap functions and the single-cell neighbours.
+- `align()` of two sequences too long for the memory is an error that can be
+  caught, and no longer ends the program.
+- `read_json()` of a compressed file looks at the memory as it decompresses, not
+  only at the size of the file.
+- Python: an option named `function` reaches its function, and `help()` of a
+  function without help cannot show the next one's.
+- C#: `table.Column<Dna>("seq")` is a list of `Dna`, not of `Dna?`.
+- A decorator belongs to the function below it. `@memoize`, `@once`,
+  `@validate` and `@vectorize` also took hold of any other function of the same
+  name: one inside another function, or one written again without the decorator
+  as in a notebook, so that `@memoize` gave the results of the wrong function. A
+  function returned by another lost its decorators.
+- Decorators work together: `@time_it` above `@memoize` switched the memory
+  off, `@memoize` dropped the names of named returns, and a `where` clause took
+  away a decorator of the script's own.
+- A contrast with `versus` can name the reference in Python, R, JavaScript, C#,
+  Go, Dart and React Native too. A design from `model_matrix()` lost its
+  categories on the way out of BioLang and back; a matrix now has them as
+  `levels`.
+- `essential_genes()` refuses a negative number, which gave every gene. The
+  functions for databases refuse a negative limit, which was sent as a huge one.
+- `feature_seq()` and `feature_translate()` no longer copy the whole genome for
+  each feature.
+
+
 ## [1.9.2] - 2026-12-18
 
 The package pages only: the code is 1.9.1's, and every result is the same.

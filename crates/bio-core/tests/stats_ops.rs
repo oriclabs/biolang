@@ -310,7 +310,7 @@ fn test_multivariable_cox_matches_breslow_reference() {
         .zip(treatments)
         .map(|(age, treatment)| vec![*age, treatment])
         .collect::<Vec<_>>();
-    let result = cox_ph(&times, &events, &covariates).unwrap();
+    let result = cox_ph(&times, &events, &covariates, CoxTies::Breslow).unwrap();
 
     // R survival::coxph(..., ties = "breslow") reference values.
     assert!((result.coefficients[0] - -0.1531305).abs() < 1e-6);
@@ -504,7 +504,7 @@ fn test_cox_concordance_counts_tied_predictions_as_half() {
         .iter()
         .map(|value| vec![*value])
         .collect::<Vec<_>>();
-    let result = cox_ph(&times, &events, &covariates).unwrap();
+    let result = cox_ph(&times, &events, &covariates, CoxTies::Breslow).unwrap();
     assert!(result.coefficients[0] > 0.0);
     assert!((result.concordance - 10.0 / 15.0).abs() < 1e-12);
 }
@@ -517,7 +517,7 @@ fn test_cox_reports_standard_errors_that_match_its_p_values() {
         .iter()
         .map(|value| vec![*value])
         .collect::<Vec<_>>();
-    let result = cox_ph(&times, &events, &covariates).unwrap();
+    let result = cox_ph(&times, &events, &covariates, CoxTies::Breslow).unwrap();
     let se = result.standard_errors[0];
     assert!(se.is_finite() && se > 0.0);
     let z = result.coefficients[0] / se;

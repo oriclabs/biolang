@@ -265,6 +265,7 @@ dihedral
 dim
 dirname
 discord
+dispersion_plot
 dist_matrix
 distance_decay
 distance_matrix
@@ -501,6 +502,7 @@ interop_status
 intersect
 intersection
 interval
+interval_membership
 interval_overlap
 interval_tree
 into
@@ -661,6 +663,7 @@ merge
 merge_intervals
 merge_peaks
 meta_analysis
+microsatellites
 min
 min_phred
 minimizers
@@ -680,8 +683,10 @@ motif_find
 motif_profile
 motif_score
 msa
+msi_score
 multi_filter_by
 mutate
+mutation_burden
 mutational_signature
 mutual_information
 mvalue_to_beta
@@ -911,6 +916,7 @@ read_fastq
 read_genbank
 read_gff
 read_gmt
+read_gtf
 read_h5ad
 read_hmmer
 read_json

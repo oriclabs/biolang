@@ -807,7 +807,8 @@ assembly or BLAST.
 let reads = read_fastq("data/reads.fastq")
 
 let fasta_records = reads |> map(|r| {
-    header: r.id + " " + (r.description ?? ""),
+    id: r.id,
+    description: r.description ?? "",
     seq: r.seq
 })
 

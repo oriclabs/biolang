@@ -92,7 +92,7 @@ fn read_fastq_file(path: &str) -> Result<String> {
             None,
         )
     };
-    let file = std::fs::File::open(path).map_err(io_error)?;
+    let file = bl_core::disk::File::open(path).map_err(io_error)?;
     let mut text = String::new();
     if path.ends_with(".gz") || path.ends_with(".bgz") {
         #[cfg(feature = "zlib")]

@@ -26,6 +26,10 @@ In Jupyter, ``%load_ext biolang`` adds ``%%biolang`` cells; see
 
 from __future__ import annotations
 
+import ast
+import functools
+import pathlib
+import re
 import threading
 from typing import Any, Callable, Optional
 
@@ -42,6 +46,7 @@ __version__ = version()
 _BUILTINS = frozenset(_builtin_names())
 _default: Optional[Session] = None
 _default_lock = threading.Lock()
+_DOCSTRING = re.compile(r'"""(?:[^"\\]|\\.|"(?!""))*"""', re.DOTALL)
 
 
 def session() -> Session:
@@ -58,22 +63,43 @@ def eval(source: str) -> Any:  # noqa: A001 - BioLang's eval, by name
     return session().eval(source)
 
 
-def call(function: str, *args: Any) -> Any:
+def call(function: str, /, *args: Any, **options: Any) -> Any:
     """Calls a builtin by name in the shared session, for names this module
     uses itself (``eval``, ``call``, ``session``, ``version``)."""
-    return session().call(function, *args)
+    return session().call(function, *args, **options)
 
 
+@functools.lru_cache(maxsize=None)
+def _stubs() -> str:
+    """The stub file beside this one, which has each builtin's help."""
+    try:
+        return pathlib.Path(__file__).with_name("__init__.pyi").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def _doc(name: str) -> str:
+    """What ``help(bl.align)`` and ``bl.align?`` show."""
+    stubs = _stubs()
+    at = stubs.find(f"\ndef {name}(")
+    end = stubs.find("\ndef ", at + 1)
+    text = _DOCSTRING.search(stubs, at, end if end >= 0 else len(stubs)) if at >= 0 else None
+    if text is None:
+        return f"BioLang's {name}(); see https://biolang.dev for what it takes."
+    return ast.literal_eval(text.group())
+
+
+@functools.lru_cache(maxsize=None)
 def _builtin(name: str) -> Optional[Callable[..., Any]]:
     if name not in _BUILTINS:
         return None
 
-    def function(*args: Any) -> Any:
-        return session().call(name, *args)
+    def function(*args: Any, **options: Any) -> Any:
+        return session().call(name, *args, **options)
 
     function.__name__ = name
     function.__qualname__ = name
-    function.__doc__ = f"BioLang's {name}(); see https://biolang.dev for what it takes."
+    function.__doc__ = _doc(name)
     return function
 
 

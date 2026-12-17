@@ -1,7 +1,7 @@
 # biolang
 
 The BioLang bioinformatics engine for JavaScript, in Node and the browser:
-sequences, file formats, intervals, statistics and plots,
+sequences, file formats, intervals, statistics, plots and public databases,
 called as methods with JavaScript values. The engine is compiled to
 WebAssembly, so there is nothing else to install.
 
@@ -59,12 +59,14 @@ runs with `bl.run(source)`. The tutorial goes on from here:
   come back as SVG.
 - Sessions that keep their variables, run whole BioLang programs, and can be
   handed to an AI assistant over MCP.
+- NCBI, Ensembl, UniProt and other public databases.
 - The same engine as BioLang's other packages (Python, R, Go, .NET, Dart and
   C), so the same call gives the same answer in each.
 
-Some things need one of the native packages instead: writing files, asking
-public databases such as NCBI and UniProt, running tools in containers
-(Docker, Podman, Singularity, Apptainer), and plots as PNG.
+Two things need one of the native packages instead: running tools in
+containers (Docker, Podman, Singularity, Apptainer), and plots as PNG. The
+BioContainers registry lookups (`biocontainers_search` and the others) only
+send requests, and are here.
 
 ## On this page
 
@@ -72,6 +74,7 @@ public databases such as NCBI and UniProt, running tools in containers
 - [Values and callbacks](#values-and-callbacks)
 - [Results and errors](#results-and-errors)
 - [Files in Node and the browser](#files-in-node-and-the-browser)
+- [Public databases](#public-databases)
 - [Building BioLang from JavaScript](#building-biolang-from-javascript)
 - [Converting BioLang to JavaScript](#converting-biolang-to-javascript)
 - [Giving an AI assistant your session](#giving-an-ai-assistant-your-session)
@@ -225,6 +228,24 @@ Node reads relative paths from `cwd`. Network access can be disabled:
 const bl = await BioLang.create({ cwd: "./data", network: false });
 ```
 
+In a browser a file's address is a request too, so `network: false` leaves only
+files handed over with `registerFile` and what your own `fetchSync` gives.
+
+BioLang writes files only in a session opened with `write: true`, so that code
+you did not write changes nothing on your disk unless you allow it:
+
+```js
+const bl = await BioLang.create({ write: true });
+bl.filterReads("reads.fastq.gz", "kept.fastq.gz", { min_len: 50, min_quality: 20 });
+bl.writeFasta([{ id: "s1", seq: "ACGT" }], "new.fa");
+```
+
+A file that was there stays until the new one is complete. In a browser there is
+no disk to write to: `write_csv` and the other writers say so, and the result
+can be kept as text instead, to hand to the page. The charts (`plot`,
+`histogram`, `volcano` and the others) return SVG, `json_stringify` gives JSON,
+`to_markdown` and `to_html` give a table, and `to_newick` a tree.
+
 `bl.fastq(path)`, `bl.fasta(path)` and the other streams of records read a local
 file in pieces of 1 MB, `.gz` files too, so the file can be larger than memory.
 Take records in batches, or let BioLang go through the whole file:
@@ -258,6 +279,27 @@ const bl = await BioLang.create({
   fetchSync: (path) => files.get(path) ?? "ERROR:not found"
 });
 ```
+
+## Public databases
+
+The functions for public databases, such as NCBI, Ensembl and UniProt, send
+their requests through `curl`, which Windows 10 and later, macOS and most Linux
+systems have:
+
+```js
+const entry = bl.uniprotEntry("P68871");
+console.log(entry.name, entry.sequence_length);
+```
+
+A session waits for each answer, and so does the rest of your program: put it in
+a Worker when that matters. Answers are kept in memory for a day, up to 32 MB,
+while the program runs, where the other packages keep them on disk;
+`BIOLANG_API_CACHE=0` asks each time. `NCBI_API_KEY` and the `BIOLANG_..._URL` variables work as
+they do there.
+
+In a browser the page asks by itself, and some databases do not let a page of
+another site read their answers. Run the session in a Web Worker: in the page
+itself, everything stands still until the answer is there.
 
 ## Building BioLang from JavaScript
 
@@ -433,8 +475,9 @@ differences:
 - `run_file` reads a path relative to `cwd` (an option, or the process's
   directory), under Node only.
 - `bl mcp`'s limits on files and network do not apply. The code can do what
-  the session can: read files under its `cwd`, and fetch from the web unless
-  the session was created with `network: false`.
+  the session can: read files under its `cwd`, fetch from the web unless
+  the session was created with `network: false`, and write files if it was
+  created with `write: true`.
 
 ## The low-level API
 

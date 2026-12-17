@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { constants, access, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import path from "node:path";
@@ -7,10 +8,13 @@ import { promisify } from "node:util";
 const desktopRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const configuredSourceRoot = process.env.BIOLANG_SOURCE_ROOT;
 const siblingSourceRoot = path.resolve(desktopRoot, "..", "..", "biolang");
+// The desktop folder's own repository when it holds the book, whatever its folder is
+// called (a git worktree has another name); else a biolang checkout beside it.
+const ownRoot = path.resolve(desktopRoot, "..");
 const repositoryRoot = configuredSourceRoot
   ? path.resolve(configuredSourceRoot)
-  : desktopRoot.endsWith(`${path.sep}biolang${path.sep}desktop`)
-    ? path.resolve(desktopRoot, "..")
+  : desktopRoot.endsWith(`${path.sep}biolang${path.sep}desktop`) || existsSync(path.join(ownRoot, "books", "language", "src"))
+    ? ownRoot
     : siblingSourceRoot;
 const outputPath = path.join(desktopRoot, "src", "generated", "help-index.json");
 const metadataPath = path.join(desktopRoot, "src", "generated", "builtin-metadata.json");

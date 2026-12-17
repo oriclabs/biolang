@@ -98,6 +98,25 @@ public sealed class Table
         return _rows.Select(row => row[index]).ToArray();
     }
 
+    /// <summary>
+    /// One column's values as <typeparamref name="T"/>: <c>double</c>, <c>long</c>,
+    /// <c>int</c>, <c>bool</c>, <c>string</c>, <see cref="Dna"/>, <see cref="Rna"/>
+    /// or <see cref="Protein"/>. As <c>string</c>, a sequence gives its letters.
+    /// Where values may be missing, take <c>double?</c>, <c>string?</c>
+    /// and the like; a missing string or sequence is null.
+    /// </summary>
+    /// <param name="name">The column's name.</param>
+    /// <exception cref="KeyNotFoundException">The table has no column of that name.</exception>
+    /// <exception cref="BioLangException">A value is of another type, or missing where
+    /// <typeparamref name="T"/> has no null; the message names the row.</exception>
+    /// <example>
+    /// <code>
+    /// foreach (var read in table.Column&lt;Dna&gt;("seq")) Console.WriteLine(read.Seq.Length);
+    /// </code>
+    /// </example>
+    public IReadOnlyList<T> Column<T>(string name) =>
+        Column(name).Select((cell, row) => ReturnType.Cell<T>(name, row, cell)!).ToArray();
+
     /// <summary>The table as a wire value, <c>{"$table": {"columns": [...], "rows": [...]}}</c>.</summary>
     public static implicit operator JsonNode(Table value) =>
         Wire.Table([.. value.Columns], value._rows.Select(row => row.Select(cell => cell?.DeepClone()).ToArray()).ToArray());

@@ -1,21 +1,28 @@
 use bl_core::error::{BioLangError, ErrorKind, Result};
-use bl_core::value::{Arity, Table, Value};
+use bl_core::value::{Arity, DatabaseHandle, Table, Value};
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection};
 use std::sync::{Arc, Mutex};
 
 // ── Handle wrapper ───────────────────────────────────────────────
 
-/// Wrapper around a SQLite connection stored in `Value::CompiledClosure`.
-/// The `path` field is kept for display purposes.
+/// A SQLite connection, kept as the `inner` of a `DatabaseHandle` so the
+/// value's type is `Database`. The `path` field is kept for display purposes.
 #[derive(Debug)]
 pub struct SqliteDb {
     pub conn: Mutex<Connection>,
     pub path: String,
 }
 
+/// The connection inside a `Database` value made by sqlite().
+fn sqlite_db(any: &Arc<dyn std::any::Any + Send + Sync>) -> Option<&SqliteDb> {
+    any.downcast_ref::<DatabaseHandle>()?
+        .inner
+        .downcast_ref::<SqliteDb>()
+}
+
 fn extract_db(val: &Value) -> Result<&SqliteDb> {
     match val {
-        Value::CompiledClosure(any) => any.downcast_ref::<SqliteDb>().ok_or_else(|| {
+        Value::CompiledClosure(any) => sqlite_db(any).ok_or_else(|| {
             BioLangError::runtime(
                 ErrorKind::TypeError,
                 "expected a SQLite database handle",
@@ -139,7 +146,10 @@ fn builtin_sqlite(args: Vec<Value>) -> Result<Value> {
         conn: Mutex::new(conn),
         path: path.clone(),
     };
-    Ok(Value::CompiledClosure(Arc::new(db)))
+    Ok(Value::CompiledClosure(Arc::new(DatabaseHandle {
+        path,
+        inner: Box::new(db),
+    })))
 }
 
 // ── sql(db, query, params?) ──────────────────────────────────────
@@ -399,7 +409,21 @@ fn builtin_sql_close(_args: Vec<Value>) -> Result<Value> {
 // ── is_db(value) ─────────────────────────────────────────────────
 
 fn builtin_is_db(args: Vec<Value>) -> Result<Value> {
-    let is =
-        matches!(&args[0], Value::CompiledClosure(any) if any.downcast_ref::<SqliteDb>().is_some());
+    let is = matches!(&args[0], Value::CompiledClosure(any) if sqlite_db(any).is_some());
     Ok(Value::Bool(is))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// sqlite() hands out a value of its own type, not a "Function".
+    #[test]
+    fn a_database_is_typed_database() {
+        let db = builtin_sqlite(vec![]).unwrap();
+        assert_eq!(db.type_of().to_string(), "Database");
+        assert_eq!(db.to_string(), "<Database :memory:>");
+        assert_eq!(builtin_is_db(vec![db.clone()]).unwrap(), Value::Bool(true));
+        assert!(extract_db(&db).is_ok());
+    }
 }

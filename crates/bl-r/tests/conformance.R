@@ -34,6 +34,7 @@ from_wire <- function(v) {
       "$record" = lapply(body, from_wire),
       "$float" = c("NaN" = NaN, "Infinity" = Inf, "-Infinity" = -Inf)[[body]],
       "$table" = table_from_wire(body),
+      "$matrix" = matrix_from_wire(body),
       stop("no R value for the tag ", tags)
     ))
   }
@@ -49,6 +50,22 @@ table_from_wire <- function(body) {
   })
   names(frame) <- columns
   as.data.frame(frame, stringsAsFactors = FALSE, check.names = FALSE)
+}
+
+matrix_from_wire <- function(body) {
+  names <- list(unlist(body$row_names), unlist(body$col_names))
+  x <- matrix(as.double(unlist(body$data)), body$nrow, body$ncol, byrow = TRUE,
+    dimnames = if (length(unlist(names)) > 0) names)
+  attr(x, "levels") <- if (!is.null(body$levels)) lapply(body$levels, unlist)
+  x
+}
+
+matrix_to_wire <- function(x) {
+  body <- list(nrow = nrow(x), ncol = ncol(x), data = lapply(as.vector(t(x)), wire_scalar))
+  if (!is.null(rownames(x))) body$row_names <- as.list(rownames(x))
+  if (!is.null(colnames(x))) body$col_names <- as.list(colnames(x))
+  if (!is.null(attr(x, "levels"))) body$levels <- lapply(attr(x, "levels"), as.list)
+  list("$matrix" = body)
 }
 
 wire_scalar <- function(v) {
@@ -67,6 +84,7 @@ to_wire <- function(x) {
     rows <- lapply(seq_len(nrow(x)), function(i) unname(lapply(x, function(column) to_wire(column[[i]]))))
     return(list("$table" = list(columns = as.list(names(x)), rows = rows)))
   }
+  if (is.matrix(x)) return(matrix_to_wire(x))
   if (inherits(x, "bl_set")) return(list("$set" = to_wire_items(unclass(x))))
   if (inherits(x, "bl_tuple")) return(list("$tuple" = to_wire_items(unclass(x))))
   if (is.list(x)) return(lapply(x, to_wire))

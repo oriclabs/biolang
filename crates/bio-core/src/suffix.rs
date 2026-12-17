@@ -21,9 +21,20 @@
 ///
 /// SA-IS would make it linear. It is also ten times the code and far easier to
 /// get subtly wrong, so it belongs in a later pass with these tests to hold it.
+///
+/// Positions count characters, so text beyond ASCII sorts by code point and
+/// each position names a character, not a byte.
 pub fn suffix_array(text: &str) -> Vec<usize> {
-    let bytes = text.as_bytes();
-    let n = bytes.len();
+    if text.is_ascii() {
+        suffix_array_of(text.as_bytes(), |&b| i64::from(b))
+    } else {
+        let chars: Vec<char> = text.chars().collect();
+        suffix_array_of(&chars, |&c| i64::from(u32::from(c)))
+    }
+}
+
+fn suffix_array_of<T>(symbols: &[T], code: impl Fn(&T) -> i64) -> Vec<usize> {
+    let n = symbols.len();
     if n == 0 {
         return Vec::new();
     }
@@ -31,7 +42,7 @@ pub fn suffix_array(text: &str) -> Vec<usize> {
     let mut sa: Vec<usize> = (0..n).collect();
     // Rank by first character to begin with. i64 so the "past the end" rank can
     // be -1 and sort before every real character.
-    let mut rank: Vec<i64> = bytes.iter().map(|&b| b as i64).collect();
+    let mut rank: Vec<i64> = symbols.iter().map(code).collect();
     let mut next = vec![0i64; n];
 
     let mut span = 1usize;
@@ -69,8 +80,18 @@ pub fn suffix_array(text: &str) -> Vec<usize> {
 /// before it. Kasai's algorithm, which is linear because the match length can
 /// only fall by one between consecutive text positions, so the total it walks
 /// back is bounded by the total it walks forward.
+///
+/// Lengths count characters, as [`suffix_array`]'s positions do.
 pub fn lcp_array(text: &str, sa: &[usize]) -> Vec<usize> {
-    let bytes = text.as_bytes();
+    if text.is_ascii() {
+        lcp_array_of(text.as_bytes(), sa)
+    } else {
+        let chars: Vec<char> = text.chars().collect();
+        lcp_array_of(&chars, sa)
+    }
+}
+
+fn lcp_array_of<T: PartialEq>(bytes: &[T], sa: &[usize]) -> Vec<usize> {
     let n = bytes.len();
     if n == 0 || sa.len() != n {
         return vec![0; sa.len()];
@@ -105,6 +126,17 @@ pub fn lcp_array(text: &str, sa: &[usize]) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Positions and lengths count characters: "éa" has two suffixes, and
+    /// "a" < "éa" by code point.
+    #[test]
+    fn text_beyond_ascii_counts_characters() {
+        assert_eq!(suffix_array("éa"), vec![1, 0]);
+        // "aéaé": suffixes a-é-a-é (0), é-a-é (1), a-é (2), é (3).
+        let sa = suffix_array("aéaé");
+        assert_eq!(sa, vec![2, 0, 3, 1]);
+        assert_eq!(lcp_array("aéaé", &sa), vec![0, 2, 0, 1]);
+    }
 
     /// The answer Rosalind publishes for BA9G's sample.
     #[test]
