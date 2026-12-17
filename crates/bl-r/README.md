@@ -1,33 +1,11 @@
 # biolang for R
 
-Bioinformatics functions for R, from the BioLang engine: sequences, file
-formats, intervals, statistics and more, called as `bl$name()`. Vectors,
-lists, data frames and matrices go in and come back as the same.
+The BioLang bioinformatics engine for R: sequences, file formats, intervals,
+statistics, plots and public databases, called as `bl$name()`. Vectors,
+lists, data frames and matrices go in and come back as the same. There is
+one package to install, with the engine compiled in.
 
-```r
-library(biolang)
-
-seq <- bl_dna("ATGCGA")
-bl$gc_content(seq)                         # 0.5
-bl$reverse_complement(seq)                 # DNA TCGCAT
-bl$translate(seq)                          # Protein MR
-
-# Which genes changed? Two controls, two treated.
-cpm <- data.frame(
-  gene = c("TP53", "MYC", "EGFR"),
-  ctrl_1 = c(120, 45, 300), ctrl_2 = c(131, 48, 291),
-  drug_1 = c(262, 46, 305), drug_2 = c(251, 43, 298)
-)
-# Group labels are whole numbers: 0L and 1L, not 0 and 1.
-result <- bl$diff_expr(cpm, c(0L, 0L, 1L, 1L))
-print(result[c("gene", "log2fc", "padj")], digits = 3)
-#   gene  log2fc   padj
-# 1 TP53  1.0254 0.0105
-# 2  MYC -0.0621 0.4453
-# 3 EGFR  0.0289 0.4453
-```
-
-## Installing
+## Install
 
 From [R-universe](https://oriclabs.r-universe.dev), which has binaries for
 Windows, macOS and Linux and the current R versions:
@@ -47,6 +25,69 @@ install.packages("biolang_<version>_R_x86_64-pc-linux-gnu.tar.gz", repos = NULL)
 install.packages("biolang_<version>.tar.gz", repos = NULL, type = "source")       # anywhere; needs Rust
 ```
 
+- A binary package (`.zip` for Windows, `.tgz` for macOS) is for the R minor
+  version it was built with, 4.6 today.
+- The source package installs without network access wherever Rust is, and
+  has been tested on R 4.3 and 4.5.
+- The package's version is the engine's.
+
+## A first example
+
+```r
+library(biolang)
+
+# Step 1: a DNA sequence
+seq <- bl_dna("ATGCGATCGATCGATCG")
+cat(sprintf("sequence %s\n", seq))              # sequence ATGCGATCGATCGATCG
+cat(sprintf("length %d\n", bl$len(seq)))        # length 17
+cat(sprintf("type %s\n", bl$type(seq)))         # type DNA
+
+# Step 2: base composition and GC content
+counts <- bl$base_counts(seq)                 # a named list
+cat(sprintf("base_counts A %d C %d G %d T %d\n", counts$A, counts$C, counts$G, counts$T))
+# base_counts A 4 C 4 G 5 T 4
+gc <- bl$gc_content(seq)
+cat(sprintf("gc_content %.4f\n", gc))           # gc_content 0.5294
+cat(sprintf("at_content %.4f\n", 1 - gc))       # at_content 0.4706
+```
+
+The tutorial goes on from here: [Hello genomics in R](https://learn.biolang.dev/tutorials/hello-genomics/?language=r).
+
+## Documentation
+
+- **Guide:** [R SDK](https://biolang.dev/docs/tools/r)
+- **API:** [R API reference](https://biolang.dev/docs/tools/r-api)
+- **Every function:** [R builtins](https://biolang.dev/docs/tools/r-builtins)
+- **Tutorials:** [Real analyses, shown in R](https://learn.biolang.dev/tutorials/hello-genomics/?language=r), and [all tutorials](https://learn.biolang.dev/tutorials/)
+- **Examples:** [R samples](https://github.com/oriclabs/biolang-samples/tree/main/r)
+- **Help:** [Questions and bug reports](https://github.com/oriclabs/biolang/issues)
+
+## What is in it
+
+- Every BioLang builtin as an R function: `bl$gc_content()`, `bl$ttest()`,
+  `bl$diff_expr()`.
+- Sequences as `bl_dna()`, `bl_rna()` and `bl_protein()`, checked as
+  BioLang checks them.
+- Data frames in and out as Tables, matrices with their dimnames, and `NA`
+  as nil.
+- Variants, intervals and streams kept as `bl_value`s that go back to
+  BioLang unchanged.
+- Sessions that run BioLang code with `bl_eval()`, and errors as R
+  conditions.
+
+It cannot take an R function as an argument yet: define the function in
+BioLang with `bl_eval()` and pass its name.
+
+## On this page
+
+- [Help](#help)
+- [Values](#values)
+- [Running BioLang code](#running-biolang-code)
+- [Behaviour](#behaviour)
+- [Only run scripts you trust](#only-run-scripts-you-trust)
+- [Building from source](#building-from-source)
+- [Licence](#licence)
+
 ## Help
 
 ```r
@@ -58,6 +99,24 @@ Settings a function takes as a record are a named list:
 `bl$align(a, b, list(gap_open = -5L))`.
 
 ## Values
+
+A data frame goes in as a Table and comes back as a data frame:
+
+```r
+# Which genes changed? Two controls, two treated.
+cpm <- data.frame(
+  gene = c("TP53", "MYC", "EGFR"),
+  ctrl_1 = c(120, 45, 300), ctrl_2 = c(131, 48, 291),
+  drug_1 = c(262, 46, 305), drug_2 = c(251, 43, 298)
+)
+# Group labels are whole numbers: 0L and 1L, not 0 and 1.
+result <- bl$diff_expr(cpm, c(0L, 0L, 1L, 1L))
+print(result[c("gene", "log2fc", "padj")], digits = 3)
+#   gene  log2fc   padj
+# 1 TP53  1.0254 0.0105
+# 2  MYC -0.0621 0.4453
+# 3 EGFR  0.0289 0.4453
+```
 
 | BioLang | R |
 |---|---|
@@ -117,10 +176,18 @@ bl_close(s)
 - The functions take `session = NULL` for the shared session, which
   `bl$name(...)` also uses.
 
-## Building
+## Only run scripts you trust
 
-Rust (with Cargo) is needed; on Windows also Rtools and Rust's
-`x86_64-pc-windows-gnu` target (`rustup target add x86_64-pc-windows-gnu`).
+A BioLang script can read and write files and use the network, as `bl run`
+can, and there is not yet a way to switch that off for one session. More in
+[the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#only-run-scripts-you-trust).
+
+## Building from source
+
+For working on the package itself, in a checkout of
+[the BioLang repository](https://github.com/oriclabs/biolang). Rust (with
+Cargo) is needed; on Windows also Rtools and Rust's `x86_64-pc-windows-gnu`
+target (`rustup target add x86_64-pc-windows-gnu`).
 
 ```sh
 R CMD INSTALL crates/bl-r                    # release build: slow, once
@@ -138,18 +205,15 @@ installs anywhere Rust is, without the repository or network access:
 
 ```sh
 node scripts/build-r-package.mjs target/r-package
-R CMD INSTALL target/r-package/biolang_1.9.1.tar.gz
+R CMD INSTALL target/r-package/biolang_1.9.2.tar.gz
 ```
 
 It copies in the engine crates the package needs and every crates.io
 dependency (as `src/rust/vendor.tar.xz`), which makes it about 56 MB: too
 large for CRAN's 5 MB limit, fine for R-universe or a GitHub release.
 
-## Versions and where it runs
+## Licence
 
-The package's version is the engine's. A binary package (`.zip` for Windows, `.tgz`
-for macOS) is for the R minor version it was built with, 4.6 today. The source
-package installs without network access wherever Rust is, and has been tested on
-R 4.3 and 4.5.
-
-**Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. More in [the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).
+MIT (`MIT + file LICENSE`). The package also carries
+`THIRD_PARTY_NOTICES.md`, for code adapted from other projects, and
+`THIRD_PARTY_LICENSES.txt`, the licences of the Rust crates compiled into it.

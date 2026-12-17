@@ -12,8 +12,8 @@ license = "MIT"
 # The last is made for a release (scripts/dependency-licences.mjs); the pattern
 # lets a checkout without it build.
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_LICENSES.t*t"]
-authors = [{ name = "Raj Bandi", email = "oriclabsau@gmail.com" }]
-maintainers = [{ name = "Raj Bandi", email = "oriclabsau@gmail.com" }]
+authors = [{ name = "oriclabs", email = "oriclabsau@gmail.com" }]
+maintainers = [{ name = "oriclabs", email = "oriclabsau@gmail.com" }]
 dynamic = ["version"]
 classifiers = [
     "Programming Language :: Python :: 3",

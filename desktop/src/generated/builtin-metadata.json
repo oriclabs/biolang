@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "language": "BioLang",
-  "languageVersion": "1.9.1",
+  "languageVersion": "1.9.2",
   "builtins": [
     {
       "name": "abs",

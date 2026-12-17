@@ -1,10 +1,10 @@
 {
   "name": "biolang",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "description": "BioLang's sequence, statistics and alignment core for Node and the browser, compiled to WebAssembly. No toolchain required.",
   "type": "module",
   "license": "MIT",
-  "author": "Raj Bandi <oriclabsau@gmail.com>",
+  "author": "oriclabs <oriclabsau@gmail.com>",
   "homepage": "https://biolang.dev",
   "repository": {
     "type": "git",
@@ -119,14 +119,10 @@
     "postpack": "node ../scripts/copy-notices.mjs --unpack npm"
   },
   "peerDependencies": {
-    "@modelcontextprotocol/sdk": ">=1.0.0 <2",
-    "@somer/client": ">=0.1.3 <1"
+    "@modelcontextprotocol/sdk": ">=1.0.0 <2"
   },
   "peerDependenciesMeta": {
     "@modelcontextprotocol/sdk": {
-      "optional": true
-    },
-    "@somer/client": {
       "optional": true
     }
   },
