@@ -55,6 +55,13 @@ pub(super) fn interval_column(opts: &RecordMap, primary: &str, alias: &str) -> O
         .map(str::to_string)
 }
 
+/// The columns of a plot specification's data table. A constant, outside
+/// the functions, so build.rs does not take "colour" or "series" for options
+/// plot() reads (it reads every string literal on a builtin's call path):
+/// plot() has no colour option, and `{colour: ...}` must be warned about as
+/// `{color: ...}` is.
+const SPEC_DATA_COLUMNS: [&str; 7] = ["source_row", "series", "colour", "x", "y", "lower", "upper"];
+
 pub(super) fn build_cartesian_plot_spec(
     table: &Table,
     opts: &RecordMap,
@@ -225,9 +232,7 @@ pub(super) fn plot_spec_to_value(spec: &CartesianPlotSpec) -> Value {
             rows.push(row);
         }
     }
-    let mut columns = ["source_row", "series", "colour", "x", "y", "lower", "upper"]
-        .map(str::to_string)
-        .to_vec();
+    let mut columns = SPEC_DATA_COLUMNS.map(str::to_string).to_vec();
     if named {
         columns.push("label".into());
     }
@@ -378,7 +383,7 @@ pub(super) fn plot_spec_from_value(value: &Value) -> Result<CartesianPlotSpec> {
             ))
         }
     };
-    let indexes = ["source_row", "series", "colour", "x", "y", "lower", "upper"].map(|column| {
+    let indexes = SPEC_DATA_COLUMNS.map(|column| {
         table.col_index(column).ok_or_else(|| {
             BioLangError::runtime(
                 ErrorKind::TypeError,

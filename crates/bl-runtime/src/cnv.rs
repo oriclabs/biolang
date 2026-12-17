@@ -325,8 +325,10 @@ fn builtin_allele_specific_cn(args: Vec<Value>) -> Result<Value> {
         .map(|(&b, &r)| {
             let total_cn = ((2.0 * 2f64.powf(r)).round() as i64).clamp(0, 8);
             let minor_allele_frac = b.min(1.0 - b);
+            // At most half the copies: rounding 3 x 0.5 up gave minor 2 and
+            // major 1, and the major allele is by definition the larger.
             let minor_cn =
-                ((total_cn as f64 * minor_allele_frac).round() as i64).clamp(0, total_cn);
+                ((total_cn as f64 * minor_allele_frac).round() as i64).clamp(0, total_cn / 2);
             let major_cn = total_cn - minor_cn;
             vec![
                 Value::Int(total_cn),

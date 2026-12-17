@@ -1608,3 +1608,25 @@ fn test_unknown_plot_builtin() {
     let result = call_plot_builtin("nonexistent", vec![]);
     assert!(result.is_err());
 }
+
+#[test]
+fn box_plot_names_its_groups_on_the_x_axis() {
+    let table = make_table(
+        vec!["ctrl", "treat"],
+        vec![
+            vec![Value::Float(1.0), Value::Float(2.0)],
+            vec![Value::Float(2.0), Value::Float(4.0)],
+            vec![Value::Float(3.0), Value::Float(5.0)],
+            vec![Value::Float(4.0), Value::Float(7.0)],
+        ],
+    );
+    let opts = Value::Record((RecordMap::from([("type".into(), Value::Str("box".into()))])).into());
+    let Value::Str(svg) = call_plot_builtin("plot", vec![table, opts]).unwrap() else {
+        panic!("expected Str")
+    };
+    // Each column is a group named under its box; no numeric x axis built
+    // from the first column, and no y label taken from the second.
+    assert_eq!(svg.matches(">ctrl</text>").count(), 1, "{svg}");
+    assert_eq!(svg.matches(">treat</text>").count(), 1, "{svg}");
+    assert!(!svg.contains(">1</text>"), "{svg}");
+}

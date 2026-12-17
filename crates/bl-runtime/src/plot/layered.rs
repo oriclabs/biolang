@@ -804,7 +804,7 @@ fn counted_only(o: &Options) -> bool {
 /// of bins the first is centred on the smallest value and the bins are
 /// (max - min) / (bins - 1) wide; with a binwidth they start from a multiple of
 /// it, offset by half a bin.
-fn bin_breaks(values: &[f64], bins: usize, binwidth: Option<f64>) -> Vec<f64> {
+pub(crate) fn bin_breaks(values: &[f64], bins: usize, binwidth: Option<f64>) -> Vec<f64> {
     if values.is_empty() {
         return vec![];
     }

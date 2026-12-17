@@ -158,6 +158,8 @@ pub struct KruskalWallisResult {
     pub group_ranks: Vec<f64>,
     pub tie_correction: f64,
     pub epsilon_squared: f64,
+    /// (H - k + 1) / (n - k), rstatix's eta squared; can be negative.
+    pub eta_squared_h: f64,
     pub total_n: usize,
 }
 
@@ -806,55 +808,219 @@ pub fn noncentral_f_cdf(f: f64, df1: f64, df2: f64, noncentrality: f64) -> f64 {
     total.clamp(0.0, 1.0)
 }
 
-fn simpson_integral<F>(function: F, lower: f64, upper: f64, intervals: usize) -> f64
-where
-    F: Fn(f64) -> f64,
-{
-    let intervals = if intervals % 2 == 0 {
-        intervals
-    } else {
-        intervals + 1
-    };
-    let width = (upper - lower) / intervals as f64;
-    let mut total = function(lower) + function(upper);
-    for index in 1..intervals {
-        let weight = if index % 2 == 0 { 2.0 } else { 4.0 };
-        total += weight * function(lower + index as f64 * width);
-    }
-    total * width / 3.0
+// ── Tukey's studentized range distribution ─────────────────────────────────
+//
+// Q = R / s, where R is the range of k independent standard normals and
+// s^2 ~ chi-square(df) / df independently. Conditional on s, Q exceeds q when
+// R exceeds q s, so
+//
+//   P(Q > q) = integral over s of  f(s) P(R > q s) ds.
+//
+// Both integrals are evaluated by adaptive Gauss-Kronrod quadrature. The two
+// tails are computed separately and neither as one minus the other: the
+// old version integrated the CDF and subtracted it from 1, which lost every
+// digit below about 1e-7 and returned p = 0 where the answer is 4e-8.
+
+/// Standard normal upper tail, accurate in relative terms far into the tail.
+fn normal_upper(x: f64) -> f64 {
+    0.5 * libm::erfc(x / std::f64::consts::SQRT_2)
 }
 
-/// CDF of the range of `groups` independent standard-normal observations.
+// Gauss-Kronrod 7/15 abscissae and weights (QUADPACK, public domain).
+const KRONROD_NODES: [f64; 8] = [
+    0.991_455_371_120_812_6,
+    0.949_107_912_342_758_5,
+    0.864_864_423_359_769_1,
+    0.741_531_185_599_394_4,
+    0.586_087_235_467_691_1,
+    0.405_845_151_377_397_2,
+    0.207_784_955_007_898_5,
+    0.0,
+];
+const KRONROD_WEIGHTS: [f64; 8] = [
+    0.022_935_322_010_529_22,
+    0.063_092_092_629_978_55,
+    0.104_790_010_322_250_18,
+    0.140_653_259_715_525_92,
+    0.169_004_726_639_267_9,
+    0.190_350_578_064_785_4,
+    0.204_432_940_075_298_9,
+    0.209_482_141_084_727_83,
+];
+const GAUSS_WEIGHTS: [f64; 4] = [
+    0.129_484_966_168_869_7,
+    0.279_705_391_489_276_7,
+    0.381_830_050_505_118_9,
+    0.417_959_183_673_469_4,
+];
+
+/// One Gauss-Kronrod 7/15 panel: the Kronrod estimate and its distance from
+/// the embedded Gauss estimate, an upper bound on the error.
+fn kronrod_panel<F: Fn(f64) -> f64>(function: &F, lower: f64, upper: f64) -> (f64, f64) {
+    let centre = 0.5 * (lower + upper);
+    let half = 0.5 * (upper - lower);
+    let middle = function(centre);
+    let mut kronrod = middle * KRONROD_WEIGHTS[7];
+    let mut gauss = middle * GAUSS_WEIGHTS[3];
+    for (index, node) in KRONROD_NODES.iter().take(7).enumerate() {
+        let offset = half * node;
+        let pair = function(centre - offset) + function(centre + offset);
+        kronrod += KRONROD_WEIGHTS[index] * pair;
+        if index % 2 == 1 {
+            gauss += GAUSS_WEIGHTS[index / 2] * pair;
+        }
+    }
+    (kronrod * half, ((kronrod - gauss) * half).abs())
+}
+
+/// Globally adaptive Gauss-Kronrod quadrature: starts from `panels` equal
+/// panels and keeps halving the one with the largest error until the summed
+/// error is below `relative` of the total (or `absolute`).
+fn adaptive_integral<F: Fn(f64) -> f64>(
+    function: F,
+    lower: f64,
+    upper: f64,
+    panels: usize,
+    relative: f64,
+    absolute: f64,
+) -> f64 {
+    let width = (upper - lower) / panels as f64;
+    let mut parts: Vec<(f64, f64, f64, f64)> = (0..panels)
+        .map(|index| {
+            let a = lower + index as f64 * width;
+            let b = if index + 1 == panels {
+                upper
+            } else {
+                a + width
+            };
+            let (value, error) = kronrod_panel(&function, a, b);
+            (a, b, value, error)
+        })
+        .collect();
+    for _ in 0..2_000 {
+        let total: f64 = parts.iter().map(|part| part.2).sum();
+        let error: f64 = parts.iter().map(|part| part.3).sum();
+        if error <= absolute.max(relative * total.abs()) {
+            break;
+        }
+        let worst = (0..parts.len())
+            .max_by(|&i, &j| parts[i].3.total_cmp(&parts[j].3))
+            .unwrap_or(0);
+        let (a, b, _, _) = parts[worst];
+        let middle = 0.5 * (a + b);
+        if middle <= a || middle >= b {
+            break;
+        }
+        let (left, left_error) = kronrod_panel(&function, a, middle);
+        let (right, right_error) = kronrod_panel(&function, middle, b);
+        parts[worst] = (a, middle, left, left_error);
+        parts.push((middle, b, right, right_error));
+    }
+    parts.iter().map(|part| part.2).sum()
+}
+
+/// The two tails of the range of `groups` independent standard normals:
+/// `upper` false gives P(R <= r), true gives P(R > r).
 ///
-/// The integral is the defining normal-range probability
-/// `k integral phi(x) [Phi(x+r)-Phi(x)]^(k-1) dx`. It is evaluated directly,
-/// keeping this MIT implementation independent of statistical package code.
-fn normal_range_cdf(range: f64, groups: usize) -> f64 {
+/// With a = P(Z > x), b = P(x < Z <= x + r) and m = k - 1, the range is at most
+/// r when the smallest value is at x and the others fall within r of it:
+/// P(R <= r) = k integral phi(x) b^m dx. Since k integral phi(x) a^m dx = 1,
+/// P(R > r) = k integral phi(x) (a^m - b^m) dx, and a^m - b^m is written as
+/// -a^m expm1(m ln(1 - c / a)) with c = a - b = P(Z > x + r), so no digits
+/// cancel however small the tail is.
+fn normal_range_tail(range: f64, groups: usize, upper: bool) -> f64 {
     if groups < 2 || range <= 0.0 {
-        return 0.0;
+        return if upper { 1.0 } else { 0.0 };
     }
-    if range >= 16.0 {
-        return 1.0;
+    if range.is_infinite() {
+        return if upper { 0.0 } else { 1.0 };
     }
-    let exponent = (groups - 1) as i32;
-    let result = simpson_integral(
-        |location| {
-            let probability = (normal_cdf(location + range) - normal_cdf(location)).clamp(0.0, 1.0);
-            groups as f64 * normal_pdf(location) * probability.powi(exponent)
-        },
-        -9.0,
-        9.0,
-        160,
-    );
+    let k = groups as f64;
+    let m = (groups - 1) as i32;
+    let integrand = |x: f64| -> f64 {
+        let density = k * normal_pdf(x);
+        if density == 0.0 {
+            return 0.0;
+        }
+        if upper {
+            let a = normal_upper(x);
+            if a <= 0.0 {
+                return 0.0;
+            }
+            let ratio = (normal_upper(x + range) / a).min(1.0);
+            density * a.powi(m) * -(m as f64 * (-ratio).ln_1p()).exp_m1()
+        } else {
+            let b = if x >= 0.0 {
+                normal_upper(x) - normal_upper(x + range)
+            } else if x + range <= 0.0 {
+                normal_upper(-(x + range)) - normal_upper(-x)
+            } else {
+                1.0 - normal_upper(x + range) - normal_upper(-x)
+            };
+            density * b.max(0.0).powi(m)
+        }
+    };
+    // Both integrands are bounded by a Gaussian in x centred on -r/2 with
+    // standard deviation 1/sqrt(2); eight units either side leave out less
+    // than exp(-64) of it.
+    let centre = -range / 2.0;
+    let result = adaptive_integral(integrand, centre - 8.0, centre + 8.0, 10, 1e-12, 1e-300);
     result.clamp(0.0, 1.0)
 }
 
-/// CDF of Tukey's studentized-range distribution.
-///
-/// Conditional on the independently estimated variance, the numerator is a
-/// normal range. Integrating that probability over its chi-square denominator
-/// gives the finite-degrees-of-freedom distribution used by Tukey HSD and the
-/// Tukey-Kramer unequal-size extension.
+/// One tail of the studentized range distribution (see `normal_range_tail`).
+fn studentized_range_tail(q: f64, groups: usize, df: f64, upper: bool) -> f64 {
+    if df > 1e6 {
+        return normal_range_tail(q, groups, upper);
+    }
+    // s = sqrt(chi-square / df) = e^t. In t the density of the chi-square
+    // part is smooth over many orders of magnitude of s, which the tails need.
+    let half = df / 2.0;
+    let log_constant = std::f64::consts::LN_2 + half * half.ln() - ln_gamma(half);
+    // Limits on the chi-square value with less than 1e-25 of its mass beyond:
+    // P(X < x) <= (x/2)^(df/2) / Gamma(df/2 + 1) below, and the exact upper tail above.
+    let lowest = 2.0 * ((ln_gamma(half + 1.0) - 25.0 * std::f64::consts::LN_10) / half).exp();
+    let mut highest = df + 10.0 * (2.0 * df).sqrt() + 60.0;
+    while regularized_gamma_q(half, highest / 2.0) > 1e-25 {
+        highest *= 1.5;
+    }
+    let lower = 0.5 * (lowest / df).ln();
+    let upper_limit = 0.5 * (highest / df).ln();
+    let integrand = |t: f64| -> f64 {
+        let log_density = log_constant + df * t - half * (2.0 * t).exp();
+        let density = log_density.exp();
+        if density == 0.0 {
+            return 0.0;
+        }
+        density * normal_range_tail(q * t.exp(), groups, upper)
+    };
+    let result = adaptive_integral(integrand, lower, upper_limit, 24, 1e-11, 1e-300);
+    result.clamp(0.0, 1.0)
+}
+
+/// Upper tail of Tukey's studentized-range distribution, P(Q > q), as R's
+/// `ptukey(q, k, df, lower.tail = FALSE)`; accurate in relative terms in
+/// the far tail, where the p-values of strong Tukey HSD comparisons lie.
+pub fn studentized_range_sf(q: f64, groups: usize, df: f64) -> f64 {
+    if q.is_nan() || df.is_nan() || groups < 2 || df <= 0.0 {
+        return f64::NAN;
+    }
+    if q <= 0.0 {
+        return 1.0;
+    }
+    if q.is_infinite() {
+        return 0.0;
+    }
+    let tail = studentized_range_tail(q, groups, df, true);
+    if tail > 0.5 {
+        1.0 - studentized_range_tail(q, groups, df, false)
+    } else {
+        tail
+    }
+}
+
+/// CDF of Tukey's studentized-range distribution, P(Q <= q), as R's
+/// `ptukey(q, k, df)`.
 pub fn studentized_range_cdf(q: f64, groups: usize, df: f64) -> f64 {
     if q.is_nan() || df.is_nan() || groups < 2 || df <= 0.0 {
         return f64::NAN;
@@ -865,29 +1031,15 @@ pub fn studentized_range_cdf(q: f64, groups: usize, df: f64) -> f64 {
     if q.is_infinite() {
         return 1.0;
     }
-    if df >= 1_000.0 {
-        return normal_range_cdf(q, groups);
+    let tail = studentized_range_tail(q, groups, df, true);
+    if tail > 0.5 {
+        studentized_range_tail(q, groups, df, false)
+    } else {
+        1.0 - tail
     }
-
-    let shape = df / 2.0;
-    let log_normalizer = shape * 2.0_f64.ln() + ln_gamma(shape);
-    let upper = df + 14.0 * (2.0 * df).sqrt() + 60.0;
-    let result = simpson_integral(
-        |chi_square| {
-            if chi_square <= 0.0 {
-                return 0.0;
-            }
-            let log_density = (shape - 1.0) * chi_square.ln() - chi_square / 2.0 - log_normalizer;
-            let scaled_range = q * (chi_square / df).sqrt();
-            log_density.exp() * normal_range_cdf(scaled_range, groups)
-        },
-        0.0,
-        upper,
-        240,
-    );
-    result.clamp(0.0, 1.0)
 }
 
+/// The q with P(Q <= q) = probability, as R's `qtukey`.
 pub fn studentized_range_quantile(probability: f64, groups: usize, df: f64) -> f64 {
     if !probability.is_finite()
         || probability <= 0.0
@@ -897,20 +1049,40 @@ pub fn studentized_range_quantile(probability: f64, groups: usize, df: f64) -> f
     {
         return f64::NAN;
     }
-    let mut lower = 0.0;
-    let mut upper = 4.0;
-    while studentized_range_cdf(upper, groups, df) < probability && upper < 1.0e4 {
-        upper *= 2.0;
+    // Root of P(Q > q) - (1 - p), solved on the upper tail so a probability
+    // near 1 keeps its digits; Illinois false position on a bracket.
+    let target = 1.0 - probability;
+    let excess = |q: f64| studentized_range_sf(q, groups, df) - target;
+    let (mut low, mut low_value) = (0.0, 1.0 - target);
+    let mut high = 4.0;
+    let mut high_value = excess(high);
+    while high_value > 0.0 && high < 1.0e4 {
+        low = high;
+        low_value = high_value;
+        high *= 2.0;
+        high_value = excess(high);
     }
-    for _ in 0..38 {
-        let midpoint = (lower + upper) / 2.0;
-        if studentized_range_cdf(midpoint, groups, df) < probability {
-            lower = midpoint;
-        } else {
-            upper = midpoint;
+    for _ in 0..100 {
+        if high_value == 0.0 || (high - low).abs() <= 1e-12 * high {
+            break;
         }
+        let next = high - high_value * (high - low) / (high_value - low_value);
+        let next = if next > low.min(high) && next < low.max(high) {
+            next
+        } else {
+            0.5 * (low + high)
+        };
+        let value = excess(next);
+        if (value > 0.0) == (high_value > 0.0) {
+            low_value *= 0.5;
+        } else {
+            low = high;
+            low_value = high_value;
+        }
+        high = next;
+        high_value = value;
     }
-    (lower + upper) / 2.0
+    high
 }
 
 /// The upper tail of the chi-square distribution: P(X > chi2).
@@ -1658,9 +1830,7 @@ pub fn tukey_hsd(groups: &[Vec<f64>], confidence: f64) -> Result<TukeyHsdResult,
                     + 1.0 / analysis.group_sizes[group_b] as f64))
                 .sqrt();
             let q_statistic = mean_difference.abs() / standard_error;
-            let p_value = (1.0
-                - studentized_range_cdf(q_statistic, groups.len(), analysis.df_within))
-            .clamp(0.0, 1.0);
+            let p_value = studentized_range_sf(q_statistic, groups.len(), analysis.df_within);
             comparisons.push(TukeyComparison {
                 group_a,
                 group_b,
@@ -2577,11 +2747,20 @@ pub fn kruskal_wallis_test(groups: &[Vec<f64>]) -> Result<KruskalWallisResult, S
     let h_stat = uncorrected_h / tie_correction;
     let df = groups.len() - 1;
     let p_value = chi_square_sf(h_stat, df);
-    let epsilon_squared = if all_values.len() > groups.len() {
-        // The rank analogue of ANOVA's adjusted effect size. Some texts give
-        // epsilon squared as H / (n - 1) instead; this is the form the
-        // package's R validation pins.
-        (h_stat - groups.len() as f64 + 1.0) / (all_values.len() as f64 - groups.len() as f64)
+    // Epsilon squared as Tomczak & Tomczak (2014) give it: H / ((n^2 - 1) /
+    // (n + 1)) = H / (n - 1). It lies in [0, 1]. The form used before,
+    // (H - k + 1) / (n - k), is the eta squared of rstatix's
+    // kruskal_effsize and goes below zero when H < k - 1; it is still
+    // reported, as eta_squared_h.
+    let n = all_values.len() as f64;
+    let k = groups.len() as f64;
+    let epsilon_squared = if n > 1.0 {
+        h_stat / (n - 1.0)
+    } else {
+        f64::NAN
+    };
+    let eta_squared_h = if n > k {
+        (h_stat - k + 1.0) / (n - k)
     } else {
         f64::NAN
     };
@@ -2592,6 +2771,7 @@ pub fn kruskal_wallis_test(groups: &[Vec<f64>]) -> Result<KruskalWallisResult, S
         group_ranks,
         tie_correction,
         epsilon_squared,
+        eta_squared_h,
         total_n: all_values.len(),
     })
 }
@@ -3341,6 +3521,16 @@ pub fn holm_bonferroni_correction(p_values: &[f64]) -> MultipleTestingResult {
 }
 
 pub fn kendall_tau(x: &[f64], y: &[f64]) -> Result<CorrelationResult, String> {
+    kendall_tau_alternative(x, y, "two.sided")
+}
+
+/// Kendall's tau-b with its large-sample p-value for `alternative`
+/// "two.sided", "greater" (positive association) or "less".
+pub fn kendall_tau_alternative(
+    x: &[f64],
+    y: &[f64],
+    alternative: &str,
+) -> Result<CorrelationResult, String> {
     if x.len() != y.len() || x.len() < 2 {
         return Err("x and y must have same length and at least 2 observations".into());
     }
@@ -3408,7 +3598,12 @@ pub fn kendall_tau(x: &[f64], y: &[f64]) -> Result<CorrelationResult, String> {
         var_s += v2 / (9.0 * nf * (nf - 1.0) * (nf - 2.0));
     }
     let p_value = if var_s > 0.0 {
-        2.0 * normal_sf((s / var_s.sqrt()).abs())
+        let z = s / var_s.sqrt();
+        match alternative {
+            "greater" => normal_sf(z),
+            "less" => normal_sf(-z),
+            _ => (2.0 * normal_sf(z.abs())).min(1.0),
+        }
     } else {
         f64::NAN
     };
@@ -4416,6 +4611,16 @@ fn has_ties(values: &[f64]) -> bool {
 /// concordant pairs is distributed as the number of inversions of a random
 /// permutation, which is built up one element at a time.
 pub fn kendall_exact_p_value(x: &[f64], y: &[f64]) -> Result<f64, String> {
+    kendall_exact_p_value_alternative(x, y, "two.sided")
+}
+
+/// The exact Kendall p-value for `alternative` "two.sided", "greater"
+/// (many concordant pairs) or "less".
+pub fn kendall_exact_p_value_alternative(
+    x: &[f64],
+    y: &[f64],
+    alternative: &str,
+) -> Result<f64, String> {
     let n = x.len();
     if n != y.len() || n < 2 {
         return Err("x and y must have the same length and at least 2 observations".into());
@@ -4452,7 +4657,11 @@ pub fn kendall_exact_p_value(x: &[f64], y: &[f64]) -> Result<f64, String> {
     }
     let at_most: f64 = probability[..=concordant].iter().sum();
     let at_least: f64 = probability[concordant..].iter().sum();
-    Ok((2.0 * at_most.min(at_least)).min(1.0))
+    Ok(match alternative {
+        "greater" => at_least.min(1.0),
+        "less" => at_most.min(1.0),
+        _ => (2.0 * at_most.min(at_least)).min(1.0),
+    })
 }
 
 /// P(sum of squared rank differences >= `threshold`) for `n` pairs under
@@ -4521,6 +4730,16 @@ fn spearman_upper_tail(n: usize, threshold: f64) -> f64 {
 /// Exact two-sided p-value for Spearman's rho, as R's `cor.test` reports for
 /// small samples without ties.
 pub fn spearman_exact_p_value(x: &[f64], y: &[f64]) -> Result<f64, String> {
+    spearman_exact_p_value_alternative(x, y, "two.sided")
+}
+
+/// The exact Spearman p-value for `alternative` "two.sided", "greater"
+/// (positive association: a small sum of squared rank differences) or "less".
+pub fn spearman_exact_p_value_alternative(
+    x: &[f64],
+    y: &[f64],
+    alternative: &str,
+) -> Result<f64, String> {
     let n = x.len();
     if n != y.len() || n < 2 {
         return Err("x and y must have the same length and at least 2 observations".into());
@@ -4540,13 +4759,20 @@ pub fn spearman_exact_p_value(x: &[f64], y: &[f64]) -> Result<f64, String> {
         .sum::<f64>()
         .round();
     let n_f = n as f64;
-    let tail = if q > (n_f * n_f * n_f - n_f) / 6.0 {
-        spearman_upper_tail(n, q)
-    } else {
-        // The statistic moves in steps of 2, so P(S <= q) = 1 - P(S >= q + 2).
-        1.0 - spearman_upper_tail(n, q + 2.0)
-    };
-    Ok((2.0 * tail).min(1.0))
+    // The statistic moves in steps of 2, so P(S <= q) = 1 - P(S >= q + 2).
+    let at_most = || 1.0 - spearman_upper_tail(n, q + 2.0);
+    Ok(match alternative {
+        "greater" => at_most(),
+        "less" => spearman_upper_tail(n, q),
+        _ => {
+            let tail = if q > (n_f * n_f * n_f - n_f) / 6.0 {
+                spearman_upper_tail(n, q)
+            } else {
+                at_most()
+            };
+            (2.0 * tail).min(1.0)
+        }
+    })
 }
 
 #[cfg(test)]
@@ -4640,5 +4866,101 @@ mod non_finite_tests {
                 result.f_statistic
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod studentized_range_tests {
+    use super::*;
+
+    fn close(found: f64, expected: f64, relative: f64) {
+        assert!(
+            ((found - expected) / expected).abs() < relative,
+            "found {found:e}, expected {expected:e}"
+        );
+    }
+
+    #[test]
+    fn kronrod_rule_integrates_smooth_functions_exactly() {
+        let (value, _) = kronrod_panel(&|x: f64| x.exp(), 0.0, 1.0);
+        close(value, std::f64::consts::E - 1.0, 1e-14);
+        let weights: f64 = KRONROD_WEIGHTS[7] + 2.0 * KRONROD_WEIGHTS[..7].iter().sum::<f64>();
+        let gauss: f64 = GAUSS_WEIGHTS[3] + 2.0 * GAUSS_WEIGHTS[..3].iter().sum::<f64>();
+        close(weights, 2.0, 1e-15);
+        close(gauss, 2.0, 1e-15);
+    }
+
+    #[test]
+    fn matches_r_ptukey_in_the_body() {
+        // R 4.5.2: ptukey(q, k, df, lower.tail = FALSE), and lower.tail = TRUE
+        // where that tail is the small one.
+        let upper = [
+            (3.5, 3, 10.0, 0.077103310838660399),
+            (1.0, 3, 10.0, 0.76489081057879771),
+            (5.0, 4, 12.0, 0.018599202244321322),
+            (8.0, 3, 15.0, 0.00012738799593015049),
+            (6.0, 10, 5.0, 0.089399804886099887),
+            (3.0, 20, 40.0, 0.82703133696133202),
+            (4.0, 2, 1000.0, 0.0047711858375605321),
+            (3.3, 3, f64::INFINITY, 0.05131090641898628),
+        ];
+        for (q, k, df, p) in upper {
+            close(studentized_range_sf(q, k, df), p, 1e-6);
+            close(studentized_range_cdf(q, k, df), 1.0 - p, 1e-6);
+        }
+        // The second is R integrate() of the defining integral: R's ptukey
+        // gives 1.8225317e-9, 2e-5 off.
+        let lower = [
+            (0.5, 5, 20.0, 0.0036329946062000321),
+            (0.2, 10, 8.0, 1.8225695363100967e-09),
+        ];
+        for (q, k, df, p) in lower {
+            close(studentized_range_cdf(q, k, df), p, 1e-6);
+        }
+    }
+
+    #[test]
+    fn two_groups_are_a_t_test_far_into_the_tail() {
+        // With k = 2, Q = sqrt(2) |t|: R 2 * pt(q / sqrt(2), df, lower.tail = FALSE).
+        // R's own ptukey gives 0.000765497 for the first, 5e-4 off: it
+        // returns one minus its lower tail.
+        let cases = [
+            (20.0, 3.0, 0.00076588435834003797),
+            (5.0, 10.0, 0.0053967818416573252),
+            (12.0, 40.0, 1.7595568733145655e-10),
+        ];
+        for (q, df, p) in cases {
+            close(studentized_range_sf(q, 2, df), p, 1e-8);
+        }
+    }
+
+    #[test]
+    fn deep_tail_matches_direct_integration() {
+        // R 4.5.2 integrate() of dchisq(s, df) times the normal-range tail,
+        // nested, at rel.tol 1e-12. R's ptukey gives 6.37e-11 and 1.21e-10
+        // for the last two: below about 1e-9 it has no digits left.
+        let cases = [
+            (9.0, 4, 26.0, 5.5490754079874814e-06),
+            (10.0, 3, 30.0, 2.163656442903509e-07),
+            (12.0, 4, 60.0, 4.3789270568384327e-11),
+            (15.0, 3, 100.0, 1.3944550767305942e-17),
+        ];
+        for (q, k, df, p) in cases {
+            close(studentized_range_sf(q, k, df), p, 1e-6);
+        }
+    }
+
+    #[test]
+    fn quantile_matches_r_qtukey() {
+        close(
+            studentized_range_quantile(0.95, 3, 10.0),
+            3.8767767491915595,
+            1e-7,
+        );
+        close(
+            studentized_range_quantile(0.99, 5, 20.0),
+            5.2932525116882436,
+            1e-7,
+        );
     }
 }

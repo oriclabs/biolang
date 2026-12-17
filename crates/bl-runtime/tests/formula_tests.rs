@@ -98,6 +98,9 @@ fn the_two_forms_fit_the_same_model() {
         other => panic!("{other:?}"),
     };
     assert_eq!(names(&want), 3);
+    // glm's gaussian family has the record of its other families, not lm's.
+    let want_glm = run(&format!("{DATA}glm(\"y ~ x + c\", t, \"gaussian\")")).unwrap();
+    assert_eq!(names(&want_glm), 3);
     for formula in [
         "y ~ x + c",
         "y ~ x + c + 1",
@@ -107,8 +110,10 @@ fn the_two_forms_fit_the_same_model() {
         "y ~ x + c + b - b",
     ] {
         for (call, result) in both(formula) {
-            if !call.starts_with("poisson") {
+            if call.starts_with("lm") {
                 assert_eq!(result.as_ref(), Ok(&want), "{call}");
+            } else if call.starts_with("glm") {
+                assert_eq!(result.as_ref(), Ok(&want_glm), "{call}");
             }
         }
     }
