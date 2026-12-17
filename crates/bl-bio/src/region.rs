@@ -156,9 +156,11 @@ pub fn read_bam_region(path: &str, region: &str) -> Result<Value> {
     let path = existing(path, func)?;
     check_format_mismatch(&path, "bam")?;
     let region = parse_region(func, region)?;
+    let Some(index) = find_bam_index(&path, func)? else {
+        return read_bam_region_whole(&path, &region, func);
+    };
 
-    let builder =
-        noodles_bam::io::indexed_reader::Builder::default().set_index(bam_index(&path, func)?);
+    let builder = noodles_bam::io::indexed_reader::Builder::default().set_index(index);
     let mut reader = File::open(&path)
         .and_then(|file| builder.build_from_reader(block_file(file)))
         .map_err(|e| io_error(format!("{func}(): cannot open '{path}': {e}")))?;
@@ -188,6 +190,72 @@ pub fn read_bam_region(path: &str, region: &str) -> Result<Value> {
     Ok(Value::Table(Table::new(crate::io::bam_columns(), rows)))
 }
 
+/// A region of a BAM with no index: every read is looked at, so it costs as
+/// much as reading the whole file, and the answer is the one an index gives.
+fn read_bam_region_whole(path: &str, region: &Region, func: &str) -> Result<Value> {
+    no_index_hint(func, path, "samtools index");
+    let file =
+        File::open(path).map_err(|e| io_error(format!("{func}(): cannot open '{path}': {e}")))?;
+    let mut reader = noodles_bam::io::Reader::new(block_file(file));
+    let header = reader
+        .read_header()
+        .map_err(|e| io_error(format!("{func}(): cannot read header: {e}")))?;
+    let ref_names: Vec<String> = header
+        .reference_sequences()
+        .iter()
+        .map(|(name, _)| name.to_string())
+        .collect();
+    let name = region_name(region);
+    let Some(wanted) = ref_names.iter().position(|n| *n == name) else {
+        return Err(unknown_name(func, &name, &ref_names));
+    };
+    let interval = region.interval();
+    let first = interval.start().map(usize::from).unwrap_or(1);
+    let last = interval.end().map(usize::from).unwrap_or(usize::MAX);
+    let mut rows = Vec::new();
+    let mut record = noodles_sam::alignment::RecordBuf::default();
+    loop {
+        let read = reader
+            .read_record_buf(&header, &mut record)
+            .map_err(|e| io_error(format!("{func}(): read error: {e}")))?;
+        if read == 0 {
+            break;
+        }
+        let (Some(reference), Some(start)) = (
+            record.reference_sequence_id(),
+            record.alignment_start().map(usize::from),
+        ) else {
+            continue;
+        };
+        let end = record.alignment_end().map(usize::from).unwrap_or(start);
+        if reference == wanted && start <= last && end >= first {
+            rows.push(crate::io::bam_row(&record, &ref_names));
+        }
+    }
+    Ok(Value::Table(Table::new(crate::io::bam_columns(), rows)))
+}
+
+/// Said once a run for each file read whole for want of an index.
+fn no_index_hint(func: &str, path: &str, tool: &str) {
+    bl_core::warnings::warn_once_keyed(
+        &format!("no-index:{path}"),
+        &format!(
+            "{func}(): {path} has no index, so the whole file is read to find the region. \
+             index_file(\"{path}\") (or `{tool}`) makes one, and later reads take only the region"
+        ),
+    );
+}
+
+/// The number of sequences a BAM's header names, to check an index against.
+fn bam_reference_count(path: &str) -> Option<usize> {
+    let file = File::open(path).ok()?;
+    let mut reader = noodles_bam::io::Reader::new(block_file(file));
+    reader
+        .read_header()
+        .ok()
+        .map(|header| header.reference_sequences().len())
+}
+
 fn read_bai(path: impl AsRef<Path>) -> std::io::Result<noodles_bam::bai::Index> {
     noodles_bam::bai::io::Reader::new(BufReader::new(File::open(path)?)).read_index()
 }
@@ -196,8 +264,10 @@ fn read_csi(path: &str) -> std::io::Result<noodles_csi::Index> {
     noodles_csi::io::Reader::new(File::open(path)?).read_index()
 }
 
-/// The index beside a BAM, whichever of the three names it goes by.
-fn bam_index(path: &str, func: &str) -> Result<Box<dyn BinningIndex>> {
+/// The index beside a BAM, whichever of the three names it goes by; `None`
+/// when there is none. An index made for another file is refused: a BAM's
+/// index has one entry for each sequence its header names.
+fn find_bam_index(path: &str, func: &str) -> Result<Option<Box<dyn BinningIndex>>> {
     let bai = format!("{path}.bai");
     let csi = format!("{path}.csi");
     // Picard writes sample.bai beside sample.bam.
@@ -205,20 +275,31 @@ fn bam_index(path: &str, func: &str) -> Result<Box<dyn BinningIndex>> {
     let read_error = |which: &str, e: std::io::Error| {
         io_error(format!("{func}(): cannot read index {which}: {e}"))
     };
-    if disk::exists(&bai) {
-        Ok(Box::new(read_bai(&bai).map_err(|e| read_error(&bai, e))?))
+    let (which, index, count): (String, Box<dyn BinningIndex>, usize) = if disk::exists(&bai) {
+        let index = read_bai(&bai).map_err(|e| read_error(&bai, e))?;
+        let count = index.reference_sequences().len();
+        (bai, Box::new(index), count)
     } else if disk::exists(&csi) {
-        Ok(Box::new(read_csi(&csi).map_err(|e| read_error(&csi, e))?))
+        let index = read_csi(&csi).map_err(|e| read_error(&csi, e))?;
+        let count = index.reference_sequences().len();
+        (csi, Box::new(index), count)
     } else if disk::exists(&picard) {
-        Ok(Box::new(
-            read_bai(&picard).map_err(|e| read_error(&picard.to_string_lossy(), e))?,
-        ))
+        let which = picard.to_string_lossy().to_string();
+        let index = read_bai(&picard).map_err(|e| read_error(&which, e))?;
+        let count = index.reference_sequences().len();
+        (which, Box::new(index), count)
     } else {
-        Err(io_error(format!(
-            "{func}(): reading a region needs an index beside the file ({bai}). \
-             Make one with index_file(\"{path}\") or `samtools index`"
-        )))
+        return Ok(None);
+    };
+    if let Some(names) = bam_reference_count(path) {
+        if names != count {
+            return Err(io_error(format!(
+                "{func}(): {which} is not the index of {path}: it has {count} sequences and the \
+                 file names {names}. Make a new one with index_file(\"{path}\")"
+            )));
+        }
     }
+    Ok(Some(index))
 }
 
 /// Alignments overlapping `region` as a stream: each read is decoded when it
@@ -230,7 +311,10 @@ pub fn bam_region_stream(path: &str, region: &str) -> Result<Value> {
     let path = existing(path, func)?;
     check_format_mismatch(&path, "bam")?;
     let parsed = parse_region(func, region)?;
-    let index = bam_index(&path, func)?;
+    let index = find_bam_index(&path, func)?;
+    if index.is_none() {
+        no_index_hint(func, &path, "samtools index");
+    }
     let file =
         File::open(&path).map_err(|e| io_error(format!("{func}(): cannot open '{path}': {e}")))?;
     let mut reader = noodles_bam::io::Reader::new(block_file(file));
@@ -247,15 +331,23 @@ pub fn bam_region_stream(path: &str, region: &str) -> Result<Value> {
         return Err(unknown_name(func, &name, &ref_names));
     };
     let interval = parsed.interval();
-    let chunks = index
-        .query(reference, interval)
-        .map_err(|e| io_error(format!("{func}(): region query failed: {e}")))?;
+    let chunks = match &index {
+        Some(index) => index
+            .query(reference, interval)
+            .map_err(|e| io_error(format!("{func}(): region query failed: {e}")))?,
+        // No index: one chunk from the first read to the end of the file.
+        None => vec![Chunk::new(
+            reader.get_ref().virtual_position(),
+            noodles_bgzf::VirtualPosition::MAX,
+        )],
+    };
     let window = crate::io::BamWindow {
         chunks: chunks.into_iter(),
         until: None,
         reference,
         first: interval.start().map(usize::from).unwrap_or(1),
         last: interval.end().map(usize::from).unwrap_or(usize::MAX),
+        sorted: index.is_some(),
     };
     Ok(crate::io::bam_window_stream(
         format!("bam:{path}:{region}"),
@@ -361,18 +453,29 @@ impl Read for RegionLines {
 
 /// Open an indexed VCF, BED or GFF on `region`. The file, its index and the
 /// sequence name are checked here; the lines are read later, on demand.
-fn tabix_lines(path: &str, region: &str, func: &str, format: &str) -> Result<RegionLines> {
+fn tabix_lines(path: &str, region: &str, func: &str, format: &str) -> Result<Box<dyn Read + Send>> {
     let path = existing(path, func)?;
     check_format_mismatch(&path, format)?;
     let region = parse_region(func, region)?;
-    if !(path.ends_with(".gz") || path.ends_with(".bgz")) {
-        return Err(io_error(format!(
-            "{func}(): reading a region needs a bgzip-compressed, indexed file. \
-             Compress with bgzip(\"{path}\", \"{path}.gz\"), then index_file(\"{path}.gz\")"
-        )));
-    }
     let tbi = format!("{path}.tbi");
     let csi = format!("{path}.csi");
+    let compressed = path.ends_with(".gz") || path.ends_with(".bgz");
+    if !compressed || !(disk::exists(&tbi) || disk::exists(&csi)) {
+        // No index: every line is looked at, and the answer is the one an
+        // index gives.
+        no_index_hint(func, &path, &format!("tabix -p {format}"));
+        let interval = region.interval();
+        return Ok(Box::new(WholeLines {
+            inner: crate::io::open_text(&path, func)?,
+            kind: tabular(format),
+            name: region_name(&region),
+            first: interval.start().map(usize::from).unwrap_or(1),
+            last: interval.end().map(usize::from).unwrap_or(usize::MAX),
+            ready: Vec::new(),
+            at: 0,
+            line: String::new(),
+        }));
+    }
     let read_error = |which: &str, e: std::io::Error| {
         io_error(format!("{func}(): cannot read index {which}: {e}"))
     };
@@ -416,6 +519,26 @@ fn tabix_lines(path: &str, region: &str, func: &str, format: &str) -> Result<Reg
                 .collect()
         })
         .unwrap_or_default();
+    // An index made for another file: a VCF that lists its sequences
+    // (##contig) lists every one the index has.
+    if format == "vcf" {
+        let header = String::from_utf8_lossy(&ready);
+        let contigs: Vec<&str> = header
+            .lines()
+            .filter_map(|l| l.strip_prefix("##contig=<ID="))
+            .map(|rest| rest.split([',', '>']).next().unwrap_or(""))
+            .collect();
+        if let Some(stray) = (!contigs.is_empty())
+            .then(|| known.iter().find(|k| !contigs.contains(&k.as_str())))
+            .flatten()
+        {
+            let which = if disk::exists(&tbi) { &tbi } else { &csi };
+            return Err(io_error(format!(
+                "{func}(): {which} is not the index of {path}: it has the sequence {stray}, \
+                 which the file does not. Make a new one with index_file(\"{path}\")"
+            )));
+        }
+    }
     let name = region_name(&region);
     let interval = region.interval();
     let chunks = match known.iter().position(|k| *k == name) {
@@ -430,27 +553,88 @@ fn tabix_lines(path: &str, region: &str, func: &str, format: &str) -> Result<Reg
         }
         None => Vec::new(),
     };
-    Ok(RegionLines {
+    Ok(Box::new(RegionLines {
         reader,
         chunks: chunks.into_iter(),
         until: None,
-        kind: match format {
-            "vcf" => Tabular::Vcf,
-            "bed" => Tabular::Bed,
-            _ => Tabular::Gff,
-        },
+        kind: tabular(format),
         name,
         first: interval.start().map(usize::from).unwrap_or(1),
         last: interval.end().map(usize::from).unwrap_or(usize::MAX),
         ready,
         at: 0,
         line,
-    })
+    }))
 }
 
 /// The lines an index query selected, for the readers of whole files. Errors
 /// count the lines from the region's start.
-fn region_lines(lines: RegionLines, func: &str, path: &str, region: &str) -> LineReader {
+fn tabular(format: &str) -> Tabular {
+    match format {
+        "vcf" => Tabular::Vcf,
+        "bed" => Tabular::Bed,
+        _ => Tabular::Gff,
+    }
+}
+
+/// The header lines of a file with no index and the lines overlapping a
+/// region, found by reading every line. Nothing is assumed about the order.
+struct WholeLines {
+    inner: Box<dyn BufRead + Send>,
+    kind: Tabular,
+    name: String,
+    first: usize,
+    last: usize,
+    ready: Vec<u8>,
+    at: usize,
+    line: String,
+}
+
+impl WholeLines {
+    fn find_next(&mut self) -> std::io::Result<bool> {
+        loop {
+            self.line.clear();
+            if self.inner.read_line(&mut self.line)? == 0 {
+                return Ok(false);
+            }
+            let record = self.line.trim_end();
+            if record.is_empty() {
+                continue;
+            }
+            if record.starts_with('#') {
+                self.ready.extend_from_slice(record.as_bytes());
+                self.ready.push(b'\n');
+                return Ok(true);
+            }
+            let Ok((chrom, start, end)) = span_of(self.kind, record, "", 0) else {
+                continue;
+            };
+            if chrom == self.name && start <= self.last && end >= self.first {
+                self.ready.extend_from_slice(record.as_bytes());
+                self.ready.push(b'\n');
+                return Ok(true);
+            }
+        }
+    }
+}
+
+impl Read for WholeLines {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.at == self.ready.len() {
+            self.ready.clear();
+            self.at = 0;
+            if !self.find_next()? {
+                return Ok(0);
+            }
+        }
+        let n = buffer.len().min(self.ready.len() - self.at);
+        buffer[..n].copy_from_slice(&self.ready[self.at..self.at + n]);
+        self.at += n;
+        Ok(n)
+    }
+}
+
+fn region_lines(lines: Box<dyn Read + Send>, func: &str, path: &str, region: &str) -> LineReader {
     LineReader::new(
         Box::new(BufReader::new(lines)),
         func,

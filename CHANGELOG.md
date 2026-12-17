@@ -9,6 +9,41 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added: BioLang in a Web Worker for pages
+
+- `import { BioLangWorker } from "biolang/worker"` runs BioLang in a Web
+  Worker. It has a session's methods, each returning a Promise, and the page
+  stays responsive while BioLang works. What BioLang prints arrives as it
+  prints it.
+- `mountFile(path, file)` makes a File readable to BioLang a piece at a
+  time, so a multi-GB FASTQ, VCF or BAM never has to fit in memory: a 60 MB
+  FASTQ is counted while BioLang holds under 40 MB.
+- `cancel()` stops at once and starts a new worker with the same modules,
+  packages and files (not the variables).
+- A memory limit, 512 MB on phones and tablets and 1.5 GB elsewhere by
+  default (`memoryLimit`, 0 for none): a step that would need more fails
+  with a MemoryError a script can catch, and running out starts a new worker
+  instead of ending the tab.
+- Files BioLang writes come back as Blobs (`files`, `file(path)`, `onFile`).
+- Tested in Chromium on every pull request, and in Chromium, Firefox and
+  WebKit each night and for each release.
+- The browser module has `set_memory_limit()` and `memory_held()`, and
+  `BioLang.create()` takes `files`, readers for files the page holds.
+
+### Changed: a region of a file with no index
+
+- `read_bam`, `bam`, `read_vcf`, `vcf`, `read_bed` and `read_gff` with a
+  region no longer refuse a file that has no index: they read the whole file
+  and return the same records an index gives, in any order the file is in,
+  and say once that `index_file()` would make later reads faster. Plain
+  (not bgzipped) VCF, BED and GFF files can be asked for a region too.
+- An index made for another file is refused instead of giving wrong
+  answers: a BAM index with a different number of sequences, or a tabix
+  index naming a sequence the VCF's header does not list.
+- In the browser (biolang/worker, or files handed to the npm package),
+  region reads through `.bai`, `.csi` and `.tbi`, `index_file()` and CRAM with
+  a reference give what the desktop gives; the browser tests compare them.
+
 ### Changed: the database clients are a package
 
 - The clients for public databases (NCBI, Ensembl, UniProt, GO, KEGG,

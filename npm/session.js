@@ -233,6 +233,8 @@ export const WASM_API_COVERAGE = Object.freeze({
   transpile_javascript: "BioLangSession.transpileJavaScript",
   WasmSession: "BioLangSession isolated interpreter ownership",
   memory_ran_out: "MemoryError after a WebAssembly trap",
+  set_memory_limit: "BioLangWorker memoryLimit",
+  memory_held: "BioLangWorker.memory()",
 });
 
 export function normalizeRunResult(parsed) {
@@ -370,7 +372,11 @@ export class BioLangSession {
     try {
       return callback();
     } catch (error) {
-      if (typeof WebAssembly !== "undefined" && error instanceof WebAssembly.RuntimeError) {
+      // V8's own stack running out inside the module abandons Rust code
+      // halfway just as a trap does, leaving the module's stack pointer
+      // where it was: later calls on it would fail for no visible reason.
+      const overflowed = error instanceof RangeError && /Maximum call stack size exceeded/i.test(error.message);
+      if (overflowed || (typeof WebAssembly !== "undefined" && error instanceof WebAssembly.RuntimeError)) {
         if (this.#wasm) trappedModules.set(this.#wasm, error);
         throw trapError(error, this.#wasm);
       }

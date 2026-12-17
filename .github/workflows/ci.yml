@@ -147,6 +147,14 @@ jobs:
         run: node scripts/build-npm.mjs
       - name: Test the npm package
         run: npm test --prefix npm
+      # biolang/worker in a real browser: mounted files read a piece at a time,
+      # cancel, the memory limit, written files, packages. Chromium here;
+      # browsers.yml runs Firefox and WebKit too, nightly and for a release.
+      - name: Test the worker in Chromium
+        run: |
+          npm install --prefix npm --no-save --no-audit --no-fund playwright@1.62.1
+          npx --prefix npm playwright install --with-deps chromium
+          node npm/tests-browser/worker.browser.mjs chromium
 
       # The Rosalind problems solved with the JavaScript SDK's own methods. Private
       # like the others: see the rosalind job for the key and what is printed.

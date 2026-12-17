@@ -1,0 +1,9 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>BioLangWorker test page</title>
+<script type="module">
+  import { BioLangWorker, defaultMemoryLimit } from "../worker.js";
+  window.BioLangWorker = BioLangWorker;
+  window.defaultMemoryLimit = defaultMemoryLimit;
+  window.ready = true;
+</script>

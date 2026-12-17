@@ -67,6 +67,7 @@ import {
   installedPackVersion,
   installPackIntoWorkspace,
   isDesktop,
+  onWorkspaceFilesChanged,
 } from "./bridge";
 import {
   fetchPackBundle,
@@ -134,7 +135,7 @@ import type {
   SomerProfile,
   WorkspaceSnapshot,
 } from "./types";
-import { viewerForPath } from "./viewers";
+import { binaryPreview, indexCandidates, isBinaryDataPath, viewerForPath } from "./viewers";
 
 const categoryDescriptions: Record<string, string> = {
   api: "External biological data services",
@@ -315,9 +316,23 @@ type ConfirmationRequest = {
   title: string;
   message: string;
   confirmLabel: string;
+  cancelLabel?: string;
+  /** A "don't ask again" checkbox, when the question may be switched off. */
+  rememberLabel?: string;
   danger?: boolean;
-  resolve: (confirmed: boolean) => void;
+  resolve: (confirmed: boolean, remembered: boolean) => void;
 };
+
+/** "no" once someone ticks "Don't ask again" on the index question. */
+const askIndexKey = "biolang.workbench.ask-index";
+
+function workspaceFiles(entries: WorkspaceSnapshot["entries"]): WorkspaceSnapshot["entries"] {
+  return entries.flatMap((entry) => entry.kind === "file" ? [entry] : workspaceFiles(entry.children));
+}
+
+function workspacePaths(entries: WorkspaceSnapshot["entries"]): string[] {
+  return workspaceFiles(entries).map((entry) => entry.path);
+}
 
 type DocumentSymbolEntry = {
   name: string;
@@ -797,11 +812,20 @@ export function App() {
     }
   }, [availableBottomPanels, bottomPanel, bottomVisible, setBottomVisible]);
 
+  const confirmationRemembered = useRef(false);
   const confirmAction = useCallback((request: Omit<ConfirmationRequest, "resolve">) =>
-    new Promise<boolean>((resolve) => setConfirmation({ ...request, resolve })), []);
+    new Promise<boolean>((resolve) => {
+      confirmationRemembered.current = false;
+      setConfirmation({ ...request, resolve: (confirmed) => resolve(confirmed) });
+    }), []);
+  const confirmChoice = useCallback((request: Omit<ConfirmationRequest, "resolve">) =>
+    new Promise<{ confirmed: boolean; remembered: boolean }>((resolve) => {
+      confirmationRemembered.current = false;
+      setConfirmation({ ...request, resolve: (confirmed, remembered) => resolve({ confirmed, remembered }) });
+    }), []);
   const settleConfirmation = useCallback((confirmed: boolean) => {
     setConfirmation((current) => {
-      current?.resolve(confirmed);
+      current?.resolve(confirmed, confirmationRemembered.current);
       return undefined;
     });
   }, []);
@@ -1193,9 +1217,14 @@ export function App() {
       }
       try {
         const entry = allFiles.find((candidate) => candidate.path === path);
-        const viewer = viewerForPath(path, entry?.size);
+        const binary = isBinaryDataPath(path);
+        const viewer = binary ? "data" : viewerForPath(path, entry?.size);
         if (viewer === "data") {
-          const preview = await bridge.previewFile(path);
+          // A file opened straight after its import is not in allFiles yet.
+          const size = entry?.size
+            ?? workspaceFiles((await bridge.workspace())?.entries ?? []).find((file) => file.path === path)?.size
+            ?? 0;
+          const preview = binary ? binaryPreview(path, size) : await bridge.previewFile(path);
           const file: OpenFile = {
             path,
             name: path.split("/").pop() ?? path,
@@ -1820,17 +1849,75 @@ export function App() {
     await refreshManagedWorkspace();
   }, [refreshManagedWorkspace]);
 
+  /**
+   * Once per imported BAM, CRAM, or compressed VCF with no index beside it,
+   * offer to add one: with it BioLang reads a region straight away, without it
+   * a region read goes through the whole file. The index is saved where
+   * BioLang looks for it (`sample.bam.bai`), whatever its own name.
+   */
+  const askForIndexes = useCallback(async (paths: string[]) => {
+    if (localStorage.getItem(askIndexKey) === "no") return;
+    const lone = paths.filter((path) => indexCandidates(path).length);
+    if (!lone.length) return;
+    const present = new Set(workspacePaths((await bridge.workspace())?.entries ?? []));
+    let added = false;
+    for (const path of lone) {
+      const candidates = indexCandidates(path);
+      if (candidates.some((candidate) => present.has(candidate))) continue;
+      const name = path.split("/").pop() ?? path;
+      const kind = candidates[0].split(".").pop();
+      const choice = await confirmChoice({
+        title: `Add the index for ${name}?`,
+        message: `With its index (.${kind}), BioLang reads a region of ${name} straight away. Without it, a region read goes through the whole file.`,
+        confirmLabel: "Choose index file",
+        cancelLabel: "Continue without",
+        rememberLabel: "Don't ask again",
+      });
+      if (choice.remembered) localStorage.setItem(askIndexKey, "no");
+      if (choice.confirmed) {
+        const [file] = await bridge.chooseLocalFiles(".bai,.csi,.crai,.tbi", false);
+        if (file) {
+          const extension = file.name.split(".").pop()?.toLowerCase() ?? kind;
+          await bridge.writeNewFile(`${path}.${extension}`, file);
+          added = true;
+        }
+      }
+      if (choice.remembered) break;
+    }
+    if (added) await refreshWorkspace();
+  }, [confirmChoice, refreshWorkspace]);
+
+  // Files a script writes in the browser appear in the explorer as it runs.
+  useEffect(() => {
+    let timer: number | undefined;
+    let dispose: (() => void) | undefined;
+    let disposed = false;
+    void onWorkspaceFilesChanged(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void refreshWorkspace(), 100);
+    }).then((unlisten) => {
+      if (disposed) unlisten();
+      else dispose = unlisten;
+    });
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      dispose?.();
+    };
+  }, [refreshWorkspace]);
+
   const importWorkspaceFiles = useCallback(async () => {
     try {
       const imported = await bridge.importFiles();
       if (!imported.length) return;
       await refreshWorkspace();
       showNotice(`Imported ${imported.length} file${imported.length === 1 ? "" : "s"} into data`);
+      await askForIndexes(imported);
       await openFile(imported[0]);
     } catch (error) {
       showNotice(String(error));
     }
-  }, [openFile, refreshWorkspace, showNotice]);
+  }, [askForIndexes, openFile, refreshWorkspace, showNotice]);
 
   const importCodeSource = useCallback(async () => {
     if (!workspace) {
@@ -2247,17 +2334,17 @@ export function App() {
             ? `${targetDir}/${stem}-${attempt}${extension}`
             : `${stem}-${attempt}${extension}`;
         }
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        imported.push(await bridge.writeNewFile(relative, bytes));
+        imported.push(await bridge.writeNewFile(relative, file));
       }
       await refreshWorkspace();
       void refreshGitStatus();
       showNotice(`Imported ${imported.length} file${imported.length === 1 ? "" : "s"} into ${targetDir || "workspace root"}`);
+      await askForIndexes(imported);
       if (imported[0]) await openFile(imported[0]);
     } catch (error) {
       showNotice(String(error), "error");
     }
-  }, [allFiles, openFile, refreshGitStatus, refreshWorkspace, showNotice]);
+  }, [allFiles, askForIndexes, openFile, refreshGitStatus, refreshWorkspace, showNotice]);
 
   const closeTabGroup = useCallback(async (path: string, mode: "others" | "all") => {
     const closing = mode === "all"
@@ -4664,8 +4751,12 @@ export function App() {
             <IconButton label="Close" onClick={() => settleConfirmation(false)}><X size={14} /></IconButton>
           </div>
           <p>{confirmation.message}</p>
+          {confirmation.rememberLabel && <label className="confirmation-remember">
+            <input type="checkbox" onChange={(event) => { confirmationRemembered.current = event.target.checked; }} />
+            {confirmation.rememberLabel}
+          </label>}
           <div className="dialog-actions">
-            <button type="button" autoFocus onClick={() => settleConfirmation(false)}>Cancel</button>
+            <button type="button" autoFocus onClick={() => settleConfirmation(false)}>{confirmation.cancelLabel ?? "Cancel"}</button>
             <button type="button" className={confirmation.danger ? "danger" : "primary"} onClick={() => settleConfirmation(true)}>{confirmation.confirmLabel}</button>
           </div>
         </section>

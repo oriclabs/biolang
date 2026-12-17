@@ -719,7 +719,9 @@ test("external database browser runs examples through the BioLang backend", asyn
       body: url.pathname.endsWith("/esearch.fcgi")
         ? JSON.stringify({ esearchresult: { idlist: ["672"] } })
         : JSON.stringify({
+            // NCBI lists the ids it answers for in `uids`, as here.
             result: {
+              uids: ["672"],
               "672": {
                 name: "BRCA1",
                 description: "BRCA1 DNA repair associated",

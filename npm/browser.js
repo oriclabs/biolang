@@ -58,8 +58,19 @@ function createBridge(options) {
   const allowNetwork = options.network !== false;
   const custom = options.fetchSync;
   const customBytes = options.fetchBytesSync;
+  // Files the host holds, such as the worker's mounted files. Each reader gives
+  // undefined for a file it does not hold, and the usual way is taken.
+  const files = options.files ?? {};
   globalThis.window ??= globalThis;
   globalThis.__blFiles ??= {};
+  const held = (reader, ...args) => {
+    if (typeof reader !== "function") return undefined;
+    try {
+      return reader(...args);
+    } catch (error) {
+      return "ERROR:" + String(error?.message ?? error);
+    }
+  };
   const bridge = {
     // With a fetchSync of its own, a page decides what is read, and from where.
     ...(custom || typeof XMLHttpRequest === "undefined" ? {}
@@ -67,6 +78,8 @@ function createBridge(options) {
     wait,
     createFile: () => NO_DISK,
     sync(url) {
+      const text = held(files.text, url);
+      if (text !== undefined) return text;
       if (custom) {
         try {
           return custom(url);
@@ -96,6 +109,8 @@ function createBridge(options) {
     // registerFile. A host can supply `fetchBytesSync`; otherwise this is a
     // synchronous request read as raw bytes.
     syncBytes(url) {
+      const bytes = held(files.bytes, url);
+      if (bytes !== undefined) return bytes;
       if (customBytes) {
         try {
           return customBytes(url);
@@ -126,6 +141,15 @@ function createBridge(options) {
       }
     },
   };
+  // A piece of a file at a time, so that a file far larger than memory can be
+  // read; null for a file the host does not hold.
+  if (files.chunk) bridge.readChunk = (path, offset, length) => held(files.chunk, path, offset, length) ?? null;
+  // Writing, where the host keeps what is written.
+  if (files.create) {
+    bridge.createFile = (path) => held(files.create, path);
+    bridge.writeFile = (number, bytes) => held(files.write, number, bytes) ?? null;
+    bridge.closeFile = (number, keep) => held(files.close, number, keep) ?? null;
+  }
   return () => { globalThis.__blFetch = bridge; };
 }
 
@@ -140,6 +164,8 @@ export class BioLang extends BioLangSession {
    *   fetchSync       synchronous reader for file and URL access
    *   fetchBytesSync  synchronous reader for binary files (.sav, .dta, .xlsx,
    *                   .pzfx); or hand them over with registerFile
+   *   wasmUrl         where to load bl_wasm.js from, for a host that serves
+   *                   the module itself (default: the package's own copy)
    *   onOutput        receives what BioLang prints during evalValue,
    *                   callValue and direct calls (default: console.log)
    */
@@ -148,7 +174,10 @@ export class BioLang extends BioLangSession {
     activateBridge();
     // Keep the 9 MB module out of the application's initial bundle. Browser
     // notebooks load it only when their first BioLang session is requested.
-    const wasm = await import("./pkg-web/bl_wasm.js");
+    // A host that already serves the module (the Workbench) names it.
+    const wasm = options.wasmUrl
+      ? await import(/* @vite-ignore */ /* webpackIgnore: true */ String(options.wasmUrl))
+      : await import("./pkg-web/bl_wasm.js");
     await wasm.default();
     wasm.init();
     return new BioLang(wasm, new wasm.WasmSession(), activateBridge, options);

@@ -7,6 +7,7 @@
     "generate:help": "node scripts/generate-help.mjs",
     "check:help": "node scripts/check-help.mjs",
     "check:examples": "node scripts/check-examples.mjs",
+    "copy:npm-runtime": "node scripts/copy-npm-runtime.mjs",
     "dev": "vite",
     "prebuild": "npm run generate:help && npm run check:help",
     "build": "tsc && vite build",
