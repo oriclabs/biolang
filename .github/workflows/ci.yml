@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # main is the published version; next is the work for the next release.
+    branches: [main, next]
     # A release tag also runs the slow SDK checks (macOS, the iOS simulator).
     tags: ['v*']
   pull_request:

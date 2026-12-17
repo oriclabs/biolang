@@ -6,10 +6,18 @@ Thank you for your interest in contributing to BioLang!
 
 1. Fork the repository
 2. Clone your fork: `git clone https://github.com/YOUR_USER/biolang.git`
-3. Create a branch: `git checkout -b my-feature`
+3. Create a branch from `next`: `git checkout -b my-feature origin/next`
 4. Build: `cargo build --workspace`
 5. Test: `cargo test --workspace`
-6. Submit a pull request
+6. Submit a pull request into `next`
+
+## Branches
+
+- `main` is the latest published release; each release is a tag on it.
+- `next` is the work for the next release. New work goes there, by pull request.
+- A fix for the published version (a patch release) goes into `main` by pull
+  request and is tagged; `main` is then merged into `next`.
+- At a release, `next` is merged into `main` and tagged.
 
 ## Development
 
