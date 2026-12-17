@@ -1,0 +1,65 @@
+# Offline checks for paper_score: how a PubMed summary is read, which
+# study-design words are found, and how arguments are checked. Nothing here
+# goes online.
+import "apis/src/paper_score" as papers
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn field_names(record) {
+    let names = []
+    for kv in record { names = names + [kv.key] }
+    names
+}
+
+fn summary() {
+    {
+        uid: "33116299",
+        pubdate: "2020 Oct",
+        source: "Lancet",
+        authors: [{name: "Smith J", authtype: "Author"}, {name: "Doe A", authtype: "Author"}],
+        title: "A Randomized, Double-Blind Trial in a Prospective Cohort",
+        elocationid: "doi: 10.1000/elocated",
+        articleids: [{idtype: "pubmed", value: "33116299"}, {idtype: "doi", value: " 10.1000/listed "}],
+        pubtype: ["Journal Article", "Meta-Analysis"]
+    }
+}
+
+fn test_a_summary_becomes_a_record_in_the_built_in_order() {
+    let r = papers.score_record("33116299", summary())
+    assert field_names(r) == ["pmid", "title", "journal", "pub_date", "doi", "authors", "pub_types", "quality_indicators"]
+    assert r.journal == "Lancet"
+    assert r.pub_date == "2020 Oct"
+    assert r.authors == ["Smith J", "Doe A"]
+    assert r.pub_types == ["Journal Article", "Meta-Analysis"]
+}
+
+fn test_study_design_words_are_found_in_the_title_and_publication_types() {
+    let found = papers.indicators("A Randomized, Double-Blind Trial in a Prospective Cohort", ["Meta-Analysis"])
+    assert found == ["meta-analysis", "randomized", "cohort", "double-blind", "prospective"]
+    assert papers.indicators("Sequencing of 500 genomes (n = 500)", []) == ["n ="]
+    assert papers.indicators("", []) == []
+}
+
+fn test_the_doi_comes_from_the_article_ids_first() {
+    assert papers.doi_of(summary()) == "10.1000/listed"
+    assert papers.doi_of({elocationid: "doi: 10.1000/elocated"}) == "10.1000/elocated"
+    assert papers.doi_of({elocationid: "pii: S0140-6736"}) == ""
+    assert papers.doi_of({}) == ""
+}
+
+fn test_a_pmid_is_used_as_it_is() {
+    assert papers.pmid_for(33116299, "pubmed") == "33116299"
+    assert papers.pmid_for("33116299", "pubmed") == "33116299"
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| papers.paper_score(1.5), "paper_score() requires Int (PMID) or Str (query), got Float")
+    assert fails_with(|| papers.paper_score("x", 5), "paper_score() requires Str, got Int")
+    assert fails_with(|| papers.paper_score("x", nil), "paper_score() requires Str, got Nil")
+}

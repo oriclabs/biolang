@@ -13,8 +13,15 @@ bl
 \code{bl$name} is the builtin \code{name} as a function, called with R values in
 the shared session: \code{bl$gc_content(x)} is \code{bl_call("gc_content", x)}.
 Typing \verb{bl$} completes the names, and \code{bl_help("gc_content")} says what one does.
+
+The functions of the bundled \code{apis} package (database clients) are
+\code{bl$apis$name}: \code{bl$apis$ncbi_gene("TP53")} is \code{ncbi_gene("TP53")} after
+\verb{import "apis"}, and \code{bl_help("apis.ncbi_gene")} says what one does.
 }
 \examples{
 bl$gc_content(bl_dna("ATGC"))      # 0.5
 bl$mean(c(1, 2, 4.5))              # 2.5
+\dontrun{
+bl$apis$ncbi_gene("TP53")          # needs the network
+}
 }

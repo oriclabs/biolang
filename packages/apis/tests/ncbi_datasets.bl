@@ -1,0 +1,56 @@
+# Offline checks for datasets_gene. Nothing here goes online.
+import "apis/src/ncbi_datasets" as datasets
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn field_names(record) {
+    let names = []
+    for kv in record { names = names + [kv.key] }
+    names
+}
+
+fn test_a_gene_report_becomes_one_record() {
+    let genes = datasets.parse_genes({reports: [{gene: {
+                        gene_id: 672,
+                        symbol: "BRCA1",
+                        description: "BRCA1 DNA repair associated",
+                        taxname: "Homo sapiens",
+                        chromosomes: ["17"],
+                        type: "PROTEIN_CODING",
+                        common_name: "human"
+    }}]})
+    assert len(genes) == 1
+    assert field_names(genes[0]) == ["gene_id", "symbol", "description", "taxname", "chromosome", "gene_type"]
+    assert genes[0].gene_id == "672"
+    assert genes[0].chromosome == "17"
+    assert genes[0].gene_type == "PROTEIN_CODING"
+}
+
+fn test_a_gene_id_may_be_text_and_the_taxon_name_may_be_tax_name() {
+    let g = datasets.parse_genes({reports: [{gene: {gene_id: "672", tax_name: "Mus musculus"}}]})[0]
+    assert g.gene_id == "672"
+    assert g.taxname == "Mus musculus"
+}
+
+fn test_a_report_without_a_gene_gives_empty_fields() {
+    let g = datasets.parse_genes({reports: [{something_else: {}}]})[0]
+    assert g.gene_id == ""
+    assert g.symbol == ""
+    assert datasets.parse_genes({reports: [{gene: {chromosomes: nil}}]})[0].chromosome == ""
+}
+
+fn test_no_reports_means_no_genes() {
+    assert datasets.parse_genes({}) == []
+    assert datasets.parse_genes({reports: []}) == []
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| datasets.gene(5), "datasets_gene() requires Str, got Int")
+    assert fails_with(|| datasets.gene("TP53", 9606), "datasets_gene() requires Str, got Int")
+}

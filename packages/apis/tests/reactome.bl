@@ -1,0 +1,66 @@
+# Offline checks: how Reactome answers are read, what is sent, and how the
+# arguments are checked. The live answers are compared with BioLang 1.9 by
+# the daily api-health check.
+import "apis/src/reactome" as reactome
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn test_search_names_lose_their_highlight_markup() {
+    assert reactome.strip_highlight("Regulation of <span class=\"highlighting\" >TP53</span> Activity") == "Regulation of TP53 Activity"
+    assert reactome.strip_highlight("  a > b ") == "a  b"
+    assert reactome.strip_highlight("cut <off") == "cut"
+}
+
+# /search/query as Reactome returns it: entries carry `type`, not
+# `schemaClass`, and a group is named by `typeName`.
+fn test_search_entries_report_their_type() {
+    let answer = {results: [{typeName: "Pathway", entries: [
+                    {stId: "R-HSA-5633007", name: "Regulation of <span class=\"highlighting\" >TP53</span> Activity", type: "Pathway", species: ["Homo sapiens"]},
+                    {stId: "R-HSA-204981", name: "x", species: []},
+                    {stId: "R-HSA-1", name: "y", schemaClass: "Reaction", type: "Pathway"}
+    ]}]}
+    let entries = reactome.search_entries(answer)
+    assert entries[0] == {id: "R-HSA-5633007", name: "Regulation of TP53 Activity", schema_class: "Pathway", species: "Homo sapiens"}
+    assert entries[1].schema_class == "Pathway"
+    assert entries[1].species == ""
+    assert entries[2].schema_class == "Reaction"
+    assert reactome.search_entries({}) == []
+}
+
+fn test_an_ensembl_gene_goes_through_ensembl_anything_else_through_uniprot() {
+    assert reactome.gene_pathways_path("ENSG00000141510") == "/data/mapping/ENSEMBL/ENSG00000141510/pathways"
+    assert reactome.gene_pathways_path("TP53") == "/data/mapping/UniProt/TP53/pathways"
+    assert reactome.gene_pathways_path("P04637") == "/data/mapping/UniProt/P04637/pathways"
+}
+
+fn test_a_gene_in_the_address_is_percent_encoded() {
+    assert reactome.gene_pathways_path("TP53") == "/data/mapping/UniProt/TP53/pathways"
+    assert reactome.gene_pathways_path("a b/é") == "/data/mapping/UniProt/a%20b%2F%C3%A9/pathways"
+    assert reactome.gene_pathways_path("ENSG00000141510") == "/data/mapping/ENSEMBL/ENSG00000141510/pathways"
+}
+
+fn test_pathways_keep_id_name_and_species() {
+    let answer = [{stId: "R-HSA-69541", displayName: "Stabilization of p53", speciesName: "Homo sapiens", isInDisease: false}]
+    assert reactome.pathway_records(answer) == [{id: "R-HSA-69541", name: "Stabilization of p53", species: "Homo sapiens"}]
+    assert reactome.pathway_records(nil) == []
+}
+
+fn test_a_species_is_known_by_name_in_any_case_or_by_taxon_id() {
+    let all = [{displayName: "Homo sapiens", taxId: "9606"}, {displayName: "Mus musculus", taxId: "10090"}]
+    assert reactome.species_listed(all, "homo SAPIENS")
+    assert reactome.species_listed(all, " 10090 ")
+    assert !reactome.species_listed(all, "Martian")
+    assert !reactome.species_listed(nil, "Homo sapiens")
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| reactome.search(1), "reactome_search() requires Str, got Int")
+    assert fails_with(|| reactome.pathways(1), "reactome_pathways() requires Str, got Int")
+    assert fails_with(|| reactome.pathways("TP53", 9606), "reactome_pathways() requires Str, got Int")
+}

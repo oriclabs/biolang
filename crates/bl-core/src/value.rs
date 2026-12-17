@@ -204,6 +204,25 @@ pub struct Decorated {
     pub once: Option<Arc<Mutex<Option<Kept>>>>,
     /// `@memoize`: the results so far, by arguments. Copies share it.
     pub memoize: Option<Arc<Mutex<std::collections::HashMap<String, Kept>>>>,
+    /// The package the function was written in, when its manifest limits what
+    /// the package's code may do: each call runs with no more than that.
+    pub limit: Option<Arc<PackageLimit>>,
+}
+
+/// What a package's manifest (`capabilities = [...]` in `biolang.toml`) lets
+/// its code do. Code of the package runs with what the host allows *and* the
+/// package declares, so a package that declares nothing reads no files, makes
+/// no requests and sees no environment, whatever the script that imports it
+/// may do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackageLimit {
+    /// The package's name, for messages.
+    pub package: String,
+    /// The capabilities it declares, as `--allow` spells them ("net-read").
+    pub capabilities: Vec<String>,
+    /// The package's folder, for a package on disk: its code may import its
+    /// own files without declaring `fs-read`.
+    pub root: Option<std::path::PathBuf>,
 }
 
 /// A result that `@once` or `@memoize` keeps.
@@ -228,6 +247,7 @@ impl fmt::Debug for Decorated {
             .field("named_returns", &self.named_returns)
             .field("once", &self.once.is_some())
             .field("memoize", &self.memoize.is_some())
+            .field("limit", &self.limit)
             .finish()
     }
 }
@@ -420,6 +440,9 @@ pub enum FutureState {
         args: Vec<Value>,
         /// Arguments passed by name, bound when the future is awaited.
         named: Vec<(String, Value)>,
+        /// The limit of the package the async function belongs to, which
+        /// holds when the future runs as it would have during the call.
+        limit: Option<Arc<PackageLimit>>,
     },
     /// Already evaluated
     Resolved(Value),

@@ -64,8 +64,32 @@ int32_t bl_session_interrupt(uint64_t session);
 char *bl_eval(uint64_t session, const char *source);
 
 /* Calls a function by name: a builtin or one the session defined. `arguments`
- * is a JSON array of wire values. */
+ * is a JSON array of wire values.
+ *
+ * A function of a package the engine carries (such as `apis`, the database
+ * clients) is called by name after importing the package under a name, once
+ * a session; the other SDKs' package methods use the private name __bl_apis,
+ * which keeps a session's own variables apart:
+ *
+ *   bl_eval(s, "import \"apis\" as __bl_apis");
+ *   bl_call(s, "__bl_apis.ncbi_gene", "[\"TP53\"]");
+ *
+ * A parameter with a default (ncbi_gene's max = 10) may be left off the end
+ * of `arguments`. A new session, or one opened after a close, imports again.
+ * The apis functions that were builtins before 1.10 also answer to their
+ * plain names, for compatibility (bl_call(s, "ncbi_gene", ...): the engine
+ * loads the package on first use); the import is the documented form. */
 char *bl_call(uint64_t session, const char *name, const char *arguments);
+
+/* Registers a package bundle, a package given whole as JSON:
+ *
+ *   {"schema": 1, "name": "pgx", "version": "0.3.0", "biolang": ">=1.10.0",
+ *    "capabilities": [], "modules": {"pgx": "<mod.bl>", "pgx/src/x": "..."}}
+ *
+ * The session then imports it by name (bl_eval(s, "import \"pgx\" as p")),
+ * and its code runs with only the capabilities it declares. Registering the
+ * same name again replaces the package. The result's value is its name. */
+char *bl_register_package(uint64_t session, const char *bundle);
 
 /* A session variable's value. */
 char *bl_get(uint64_t session, const char *name);

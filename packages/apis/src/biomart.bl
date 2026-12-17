@@ -1,0 +1,71 @@
+# Ensembl BioMart (https://www.ensembl.org/info/data/biomart/biomart_restful.html).
+#
+# The address can be changed with BIOLANG_BIOMART_URL or the `biomart` key in
+# ~/.biolang/apis.yaml. The default is the canonical host, which redirects to
+# the current archive host; the regional mirrors no longer answer.
+
+import "apis/src/common" as c
+
+fn base() { api_url("biomart", "https://www.ensembl.org/biomart/martservice") }
+
+# The gateway rejects generic HTTP-client agents; this names BioLang and
+# marks the request as command-line data-client traffic, which it accepts.
+fn user_agent() { "BioLang/" + biolang_version() + " curl-compatible" }
+
+fn query_xml(dataset, attributes, filters) {
+    let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><!DOCTYPE Query><Query virtualSchemaName=\"default\" formatter=\"TSV\" header=\"0\" uniqueRows=\"0\" count=\"\" datasetConfigVersion=\"0.6\">"
+    xml = xml + f"<Dataset name=\"{dataset}\" interface=\"default\">"
+    for pair in filters {
+        xml = xml + f"<Filter name=\"{pair[0]}\" value=\"{pair[1]}\"/>"
+    }
+    for attr in attributes {
+        xml = xml + f"<Attribute name=\"{attr}\"/>"
+    }
+    xml + "</Dataset></Query>"
+}
+
+# Tab-separated rows; blank lines and "[...]" status lines are left out.
+fn rows(text) {
+    lines(text) |> map(|line| trim(line)) |> filter(|line| line != "" && !starts_with(line, "[")) |> map(|line| split(line, "\t"))
+}
+
+fn need_list(value, func) {
+    if type(value) != "List" {
+        error(f"{func}() requires List, got {type(value)}")
+    }
+    value
+}
+
+# Filters are [name, value] pairs; an item that is not a list of at least two
+# is skipped, as the built-in function did.
+fn filter_pairs(filters, func) {
+    let pairs = []
+    for item in filters {
+        if type(item) == "List" && len(item) >= 2 {
+            pairs = pairs + [[c.text(item[0], func), c.text(item[1], func)]]
+        }
+    }
+    pairs
+}
+
+fn query(dataset, attributes, filters) {
+    let func = "biomart_query"
+    let dataset = c.text(dataset, func)
+    need_list(attributes, func)
+    need_list(filters, func)
+    for attr in attributes {
+        if type(attr) != "Str" {
+            error(f"{func}() list items must be Str, got {type(attr)}")
+        }
+    }
+    let pairs = filter_pairs(filters, func)
+    # The XML goes as a form-encoded query parameter; raw XML is refused by
+    # some hosts with HTTP 403.
+    # Large queries take a while: wait 90 s, as the built-in client did.
+    rows(api_get(base(), {
+                query: {query: query_xml(dataset, attributes, pairs)},
+                headers: {"User-Agent": user_agent()},
+                as: "text",
+                timeout: 90
+    }))
+}

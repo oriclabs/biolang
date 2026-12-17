@@ -1,0 +1,286 @@
+# gnomAD GraphQL API (https://gnomad.broadinstitute.org/api), and gnomAD
+# allele frequencies through myvariant.info (gnomad_freq).
+#
+# The gnomAD address can be changed with BIOLANG_GNOMAD_URL or the `gnomad`
+# key in ~/.biolang/apis.yaml. GraphQL queries are POSTs, so they are not
+# cached; gnomad_freq's GET is.
+
+import "apis/src/common" as c
+
+fn base() { api_url("gnomad", "https://gnomad.broadinstitute.org/api") }
+
+# ── Reading answers ─────────────────────────────────────────────────────────
+# The built-in client read each field as one type and used an empty value
+# for anything else; these do the same.
+
+# value[key] when value is a record that has the key, otherwise nil.
+# A field of a record, or nil when the value is not a record or lacks it.
+fn at(value, key) { get(value, [key]) }
+
+fn text_or(value, fallback = "") {
+    if type(value) == "Str" { value } else { fallback }
+}
+
+# A whole number that is not negative, otherwise 0.
+fn whole_or_zero(value) {
+    if type(value) == "Int" && value >= 0 { value } else { 0 }
+}
+
+# Any number as a Float, otherwise `fallback`.
+fn float_or(value, fallback = 0.0) {
+    let t = type(value)
+    if t == "Float" { return value }
+    if t == "Int" { return float(value) }
+    fallback
+}
+
+fn list_or_empty(value) {
+    if type(value) == "List" { value } else { [] }
+}
+
+# What a service said about a refused or empty answer: GraphQL's
+# `errors[].message`, or an `error` / `ERROR` / `message` / `detail` field at
+# the top level or one level down; nil when it said nothing. At most 300
+# characters, as the built-in clients quote it.
+fn said_text(value) {
+    let t = type(value)
+    if t == "Str" {
+        let s = trim(value)
+        return if s == "" { nil } else { s }
+    }
+    if t == "Record" { return said_text(at(value, "message")) }
+    if t == "List" {
+        let all = value |> map(|item| said_text(item)) |> filter(|s| s != nil)
+        return if len(all) > 0 { join(all, "; ") } else { nil }
+    }
+    nil
+}
+
+fn own_message(record) {
+    for key in ["errors", "error", "ERROR", "message", "detail"] {
+        let said = said_text(at(record, key))
+        if said != nil { return said }
+    }
+    nil
+}
+
+fn service_message(answer) {
+    if type(answer) != "Record" { return nil }
+    let said = own_message(answer)
+    if said == nil {
+        for kv in answer {
+            if said == nil && type(kv.value) == "Record" { said = own_message(kv.value) }
+        }
+    }
+    if said == nil { nil } else { slice(said, 0, 300) }
+}
+
+# "Not found", unless gnomAD said why there is no answer (a GraphQL error such
+# as a renamed field or an unknown dataset), which is more useful.
+fn not_found(answer, fallback) {
+    let said = service_message(answer)
+    if said == nil { fallback } else { fallback + "; gnomAD said: " + said }
+}
+
+# ── Queries ─────────────────────────────────────────────────────────────────
+
+fn query(q, variables) {
+    api_post(base(), {query: q, variables: variables})
+}
+
+# A single variant comes back as `VariantDetails`, which has no `consequence`
+# or `lof`: asking for them fails the whole query (HTTP 400), so they are read
+# from the transcript consequences.
+fn variant_query() {
+    "query Variant($variantId: String!, $datasetId: DatasetId!) {\n" +
+    "  variant(variantId: $variantId, dataset: $datasetId) {\n" +
+    "    variantId chrom pos ref alt\n" +
+    "    exome { ac an af homozygote_count }\n" +
+    "    genome { ac an af homozygote_count }\n" +
+    "    transcript_consequences { canonical major_consequence lof gene_symbol }\n" +
+    "  }\n" +
+    "}\n"
+}
+
+# The Gene type exposes `symbol`; asking for `gene_name` fails with a 400.
+fn gene_query() {
+    "query GeneVariants($geneSymbol: String!, $datasetId: DatasetId!) {\n" +
+    "  gene(gene_symbol: $geneSymbol, reference_genome: GRCh38) {\n" +
+    "    gene_id symbol\n" +
+    "    variants(dataset: $datasetId) {\n" +
+    "      variantId chrom pos ref alt\n" +
+    "      exome { ac an af homozygote_count }\n" +
+    "      genome { ac an af homozygote_count }\n" +
+    "      consequence lof\n" +
+    "    }\n" +
+    "  }\n" +
+    "}\n"
+}
+
+# A population no longer carries `af`; asking for it fails the whole query.
+fn populations_query() {
+    "query VariantPops($variantId: String!, $datasetId: DatasetId!) {\n" +
+    "  variant(variantId: $variantId, dataset: $datasetId) {\n" +
+    "    genome { populations { id ac an homozygote_count } }\n" +
+    "    exome { populations { id ac an homozygote_count } }\n" +
+    "  }\n" +
+    "}\n"
+}
+
+# ── Variants ────────────────────────────────────────────────────────────────
+
+# The canonical transcript's consequence row, or the first one listed.
+fn main_transcript(v) {
+    let rows = at(v, "transcript_consequences")
+    if type(rows) != "List" || len(rows) == 0 { return nil }
+    for row in rows {
+        if at(row, "canonical") == true { return row }
+    }
+    rows[0]
+}
+
+# Exome counts when the variant was seen there, else genome counts, else the
+# exome's own zero: a variant called in exomes only and filtered to no
+# carriers still has the number of alleles examined.
+fn count_source(v) {
+    let exome = at(v, "exome")
+    let genome = at(v, "genome")
+    if exome != nil && whole_or_zero(at(exome, "ac")) > 0 { return exome }
+    if genome != nil { return genome }
+    exome
+}
+
+# A variant as gnomad_variant returns it. `gene` is the gene it was fetched
+# through; a variant fetched by ID names its own (the canonical transcript's).
+fn variant_record(v, gene, dataset) {
+    # One builtin call per field: a gene's answer can hold tens of thousands
+    # of variants, and a helper function per field tripled the reading time.
+    let src = count_source(v)
+    let row = main_transcript(v)
+    {
+        variant_id: get(v, "variantId", ""),
+        chrom: get(v, "chrom", ""),
+        pos: get(v, "pos", 0),
+        ref: get(v, "ref", ""),
+        alt: get(v, "alt", ""),
+        af: float_or(get(src, "af")),
+        ac: get(src, "ac", 0),
+        an: get(src, "an", 0),
+        n_homozygotes: get(src, "homozygote_count", 0),
+        consequence: get(v, "consequence") ?? get(row, "major_consequence", ""),
+        lof: get(v, "lof") ?? get(row, "lof", ""),
+        gene: if gene == "" { get(row, "gene_symbol", "") } else { gene },
+        dataset: dataset
+    }
+}
+
+fn variant(variant_id, dataset = "gnomad_r4") {
+    let variant_id = c.text(variant_id, "gnomad_variant")
+    let dataset = c.text(dataset, "gnomad_variant")
+    let answer = query(variant_query(), {variantId: variant_id, datasetId: dataset})
+    let v = at(at(answer, "data"), "variant")
+    if v == nil {
+        error("parse error in gnomAD variant: " + not_found(answer, f"variant {variant_id} not found in dataset {dataset}"))
+    }
+    variant_record(v, "", dataset)
+}
+
+# The answer to the gene query as gnomad_gene returns it.
+fn gene_result(answer, gene_symbol, dataset) {
+    let gene = at(at(answer, "data"), "gene")
+    if gene == nil {
+        error("parse error in gnomAD gene: " + not_found(answer, f"gene {gene_symbol} not found"))
+    }
+    let gene_name = text_or(at(gene, "symbol"), gene_symbol)
+    {
+        gene_id: text_or(at(gene, "gene_id")),
+        gene_name: gene_name,
+        variants: list_or_empty(at(gene, "variants")) |> map(|v| variant_record(v, gene_name, dataset))
+    }
+}
+
+fn gene(gene_symbol, dataset = "gnomad_r4") {
+    let gene_symbol = c.text(gene_symbol, "gnomad_gene")
+    let dataset = c.text(dataset, "gnomad_gene")
+    let answer = query(gene_query(), {geneSymbol: gene_symbol, datasetId: dataset})
+    gene_result(answer, gene_symbol, dataset)
+}
+
+# One population as {population, af, ac, an, n_homozygotes}; af is ac / an,
+# since a population no longer carries its own.
+fn population_record(p) {
+    let ac = whole_or_zero(at(p, "ac"))
+    let an = whole_or_zero(at(p, "an"))
+    {
+        population: text_or(at(p, "id")),
+        af: if an > 0 { ac / an } else { 0.0 },
+        ac: ac,
+        an: an,
+        n_homozygotes: whole_or_zero(at(p, "homozygote_count"))
+    }
+}
+
+# Genome populations, or exome ones when the genome has none; [] when gnomAD
+# has no such variant.
+fn population_records(answer) {
+    let v = at(at(answer, "data"), "variant")
+    if v == nil { return [] }
+    let genome = at(at(v, "genome"), "populations")
+    let pops = if genome != nil { genome } else { at(at(v, "exome"), "populations") }
+    list_or_empty(pops) |> map(|p| population_record(p))
+}
+
+fn populations(variant_id, dataset = "gnomad_r4") {
+    let variant_id = c.text(variant_id, "gnomad_populations")
+    let dataset = c.text(dataset, "gnomad_populations")
+    population_records(query(populations_query(), {variantId: variant_id, datasetId: dataset}))
+}
+
+# ── gnomad_freq (myvariant.info) ────────────────────────────────────────────
+
+# The address as BioLang 1.9 built it: the ID form-encoded (a space as +).
+fn freq_url(rsid) {
+    "https://myvariant.info/v1/query?q=" + replace(url_encode(rsid), "%20", "+") +
+    "&fields=gnomad_genome.af,gnomad_exome.af,dbsnp.gene,dbsnp.ref,dbsnp.alt"
+}
+
+# gnomad_genome.af.af, or gnomad_genome.af when that is not a record with an
+# `af`; nil unless it is a number.
+fn freq_af(hit, key) {
+    let af = at(at(hit, key), "af")
+    let value = if type(af) == "Record" && has_key(af, "af") { af.af } else { af }
+    float_or(value, nil)
+}
+
+# dbsnp.gene.symbol, or the first gene's symbol when dbsnp.gene is a list.
+fn freq_gene(hit) {
+    let gene = at(at(hit, "dbsnp"), "gene")
+    if type(gene) == "Record" { return text_or(at(gene, "symbol"), nil) }
+    if type(gene) == "List" && len(gene) > 0 { return text_or(at(gene[0], "symbol"), nil) }
+    nil
+}
+
+# The first hit of a myvariant.info answer as gnomad_freq returns it; every
+# field but rsid is nil when there is no hit.
+fn freq_record(rsid, answer) {
+    let hits = at(answer, "hits")
+    let hit = if type(hits) == "List" && len(hits) > 0 { hits[0] } else { nil }
+    if hit == nil {
+        return {rsid: rsid, gene: nil, ref: nil, alt: nil, genome_af: nil, exome_af: nil}
+    }
+    let dbsnp = at(hit, "dbsnp")
+    {
+        rsid: rsid,
+        gene: freq_gene(hit),
+        ref: text_or(at(dbsnp, "ref"), nil),
+        alt: text_or(at(dbsnp, "alt"), nil),
+        genome_af: freq_af(hit, "gnomad_genome"),
+        exome_af: freq_af(hit, "gnomad_exome")
+    }
+}
+
+fn freq(rsid) {
+    let rsid = c.text(rsid, "gnomad_freq")
+    let answer = try { api_get(freq_url(rsid)) } catch e { error("resolve(): fetch error: " + str(e)) }
+    freq_record(rsid, answer)
+}

@@ -11,6 +11,11 @@
 // ({ambiguous}?) is "options". Required parameters come first; an optional
 // one left undefined is not given (trailing ones are left off the call); an
 // unbounded builtin takes the rest as more arguments.
+// Also, for compatibility, the functions of the apis package that were
+// builtins before 1.10, under their plain names (ncbiGene calls 'ncbi_gene'
+// by name; the engine loads the package on first use), unless a builtin of
+// that name is still here. The documented form is bl.apis.ncbiGene
+// (packages.g.ts).
 
 import type { BioJsValue } from './values';
 
@@ -215,11 +220,43 @@ export interface BioLangBuiltins {
    */
   any(list: unknown, fn: unknown): BioJsValue;
   /**
+   * Raises the error the database clients raise when an answer lacks fields they read ("<service>'s answer for <what> has no <paths>", or the service's own message); returns nil when every dotted path is present and not nil.
+   *
+   * BioLang: `api_check(answer, service, what, paths) → Nil`
+   */
+  apiCheck(answer: unknown, service: unknown, what: unknown, paths: unknown): BioJsValue;
+  /**
    * Returns a record mapping each database client (ncbi, ensembl, uniprot, kegg, gnomad, gtex, ...) to the base URL it uses, after BIOLANG_<SERVICE>_URL or ~/.biolang/apis.yaml overrides.
    *
    * BioLang: `api_endpoints() → Record`
    */
   apiEndpoints(): BioJsValue;
+  /**
+   * Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached), timeout (seconds; the default is 30, or BIOLANG_API_TIMEOUT_SECS), not_found (the value to answer with when the service says 404, such as [] or nil; without it a 404 is an error). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.
+   *
+   * BioLang: `api_get(url, {query?, headers?, as?, timeout?, not_found?}) → Any`
+   * @param options Optional: a record of options, {query?, headers?, as?, timeout?, not_found?}.
+   */
+  apiGet(url: unknown, options?: unknown): BioJsValue;
+  /**
+   * The value of a key variable such as NCBI_API_KEY, or nil when it is not set or empty.
+   *
+   * BioLang: `api_key(name) → Str?`
+   */
+  apiKey(name: unknown): BioJsValue;
+  /**
+   * Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}); with {allow_empty: true} an empty answer (such as a search's 204 for no hits) is nil. timeout sets the seconds to wait. A busy service is retried; POST answers are not cached.
+   *
+   * BioLang: `api_post(url, body, {form?, as?, allow_empty?, timeout?}) → Any`
+   * @param options Optional: a record of options, {form?, as?, allow_empty?, timeout?}.
+   */
+  apiPost(url: unknown, body: unknown, options?: unknown): BioJsValue;
+  /**
+   * The base address of a web service: BIOLANG_<SERVICE>_URL if set, else the service's key in ~/.biolang/apis.yaml, else the default given.
+   *
+   * BioLang: `api_url(service, default) → Str`
+   */
+  apiUrl(service: unknown, defaultArg: unknown): BioJsValue;
   /**
    * Appends the text to the end of a file, creating the file if it does not exist, and returns nil; no newline is added.
    *
@@ -635,9 +672,15 @@ export interface BioLangBuiltins {
    */
   biocontainersVersions(name: unknown): BioJsValue;
   /**
-   * Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of [filter, value] pairs, returning each result row as a list of strings.
+   * The version of the running BioLang engine, such as "1.10.0".
    *
-   * BioLang: `biomart_query(dataset, attributes, filters) → List[List[Str]]`
+   * BioLang: `biolang_version() → Str`
+   */
+  biolangVersion(): BioJsValue;
+  /**
+   * Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of [filter, value] pairs, returning each result row as a list of strings. Kept for compatibility; the documented form is apis.biomart_query.
+   *
+   * BioLang: `biomart_query(dataset, attributes, filters) -> List[List[Str]]`
    */
   biomartQuery(dataset: unknown, attributes: unknown, filters: unknown): BioJsValue;
   /**
@@ -655,10 +698,10 @@ export interface BioLangBuiltins {
    */
   blast(query: unknown, targets?: unknown): BioJsValue;
   /**
-   * Submits a sequence to NCBI BLAST (blastn for nucleotides, else blastp) and returns {program, database, query_length, rid, submitted, status_url, results_url} or an error field; results are not waited for.
+   * Submits a sequence to NCBI BLAST (blastn for nucleotides, else blastp) and returns {program, database, query_length, rid, submitted, status_url, results_url} or an error field; results are not waited for. Kept for compatibility; the documented form is apis.blast_remote.
    *
-   * BioLang: `blast_remote(sequence, database="nt") → Record`
-   * @param database Optional: default "nt".
+   * BioLang: `blast_remote(sequence, database = nil) -> Record`
+   * @param database Optional: default nil.
    */
   blastRemote(sequence: unknown, database?: unknown): BioJsValue;
   /**
@@ -745,29 +788,29 @@ export interface BioLangBuiltins {
    */
   categoricalData(values: unknown): BioJsValue;
   /**
-   * Returns the clinical data of every sample in a cBioPortal study as records {sample_id, patient_id, attribute, value}, one record per attribute.
+   * Returns the clinical data of every sample in a cBioPortal study as records {sample_id, patient_id, attribute, value}, one record per attribute. Kept for compatibility; the documented form is apis.cbio_clinical.
    *
-   * BioLang: `cbio_clinical(study_id) → List[Record]`
+   * BioLang: `cbio_clinical(study_id) -> List[Record]`
    */
   cbioClinical(studyId: unknown): BioJsValue;
   /**
-   * Returns mRNA expression of a gene across samples of a cBioPortal study (its <study>_rna_seq_v2_mrna profile) as up to `max` (default 500) records {sample_id, gene, value}.
+   * Returns mRNA expression of a gene across samples of a cBioPortal study (its <study>_rna_seq_v2_mrna profile) as up to `max` (default 500) records {sample_id, gene, value}. Kept for compatibility; the documented form is apis.cbio_expression.
    *
-   * BioLang: `cbio_expression(study_id, gene, max?) → List[Record]`
-   * @param max Optional.
+   * BioLang: `cbio_expression(study_id, gene, max = 500) -> List[Record]`
+   * @param max Optional: default 500.
    */
   cbioExpression(studyId: unknown, gene: unknown, max?: unknown): BioJsValue;
   /**
-   * Returns the mutations in a gene for a cBioPortal study as records {sample_id, gene, protein_change, mutation_type, chromosome, start_position, ref_allele, alt_allele, variant_classification}.
+   * Returns the mutations in a gene for a cBioPortal study as records {sample_id, gene, protein_change, mutation_type, chromosome, start_position, ref_allele, alt_allele, variant_classification}. Kept for compatibility; the documented form is apis.cbio_mutations.
    *
-   * BioLang: `cbio_mutations(study_id, gene) → List[Record]`
+   * BioLang: `cbio_mutations(study_id, gene) -> List[Record]`
    */
   cbioMutations(studyId: unknown, gene: unknown): BioJsValue;
   /**
-   * Lists up to 50 cBioPortal cancer studies, optionally filtered by keyword, as records {study_id, name, description, cancer_type, reference_genome, n_samples}.
+   * Lists up to 50 cBioPortal cancer studies, optionally filtered by keyword, as records {study_id, name, description, cancer_type, reference_genome, n_samples}. Kept for compatibility; the documented form is apis.cbio_studies.
    *
-   * BioLang: `cbio_studies(keyword?) → List[Record]`
-   * @param keyword Optional.
+   * BioLang: `cbio_studies(keyword = nil) -> List[Record]`
+   * @param keyword Optional: default nil.
    */
   cbioStudies(keyword?: unknown): BioJsValue;
   /**
@@ -923,10 +966,10 @@ export interface BioLangBuiltins {
    */
   circosPlot(data: unknown, options?: unknown): BioJsValue;
   /**
-   * Fetches a DOI's metadata from CrossRef and returns the citation formatted as apa, vancouver, harvard, bibtex or ris, or with no style a record {title, authors, year, journal, doi} plus all five formats.
+   * Fetches a DOI's metadata from Crossref and returns the citation in one style (apa, vancouver, harvard, bibtex or bib, ris) as a Str, or with no style a record {title, authors, year, journal, doi, apa, vancouver, harvard, bibtex, ris}. Kept for compatibility; the documented form is apis.cite.
    *
-   * BioLang: `cite(doi, style?) → Record|Str`
-   * @param style Optional.
+   * BioLang: `cite(doi, style = "all") -> Str|Record`
+   * @param style Optional: default "all".
    */
   cite(doi: unknown, style?: unknown): BioJsValue;
   /**
@@ -942,36 +985,36 @@ export interface BioLangBuiltins {
    */
   classifyVariants(variants: unknown): BioJsValue;
   /**
-   * Returns up to `max` (default 20) ClinVar variants in a gene symbol as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.
+   * Returns up to `max` (default 20) ClinVar variants in a gene (symbol) as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}. Kept for compatibility; the documented form is apis.clinvar_gene.
    *
-   * BioLang: `clinvar_gene(gene, max?) → List[Record]`
-   * @param max Optional.
+   * BioLang: `clinvar_gene(gene, max = 20) -> List[Record]`
+   * @param max Optional: default 20.
    */
   clinvarGene(gene: unknown, max?: unknown): BioJsValue;
   /**
-   * Searches ClinVar through NCBI E-utilities and returns the first hit as {id, title, clinical_significance, review_status, gene, conditions, variation_type}, or an error field when nothing matches.
+   * Searches ClinVar and returns the first hit as {id, title, clinical_significance, review_status, gene, conditions, variation_type}, or an error field when nothing matches. Kept for compatibility; the documented form is apis.clinvar_lookup.
    *
-   * BioLang: `clinvar_lookup(query) → Record`
+   * BioLang: `clinvar_lookup(query) -> Record`
    */
   clinvarLookup(query: unknown): BioJsValue;
   /**
-   * Returns up to `max` (default 20) pathogenic or likely pathogenic ClinVar variants in a gene symbol as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.
+   * Returns up to `max` (default 20) pathogenic or likely pathogenic ClinVar variants in a gene (symbol), as records like clinvar_search's. Kept for compatibility; the documented form is apis.clinvar_pathogenic.
    *
-   * BioLang: `clinvar_pathogenic(gene, max?) → List[Record]`
-   * @param max Optional.
+   * BioLang: `clinvar_pathogenic(gene, max = 20) -> List[Record]`
+   * @param max Optional: default 20.
    */
   clinvarPathogenic(gene: unknown, max?: unknown): BioJsValue;
   /**
-   * Searches ClinVar with an Entrez query and returns up to `max` (default 20) variants as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.
+   * Searches ClinVar with an Entrez query and returns up to `max` (default 20) variants as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}. Kept for compatibility; the documented form is apis.clinvar_search.
    *
-   * BioLang: `clinvar_search(query, max?) → List[Record]`
-   * @param max Optional.
+   * BioLang: `clinvar_search(query, max = 20) -> List[Record]`
+   * @param max Optional: default 20.
    */
   clinvarSearch(query: unknown, max?: unknown): BioJsValue;
   /**
-   * Fetches one ClinVar variant by variation ID and returns its name, gene, clinical significance, review status, conditions and accessions.
+   * Fetches one ClinVar variant by variation ID and returns {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}; errors if ClinVar has no such record. Kept for compatibility; the documented form is apis.clinvar_variant.
    *
-   * BioLang: `clinvar_variant(variation_id) → Record{uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}`
+   * BioLang: `clinvar_variant(variation_id) -> Record`
    */
   clinvarVariant(variationId: unknown): BioJsValue;
   /**
@@ -1322,9 +1365,9 @@ export interface BioLangBuiltins {
    */
   cos(radians: unknown): BioJsValue;
   /**
-   * Returns COSMIC mutations in a gene as records {id, gene, cds, aa, primary_site, mutation_type, count}; needs the COSMIC_API_KEY environment variable.
+   * Returns COSMIC mutations in a gene as records {id, gene, cds, aa, primary_site, mutation_type, count}; needs the COSMIC_API_KEY environment variable. Kept for compatibility; the documented form is apis.cosmic_gene.
    *
-   * BioLang: `cosmic_gene(gene) → List[Record]`
+   * BioLang: `cosmic_gene(gene) -> List[Record]`
    */
   cosmicGene(gene: unknown): BioJsValue;
   /**
@@ -1516,10 +1559,10 @@ export interface BioLangBuiltins {
    */
   cyclicSpectrum(peptide: unknown): BioJsValue;
   /**
-   * Looks up a gene symbol in NCBI Datasets for a taxon (default human) and returns records {gene_id, symbol, description, taxname, chromosome, gene_type}.
+   * Looks up a gene symbol in NCBI Datasets for a taxon (default human) and returns records {gene_id, symbol, description, taxname, chromosome, gene_type}. Kept for compatibility; the documented form is apis.datasets_gene.
    *
-   * BioLang: `datasets_gene(symbol, taxon?) → List[Record]`
-   * @param taxon Optional.
+   * BioLang: `datasets_gene(symbol, taxon = "human") -> List[Record]`
+   * @param taxon Optional: default "human".
    */
   datasetsGene(symbol: unknown, taxon?: unknown): BioJsValue;
   /**
@@ -2063,32 +2106,28 @@ export interface BioLangBuiltins {
    */
   enrichmentScore(values: unknown, geneSet: unknown): BioJsValue;
   /**
-   * Looks up an Ensembl gene ID (e.g. ENSG00000141510) and returns its symbol, description, species, biotype, chromosome, 1-based start and end, strand and canonical transcript.
+   * Looks up an Ensembl gene ID (e.g. ENSG00000141510) and returns its symbol, description, species, biotype, chromosome, 1-based start and end, strand and canonical transcript. Kept for compatibility; the documented form is apis.ensembl_gene.
    *
-   * BioLang: `ensembl_gene(id) → Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}`
-   *
-   * ```biolang
-   * ensembl_gene("ENSG00000141510")  # → gene info
-   * ```
+   * BioLang: `ensembl_gene(id) -> Record`
    */
   ensemblGene(id: unknown): BioJsValue;
   /**
-   * Fetches the sequence of an Ensembl ID; type is genomic (default), cdna, cds or protein (cds and protein need a transcript ID), returned as {id, seq, molecule} with seq a Str.
+   * Fetches the sequence of an Ensembl ID; type is genomic (default), cdna, cds or protein (cds and protein need a transcript ID), returned as {id, seq, molecule} with seq a Str. Kept for compatibility; the documented form is apis.ensembl_sequence.
    *
-   * BioLang: `ensembl_sequence(id, type?) → Record{id, seq, molecule}`
-   * @param type Optional.
+   * BioLang: `ensembl_sequence(id, type = "genomic") -> Record{id, seq, molecule}`
+   * @param type Optional: default "genomic".
    */
   ensemblSequence(id: unknown, type?: unknown): BioJsValue;
   /**
-   * Looks up a gene by species (e.g. homo_sapiens) and symbol in Ensembl and returns the same record as ensembl_gene, with 1-based start and end.
+   * Looks up a gene by species (e.g. homo_sapiens) and symbol in Ensembl and returns the same record as ensembl_gene, with 1-based start and end. Kept for compatibility; the documented form is apis.ensembl_symbol.
    *
-   * BioLang: `ensembl_symbol(species, symbol) → Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}`
+   * BioLang: `ensembl_symbol(species, symbol) -> Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}`
    */
   ensemblSymbol(species: unknown, symbol: unknown): BioJsValue;
   /**
-   * Runs the Ensembl Variant Effect Predictor on a human HGVS notation and returns records {allele_string, most_severe_consequence, transcript_consequences}, each consequence {gene_id, transcript_id, impact, consequences}.
+   * Runs the Ensembl Variant Effect Predictor on a human HGVS notation and returns records {allele_string, most_severe_consequence, transcript_consequences}, each consequence {gene_id, transcript_id, impact, consequences}. Kept for compatibility; the documented form is apis.ensembl_vep.
    *
-   * BioLang: `ensembl_vep(hgvs) → List[Record]`
+   * BioLang: `ensembl_vep(hgvs) -> List[Record]`
    */
   ensemblVep(hgvs: unknown): BioJsValue;
   /**
@@ -2311,9 +2350,9 @@ export interface BioLangBuiltins {
    */
   featureTranslate(record: unknown, feature: unknown, options?: unknown): BioJsValue;
   /**
-   * Looks up an SRA accession through NCBI E-utilities and returns {accession, title, platform, strategy, source, organism, total_runs, total_bases, download_cmd}, or an error field when nothing is found.
+   * Looks up an SRA accession through NCBI E-utilities and returns {accession, title, platform, strategy, source, organism, total_runs, total_bases, download_cmd}, or an error field when nothing is found. Kept for compatibility; the documented form is apis.fetch_sra.
    *
-   * BioLang: `fetch_sra(accession) → Record`
+   * BioLang: `fetch_sra(accession) -> Record`
    */
   fetchSra(accession: unknown): BioJsValue;
   /**
@@ -2572,23 +2611,23 @@ export interface BioLangBuiltins {
    */
   ftpUpload(path: unknown, url: unknown): BioJsValue;
   /**
-   * Lists the Galaxy ToolShed tool categories as records {name, description}.
+   * Lists the Galaxy ToolShed tool categories as records {name, description}. Kept for compatibility; the documented form is apis.galaxy_categories.
    *
-   * BioLang: `galaxy_categories() → List[Record]`
+   * BioLang: `galaxy_categories() -> List[Record]`
    */
   galaxyCategories(): BioJsValue;
   /**
-   * Returns the `limit` (default 20) most-downloaded Galaxy ToolShed repositories as records {name, owner, description, downloads, approved, last_updated, url}.
+   * Returns the `limit` (default 20) most-downloaded Galaxy ToolShed repositories as records {name, owner, description, downloads, approved, last_updated, url}. Kept for compatibility; the documented form is apis.galaxy_popular.
    *
-   * BioLang: `galaxy_popular(limit?) → List[Record]`
-   * @param limit Optional.
+   * BioLang: `galaxy_popular(limit = 20) -> List[Record]`
+   * @param limit Optional: default 20.
    */
   galaxyPopular(limit?: unknown): BioJsValue;
   /**
-   * Searches Galaxy ToolShed repositories and returns up to `limit` (default 25) records {name, owner, description, downloads, approved, last_updated, url}.
+   * Searches Galaxy ToolShed repositories and returns up to `limit` (default 25) records {name, owner, description, downloads, approved, last_updated, url}. Kept for compatibility; the documented form is apis.galaxy_search.
    *
-   * BioLang: `galaxy_search(query, limit?) → List[Record]`
-   * @param limit Optional.
+   * BioLang: `galaxy_search(query, limit = 25) -> List[Record]`
+   * @param limit Optional: default 25.
    */
   galaxySearch(query: unknown, limit?: unknown): BioJsValue;
   /**
@@ -2598,9 +2637,9 @@ export interface BioLangBuiltins {
    */
   galaxyToBl(workflowOrPath: unknown): BioJsValue;
   /**
-   * Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times.
+   * Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times. Kept for compatibility; the documented form is apis.galaxy_tool.
    *
-   * BioLang: `galaxy_tool(owner, name) → Record{name, owner, description, downloads, approved, url, created, last_updated}`
+   * BioLang: `galaxy_tool(owner, name) -> Record{name, owner, description, downloads, approved, url, created, last_updated}`
    */
   galaxyTool(owner: unknown, name: unknown): BioJsValue;
   /**
@@ -2782,30 +2821,30 @@ export interface BioLangBuiltins {
    */
   genormStability(ctTable: unknown, refRows: unknown): BioJsValue;
   /**
-   * Lists up to `max` (default 20) GEO platforms (GPL) for an organism as records {accession, title, organism, technology, n_samples}.
+   * Lists up to `max` (default 20) GEO platforms for an organism as records {accession, title, organism, technology, n_samples}. Kept for compatibility; the documented form is apis.geo_platforms.
    *
-   * BioLang: `geo_platforms(organism, max?) → List[Record]`
-   * @param max Optional.
+   * BioLang: `geo_platforms(organism, max = 20) -> List[Record]`
+   * @param max Optional: default 20.
    */
   geoPlatforms(organism: unknown, max?: unknown): BioJsValue;
   /**
-   * Lists up to `max` (default 50) samples (GSM) of a GEO series as records {accession, title, source, organism, characteristics}.
+   * Lists up to `max` (default 50) samples of a GEO series as records {accession, title, source, organism, characteristics}. Kept for compatibility; the documented form is apis.geo_samples.
    *
-   * BioLang: `geo_samples(series, max?) → List[Record]`
-   * @param max Optional.
+   * BioLang: `geo_samples(series, max = 50) -> List[Record]`
+   * @param max Optional: default 50.
    */
   geoSamples(series: unknown, max?: unknown): BioJsValue;
   /**
-   * Searches GEO DataSets with free text and returns up to `max` (default 20) records {accession, title, summary, organism, n_samples, platform, pubmed_ids}.
+   * Searches GEO DataSets with a text query and returns up to `max` (default 20) records {accession, title, summary, organism, n_samples, platform, pubmed_ids}. Kept for compatibility; the documented form is apis.geo_search.
    *
-   * BioLang: `geo_search(query, max?) → List[Record]`
-   * @param max Optional.
+   * BioLang: `geo_search(query, max = 20) -> List[Record]`
+   * @param max Optional: default 20.
    */
   geoSearch(query: unknown, max?: unknown): BioJsValue;
   /**
-   * Fetches a GEO series by accession (e.g. GSE12345) and returns its title, summary, organism, sample count, platform and PubMed IDs; errors if no series matches.
+   * Fetches a GEO series by accession (e.g. GSE2553) and returns {accession, title, summary, organism, n_samples, platform, pubmed_ids}; platform lists GPL IDs separated by ";". Kept for compatibility; the documented form is apis.geo_series.
    *
-   * BioLang: `geo_series(accession) → Record{accession, title, summary, organism, n_samples, platform, pubmed_ids}`
+   * BioLang: `geo_series(accession) -> Record`
    */
   geoSeries(accession: unknown): BioJsValue;
   /**
@@ -2814,6 +2853,13 @@ export interface BioLangBuiltins {
    * BioLang: `geometric_mean(x) → Float`
    */
   geometricMean(x: unknown): BioJsValue;
+  /**
+   * Reads a value at a path such as "a.b.0" (or ["a", "b", 0] for keys with dots) inside records, maps and lists, and gives `default` (nil if not given) when a step is missing, lands on another kind of value, or the value is nil. It never fails on the data's shape, so it suits answers whose fields may be absent.
+   *
+   * BioLang: `get(value, path, default?) → Any`
+   * @param defaultArg Optional.
+   */
+  get(value: unknown, path: unknown, defaultArg?: unknown): BioJsValue;
   /**
    * Streams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and "table" returns a Table.
    *
@@ -2860,55 +2906,55 @@ export interface BioLangBuiltins {
    */
   glob(pattern: unknown): BioJsValue;
   /**
-   * Queries myvariant.info for a variant ID and returns its gene, ref and alt alleles and gnomAD genome and exome allele frequencies; fields are nil when there is no hit.
+   * Queries myvariant.info for a variant ID and returns its gene, ref and alt alleles and gnomAD genome and exome allele frequencies; fields are nil when there is no hit. Kept for compatibility; the documented form is apis.gnomad_freq.
    *
-   * BioLang: `gnomad_freq(rsid) → Record{rsid, gene, ref, alt, genome_af, exome_af}`
+   * BioLang: `gnomad_freq(rsid) -> Record{rsid, gene, ref, alt, genome_af, exome_af}`
    */
   gnomadFreq(rsid: unknown): BioJsValue;
   /**
-   * Returns every gnomAD variant in a gene symbol (GRCh38) for a dataset (default gnomad_r4) as {gene_id, gene_name, variants}, each variant the record gnomad_variant returns.
+   * Returns every gnomAD variant in a gene symbol (GRCh38) for a dataset (default gnomad_r4) as {gene_id, gene_name, variants}, each variant the record gnomad_variant returns. Kept for compatibility; the documented form is apis.gnomad_gene.
    *
-   * BioLang: `gnomad_gene(gene, dataset?) → Record{gene_id, gene_name, variants}`
-   * @param dataset Optional.
+   * BioLang: `gnomad_gene(gene, dataset = "gnomad_r4") -> Record{gene_id, gene_name, variants}`
+   * @param dataset Optional: default "gnomad_r4".
    */
   gnomadGene(gene: unknown, dataset?: unknown): BioJsValue;
   /**
-   * Returns per-population allele frequencies of a gnomAD variant (chrom-pos-ref-alt, e.g. 1-55516888-G-GA) as records {population, af, ac, an, n_homozygotes}; dataset defaults to gnomad_r4.
+   * Returns per-population allele frequencies of a gnomAD variant (chrom-pos-ref-alt, e.g. 1-55516888-G-GA) as records {population, af, ac, an, n_homozygotes}; dataset defaults to gnomad_r4. Kept for compatibility; the documented form is apis.gnomad_populations.
    *
-   * BioLang: `gnomad_populations(variant_id, dataset?) → List[Record]`
-   * @param dataset Optional.
+   * BioLang: `gnomad_populations(variant_id, dataset = "gnomad_r4") -> List[Record]`
+   * @param dataset Optional: default "gnomad_r4".
    */
   gnomadPopulations(variantId: unknown, dataset?: unknown): BioJsValue;
   /**
-   * Fetches a gnomAD variant by chrom-pos-ref-alt ID (e.g. 1-55516888-G-GA) and returns its allele frequency, counts, homozygote count, consequence and LoF call; dataset defaults to gnomad_r4.
+   * Fetches a gnomAD variant by chrom-pos-ref-alt ID (e.g. 1-55516888-G-GA) and returns its allele frequency, counts, homozygote count, consequence and LoF call; dataset defaults to gnomad_r4. Kept for compatibility; the documented form is apis.gnomad_variant.
    *
-   * BioLang: `gnomad_variant(variant_id, dataset?) → Record{variant_id, chrom, pos, ref, alt, af, ac, an, n_homozygotes, consequence, lof, gene, dataset}`
-   * @param dataset Optional.
+   * BioLang: `gnomad_variant(variant_id, dataset = "gnomad_r4") -> Record{variant_id, chrom, pos, ref, alt, af, ac, an, n_homozygotes, consequence, lof, gene, dataset}`
+   * @param dataset Optional: default "gnomad_r4".
    */
   gnomadVariant(variantId: unknown, dataset?: unknown): BioJsValue;
   /**
-   * Returns every ancestor of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+   * Returns every ancestor of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_ancestors.
    *
-   * BioLang: `go_ancestors(go_id) → List[Record]`
+   * BioLang: `go_ancestors(go_id) -> List[Record]`
    */
   goAncestors(goId: unknown): BioJsValue;
   /**
-   * Returns up to `limit` (default 25) QuickGO annotations for a gene product (UniProt accession, or a human symbol resolved to its reviewed UniProt entry) as records {go_id, go_name, aspect, evidence, gene_product_id}.
+   * Returns up to `limit` (default 25) QuickGO annotations for a gene product (UniProt accession, or a human symbol resolved to its reviewed UniProt entry) as records {go_id, go_name, aspect, evidence, gene_product_id}. Kept for compatibility; the documented form is apis.go_annotations.
    *
-   * BioLang: `go_annotations(gene, limit?) → List[Record]`
-   * @param limit Optional.
+   * BioLang: `go_annotations(gene, limit = 25) -> List[Record]`
+   * @param limit Optional: default 25.
    */
   goAnnotations(gene: unknown, limit?: unknown): BioJsValue;
   /**
-   * Returns the direct children of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+   * Returns the direct children of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_children.
    *
-   * BioLang: `go_children(go_id) → List[Record]`
+   * BioLang: `go_children(go_id) -> List[Record]`
    */
   goChildren(goId: unknown): BioJsValue;
   /**
-   * Returns every descendant of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+   * Returns every descendant of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_descendants.
    *
-   * BioLang: `go_descendants(go_id) → List[Record]`
+   * BioLang: `go_descendants(go_id) -> List[Record]`
    */
   goDescendants(goId: unknown): BioJsValue;
   /**
@@ -2919,19 +2965,15 @@ export interface BioLangBuiltins {
    */
   goEnrichment(genes: unknown, library?: unknown): BioJsValue;
   /**
-   * Returns the direct parents of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+   * Returns the direct parents of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_parents.
    *
-   * BioLang: `go_parents(go_id) → List[Record]`
+   * BioLang: `go_parents(go_id) -> List[Record]`
    */
   goParents(goId: unknown): BioJsValue;
   /**
-   * Looks up a GO term by ID (e.g. GO:0008150) in QuickGO and returns its name, aspect, definition and whether it is obsolete.
+   * Looks up a GO term by ID (e.g. GO:0008150) in QuickGO and returns its name, aspect, definition and whether it is obsolete. Kept for compatibility; the documented form is apis.go_term.
    *
-   * BioLang: `go_term(go_id) → Record{id, name, aspect, definition, is_obsolete}`
-   *
-   * ```biolang
-   * go_term("GO:0006915")  # → GO term info
-   * ```
+   * BioLang: `go_term(go_id) -> Record`
    */
   goTerm(goId: unknown): BioJsValue;
   /**
@@ -3029,28 +3071,28 @@ export interface BioLangBuiltins {
    */
   gseaScore(rankedGenes: unknown, geneSet: unknown): BioJsValue;
   /**
-   * Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.
+   * Returns every significant GTEx single-tissue eQTL for a gene (versioned GENCODE ID; a symbol or unversioned Ensembl ID is resolved first, and an unknown one is an error) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}. Kept for compatibility; the documented form is apis.gtex_eqtls.
    *
-   * BioLang: `gtex_eqtls(gencode_id, tissue) → List[Record]`
+   * BioLang: `gtex_eqtls(gencode_id, tissue) -> List[Record]`
    */
   gtexEqtls(gencodeId: unknown, tissue: unknown): BioJsValue;
   /**
-   * Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first.
+   * Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first, and a gene or version GTEx does not have is an error. Kept for compatibility; the documented form is apis.gtex_expression.
    *
-   * BioLang: `gtex_expression(gene) → List[Record]`
+   * BioLang: `gtex_expression(gene) -> List[Record]`
    */
   gtexExpression(gene: unknown): BioJsValue;
   /**
-   * Lists the GTEx tissues as records {tissue_id, tissue_name, tissue_site, sample_count, color_hex}.
+   * Lists the GTEx tissues as records {tissue_id, tissue_name, tissue_site, sample_count, color_hex}. Kept for compatibility; the documented form is apis.gtex_tissues.
    *
-   * BioLang: `gtex_tissues() → List[Record]`
+   * BioLang: `gtex_tissues() -> List[Record]`
    */
   gtexTissues(): BioJsValue;
   /**
-   * Returns the `n` (default 10) GTEx tissues with the highest median TPM for a gene, highest first, as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}.
+   * Returns the `n` (default 10) GTEx tissues with the highest median TPM for a gene, highest first, as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}. Kept for compatibility; the documented form is apis.gtex_top_tissues.
    *
-   * BioLang: `gtex_top_tissues(gene, n?) → List[Record]`
-   * @param n Optional.
+   * BioLang: `gtex_top_tissues(gene, n = 10) -> List[Record]`
+   * @param n Optional: default 10.
    */
   gtexTopTissues(gene: unknown, n?: unknown): BioJsValue;
   /**
@@ -3793,25 +3835,21 @@ export interface BioLangBuiltins {
    */
   kb(n: unknown): BioJsValue;
   /**
-   * Searches a KEGG database (e.g. genes, pathway, compound) for a keyword and returns records {id, description}.
+   * Searches a KEGG database (e.g. genes, pathway, compound) for a keyword and returns records {id, description}. Kept for compatibility; the documented form is apis.kegg_find.
    *
-   * BioLang: `kegg_find(db, query) → List[Record]`
+   * BioLang: `kegg_find(db, query) -> List[Record]`
    */
   keggFind(db: unknown, query: unknown): BioJsValue;
   /**
-   * Fetches a KEGG entry (e.g. hsa:7157 or hsa05200) and returns its flat-file text.
+   * Fetches a KEGG entry (e.g. hsa:7157 or hsa05200) and returns its flat-file text. Kept for compatibility; the documented form is apis.kegg_get.
    *
-   * BioLang: `kegg_get(entry) → Str`
-   *
-   * ```biolang
-   * kegg_get("hsa:7157")  # → KEGG entry text
-   * ```
+   * BioLang: `kegg_get(entry) -> Str`
    */
   keggGet(entry: unknown): BioJsValue;
   /**
-   * Returns KEGG cross-references from a source entry or database (e.g. hsa:7157) to a target database (e.g. pathway) as records {source, target}.
+   * Returns KEGG cross-references from a source entry or database (e.g. hsa:7157) to a target database (e.g. pathway) as records {source, target}. Kept for compatibility; the documented form is apis.kegg_link.
    *
-   * BioLang: `kegg_link(target_db, source) → List[Record]`
+   * BioLang: `kegg_link(target_db, source) -> List[Record]`
    */
   keggLink(targetDb: unknown, source: unknown): BioJsValue;
   /**
@@ -4069,13 +4107,13 @@ export interface BioLangBuiltins {
    */
   lfcGuides(counts: unknown, ctrlCols: unknown, trtCols: unknown): BioJsValue;
   /**
-   * Maps a human region between assemblies with the Ensembl REST map endpoint (1-based coordinates) and returns {input_chrom, input_start, input_end, mapped_chrom, mapped_start, mapped_end, strand, from_build, to_build}, or an error field.
+   * Maps a human region between assemblies with the Ensembl REST map endpoint (1-based coordinates) and returns {input_chrom, input_start, input_end, mapped_chrom, mapped_start, mapped_end, strand, from_build, to_build}, or an error field. Kept for compatibility; the documented form is apis.liftover.
    *
-   * BioLang: `liftover(chrom, start, end, from_build="GRCh37", to_build="GRCh38") → Record`
+   * BioLang: `liftover(chrom, start, stop, from_build = "GRCh37", to_build = "GRCh38") -> Record`
    * @param fromBuild Optional: default "GRCh37".
    * @param toBuild Optional: default "GRCh38".
    */
-  liftover(chrom: unknown, start: unknown, end: unknown, fromBuild?: unknown, toBuild?: unknown): BioJsValue;
+  liftover(chrom: unknown, start: unknown, stop: unknown, fromBuild?: unknown, toBuild?: unknown): BioJsValue;
   /**
    * Fits an ordinary least-squares line of y on x and returns slope, intercept and a data Table of fitted values with confidence and prediction bands (level `confidence`, 0.95) at each x or at the `at` values.
    *
@@ -4715,51 +4753,43 @@ export interface BioLangBuiltins {
    */
   nbTest(fit: unknown, contrast: unknown, options?: unknown): BioJsValue;
   /**
-   * Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.
+   * Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise. Kept for compatibility; the documented form is apis.ncbi_fetch.
    *
-   * BioLang: `ncbi_fetch(ids, db, rettype?) → Str`
-   * @param rettype Optional.
+   * BioLang: `ncbi_fetch(ids, db, rettype = nil) -> Str`
+   * @param rettype Optional: default nil.
    */
   ncbiFetch(ids: unknown, db: unknown, rettype?: unknown): BioJsValue;
   /**
-   * Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs.
+   * Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs. Kept for compatibility; the documented form is apis.ncbi_gene.
    *
-   * BioLang: `ncbi_gene(query, max?) → Record|List[Str]`
-   *
-   * ```biolang
-   * ncbi_gene("BRCA1")  # → gene info record
-   * ```
-   * @param max Optional.
+   * BioLang: `ncbi_gene(query, max = 10) -> Record|List[Str]`
+   * @param max Optional: default 10.
    */
   ncbiGene(query: unknown, max?: unknown): BioJsValue;
   /**
-   * Searches PubMed and returns up to `max` (default 10) matching PMIDs as strings.
+   * Searches PubMed and returns up to `max` (default 10) matching PMIDs as strings. Kept for compatibility; the documented form is apis.ncbi_pubmed.
    *
-   * BioLang: `ncbi_pubmed(query, max?) → List[Str]`
-   * @param max Optional.
+   * BioLang: `ncbi_pubmed(query, max = 10) -> List[Str]`
+   * @param max Optional: default 10.
    */
   ncbiPubmed(query: unknown, max?: unknown): BioJsValue;
   /**
-   * Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.
+   * Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings. Kept for compatibility; the documented form is apis.ncbi_search.
    *
-   * BioLang: `ncbi_search(db, query, max?) → List[Str]`
-   *
-   * ```biolang
-   * ncbi_search("gene", "TP53")  # → search results
-   * ```
-   * @param max Optional.
+   * BioLang: `ncbi_search(db, query, max = 20) -> List[Str]`
+   * @param max Optional: default 20.
    */
   ncbiSearch(db: unknown, query: unknown, max?: unknown): BioJsValue;
   /**
-   * Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text.
+   * Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text. Kept for compatibility; the documented form is apis.ncbi_sequence.
    *
-   * BioLang: `ncbi_sequence(accession) → Str`
+   * BioLang: `ncbi_sequence(accession) -> Str`
    */
   ncbiSequence(accession: unknown): BioJsValue;
   /**
-   * Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends.
+   * Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends. Kept for compatibility; the documented form is apis.ncbi_summary.
    *
-   * BioLang: `ncbi_summary(ids, db) → List[Record]`
+   * BioLang: `ncbi_summary(ids, db) -> List[Record]`
    */
   ncbiSummary(ids: unknown, db: unknown): BioJsValue;
   /**
@@ -4828,36 +4858,36 @@ export interface BioLangBuiltins {
    */
   nfToBl(pipelineOrPath: unknown): BioJsValue;
   /**
-   * Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times.
+   * Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times. Kept for compatibility; the documented form is apis.nfcore_info.
    *
-   * BioLang: `nfcore_info(pipeline) → Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}`
+   * BioLang: `nfcore_info(name) -> Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}`
    */
-  nfcoreInfo(pipeline: unknown): BioJsValue;
+  nfcoreInfo(name: unknown): BioJsValue;
   /**
-   * Lists the non-archived nf-core pipelines sorted by stars (default), name or release (newest first) as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all.
+   * Lists the non-archived nf-core pipelines sorted by stars (default), name or release (newest first) as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all. Kept for compatibility; the documented form is apis.nfcore_list.
    *
-   * BioLang: `nfcore_list(sort_by?, limit?) → List[Record]`
-   * @param sortBy Optional.
-   * @param limit Optional.
+   * BioLang: `nfcore_list(sort_by = "stars", limit = 0) -> List[Record]`
+   * @param sortBy Optional: default "stars".
+   * @param limit Optional: default 0.
    */
   nfcoreList(sortBy?: unknown, limit?: unknown): BioJsValue;
   /**
-   * Reads an nf-core pipeline's nextflow_schema.json and returns a record mapping each parameter group to a list of {name, type, description, default}, or the raw schema if it has no definitions.
+   * Reads an nf-core pipeline's nextflow_schema.json and returns a record mapping each parameter group to a list of {name, type, description, default}, or the raw schema if it has no definitions. Kept for compatibility; the documented form is apis.nfcore_params.
    *
-   * BioLang: `nfcore_params(pipeline) → Record`
+   * BioLang: `nfcore_params(name) -> Record`
    */
-  nfcoreParams(pipeline: unknown): BioJsValue;
+  nfcoreParams(name: unknown): BioJsValue;
   /**
-   * Returns every GitHub release of an nf-core pipeline, newest first, as records {tag, published_at}.
+   * Returns every GitHub release of an nf-core pipeline, newest first, as records {tag, published_at}. Kept for compatibility; the documented form is apis.nfcore_releases.
    *
-   * BioLang: `nfcore_releases(pipeline) → List[Record]`
+   * BioLang: `nfcore_releases(name) -> List[Record]`
    */
-  nfcoreReleases(pipeline: unknown): BioJsValue;
+  nfcoreReleases(name: unknown): BioJsValue;
   /**
-   * Returns nf-core pipelines whose name, description or topics contain the query (case-insensitive), most stars first, as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all.
+   * Returns nf-core pipelines whose name, description or topics contain the query (case-insensitive), most stars first, as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all. Kept for compatibility; the documented form is apis.nfcore_search.
    *
-   * BioLang: `nfcore_search(query, limit?) → List[Record]`
-   * @param limit Optional.
+   * BioLang: `nfcore_search(query, limit = 0) -> List[Record]`
+   * @param limit Optional: default 0.
    */
   nfcoreSearch(query: unknown, limit?: unknown): BioJsValue;
   /**
@@ -5072,28 +5102,28 @@ export interface BioLangBuiltins {
    */
   ora(genes: unknown, sets: unknown, bg: unknown): BioJsValue;
   /**
-   * Returns up to `max` (default 20) Open Targets disease associations for a target (Ensembl gene ID), highest score first, as records {disease_id, disease_name, score, datatypes_score}.
+   * Returns up to `max` (default 20) Open Targets disease associations for a target (Ensembl gene ID), highest score first, as records {disease_id, disease_name, score, datatypes_score}, the last the highest of its per-datatype scores. Kept for compatibility; the documented form is apis.ot_associations.
    *
-   * BioLang: `ot_associations(ensembl_id, max?) → List[Record]`
-   * @param max Optional.
+   * BioLang: `ot_associations(ensembl_id, max = 20) -> List[Record]`
+   * @param max Optional: default 20.
    */
   otAssociations(ensemblId: unknown, max?: unknown): BioJsValue;
   /**
-   * Returns known drugs for an Open Targets target (Ensembl gene ID) as records {id, name, molecule_type, max_phase, max_stage, indication}; max_phase is 0-4 with approval counted as 4.
+   * Returns known drugs for an Open Targets target (Ensembl gene ID) as records {id, name, molecule_type, max_phase, max_stage, indication}; max_phase is 0-4 with approval counted as 4. Kept for compatibility; the documented form is apis.ot_drugs.
    *
-   * BioLang: `ot_drugs(ensembl_id) → List[Record]`
+   * BioLang: `ot_drugs(ensembl_id) -> List[Record]`
    */
   otDrugs(ensemblId: unknown): BioJsValue;
   /**
-   * Returns the Open Targets safety liabilities of a target (Ensembl gene ID) as records {event, effects, sources}.
+   * Returns the Open Targets safety liabilities of a target (Ensembl gene ID) as records {event, effects, sources}. Kept for compatibility; the documented form is apis.ot_safety.
    *
-   * BioLang: `ot_safety(ensembl_id) → List[Record]`
+   * BioLang: `ot_safety(ensembl_id) -> List[Record]`
    */
   otSafety(ensemblId: unknown): BioJsValue;
   /**
-   * Fetches an Open Targets target by Ensembl gene ID (e.g. ENSG00000141510) and returns its approved symbol and name, biotype, chromosome and description.
+   * Fetches an Open Targets target by Ensembl gene ID (e.g. ENSG00000141510) and returns its approved symbol and name, biotype, chromosome and description. Kept for compatibility; the documented form is apis.ot_target.
    *
-   * BioLang: `ot_target(ensembl_id) → Record{id, approved_symbol, approved_name, biotype, chromosome, description}`
+   * BioLang: `ot_target(ensembl_id) -> Record{id, approved_symbol, approved_name, biotype, chromosome, description}`
    */
   otTarget(ensemblId: unknown): BioJsValue;
   /**
@@ -5112,6 +5142,19 @@ export interface BioLangBuiltins {
    * ```
    */
   pAdjust(pValues: unknown, method: unknown): BioJsValue;
+  /**
+   * Installs the newest release of a package (e.g. apis) from the BioLang Registry into ~/.biolang/packages, or the release given (an older one rolls back), checking its signature and every file's SHA-256; returns package_version's record with changed. The next session imports it.
+   *
+   * BioLang: `package_update(name, version?) → Record{name, installed, builtin, used, path, changed}`
+   * @param version Optional.
+   */
+  packageUpdate(name: unknown, version?: unknown): BioJsValue;
+  /**
+   * Returns {name, installed, builtin, used, path}: the version in ~/.biolang/packages, the one built into this BioLang (apis only), and the one an import uses, which is the installed copy unless it is older.
+   *
+   * BioLang: `package_version(name) → Record{name, installed, builtin, used, path}`
+   */
+  packageVersion(name: unknown): BioJsValue;
   /**
    * Returns the string padded on the left with the first character of pad_char up to width characters; a string already that long is returned unchanged.
    *
@@ -5136,10 +5179,10 @@ export interface BioLangBuiltins {
    */
   pairwiseTtest(groups: unknown, options?: unknown): BioJsValue;
   /**
-   * Takes a PMID (Int or digit string) or a search query (top hit used; db defaults to pubmed) and returns the paper's metadata plus quality_indicators, the study-design keywords found in its title and publication types.
+   * Looks up a paper by PMID (Int or digits) or by the top hit of a search in `db` (default pubmed) and returns {pmid, title, journal, pub_date, doi, authors, pub_types, quality_indicators}, the last listing study-design words found in the title and publication types. Kept for compatibility; the documented form is apis.paper_score.
    *
-   * BioLang: `paper_score(query, db?) → Record{pmid, title, journal, pub_date, doi, authors, pub_types, quality_indicators}`
-   * @param db Optional.
+   * BioLang: `paper_score(query, db = "pubmed") -> Record`
+   * @param db Optional: default "pubmed".
    */
   paperScore(query: unknown, db?: unknown): BioJsValue;
   /**
@@ -5357,25 +5400,21 @@ export interface BioLangBuiltins {
    */
   pcrEfficiency(cts: unknown, log10Dilutions: unknown): BioJsValue;
   /**
-   * Returns one record per polymer entity of a PDB entry, {entity_id, description, entity_type, polymer_type, chains, sequence}, where chains lists the author chain IDs that are copies of it.
+   * Returns one record per polymer entity of a PDB entry, {entity_id, description, entity_type, polymer_type, chains, sequence}, where chains lists the author chain IDs that are copies of it. Kept for compatibility; the documented form is apis.pdb_chains.
    *
-   * BioLang: `pdb_chains(pdb_id) → List[Record]`
+   * BioLang: `pdb_chains(pdb_id) -> List[Record]`
    */
   pdbChains(pdbId: unknown): BioJsValue;
   /**
-   * Fetches one polymer entity of a PDB entry by number and returns its description, entity and polymer type, author chain IDs and one-letter sequence.
+   * Fetches one polymer entity of a PDB entry by number and returns its description, entity and polymer type, author chain IDs and one-letter sequence. Kept for compatibility; the documented form is apis.pdb_entity.
    *
-   * BioLang: `pdb_entity(pdb_id, entity_id) → Record{entity_id, description, entity_type, polymer_type, chains, sequence}`
+   * BioLang: `pdb_entity(pdb_id, entity_id) -> Record{entity_id, description, entity_type, polymer_type, chains, sequence}`
    */
   pdbEntity(pdbId: unknown, entityId: unknown): BioJsValue;
   /**
-   * Fetches an RCSB PDB entry (e.g. 4HHB) and returns its title, experimental method, resolution in angstroms (nil if none), release date and source organism.
+   * Fetches an RCSB PDB entry (e.g. 4HHB) and returns its title, experimental method, resolution in angstroms (nil if none), release date and source organism. Kept for compatibility; the documented form is apis.pdb_entry.
    *
-   * BioLang: `pdb_entry(pdb_id) → Record{id, title, method, resolution, release_date, organism}`
-   *
-   * ```biolang
-   * pdb_entry("6LU7")  # → structure info
-   * ```
+   * BioLang: `pdb_entry(pdb_id) -> Record`
    */
   pdbEntry(pdbId: unknown): BioJsValue;
   /**
@@ -5386,15 +5425,15 @@ export interface BioLangBuiltins {
    */
   pdbParse(pdbText: unknown, options?: unknown): BioJsValue;
   /**
-   * Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches.
+   * Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches. Kept for compatibility; the documented form is apis.pdb_search.
    *
-   * BioLang: `pdb_search(query) → List[Str]`
+   * BioLang: `pdb_search(query) -> List[Str]`
    */
   pdbSearch(query: unknown): BioJsValue;
   /**
-   * Returns the sequence of a PDB polymer entity typed by its polymer: Protein, DNA or RNA, or a Str for a DNA/RNA hybrid; errors if the entity has no sequence.
+   * Returns the sequence of a PDB polymer entity typed by its polymer: Protein, DNA or RNA, or a Str for a DNA/RNA hybrid; errors if the entity has no sequence. Kept for compatibility; the documented form is apis.pdb_sequence.
    *
-   * BioLang: `pdb_sequence(pdb_id, entity_id) → Protein|DNA|RNA|Str`
+   * BioLang: `pdb_sequence(pdb_id, entity_id) -> Protein|DNA|RNA|Str`
    */
   pdbSequence(pdbId: unknown, entityId: unknown): BioJsValue;
   /**
@@ -5562,6 +5601,13 @@ export interface BioLangBuiltins {
    * @param options Optional: a record of options, {type, x, y, title, subtitle, caption, width, height, theme}.
    */
   plotSpec(table: unknown, options?: unknown): BioJsValue;
+  /**
+   * Reads the same path from every item of a list, as get does, and returns the list of values, with `default` (nil if not given) where an item lacks it.
+   *
+   * BioLang: `pluck(list, path, default?) → List`
+   * @param defaultArg Optional.
+   */
+  pluck(list: unknown, path: unknown, defaultArg?: unknown): BioJsValue;
   /**
    * pnbinom(k, size, prob): probability of at most k failures before size successes.
    *
@@ -5787,16 +5833,16 @@ export interface BioLangBuiltins {
    */
   pt(t: unknown, df: unknown): BioJsValue;
   /**
-   * Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract.
+   * Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract; a PMID PubMed does not have is an error. Kept for compatibility; the documented form is apis.pubmed_abstract.
    *
-   * BioLang: `pubmed_abstract(pmid) → Str`
+   * BioLang: `pubmed_abstract(pmid) -> Str`
    */
   pubmedAbstract(pmid: unknown): BioJsValue;
   /**
-   * Searches PubMed and returns {count, ids}: the total number of hits and up to `max` (default 10) PMIDs as strings.
+   * Searches PubMed and returns {count, ids}: the total number of hits and up to `max` (default 10) PMIDs as strings. Kept for compatibility; the documented form is apis.pubmed_search.
    *
-   * BioLang: `pubmed_search(query, max?) → Record{count, ids}`
-   * @param max Optional.
+   * BioLang: `pubmed_search(query, max = 10) -> Record{count, ids}`
+   * @param max Optional: default 10.
    */
   pubmedSearch(query: unknown, max?: unknown): BioJsValue;
   /**
@@ -6075,16 +6121,16 @@ export interface BioLangBuiltins {
    */
   rchisq(n: unknown, df: unknown): BioJsValue;
   /**
-   * Returns the lowest-level Reactome pathways a gene (symbol, UniProt accession or Ensembl gene ID) maps to in a species (default Homo sapiens) as records {id, name, species}.
+   * Returns the lowest-level Reactome pathways a gene (symbol, UniProt accession or Ensembl gene ID) maps to in a species (default Homo sapiens) as records {id, name, species}. Kept for compatibility; the documented form is apis.reactome_pathways.
    *
-   * BioLang: `reactome_pathways(gene, species?) → List[Record]`
-   * @param species Optional.
+   * BioLang: `reactome_pathways(gene, species = "Homo sapiens") -> List[Record]`
+   * @param species Optional: default "Homo sapiens".
    */
   reactomePathways(gene: unknown, species?: unknown): BioJsValue;
   /**
-   * Searches Reactome by text and returns records {id, name, schema_class, species}, with the highlight markup stripped from names.
+   * Searches Reactome by text and returns records {id, name, schema_class, species}, with the highlight markup stripped from names. Kept for compatibility; the documented form is apis.reactome_search.
    *
-   * BioLang: `reactome_search(query) → List[Record]`
+   * BioLang: `reactome_search(query) -> List[Record]`
    */
   reactomeSearch(query: unknown): BioJsValue;
   /**
@@ -6565,10 +6611,10 @@ export interface BioLangBuiltins {
    */
   replace(str: unknown, from: unknown, to: unknown): BioJsValue;
   /**
-   * Resolves a gene symbol, NCBI Gene ID, RefSeq, Ensembl or UniProt ID through NCBI, Ensembl or UniProt (chosen from the ID or by database) and returns a record with input, type, symbol, name and database-specific IDs.
+   * Says what a gene or protein identifier stands for: Ensembl IDs are looked up in Ensembl, UniProt accessions in UniProt, symbols, Gene IDs and RefSeq accessions in NCBI Gene; `db` (ncbi, ensembl or uniprot) picks the database. Returns a record that starts {input, type, ...}. Kept for compatibility; the documented form is apis.resolve.
    *
-   * BioLang: `resolve(id, database?) → Record`
-   * @param database Optional.
+   * BioLang: `resolve(id, database = nil) -> Record`
+   * @param database Optional: default nil.
    */
   resolve(id: unknown, database?: unknown): BioJsValue;
   /**
@@ -7973,15 +8019,15 @@ export interface BioLangBuiltins {
    */
   streamTake(stream: unknown, n: unknown): BioJsValue;
   /**
-   * Runs STRING functional enrichment on a list of protein identifiers for an NCBI taxon ID (e.g. 9606) and returns records {category, term, description, gene_count, p_value, fdr}.
+   * Runs STRING functional enrichment on a list of protein identifiers for an NCBI taxon ID (e.g. 9606) and returns records {category, term, description, gene_count, p_value, fdr}. Kept for compatibility; the documented form is apis.string_enrichment.
    *
-   * BioLang: `string_enrichment(identifiers, species) → List[Record]`
+   * BioLang: `string_enrichment(identifiers, species) -> List[Record]`
    */
   stringEnrichment(identifiers: unknown, species: unknown): BioJsValue;
   /**
-   * Returns the STRING interactions among a list of protein identifiers for an NCBI taxon ID (e.g. 9606) as records {protein_a, protein_b, score}, score being the combined score from 0 to 1.
+   * Returns the STRING interactions among a list of protein identifiers for an NCBI taxon ID (e.g. 9606) as records {protein_a, protein_b, score}, score being the combined score from 0 to 1. Kept for compatibility; the documented form is apis.string_network.
    *
-   * BioLang: `string_network(identifiers, species) → List[Record]`
+   * BioLang: `string_network(identifiers, species) -> List[Record]`
    */
   stringNetwork(identifiers: unknown, species: unknown): BioJsValue;
   /**
@@ -8688,21 +8734,21 @@ export interface BioLangBuiltins {
    */
   typeof(value: unknown): BioJsValue;
   /**
-   * Lists the UCSC Genome Browser assemblies as records {name, description, organism}.
+   * Lists the UCSC Genome Browser assemblies as records {name, description, organism}. Kept for compatibility; the documented form is apis.ucsc_genomes.
    *
-   * BioLang: `ucsc_genomes() → List[Record]`
+   * BioLang: `ucsc_genomes() -> List[Record]`
    */
   ucscGenomes(): BioJsValue;
   /**
-   * Returns the DNA of a region (e.g. hg38, chr1, 1000000, 1000100) from the UCSC API as a Str; start is 0-based and end exclusive, the UCSC convention.
+   * Returns the DNA of a region (e.g. hg38, chr1, 1000000, 1000100) from the UCSC API as a Str; start is 0-based and end exclusive, the UCSC convention. Kept for compatibility; the documented form is apis.ucsc_sequence.
    *
-   * BioLang: `ucsc_sequence(genome, chrom, start, end) → Str`
+   * BioLang: `ucsc_sequence(genome, chrom, start, stop) -> Str`
    */
-  ucscSequence(genome: unknown, chrom: unknown, start: unknown, end: unknown): BioJsValue;
+  ucscSequence(genome: unknown, chrom: unknown, start: unknown, stop: unknown): BioJsValue;
   /**
-   * Lists the annotation tracks of a UCSC assembly, sorted by name, as records {name, short_label, long_label, type}.
+   * Lists the annotation tracks of a UCSC assembly, sorted by name, as records {name, short_label, long_label, type}. Kept for compatibility; the documented form is apis.ucsc_tracks.
    *
-   * BioLang: `ucsc_tracks(genome) → List[Record]`
+   * BioLang: `ucsc_tracks(genome) -> List[Record]`
    */
   ucscTracks(genome: unknown): BioJsValue;
   /**
@@ -8726,42 +8772,34 @@ export interface BioLangBuiltins {
    */
   union(set1: unknown, set2: unknown): BioJsValue;
   /**
-   * Fetches a UniProtKB entry by accession (e.g. P04637) and returns its protein name, organism, sequence length, gene names and function text.
+   * Fetches a UniProtKB entry by accession (e.g. P04637) and returns its protein name, organism, sequence length, gene names and function text. Kept for compatibility; the documented form is apis.uniprot_entry.
    *
-   * BioLang: `uniprot_entry(accession) → Record{accession, name, organism, sequence_length, gene_names, function}`
-   *
-   * ```biolang
-   * uniprot_entry("P04637")  # → protein entry
-   * ```
+   * BioLang: `uniprot_entry(accession) -> Record`
    */
   uniprotEntry(accession: unknown): BioJsValue;
   /**
-   * Fetches a UniProtKB entry by accession and returns it as FASTA text.
+   * Fetches a UniProtKB entry by accession and returns it as FASTA text. Kept for compatibility; the documented form is apis.uniprot_fasta.
    *
-   * BioLang: `uniprot_fasta(accession) → Str`
+   * BioLang: `uniprot_fasta(accession) -> Str`
    */
   uniprotFasta(accession: unknown): BioJsValue;
   /**
-   * Returns the sequence features (domains, sites, regions, ...) of a UniProtKB entry as records {type, location, description}, location being a 1-based start..end string.
+   * Returns the sequence features (domains, sites, regions, ...) of a UniProtKB entry as records {type, location, description}, location being a 1-based start..end string. Kept for compatibility; the documented form is apis.uniprot_features.
    *
-   * BioLang: `uniprot_features(accession) → List[Record]`
+   * BioLang: `uniprot_features(accession) -> List[Record]`
    */
   uniprotFeatures(accession: unknown): BioJsValue;
   /**
-   * Returns the GO cross-references of a UniProtKB entry as records {id, term, aspect}.
+   * Returns the GO cross-references of a UniProtKB entry as records {id, term, aspect}. Kept for compatibility; the documented form is apis.uniprot_go.
    *
-   * BioLang: `uniprot_go(accession) → List[Record]`
+   * BioLang: `uniprot_go(accession) -> List[Record]`
    */
   uniprotGo(accession: unknown): BioJsValue;
   /**
-   * Searches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to `limit` (default 10) records {accession, name, organism, sequence_length, gene_names, function}.
+   * Searches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to `limit` (default 10) records {accession, name, organism, sequence_length, gene_names, function}. Kept for compatibility; the documented form is apis.uniprot_search.
    *
-   * BioLang: `uniprot_search(query, limit?) → List[Record]`
-   *
-   * ```biolang
-   * uniprot_search("kinase AND organism_id:9606")  # → results
-   * ```
-   * @param limit Optional.
+   * BioLang: `uniprot_search(query, limit = 10) -> List[Record]`
+   * @param limit Optional: default 10.
    */
   uniprotSearch(query: unknown, limit?: unknown): BioJsValue;
   /**
@@ -8826,6 +8864,12 @@ export interface BioLangBuiltins {
    * @param options Optional: a record of options, {sets, order_by, min_size, text_scale, max_intersections, title, width, height, format}.
    */
   upsetPlot(sets: unknown, options?: unknown): BioJsValue;
+  /**
+   * Percent-encodes text for a URL: letters, digits and - _ . ~ stay, every other byte of its UTF-8 becomes %XX (a space is %20).
+   *
+   * BioLang: `url_encode(text) → Str`
+   */
+  urlEncode(text: unknown): BioJsValue;
   /**
    * Converts a variant allele frequency to cancer cell fraction as vaf x (2(1 - purity) + purity x cn_total) / (purity x multiplicity), clamped to 0-1 (cn_total default 2, multiplicity default 1); returns 0 when purity is 0 or less.
    *
@@ -9266,7 +9310,12 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["anovaTwoWay", "anova_two_way", 3, 4],
   ["antiJoin", "anti_join", 3, 3],
   ["any", "any", 2, 2],
+  ["apiCheck", "api_check", 4, 4],
   ["apiEndpoints", "api_endpoints", 0, 0],
+  ["apiGet", "api_get", 1, 2],
+  ["apiKey", "api_key", 1, 1],
+  ["apiPost", "api_post", 2, 3],
+  ["apiUrl", "api_url", 2, 2],
   ["appendText", "append_text", 2, 2],
   ["applyMissing", "apply_missing", 1, 1],
   ["argmax", "argmax", 1, 1],
@@ -9330,6 +9379,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["biocontainersPopular", "biocontainers_popular", 0, 1],
   ["biocontainersSearch", "biocontainers_search", 1, 2],
   ["biocontainersVersions", "biocontainers_versions", 1, 1],
+  ["biolangVersion", "biolang_version", 0, 0],
   ["biomartQuery", "biomart_query", 3, 3],
   ["blandAltman", "bland_altman", 2, 3],
   ["blast", "blast", 1, 2],
@@ -9653,6 +9703,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["geoSearch", "geo_search", 1, 2],
   ["geoSeries", "geo_series", 1, 1],
   ["geometricMean", "geometric_mean", 1, 1],
+  ["get", "get", 2, 3],
   ["gff", "gff", 1, 2],
   ["glimpse", "glimpse", 1, 1],
   ["glm", "glm", 2, 3],
@@ -9994,6 +10045,8 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["otTarget", "ot_target", 1, 1],
   ["outerJoin", "outer_join", 3, 3],
   ["pAdjust", "p_adjust", 2, 2],
+  ["packageUpdate", "package_update", 1, 2],
+  ["packageVersion", "package_version", 1, 1],
   ["padLeft", "pad_left", 3, 3],
   ["padRight", "pad_right", 3, 3],
   ["pairwiseTtest", "pairwise_ttest", 1, 2],
@@ -10057,6 +10110,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["plot", "plot", 1, 2],
   ["plotGrid", "plot_grid", 1, 2],
   ["plotSpec", "plot_spec", 1, 2],
+  ["pluck", "pluck", 2, 3],
   ["pnbinom", "pnbinom", 3, 3],
   ["pnorm", "pnorm", 1, 3],
   ["pop", "pop", 1, 1],
@@ -10500,6 +10554,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["upper", "upper", 1, 1],
   ["upset", "upset", 1, 2],
   ["upsetPlot", "upset_plot", 1, 2],
+  ["urlEncode", "url_encode", 1, 1],
   ["vafToCcf", "vaf_to_ccf", 2, 4],
   ["validate", "validate", 1, 1],
   ["validateSeq", "validate_seq", 1, 1],

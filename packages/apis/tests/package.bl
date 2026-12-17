@@ -1,0 +1,38 @@
+# The entry file as a whole: it parses, and every client it promises is a
+# function. The other test files import the services one by one, so a
+# mistake in src/mod.bl alone would pass them all.
+import "apis" as db
+
+let EXPECTED = [
+    "biomart_query", "blast_remote", "cbio_clinical", "cbio_expression",
+    "cbio_mutations", "cbio_studies", "cite", "clinvar_gene",
+    "clinvar_lookup", "clinvar_pathogenic", "clinvar_search",
+    "clinvar_variant", "cosmic_gene", "datasets_gene", "ensembl_gene",
+    "ensembl_sequence", "ensembl_symbol", "ensembl_vep", "fetch_sra",
+    "galaxy_categories", "galaxy_popular", "galaxy_search", "galaxy_tool",
+    "geo_platforms", "geo_samples", "geo_search", "geo_series", "gnomad_freq",
+    "gnomad_gene", "gnomad_populations", "gnomad_variant", "go_ancestors",
+    "go_annotations", "go_children", "go_descendants", "go_parents",
+    "go_term", "gtex_eqtls", "gtex_expression", "gtex_tissues",
+    "gtex_top_tissues", "kegg_find", "kegg_get", "kegg_link", "liftover",
+    "ncbi_fetch", "ncbi_gene", "ncbi_pubmed", "ncbi_search", "ncbi_sequence",
+    "ncbi_summary", "nfcore_info", "nfcore_list", "nfcore_params",
+    "nfcore_releases", "nfcore_search", "ot_associations", "ot_drugs",
+    "ot_safety", "ot_target", "paper_score", "pdb_chains", "pdb_entity",
+    "pdb_entry", "pdb_search", "pdb_sequence", "pubmed_abstract",
+    "pubmed_search", "reactome_pathways", "reactome_search", "resolve",
+    "string_enrichment", "string_network", "ucsc_genomes", "ucsc_sequence",
+    "ucsc_tracks", "uniprot_entry", "uniprot_fasta", "uniprot_features",
+    "uniprot_go", "uniprot_search"
+]
+
+fn test_every_client_is_a_function_of_the_package() {
+    let missing = EXPECTED |> filter(|name| !has_key(db, name) || type(db[name]) != "Function")
+    assert missing == [], "not functions of apis: " + str(missing)
+}
+
+# The records beside them are the service modules the entry imports.
+fn test_the_package_defines_no_other_functions() {
+    let extra = keys(db) |> filter(|name| type(db[name]) == "Function" && !contains(EXPECTED, name))
+    assert extra == [], "not listed here: " + str(extra)
+}

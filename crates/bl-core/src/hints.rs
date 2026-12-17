@@ -125,7 +125,14 @@ pub fn suggest(kind: &ErrorKind, message: &str) -> Vec<Hint> {
 
         ErrorKind::ArityError => {
             let mut hints = Vec::new();
-            if let Some(name) = quoted(message).or_else(|| message.split('(').next()) {
+            // "f() is missing an argument for 'x'" is about f, not x.
+            let missing = message
+                .split_once("() is missing an argument")
+                .map(|(name, _)| name);
+            if let Some(name) = missing
+                .or_else(|| quoted(message))
+                .or_else(|| message.split('(').next())
+            {
                 let name = name.trim();
                 if !name.is_empty() {
                     hints.push(Hint::new(
@@ -167,8 +174,11 @@ pub fn suggest(kind: &ErrorKind, message: &str) -> Vec<Hint> {
         ErrorKind::IOError => {
             let mut hints = Vec::new();
             // A web request that failed is an IOError too, and a 404 body
-            // says "not found"; advice about file paths would be noise there.
-            let web_request = lower.contains("http://") || lower.contains("https://");
+            // says "not found"; advice about file paths would be noise there,
+            // as it is for a package the BioLang Registry does not have.
+            let web_request = lower.contains("http://")
+                || lower.contains("https://")
+                || lower.contains("in the registry");
             if !web_request
                 && (lower.contains("cannot open")
                     || lower.contains("not found")
@@ -401,6 +411,18 @@ mod tests {
         let hints = texts(
             ErrorKind::IOError,
             "HTTP 404 from https://rest.uniprot.org/uniprotkb/X.json: {\"messages\":[\"Resource not found\"]}",
+        );
+        assert!(
+            hints.iter().all(|hint| !hint.contains("relative paths")),
+            "{hints:?}"
+        );
+    }
+
+    #[test]
+    fn a_package_the_registry_lacks_gets_no_advice_about_file_paths() {
+        let hints = texts(
+            ErrorKind::IOError,
+            "package 'oriclabs/nothing' was not found in the registry",
         );
         assert!(
             hints.iter().all(|hint| !hint.contains("relative paths")),

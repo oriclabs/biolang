@@ -214,6 +214,15 @@ pub fn call(id: u64, name: &str, arguments: &str) -> String {
     })
 }
 
+/// Registers a package bundle in a session; the result's value is the
+/// package's name.
+pub fn register_package(id: u64, bundle: &str) -> String {
+    let bundle = bundle.to_string();
+    with_session(id, move |interpreter| {
+        bl_embed::register_package(interpreter, &bundle)
+    })
+}
+
 /// A session variable's value.
 pub fn get(id: u64, name: &str) -> String {
     let name = name.to_string();
@@ -396,6 +405,19 @@ pub extern "C" fn bl_session_interrupt(session: u64) -> i32 {
 pub unsafe extern "C" fn bl_eval(session: u64, source: *const c_char) -> *mut c_char {
     respond(|| match text_in(source, "the source") {
         Ok(source) => eval(session, source),
+        Err(message) => failure("ArgumentError", message, String::new()),
+    })
+}
+
+/// Registers a package bundle (JSON) in the session. Returns result JSON, as
+/// `bl_eval` does; the value is the package's name.
+///
+/// # Safety
+/// `bundle` is null or a NUL-terminated string valid for the call.
+#[no_mangle]
+pub unsafe extern "C" fn bl_register_package(session: u64, bundle: *const c_char) -> *mut c_char {
+    respond(|| match text_in(bundle, "the bundle") {
+        Ok(bundle) => register_package(session, bundle),
         Err(message) => failure("ArgumentError", message, String::new()),
     })
 }

@@ -256,6 +256,8 @@ pub fn builtin_registrations() -> Vec<(&'static str, Arity)> {
         // Map/Record operations
         ("merge", Arity::Exact(2)),
         ("has_key", Arity::Exact(2)),
+        ("get", Arity::Range(2, 3)),
+        ("pluck", Arity::Range(2, 3)),
         ("remove_key", Arity::Exact(2)),
         ("to_string", Arity::Exact(1)),
         ("parse_json", Arity::Exact(1)),
@@ -2372,6 +2374,32 @@ pub fn call_builtin(name: &str, mut args: Vec<Value>) -> Result<Value> {
                 None,
             )),
         },
+        "get" => {
+            let path = path_steps(&args[1], "get")?;
+            let fallback = args.get(2).cloned().unwrap_or(Value::Nil);
+            Ok(follow_path(&args[0], &path).cloned().unwrap_or(fallback))
+        }
+        "pluck" => {
+            let path = path_steps(&args[1], "pluck")?;
+            let fallback = args.get(2).cloned().unwrap_or(Value::Nil);
+            let Value::List(items) = &args[0] else {
+                return Err(BioLangError::type_error(
+                    format!("pluck() requires a List, got {}", args[0].type_of()),
+                    None,
+                ));
+            };
+            bl_core::memory::ensure(
+                items.len().saturating_mul(std::mem::size_of::<Value>()),
+                "the plucked list",
+            )?;
+            Ok(Value::List(
+                items
+                    .iter()
+                    .map(|item| follow_path(item, &path).cloned().unwrap_or_else(|| fallback.clone()))
+                    .collect::<Vec<_>>()
+                    .into(),
+            ))
+        }
         "has_key" => match (&args[0], &args[1]) {
             (Value::Map(m), Value::Str(k)) | (Value::Record(m), Value::Str(k)) => {
                 Ok(Value::Bool(m.contains_key(k)))
@@ -6522,9 +6550,6 @@ pub fn enabled_builtin_groups() -> Vec<&'static str> {
     if cfg!(feature = "builtins-docs") {
         groups.push("docs");
     }
-    if cfg!(feature = "builtins-ncbi") {
-        groups.push("ncbi");
-    }
     groups
 }
 
@@ -7051,13 +7076,6 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::seq_properties::is_seq_properties_builtin,
             call: crate::seq_properties::call_seq_properties_builtin,
         },
-        #[cfg(all(not(feature = "apis"), feature = "builtins-ncbi"))]
-        Module {
-            name: "ncbi_wasm",
-            list: crate::ncbi_wasm::ncbi_wasm_builtin_list,
-            claims: crate::ncbi_wasm::is_ncbi_wasm_builtin,
-            call: crate::ncbi_wasm::call_ncbi_wasm_builtin,
-        },
         #[cfg(not(feature = "native"))]
         Module {
             name: "bio_wasm",
@@ -7101,5 +7119,146 @@ mod module_table_tests {
             wrong.len(),
             wrong.join("\n")
         );
+    }
+}
+
+/// One step of a `get` path: a key of a record or map, or a position in a
+/// list.
+enum PathStep {
+    Key(String),
+    Position(usize),
+}
+
+/// The steps of a `get`/`pluck` path: `"a.b.0"` (a step that is a whole
+/// number also reads a list), or a list of keys and positions for keys that
+/// contain a dot.
+fn path_steps(path: &Value, func: &str) -> Result<Vec<PathStep>> {
+    match path {
+        Value::Str(text) => Ok(text
+            .split('.')
+            .map(|part| match part.parse::<usize>() {
+                Ok(n) => PathStep::Position(n),
+                Err(_) => PathStep::Key(part.to_string()),
+            })
+            .collect()),
+        Value::List(parts) => parts
+            .iter()
+            .map(|part| match part {
+                Value::Str(key) => Ok(PathStep::Key(key.clone())),
+                // A whole Float counts too: R and JavaScript pass 0 as 0.0.
+                other if other.as_whole().is_some_and(|n| n >= 0) => Ok(PathStep::Position(
+                    other.as_whole().expect("just checked") as usize,
+                )),
+                other => Err(BioLangError::type_error(
+                    format!(
+                        "{func}(): a path is keys (Str) and positions (whole numbers from 0), got {}",
+                        other.type_of()
+                    ),
+                    None,
+                )),
+            })
+            .collect(),
+        other => Err(BioLangError::type_error(
+                format!(
+                    "{func}() takes the path as \"a.b.0\" or a list such as [\"a\", \"b\", 0], got {}",
+                    other.type_of()
+                ),
+                None,
+            )),
+    }
+}
+
+/// The value at `path` inside `value`, or None when a step is missing, lands
+/// on a value of another kind, or the value found is nil. A position step
+/// also finds a key written as that number (`"0"`), since JSON objects may
+/// use such keys.
+fn follow_path<'a>(value: &'a Value, path: &[PathStep]) -> Option<&'a Value> {
+    let mut here = value;
+    for step in path {
+        here = match (here, step) {
+            (Value::Record(fields) | Value::Map(fields), PathStep::Key(key)) => fields.get(key)?,
+            (Value::Record(fields) | Value::Map(fields), PathStep::Position(n)) => {
+                fields.get(&n.to_string())?
+            }
+            (Value::List(items), PathStep::Position(n)) => items.get(*n)?,
+            _ => return None,
+        };
+    }
+    match here {
+        Value::Nil => None,
+        found => Some(found),
+    }
+}
+
+#[cfg(test)]
+mod get_and_pluck_tests {
+    use super::*;
+
+    fn record(pairs: &[(&str, Value)]) -> Value {
+        let mut fields = RecordMap::default();
+        for (key, value) in pairs {
+            fields.insert(key.to_string(), value.clone());
+        }
+        Value::Record(fields.into())
+    }
+
+    #[test]
+    fn get_follows_keys_and_positions_and_never_fails_on_the_shape() {
+        let data = record(&[
+            (
+                "a",
+                record(&[("b", Value::List(vec![Value::Int(7), Value::Nil].into()))]),
+            ),
+            ("text", Value::Str("x".into())),
+            ("x.y", Value::Int(3)),
+        ]);
+        let get = |path: Value| call_builtin("get", vec![data.clone(), path]).unwrap();
+        let get_or = |path: &str| {
+            call_builtin(
+                "get",
+                vec![data.clone(), Value::Str(path.into()), Value::Int(-1)],
+            )
+            .unwrap()
+        };
+        assert_eq!(get(Value::Str("a.b.0".into())), Value::Int(7));
+        assert_eq!(get_or("a.b.1"), Value::Int(-1), "nil gives the default");
+        assert_eq!(get_or("a.b.5"), Value::Int(-1), "past the end");
+        assert_eq!(get_or("text.z"), Value::Int(-1), "a field of text");
+        assert_eq!(get_or("missing"), Value::Int(-1));
+        assert_eq!(get(Value::Str("missing".into())), Value::Nil);
+        let dotted = Value::List(vec![Value::Str("x.y".into())].into());
+        assert_eq!(get(dotted), Value::Int(3));
+        // R sends positions as Floats.
+        let from_r = Value::List(
+            vec![
+                Value::Str("a".into()),
+                Value::Str("b".into()),
+                Value::Float(0.0),
+            ]
+            .into(),
+        );
+        assert_eq!(get(from_r), Value::Int(7));
+        let half = Value::List(vec![Value::Str("a".into()), Value::Float(0.5)].into());
+        assert!(call_builtin("get", vec![data.clone(), half]).is_err());
+        assert!(call_builtin("get", vec![data.clone(), Value::Float(1.0)]).is_err());
+    }
+
+    #[test]
+    fn pluck_reads_the_path_from_every_item() {
+        let items = Value::List(
+            vec![
+                record(&[("id", Value::Int(1))]),
+                Value::Str("not a record".into()),
+                record(&[("id", Value::Int(3))]),
+            ]
+            .into(),
+        );
+        let out =
+            call_builtin("pluck", vec![items, Value::Str("id".into()), Value::Int(0)]).unwrap();
+        assert_eq!(
+            out,
+            Value::List(vec![Value::Int(1), Value::Int(0), Value::Int(3)].into())
+        );
+        assert!(call_builtin("pluck", vec![Value::Int(1), Value::Str("id".into())]).is_err());
     }
 }

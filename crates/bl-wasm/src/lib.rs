@@ -526,6 +526,26 @@ pub fn register_module(path: &str, source: &str) {
     INTERPRETER.with(|cell| register_module_in(cell, path, source));
 }
 
+/// Registers a package bundle (JSON) with the default interpreter; see
+/// `WasmSession.register_package`.
+///
+/// @deprecated Use `WasmSession.register_package` for isolated state.
+#[wasm_bindgen]
+pub fn register_package(bundle: &str) -> Result<String, JsValue> {
+    INTERPRETER.with(|cell| register_package_in(cell, bundle))
+}
+
+fn register_package_in(
+    cell: &RefCell<Option<Interpreter>>,
+    bundle: &str,
+) -> Result<String, JsValue> {
+    let mut slot = cell.borrow_mut();
+    let interpreter = slot.get_or_insert_with(browser_interpreter);
+    interpreter
+        .register_package(bundle)
+        .map_err(|message| JsValue::from_str(&message))
+}
+
 fn register_module_in(cell: &RefCell<Option<Interpreter>>, path: &str, source: &str) {
     let mut slot = cell.borrow_mut();
     let interpreter = slot.get_or_insert_with(browser_interpreter);
@@ -1005,6 +1025,14 @@ impl WasmSession {
 
     pub fn register_module(&self, path: &str, source: &str) {
         register_module_in(&self.interpreter, path, source);
+    }
+
+    /// Registers a package bundle (JSON): the session imports it by name,
+    /// and its code runs with only the capabilities it declares. Returns the
+    /// package's name; throws when the bundle is not a valid one or is for a
+    /// newer BioLang.
+    pub fn register_package(&self, bundle: &str) -> Result<String, JsValue> {
+        register_package_in(&self.interpreter, bundle)
     }
 
     pub fn list_variables(&self) -> String {

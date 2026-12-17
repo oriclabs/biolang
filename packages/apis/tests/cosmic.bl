@@ -1,0 +1,68 @@
+# Offline checks for cosmic_gene: how COSMIC's answers are read and what is
+# checked before a request. Nothing here goes online.
+import "apis/src/cosmic" as cosmic
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn field_names(record) {
+    let names = []
+    for kv in record { names = names + [kv.key] }
+    names
+}
+
+fn test_a_mutation_with_the_short_field_names() {
+    let m = cosmic.parse_mutation({
+            id: "COSM476",
+            gene: "BRAF",
+            cds: "c.1799T>A",
+            aa: "p.V600E",
+            primary_site: "thyroid",
+            primary_histology: "carcinoma",
+            mutation_type: "Substitution - Missense",
+            count: 48238
+    })
+    assert m == {id: "COSM476", gene: "BRAF", cds: "c.1799T>A", aa: "p.V600E", primary_site: "thyroid", mutation_type: "Substitution - Missense", count: 48238}
+    assert field_names(m) == ["id", "gene", "cds", "aa", "primary_site", "mutation_type", "count"]
+}
+
+fn test_a_mutation_with_the_export_field_names() {
+    let m = cosmic.parse_mutation({
+            COSMIC_ID: "COSM1133",
+            gene_name: "BRAF",
+            CDS_MUT_SYNTAX: "c.1798G>A",
+            AA_MUT_SYNTAX: "p.V600M",
+            MUTATION_DESCRIPTION: "Substitution - Missense",
+            MUTATION_TOTAL: 52
+    })
+    assert m == {id: "COSM1133", gene: "BRAF", cds: "c.1798G>A", aa: "p.V600M", primary_site: "", mutation_type: "Substitution - Missense", count: 52}
+}
+
+fn test_a_count_that_is_not_a_whole_number_falls_back() {
+    assert cosmic.parse_mutation({count: -3, MUTATION_TOTAL: 7}).count == 7
+    assert cosmic.parse_mutation({count: 1.5}).count == 0
+    assert cosmic.parse_mutation({}).count == 0
+    assert cosmic.parse_mutation(7).id == ""
+}
+
+fn test_an_answer_is_a_list_or_one_mutation() {
+    assert len(cosmic.parse_mutations([{id: "a"}, {id: "b"}])) == 2
+    assert cosmic.parse_mutations({id: "a"})[0].id == "a"
+    assert cosmic.parse_mutations([]) == []
+    assert fails_with(|| cosmic.parse_mutations(nil), "parse error in COSMIC mutations: expected array or object")
+    assert fails_with(|| cosmic.parse_mutations("x"), "parse error in COSMIC mutations: expected array or object")
+}
+
+fn test_the_gene_is_checked_first_then_the_key() {
+    assert fails_with(|| cosmic.gene(5), "cosmic_gene() requires Str, got Int")
+    if api_key("COSMIC_API_KEY") == nil {
+        assert fails_with(|| cosmic.gene("BRAF"), "auth error: COSMIC_API_KEY environment variable not set")
+    } else {
+        assert cosmic.auth_headers() == {Authorization: "Basic " + api_key("COSMIC_API_KEY")}
+    }
+}

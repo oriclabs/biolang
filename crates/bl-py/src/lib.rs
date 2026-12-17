@@ -438,7 +438,7 @@ fn warn(py: Python<'_>, message: &str) -> PyResult<()> {
 /// A BioLang session: variables and functions persist from call to call.
 /// Close it, or use it in a `with` block, to end its engine thread; one
 /// that is garbage-collected ends then.
-#[pyclass(frozen, module = "biolang", name = "Session")]
+#[pyclass(frozen, weakref, module = "biolang", name = "Session")]
 struct Session {
     engine: Mutex<Option<Arc<Engine>>>,
 }
@@ -540,6 +540,17 @@ impl Session {
         let function = held.get().value.clone();
         self.run(py, move |interpreter| {
             bl_embed::call_value(interpreter, &function, arguments)
+        })
+    }
+
+    /// Registers a package bundle, a package given whole (JSON text): this
+    /// session then imports it by name, and its code runs with only the
+    /// capabilities it declares. Returns the package's name. Raises
+    /// `BioLangError` (kind "PackageError") for a bundle that is not valid or
+    /// is for a newer BioLang.
+    fn register_package(&self, py: Python<'_>, bundle: String) -> PyResult<PyObject> {
+        self.run(py, move |interpreter| {
+            bl_embed::register_package(interpreter, &bundle)
         })
     }
 

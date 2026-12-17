@@ -694,6 +694,14 @@ impl Checker<'_> {
         if self.is_bound(name) || self.builtins.contains_key(name) || self.in_open_scope() {
             return;
         }
+        // A function of the `apis` package, imported on first use (see
+        // `Interpreter::autoload`).
+        if crate::interpreter::APIS_EXPORTS
+            .binary_search(&name)
+            .is_ok()
+        {
+            return;
+        }
         if ALL_BUILTINS.lines().any(|line| line == name) {
             self.findings.push(Finding {
                 kind: Kind::Name,

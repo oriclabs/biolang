@@ -4,6 +4,7 @@
 // speaks the same spec.
 
 import { BUILTIN_METHODS, type BioLangBuiltins } from './builtins.g';
+import { PACKAGE_METHODS, type BioLangPackages } from './packages.g';
 import { BioOpaqueValue, BioTableValue, type BioJsValue } from './values';
 import { decodeResult, encode, type WireResult } from './wire';
 
@@ -28,6 +29,8 @@ export interface BioLangNative {
   getVariable(session: number, name: string): string;
   /** Defines a session variable from JSON text. */
   setVariable(session: number, name: string, value: string): string;
+  /** Registers a package bundle (JSON text); absent from a module before 1.10. */
+  registerPackage?(session: number, bundle: string): string;
   /** evaluate on a thread of its own. */
   evaluateAsync(session: number, source: string): Promise<string>;
   /** callFunction on a thread of its own. */
@@ -80,7 +83,9 @@ export class BioLangError extends Error {
 /**
  * A BioLang session: variables and functions persist across calls. Every
  * builtin is also a method (src/builtins.g.ts): `bl.gcContent(dna('ATGC'))`
- * is `bl.callValue('gc_content', [dna('ATGC')])`.
+ * is `bl.callValue('gc_content', [dna('ATGC')])`. The functions of the
+ * bundled apis package are methods of `bl.apis` (src/packages.g.ts):
+ * `bl.apis.ncbiGene('TP53')`.
  *
  * evalValue, callValue, run and the builtin methods run on the JavaScript
  * thread and return when the engine does. Their Async forms run on a thread
@@ -182,6 +187,50 @@ export class BioLang {
     return this._value(decodeResult(this._native.getVariable(this._current(), name)));
   }
 
+  /**
+   * Registers a package bundle: a whole package as JSON (text or an object)
+   * with its name, version, the BioLang it needs, the capabilities it
+   * declares and its modules' sources. use(name) and `import` then find it,
+   * and its code runs with only the capabilities it declares. Registering
+   * the same name again replaces it. Gives the package's name; throws a
+   * BioLangError of kind "PackageError" for a bundle that is not valid or
+   * needs a newer BioLang.
+   */
+  registerPackage(bundle: string | PackageBundle): string {
+    const text = typeof bundle === 'string' ? bundle : JSON.stringify(bundle);
+    if (!this._native.registerPackage) {
+      throw new BioLangError('PackageError', 'this BioLang native module is older than package bundles (1.10)', '');
+    }
+    const name = this._value(decodeResult(this._native.registerPackage(this._current(), text))) as string;
+    // Registered again, the code is new: import it afresh.
+    importedPackages.get(this)?.delete(name);
+    return name;
+  }
+
+  /**
+   * A BioLang package, its functions as methods: `bl.use('pgx').star(calls)`.
+   * A registered bundle, or `apis`. It is imported the first time one of its
+   * functions is called; functions() lists them.
+   */
+  use(name: string): BioLangPackage {
+    if (typeof name !== 'string' || !/^[a-z][a-z0-9_-]{0,63}$/.test(name)) {
+      throw new TypeError(`'${name}' is not a package name: lowercase letters, digits, '_' and '-', starting with a letter`);
+    }
+    return new Proxy(Object.freeze({ name }), {
+      get: (_target, property) => {
+        if (property === 'name') return name;
+        if (property === 'functions') {
+          return (): string[] => {
+            const alias = importPackage(this, name);
+            return this.evalValue(`${alias} |> keys() |> filter(|k| type(${alias}[k]) == "Function")`) as string[];
+          };
+        }
+        if (typeof property !== 'string' || property === 'then') return undefined;
+        return (...args: unknown[]): BioJsValue => this.callValue(`${importPackage(this, name)}.${property}`, args);
+      },
+    }) as unknown as BioLangPackage;
+  }
+
   /** Defines a session variable. */
   setValue(name: string, value: unknown): void {
     const encoded = encode(value);
@@ -233,7 +282,7 @@ export class BioLang {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unsafe-declaration-merging
-export interface BioLang extends BioLangBuiltins {}
+export interface BioLang extends BioLangBuiltins, BioLangPackages {}
 
 // console.log, found at run time (the package compiles without DOM or Node types).
 function printToConsole(text: string): void {
@@ -256,6 +305,84 @@ for (const [method, builtin, required, most] of BUILTIN_METHODS) {
       let count = most < 0 ? args.length : Math.min(args.length, most);
       while (count > required && args[count - 1] === undefined) count--;
       return this.callValue(builtin, args.slice(0, count));
+    },
+  });
+}
+
+// The bundled packages' methods, on a property of the prototype per package
+// (bl.apis). The first call in a session imports the package under a private
+// name, __bl_apis, which keeps the session's own variables apart; then each
+// method calls '__bl_apis.ncbi_gene' by name, as the builtin methods do.
+const importedPackages = new WeakMap<BioLang, Set<string>>();
+const packageObjects = new WeakMap<BioLang, Map<string, object>>();
+
+/** The private name a package is imported under: `_` doubled and `-` written
+ * `_h`, so no two package names share one (`a-b` and `a_b` did). */
+export function packageAlias(pkg: string): string {
+  return `__bl_${pkg.replace(/_/g, '__').replace(/-/g, '_h')}`;
+}
+
+/** The session, once it has imported the package; its private name. */
+function importPackage(bl: BioLang, pkg: string): string {
+  const alias = packageAlias(pkg);
+  let imported = importedPackages.get(bl);
+  if (!imported) importedPackages.set(bl, (imported = new Set()));
+  if (!imported.has(pkg)) {
+    bl.evalValue(`import "${pkg}" as ${alias}`);
+    imported.add(pkg);
+  }
+  return alias;
+}
+
+function callPackage(bl: BioLang, pkg: string, name: string, args: unknown[], required: number, most: number): BioJsValue {
+  const alias = importPackage(bl, pkg);
+  let count = most < 0 ? args.length : Math.min(args.length, most);
+  while (count > required && args[count - 1] === undefined) count--;
+  return bl.callValue(`${alias}.${name}`, args.slice(0, count));
+}
+
+/** A whole package, as registerPackage takes it. */
+export interface PackageBundle {
+  schema: 1;
+  name: string;
+  version: string;
+  /** The BioLang it needs, such as ">=1.10.0". */
+  biolang?: string;
+  /** What its code may do; absent means not limited. */
+  capabilities?: string[];
+  /** Import key ("pgx", "pgx/src/alleles") to source. */
+  modules: Record<string, string>;
+  /** Left to the host: what the registry says about it. */
+  registry?: unknown;
+}
+
+/** A package from use(name): each of its functions is a method. */
+export type BioLangPackage = {
+  readonly name: string;
+  /** The package's function names. */
+  functions(): string[];
+} & { [fn: string]: (...args: unknown[]) => BioJsValue };
+
+for (const [property, pkg, functions] of PACKAGE_METHODS) {
+  Object.defineProperty(BioLang.prototype, property, {
+    configurable: true,
+    enumerable: false,
+    get(this: BioLang): object {
+      let objects = packageObjects.get(this);
+      if (!objects) packageObjects.set(this, (objects = new Map()));
+      let methods = objects.get(pkg);
+      if (!methods) {
+        const created: Record<string, (...args: unknown[]) => BioJsValue> = {};
+        for (const [method, name, required, most] of functions) {
+          created[method] = (...args: unknown[]) => callPackage(this, pkg, name, args, required, most);
+        }
+        // Installing runs as the session's own call, not inside the package.
+        created.update = (version?: unknown) =>
+          this.callValue('package_update', version === undefined ? [pkg] : [pkg, version]);
+        created.version = () => this.callValue('package_version', [pkg]);
+        objects.set(pkg, (methods = Object.freeze(created)));
+      }
+      return methods;
     },
   });
 }

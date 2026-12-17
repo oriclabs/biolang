@@ -1,0 +1,116 @@
+# paper_score: a paper's PubMed summary with the study-design words found in
+# its title and publication types, as a quick hint at the kind of evidence.
+#
+# A PMID (Int, or text of digits) is looked up directly; other text is
+# searched and the top hit is used. Requests go through NCBI E-utilities
+# (BIOLANG_NCBI_URL or the `ncbi` key in ~/.biolang/apis.yaml).
+
+import "apis/src/ncbi" as ncbi
+
+# A field of a record, or nil when the value is not a record or lacks it.
+fn at(value, key) { get(value, [key]) }
+
+fn text_or_empty(value) {
+    if type(value) == "Str" { value } else { "" }
+}
+
+fn quality_keywords() {
+    [
+        "meta-analysis",
+        "systematic review",
+        "randomized",
+        "randomised",
+        "cohort",
+        "case-control",
+        "double-blind",
+        "placebo-controlled",
+        "prospective",
+        "retrospective",
+        "cross-sectional",
+        "longitudinal",
+        "multicenter",
+        "multicentre",
+        "genome-wide",
+        "gwas",
+        "clinical trial",
+        "sample size",
+        "n ="
+    ]
+}
+
+# The study-design keywords found in the title and publication types.
+fn indicators(title, pub_types) {
+    let combined = lower(title) + " " + (pub_types |> map(|t| lower(t)) |> join(" "))
+    quality_keywords() |> filter(|kw| contains(combined, kw))
+}
+
+# A paper's DOI, bare. PubMed lists it under `articleids`; `elocationid`
+# holds it only for some papers, prefixed with "doi: ".
+fn doi_of(doc) {
+    let ids = at(doc, "articleids")
+    if type(ids) == "List" {
+        for id in ids {
+            if at(id, "idtype") == "doi" {
+                let value = at(id, "value")
+                if type(value) == "Str" { return trim(value) }
+                break
+            }
+        }
+    }
+    let located = at(doc, "elocationid")
+    if type(located) == "Str" && starts_with(located, "doi:") { return trim(slice(located, 4, len(located))) }
+    ""
+}
+
+fn names(doc) {
+    let authors = at(doc, "authors")
+    if type(authors) != "List" { return [] }
+    let found = []
+    for a in authors {
+        let name = at(a, "name")
+        if type(name) == "Str" { found = found + [name] }
+    }
+    found
+}
+
+fn strings(value) {
+    if type(value) == "List" { value |> filter(|v| type(v) == "Str") } else { [] }
+}
+
+fn is_digits(text) { regex_match(text, "^[0-9]+$") }
+
+fn pmid_for(query, db) {
+    let t = type(query)
+    if t == "Int" { return str(query) }
+    if t != "Str" {
+        error(f"paper_score() requires Int (PMID) or Str (query), got {t}")
+    }
+    if is_digits(query) { return query }
+    let ids = ncbi.esearch(db, query, 1)
+    if len(ids) == 0 { error(f"paper_score(): no results found for \"{query}\"") }
+    ids[0]
+}
+
+fn score_record(pmid, doc) {
+    let title = text_or_empty(at(doc, "title"))
+    let pub_types = strings(at(doc, "pubtype"))
+    {
+        pmid: pmid,
+        title: title,
+        journal: text_or_empty(at(doc, "source")),
+        pub_date: text_or_empty(at(doc, "pubdate")),
+        doi: doi_of(doc),
+        authors: names(doc),
+        pub_types: pub_types,
+        quality_indicators: indicators(title, pub_types)
+    }
+}
+
+# The database is used for the search and for the summary.
+fn paper_score(query, db = "pubmed") {
+    if type(db) != "Str" { error(f"paper_score() requires Str, got {type(db)}") }
+    let pmid = pmid_for(query, db)
+    let docs = ncbi.esummary(db, pmid)
+    if len(docs) == 0 { error(f"paper_score(): no summary found for PMID {pmid}") }
+    score_record(pmid, docs[0])
+}

@@ -9,7 +9,79 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed: the database clients are a package
+
+- The clients for public databases (NCBI, Ensembl, UniProt, GO, KEGG,
+  Reactome, STRING, PDB and the others) move out of the engine into the
+  `apis` package, written in BioLang and bundled with every release.
+  Nothing changes for a script: the package is imported the first time one
+  of its functions is called, so `ncbi_gene("TP53")` works without an
+  import and gives what it gave in 1.9. Each client was checked against
+  1.9.1's live answers before its builtin was removed. `import "apis"`
+  still works, and `import "apis" as db` keeps the names apart.
+- In the SDKs the typed methods keep their names (`bl.ncbi_gene("TP53")`,
+  `session.NcbiGene("TP53")`), and the package's methods are also grouped
+  under it: `bl.apis.ncbi_gene("TP53")` in Python,
+  `session.Apis.NcbiGene("TP53")` in .NET. In C, call `"ncbi_gene"` by name
+  as before.
+- When a service changes, a new version of the package fixes it without a
+  new BioLang: `bl install apis` fetches it from the BioLang Registry,
+  checks every file against its SHA-256, and puts it where the CLI and
+  every SDK find it first. An installed copy older than the one a newer
+  BioLang carries is passed over, with a note.
+- From a script or an SDK the same install is `package_update("apis")`, or
+  `bl.apis.update()` in Python, `session.Apis.Update()` in .NET and
+  `bl$apis$update()` in R; the next session uses the new copy. Given a
+  version (`bl.apis.update("1.10.1")`) it installs that release, an older one
+  too, which is how an update with a fault is rolled back. A release older
+  than the one built in is refused with an error, since imports would never
+  use it. `package_version("apis")` (`bl.apis.version()`) gives the version
+  installed, the one built in, and the one an import uses. Both take only a
+  package name (`apis` or `oriclabs/apis`), and `package_update` keeps to the
+  host's policy: its allowed hosts and the folder files may be written in.
+- The private name each SDK imports a package under no longer merges names:
+  `a-b` and `a_b` used to share one. The rule is the same in every SDK and is
+  checked by a shared case.
+- New builtins for writing clients, with the pacing, retries, disk cache
+  and cached-answer fallback the clients always had: `api_get`, `api_post`,
+  `api_url`, `api_key` and `api_check`, and `url_encode` and
+  `biolang_version`.
+- The daily live check of the clients runs against the package, and
+  reports a client only when it fails on two days in a row.
+
 ### Added
+
+- `get(value, "a.b.0", default)` reads a path through records, maps and lists
+  and gives the default when a step is missing or holds another kind of
+  value; `pluck(list, path, default)` reads it from every item. For JSON and
+  web answers whose fields may be absent, without a helper per field.
+- `bl install <name>` installs a package from the BioLang Registry, every
+  file checked against its SHA-256 before the installed copy is replaced.
+  The registry signs each package's manifest (Ed25519), and BioLang checks
+  the signature with a key built into it, so a changed index, mirror or
+  manifest cannot install code: an unsigned or altered package is refused.
+  An older version does not replace a newer one unless asked for by version
+  (`bl install apis@1.10.0`).
+- A package's `biolang.toml` can say which BioLang it is for
+  (`biolang = ">=1.10.0"`) and what its code may do
+  (`capabilities = ["net-read", "env"]`). Its code then runs with only what
+  both the script and the package allow, wherever it is called from; a
+  package that declares `[]` reads no files, makes no requests and sees no
+  API keys. It still imports its own modules and reads the files it ships.
+  The `apis` package declares `net-read`, `net-write` and `env`.
+- Every SDK uses any BioLang package by name, as it already used `apis`:
+  `bl.use("pgx").star_alleles(calls)` in Python, `bl_use("pgx")$star_alleles`
+  in R, `session.use("pgx")` in JavaScript, React Native and Dart, and
+  `Use("pgx")` in Go and .NET. The package is imported on first use under a
+  private name, and lists its functions (`dir()`, `functions()`).
+- Hosts without a packages folder (the browser, phones, apps that ship their
+  packages) register a package whole: `registerPackage(bundle)`
+  (`register_package`, `bl_register_package`, `RegisterPackage`) takes JSON
+  with the package's name, version, the BioLang it needs, its capabilities
+  and its modules' sources. `import` and `use` then find it, and its code
+  runs within the capabilities it declares. Registering again replaces it.
+  The C interface has `bl_register_package`; an SDK given an older library
+  says so instead of failing to load.
 
 - `nb_fit(counts, design, {gene_dispersions: ...})` starts from given gene-wise
   estimates, such as DESeq2's, and still fits the curve and shrinks towards it.
@@ -193,6 +265,8 @@ them:
   OpenGL backend, and a process that has loaded it takes about 60 ms longer to
   exit. The DLL is now delay-loaded and the GPU code uses DirectX 12 or Vulkan on
   Windows; `WGPU_BACKEND=gl` still selects OpenGL.
+- `xs = xs + [item]` in a loop copied the whole list each time: 20,000 items
+  took 3.5 s, now as fast as `push`. A copy taken earlier is unaffected.
 - The shrunken changes of `nb_shrink` no longer depend on the last bit of the arithmetic: near the peak the search went on or stopped as rounding fell, so the packages for other languages could differ from BioLang in the seventh digit. It now goes on to where the slope is zero.
 - A heatmap's colour key over a narrow range wrote the same label twice ("1.00, 1.00, 0.99"); it now has as many decimals as keep them apart.
 

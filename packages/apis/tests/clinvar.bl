@@ -1,0 +1,150 @@
+# Offline checks for the ClinVar functions: how esearch and esummary answers
+# are read, the search terms sent, and how arguments are checked. Nothing
+# here goes online.
+import "apis/src/clinvar" as clinvar
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn field_names(record) {
+    let names = []
+    for kv in record { names = names + [kv.key] }
+    names
+}
+
+# Trimmed copies of what esummary.fcgi?db=clinvar&retmode=json returns.
+fn hbb() {
+    {
+        uid: "15333",
+        obj_type: "single nucleotide variant",
+        title: "NM_000518.5(HBB):c.20A>T (p.Glu7Val)",
+        variation_set: [{variation_name: "NM_000518.5(HBB):c.20A>T (p.Glu7Val)"}],
+        supporting_submissions: {scv: ["SCV000281507"], rcv: ["RCV000016573", "RCV000016574"]},
+        germline_classification: {
+            description: "Pathogenic",
+            review_status: "criteria provided, multiple submitters, no conflicts",
+            trait_set: [{trait_name: "Hereditary persistence of fetal hemoglobin"}, {trait_name: "METHEMOGLOBINEMIA, BETA TYPE"}]
+        },
+        clinical_impact_classification: {description: "", review_status: "", trait_set: []},
+        oncogenicity_classification: {description: "", review_status: "", trait_set: []},
+        gene_sort: "HBB",
+        genes: [{symbol: "HBB", geneid: "3043"}]
+    }
+}
+
+fn answer(entries) { {result: merge({uids: keys(entries)}, entries)} }
+
+fn test_a_summary_becomes_a_record_in_the_built_in_order() {
+    let v = clinvar.parse_summaries(answer({"15333": hbb()}), ["15333"])[0]
+    assert field_names(v) == ["uid", "variation_name", "gene", "clinical_significance", "review_status", "conditions", "accessions"]
+    assert v.uid == "15333"
+    assert v.variation_name == "NM_000518.5(HBB):c.20A>T (p.Glu7Val)"
+    assert v.gene == "HBB"
+    assert v.clinical_significance == "Pathogenic"
+    assert v.review_status == "criteria provided, multiple submitters, no conflicts"
+    assert v.conditions == ["Hereditary persistence of fetal hemoglobin", "METHEMOGLOBINEMIA, BETA TYPE"]
+    assert v.accessions == ["RCV000016573", "RCV000016574"]
+}
+
+fn test_the_classification_is_the_block_that_has_a_description() {
+    let somatic = merge(hbb(), {
+            germline_classification: {description: "", review_status: "", trait_set: []},
+            oncogenicity_classification: {description: "Oncogenic", review_status: "criteria provided, single submitter", trait_set: [{trait_name: "Neoplasm"}]}
+    })
+    let v = clinvar.parse_summaries(answer({"1": somatic}), ["1"])[0]
+    assert v.clinical_significance == "Oncogenic"
+    assert v.review_status == "criteria provided, single submitter"
+    assert v.conditions == ["Neoplasm"]
+}
+
+fn test_the_older_shape_is_still_read() {
+    let old = {
+        gene_sort: "BRCA1",
+        clinical_significance: {description: "Pathogenic", review_status: "reviewed by expert panel"},
+        trait_set: [{trait_name: "Hereditary breast ovarian cancer"}],
+        variation_set: [{variation_name: "BRCA1 c.5266dupC"}],
+        supporting_submissions: {rcv: ["RCV000012345"]}
+    }
+    let v = clinvar.parse_summaries(answer({"12375": old}), ["12375"])[0]
+    assert v.clinical_significance == "Pathogenic"
+    assert v.conditions == ["Hereditary breast ovarian cancer"]
+    assert v.accessions == ["RCV000012345"]
+}
+
+fn test_a_condition_named_by_several_submissions_is_listed_once() {
+    let block = {description: "Pathogenic", review_status: "x", trait_set: [{trait_name: "A"}, {trait_name: "B"}, {trait_name: "A"}]}
+    assert clinvar.conditions_of({}, block) == ["A", "B"]
+}
+
+fn test_missing_fields_read_as_empty() {
+    let v = clinvar.parse_summaries(answer({"9": {title: "only a title", gene_sort: "", genes: [{symbol: "TP53"}]}}), ["9"])[0]
+    assert v.variation_name == "only a title"
+    assert v.gene == "TP53"
+    assert v.clinical_significance == ""
+    assert v.review_status == ""
+    assert v.conditions == []
+    assert v.accessions == []
+    assert clinvar.variant_record("x", nil).variation_name == ""
+}
+
+fn test_only_the_ids_asked_for_are_read_in_the_order_asked() {
+    let both = answer({"1": {gene_sort: "A"}, "2": {gene_sort: "B"}})
+    assert clinvar.parse_summaries(both, ["2", "1", "3"]) |> map(|v| v.gene) == ["B", "A"]
+    assert clinvar.parse_summaries({result: {uids: []}}, ["99999"]) == []
+}
+
+fn test_an_answer_without_a_result_is_an_error() {
+    assert fails_with(|| clinvar.parse_summaries({esummaryresult: ["Invalid uid"]}, ["1"]), "parse error in ClinVar esummary: missing 'result' key")
+}
+
+fn test_the_pathogenic_search_uses_the_classification_property() {
+    assert clinvar.pathogenic_term("BRCA1") == "BRCA1[gene] AND (clinsig_pathogenic[prop] OR clinsig_likely_pathogenic[prop])"
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| clinvar.search(5), "clinvar_search() requires Str, got Int")
+    assert fails_with(|| clinvar.search("x", -1), "clinvar_search(): expected a whole number from 0 to 4294967295, got -1")
+    assert fails_with(|| clinvar.variant(15333), "clinvar_variant() requires Str, got Int")
+    assert fails_with(|| clinvar.gene(nil), "clinvar_gene() requires Str, got Nil")
+    assert fails_with(|| clinvar.pathogenic("BRCA1", "3"), "clinvar_pathogenic() requires Int, got Str")
+    assert fails_with(|| clinvar.lookup(5), "clinvar_lookup() requires Str, got Int")
+}
+
+# ── clinvar_lookup ──────────────────────────────────────────────────────────
+
+fn test_lookup_reads_the_older_record_shape() {
+    let data = {
+        title: "NM_000518.5(HBB):c.20A>T (p.Glu7Val)",
+        obj_type: "single nucleotide variant",
+        clinical_significance: {description: "Pathogenic", review_status: "reviewed by expert panel"},
+        genes: [{symbol: "HBB"}],
+        trait_set: [{trait_name: "Sickle cell anemia"}]
+    }
+    let r = clinvar.lookup_record("15333", data)
+    assert field_names(r) == ["id", "title", "clinical_significance", "review_status", "gene", "conditions", "variation_type"]
+    assert r.clinical_significance == "Pathogenic"
+    assert r.review_status == "reviewed by expert panel"
+    assert r.gene == "HBB"
+    assert r.conditions == ["Sickle cell anemia"]
+    assert r.variation_type == "single nucleotide variant"
+}
+
+fn test_lookup_gives_a_list_for_several_genes_and_nil_for_what_is_missing() {
+    let r = clinvar.lookup_record("1", {genes: [{symbol: "A"}, {symbol: "B"}], trait_set: []})
+    assert r.gene == ["A", "B"]
+    assert r.conditions == nil
+    assert r.title == nil
+    assert r.clinical_significance == nil
+    assert clinvar.lookup_record("1", {genes: [], gene_sort: "C"}).gene == "C"
+}
+
+fn test_lookup_without_a_hit_is_a_record_with_an_error() {
+    let r = clinvar.lookup_not_found("zzz")
+    assert field_names(r) == ["id", "error", "title", "clinical_significance", "review_status", "gene", "conditions", "variation_type"]
+    assert r.error == "no ClinVar results found"
+}

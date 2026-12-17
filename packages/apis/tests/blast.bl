@@ -1,0 +1,49 @@
+# Offline checks for blast_remote: the program it picks, how it reads the
+# request ID, and the record it gives when submission fails. Nothing here
+# goes online.
+import "apis/src/blast" as blast
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn field_names(record) {
+    let names = []
+    for kv in record { names = names + [kv.key] }
+    names
+}
+
+fn test_nucleotides_go_to_blastn_and_anything_else_to_blastp() {
+    assert blast.program_for("ACGTN") == "blastn"
+    assert blast.program_for("acgu") == "blastn"
+    assert blast.program_for("") == "blastn"
+    assert blast.program_for("MKVL") == "blastp"
+}
+
+fn test_text_is_put_in_capitals_and_sequences_kept_as_they_are() {
+    assert blast.sequence_text("acgt") == "ACGT"
+    assert blast.sequence_text(dna("acgt")) == "ACGT"
+    assert blast.sequence_text(protein("MKV")) == "MKV"
+    assert fails_with(|| blast.sequence_text(5), "blast_remote() requires a sequence type or Str, got Int")
+}
+
+fn test_the_rid_is_read_from_the_qblastinfo_block() {
+    let page = "<html>\n<!--QBlastInfoBegin\n    RID = 4V7XG2JB016\n    RTOE = 18\nQBlastInfoEnd\n-->\n</html>"
+    assert blast.rid_from(page) == "4V7XG2JB016"
+}
+
+fn test_a_page_without_a_rid_gives_none() {
+    assert blast.rid_from("<html>busy</html>") == ""
+    assert blast.rid_from("") == ""
+}
+
+fn test_a_failed_submission_says_why_in_the_record() {
+    let r = blast.failed({program: "blastn", database: "nt", query_length: 4}, "could not parse RID from BLAST response")
+    assert field_names(r) == ["program", "database", "query_length", "rid", "submitted", "error", "status_url", "results_url"]
+    assert r.submitted == false
+    assert r.rid == nil
+}

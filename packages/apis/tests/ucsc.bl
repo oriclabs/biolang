@@ -1,0 +1,45 @@
+# Offline checks: how the UCSC functions read answers and check their
+# arguments. The live answers are compared with BioLang 1.9 by the daily
+# api-health check.
+import "apis/src/ucsc" as ucsc
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn test_entries_are_sorted_by_name() {
+    let found = {mm10: {description: "Mouse", organism: "Mouse"}, hg38: {description: "Human", organism: "Human"}, Ce11: "odd"}
+    let list = ucsc.named_entries(found, |name, info| {name: name, organism: ucsc.str_at(info, "organism")})
+    assert list == [{name: "Ce11", organism: ""}, {name: "hg38", organism: "Human"}, {name: "mm10", organism: "Mouse"}]
+    assert ucsc.named_entries(nil, |name, info| name) == []
+}
+
+fn test_only_a_record_of_entries_is_read() {
+    assert ucsc.record_at({ucscGenomes: [1, 2]}, "ucscGenomes") == nil
+    assert ucsc.record_at({}, "hg38") == nil
+    assert ucsc.record_at({hg38: {a: 1}}, "hg38") == {a: 1}
+}
+
+fn test_coordinates_go_as_unsigned_numbers() {
+    assert ucsc.u64_text(0) == "0"
+    assert ucsc.u64_text(7661779) == "7661779"
+    assert ucsc.u64_text(-1) == "18446744073709551615"
+    assert ucsc.u64_text(-10000000001) == "18446744063709551615"
+    assert ucsc.u64_text(-9223372036854775807 - 1) == "9223372036854775808"
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| ucsc.tracks(38), "ucsc_tracks() requires Str, got Int")
+    assert fails_with(|| ucsc.sequence(1, "chr1", 1, 2), "ucsc_sequence() requires Str, got Int")
+    assert fails_with(|| ucsc.sequence("hg38", nil, 1, 2), "ucsc_sequence() requires Str, got Nil")
+    assert fails_with(|| ucsc.sequence("hg38", "chr1", 1.0, 2), "ucsc_sequence() requires Int, got Float; if it came from `/`")
+    assert fails_with(|| ucsc.sequence("hg38", "chr1", 1, "2"), "ucsc_sequence() requires Int, got Str")
+}
+
+fn test_an_answer_without_dna_names_what_is_missing() {
+    assert fails_with(|| api_check({error: "bad chrom"}, "UCSC", "a sequence", ["dna"]), "UCSC returned no a sequence: bad chrom")
+}

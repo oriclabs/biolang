@@ -39,6 +39,8 @@ typedef struct {
 	bl_interface_fn interface_version;
 	// Optional: a library from before handles has none, and sends none out.
 	bl_release_fn release;
+	// Optional: a library from before 1.10 has no bl_register_package.
+	bl_one_fn register_package;
 } bl_api;
 
 static void *bl_symbol(void *handle, const char *name) {
@@ -74,6 +76,7 @@ static int bl_load(const char *path, bl_api *api) {
 	api->version = (bl_version_fn)bl_symbol(api->handle, "bl_version");
 	api->interface_version = (bl_interface_fn)bl_symbol(api->handle, "bl_interface_version");
 	api->release = (bl_release_fn)bl_symbol(api->handle, "bl_handle_release");
+	api->register_package = (bl_one_fn)bl_symbol(api->handle, "bl_register_package");
 	if (!api->open || !api->close || !api->interrupt || !api->eval || !api->get ||
 	    !api->call || !api->set || !api->free_string || !api->version ||
 	    !api->interface_version) {
@@ -104,6 +107,10 @@ static uint32_t bl_c_interface_version(bl_api *a) { return a->interface_version(
 // bl_handle_release.
 static int32_t bl_c_release(bl_api *a, uint64_t s, uint64_t h) {
 	return a->release ? a->release(s, h) : -1;
+}
+// NULL when the library has no bl_register_package.
+static char *bl_c_register_package(bl_api *a, uint64_t s, const char *x) {
+	return a->register_package ? a->register_package(s, x) : NULL;
 }
 */
 import "C"
@@ -160,6 +167,15 @@ func (n *native) eval(id uint64, source string) (string, error) {
 	text := C.CString(source)
 	defer C.free(unsafe.Pointer(text))
 	return n.take(C.bl_c_eval(n.api, C.uint64_t(id), text))
+}
+
+// registerPackage is false when the library is older than bl_register_package.
+func (n *native) canRegisterPackage() bool { return n.api.register_package != nil }
+
+func (n *native) registerPackage(id uint64, bundle string) (string, error) {
+	text := C.CString(bundle)
+	defer C.free(unsafe.Pointer(text))
+	return n.take(C.bl_c_register_package(n.api, C.uint64_t(id), text))
 }
 
 func (n *native) get(id uint64, name string) (string, error) {

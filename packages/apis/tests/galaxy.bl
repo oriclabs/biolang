@@ -1,0 +1,85 @@
+# Offline checks for the Galaxy ToolShed functions: the addresses they ask
+# for, how repositories are read and how arguments are checked. Nothing here
+# goes online.
+import "apis/src/galaxy" as galaxy
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn field_names(record) {
+    let names = []
+    for kv in record { names = names + [kv.key] }
+    names
+}
+
+fn test_a_search_asks_for_as_many_results_as_the_limit() {
+    let base = galaxy.base()
+    assert galaxy.search_url("bwa", 30) == base + "/api/repositories?q=bwa&page_size=30"
+    assert ends_with(galaxy.search_url("bwa", 0), "page_size=1")
+    assert ends_with(galaxy.search_url("bwa", 5000), "page_size=1000")
+}
+
+fn test_a_search_cannot_add_its_own_parameters() {
+    assert galaxy.search_url("bwa mem&page_size=1#top", 5) == galaxy.base() + "/api/repositories?q=bwa%20mem%26page_size%3D1%23top&page_size=5"
+    assert galaxy.tool_url("o o", "n/n") == galaxy.base() + "/api/repositories?owner=o%20o&name=n%2Fn"
+}
+
+fn test_loose_text_fields() {
+    let r = galaxy.parse_repo({name: "bwa", approved: false, update_time: nil, description: 12}, "u")
+    assert r.approved == "false"
+    assert r.last_updated == ""
+    assert r.description == "12"
+    assert r.times_downloaded == 0
+}
+
+fn test_a_search_hit_names_the_owner_differently() {
+    let json = {hits: [{score: 1, repository: {name: "bwa", repo_owner_username: "devteam", full_last_updated: "2026"}}, {name: "bare"}]}
+    let repos = galaxy.parse_repos(json, "u")
+    assert repos[0].owner == "devteam"
+    assert repos[0].last_updated == "2026"
+    assert repos[1].name == "bare"
+    assert galaxy.parse_repos({hits: {a: 1}}, "u") == []
+    assert galaxy.parse_repos({hits: nil}, "u") == []
+}
+
+# Repositories are read as strictly as BioLang 1.9 read them.
+fn test_a_repository_of_the_wrong_type_fails_with_serdes_words() {
+    let fails = |json, text| fails_with(|| galaxy.parse_repos(json, "U"), "parse error in U: " + text)
+    assert fails([{owner: "a", repo_owner_username: "b"}], "duplicate field `owner`")
+    assert fails([{last_updated: "a", update_time: "b"}], "duplicate field `last_updated`")
+    assert fails([{times_downloaded: -1}], "invalid value: integer `-1`, expected u64")
+    assert fails([{times_downloaded: nil}], "invalid type: null, expected u64")
+    assert fails([{times_downloaded: 2.5}], "invalid type: floating point `2.5`, expected u64")
+    assert fails({total: 0}, "invalid type: map, expected a sequence")
+    assert fails({hits: [{repository: nil}]}, "invalid type: null, expected struct Repository")
+    assert fails(["x"], "invalid type: string \"x\", expected struct Repository")
+}
+
+fn test_a_summary_links_to_the_toolshed_when_there_is_no_repository_url() {
+    let r = galaxy.parse_repo({name: "bwa", owner: "devteam", times_downloaded: 3}, "u")
+    let s = galaxy.repo_summary(r)
+    assert field_names(s) == ["name", "owner", "description", "downloads", "approved", "last_updated", "url"]
+    assert s.url == "https://toolshed.g2.bx.psu.edu/view/devteam/bwa"
+    assert galaxy.repo_url(galaxy.parse_repo({remote_repository_url: "https://r"}, "u")) == "https://r"
+}
+
+fn test_categories_are_read_strictly() {
+    let cats = galaxy.parse_categories([{id: "1", name: "A", description: "da", deleted: false}, {}], "u")
+    assert cats == [{name: "A", description: "da"}, {name: "", description: ""}]
+    assert fails_with(|| galaxy.parse_categories([{name: nil}], "U"), "parse error in U: invalid type: null, expected a string")
+    assert fails_with(|| galaxy.parse_categories({a: 1}, "U"), "parse error in U: invalid type: map, expected a sequence")
+    assert fails_with(|| galaxy.parse_categories([3], "U"), "parse error in U: invalid type: integer `3`, expected struct Category")
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| galaxy.search(5), "galaxy_search() requires Str, got Int")
+    assert fails_with(|| galaxy.search("bwa", -2), "galaxy_search(): expected a whole number from 0 to 4294967295, got -2")
+    assert fails_with(|| galaxy.popular("3"), "galaxy_popular() requires Int, got Str")
+    assert fails_with(|| galaxy.tool(1, "x"), "galaxy_tool() requires Str, got Int")
+    assert fails_with(|| galaxy.tool("iuc", nil), "galaxy_tool() requires Str, got Nil")
+}

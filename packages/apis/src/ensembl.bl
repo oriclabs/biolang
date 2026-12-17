@@ -1,0 +1,208 @@
+# Ensembl REST API (https://rest.ensembl.org).
+#
+# Ensembl asks for at most 15 requests a second; api_get spaces them. The
+# address can be changed with BIOLANG_ENSEMBL_URL or the `ensembl` key in
+# ~/.biolang/apis.yaml.
+
+import "apis/src/common" as c
+
+fn base() { api_url("ensembl", "https://rest.ensembl.org") }
+
+fn request(path) {
+    api_get(base() + path, {headers: {"Content-Type": "application/json"}})
+}
+
+# ── Reading answers ─────────────────────────────────────────────────────────
+# The built-in client read each field as one type and used an empty value
+# for anything else; these do the same.
+
+fn str_at(v, key, fallback = "") {
+    if type(v) != "Record" || !has_key(v, key) { return fallback }
+    let x = v[key]
+    if type(x) == "Str" { x } else { fallback }
+}
+
+# A whole number that is not negative, else 0.
+fn uint_at(v, key) {
+    if type(v) != "Record" || !has_key(v, key) { return 0 }
+    let x = v[key]
+    if type(x) == "Int" && x >= 0 { x } else { 0 }
+}
+
+# A strand: a whole number cut to 8 bits, as the built-in client kept it.
+fn strand_at(v, key) {
+    if type(v) != "Record" || !has_key(v, key) { return 0 }
+    let x = v[key]
+    if type(x) != "Int" { return 0 }
+    ((x % 256) + 256 + 128) % 256 - 128
+}
+
+# The text before the first dot: "ENST00000357654.9" -> "ENST00000357654".
+fn unversioned(id) {
+    let parts = split(id, ".")
+    if len(parts) == 0 { "" } else { parts[0] }
+}
+
+fn gene_record(answer) {
+    api_check(answer, "Ensembl", "a gene", ["id"])
+    return {
+        id: str_at(answer, "id"),
+        symbol: str_at(answer, "display_name"),
+        description: str_at(answer, "description"),
+        species: str_at(answer, "species"),
+        biotype: str_at(answer, "biotype"),
+        start: uint_at(answer, "start"),
+        end: uint_at(answer, "end"),
+        strand: strand_at(answer, "strand"),
+        chromosome: str_at(answer, "seq_region_name"),
+        # /sequence/id answers a versioned ID with "not found".
+        canonical_transcript: unversioned(str_at(answer, "canonical_transcript"))
+    }
+}
+
+# A transcript consequence the built-in client could read: a record whose
+# text fields, when present, are text and whose terms are a list of text.
+# Others were left out.
+fn readable_consequence(tc) {
+    if type(tc) != "Record" { return false }
+    for key in ["gene_id", "transcript_id", "impact", "biotype"] {
+        if has_key(tc, key) && type(tc[key]) != "Str" { return false }
+    }
+    if has_key(tc, "consequence_terms") {
+        let terms = tc.consequence_terms
+        if type(terms) != "List" { return false }
+        for term in terms {
+            if type(term) != "Str" { return false }
+        }
+    }
+    true
+}
+
+fn transcript_consequences(item) {
+    if type(item) != "Record" || !has_key(item, "transcript_consequences") { return [] }
+    let tcs = item.transcript_consequences
+    if type(tcs) != "List" { return [] }
+    tcs |> filter(|tc| readable_consequence(tc)) |> map(|tc| {
+            gene_id: str_at(tc, "gene_id"),
+            transcript_id: str_at(tc, "transcript_id"),
+            impact: str_at(tc, "impact"),
+            consequences: if has_key(tc, "consequence_terms") { tc.consequence_terms } else { [] }
+    })
+}
+
+fn vep_results(answer) {
+    if type(answer) != "List" { error("parse error in VEP response: expected array") }
+    answer |> map(|item| {
+            allele_string: str_at(item, "allele_string"),
+            most_severe_consequence: str_at(item, "most_severe_consequence"),
+            transcript_consequences: transcript_consequences(item)
+    })
+}
+
+# ── liftover ────────────────────────────────────────────────────────────────
+
+fn whole(value, func) {
+    if type(value) != "Int" {
+        let hint = if type(value) == "Float" { "; if it came from `/`, which always gives a Float (5 / 2 is 2.5), use idiv(a, b) for a whole-number quotient, otherwise int(x) or round(x)" } else { "" }
+        error(f"{func}() requires Int, got {type(value)}{hint}")
+    }
+    value
+}
+
+fn liftover_path(chrom, start, stop, from_build, to_build) {
+    "/map/human/" + url_encode(from_build) + "/" + url_encode(chrom) + ":" + str(start) + ".." + str(stop) + ":1/" + url_encode(to_build) + "?content-type=application/json"
+}
+
+# A text field, with a number written out as text; nil for anything else.
+fn text_or_number(v, key) {
+    if type(v) != "Record" || !has_key(v, key) { return nil }
+    let x = v[key]
+    let t = type(x)
+    if t == "Str" { return x }
+    if t == "Int" || t == "Float" { return str(x) }
+    nil
+}
+
+fn int_or_nil(v, key) {
+    if type(v) != "Record" || !has_key(v, key) { return nil }
+    let x = v[key]
+    if type(x) == "Int" { x } else { nil }
+}
+
+fn strand_sign(v) {
+    let s = int_or_nil(v, "strand")
+    if s == 1 { return "+" }
+    if s == -1 { return "-" }
+    nil
+}
+
+fn mapping_record(answer, chrom, start, stop, from_build, to_build) {
+    let mappings = if type(answer) == "Record" && has_key(answer, "mappings") { answer.mappings } else { nil }
+    if type(mappings) != "List" || len(mappings) == 0 {
+        return {
+            input_chrom: chrom,
+            input_start: start,
+            input_end: stop,
+            from_build: from_build,
+            to_build: to_build,
+            error: "no mapping found"
+        }
+    }
+    let first = mappings[0]
+    let mapped = if type(first) == "Record" && has_key(first, "mapped") { first.mapped } else { first }
+    return {
+        input_chrom: chrom,
+        input_start: start,
+        input_end: stop,
+        mapped_chrom: text_or_number(mapped, "seq_region_name"),
+        mapped_start: int_or_nil(mapped, "start"),
+        mapped_end: int_or_nil(mapped, "end"),
+        strand: strand_sign(mapped),
+        from_build: from_build,
+        to_build: to_build
+    }
+}
+
+# ── The functions ───────────────────────────────────────────────────────────
+
+fn gene(id) {
+    let id = c.text(id, "ensembl_gene")
+    gene_record(request(f"/lookup/id/{id}?expand=0"))
+}
+
+fn symbol(species, name) {
+    let species = c.text(species, "ensembl_symbol")
+    let name = c.text(name, "ensembl_symbol")
+    gene_record(request(f"/lookup/symbol/{species}/{name}?expand=0"))
+}
+
+fn sequence(id, seq_type = "genomic") {
+    let id = c.text(id, "ensembl_sequence")
+    let seq_type = c.text(seq_type, "ensembl_sequence")
+    let answer = request(f"/sequence/id/{id}?type={seq_type}")
+    api_check(answer, "Ensembl", "a sequence", ["seq"])
+    return {
+        id: str_at(answer, "id", id),
+        seq: str_at(answer, "seq"),
+        molecule: str_at(answer, "molecule", seq_type)
+    }
+}
+
+fn vep(hgvs) {
+    let hgvs = c.text(hgvs, "ensembl_vep")
+    vep_results(request(f"/vep/human/hgvs/{hgvs}"))
+}
+
+# Maps a human region between assemblies with Ensembl's /map endpoint
+# (1-based coordinates). A build that is not text means the default.
+fn liftover(chrom, start, stop, from_build = "GRCh37", to_build = "GRCh38") {
+    if type(chrom) != "Str" {
+        error(f"liftover() chrom requires Str, got {type(chrom)}")
+    }
+    let start = whole(start, "liftover")
+    let stop = whole(stop, "liftover")
+    let from_build = if type(from_build) == "Str" { from_build } else { "GRCh37" }
+    let to_build = if type(to_build) == "Str" { to_build } else { "GRCh38" }
+    let answer = api_get(base() + liftover_path(chrom, start, stop, from_build, to_build))
+    mapping_record(answer, chrom, start, stop, from_build, to_build)
+}

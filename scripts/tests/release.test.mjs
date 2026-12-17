@@ -77,7 +77,8 @@ for (const digests of [true, false]) {
 
 function checkout(t) {
   const dir = folder(t);
-  for (const file of ["Cargo.toml", "CHANGELOG.md", ...DECLARED.map(([file]) => file)]) {
+  // check-versions.mjs also reads the registry's signing keys.
+  for (const file of ["Cargo.toml", "CHANGELOG.md", "crates/bl-runtime/src/registry-keys.txt", ...DECLARED.map(([file]) => file)]) {
     cpSync(path.join(root, file), path.join(dir, file), { recursive: true });
   }
   return dir;

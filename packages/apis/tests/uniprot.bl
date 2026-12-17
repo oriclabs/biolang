@@ -1,0 +1,85 @@
+# Offline checks: how UniProt entries are read, what is sent, and how the
+# arguments are checked. The live answers are compared with BioLang 1.9 by
+# the daily api-health check.
+import "apis/src/uniprot" as uniprot
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn test_an_entry_becomes_the_protein_record() {
+    let entry = {
+        primaryAccession: "P38398",
+        proteinDescription: {recommendedName: {fullName: {value: "Breast cancer type 1 susceptibility protein"}}},
+        organism: {scientificName: "Homo sapiens"},
+        sequence: {length: 1863},
+        genes: [{geneName: {value: "BRCA1"}}, {synonyms: []}, {geneName: {value: "RNF53"}}],
+        comments: [
+            {commentType: "SUBCELLULAR LOCATION", texts: [{value: "Nucleus"}]},
+            {commentType: "FUNCTION", texts: []},
+            {commentType: "FUNCTION", texts: [{value: "E3 ubiquitin-protein ligase"}]}
+        ]
+    }
+    let r = uniprot.protein_record(entry)
+    assert keys(r) == ["accession", "function", "gene_names", "name", "organism", "sequence_length"]
+    assert r.accession == "P38398"
+    assert r.name == "Breast cancer type 1 susceptibility protein"
+    assert r.organism == "Homo sapiens"
+    assert r.sequence_length == 1863
+    assert r.gene_names == ["BRCA1", "RNF53"]
+    assert r.function == "E3 ubiquitin-protein ligase"
+}
+
+fn test_an_unreviewed_entry_is_named_by_its_submission() {
+    let r = uniprot.protein_record({proteinDescription: {submissionNames: [{fullName: {value: "Uncharacterized protein"}}]}})
+    assert r.name == "Uncharacterized protein"
+}
+
+fn test_missing_fields_become_empty_values() {
+    let r = uniprot.protein_record({})
+    assert r.accession == ""
+    assert r.name == ""
+    assert r.organism == ""
+    assert r.sequence_length == 0
+    assert r.gene_names == []
+    assert r.function == ""
+}
+
+fn test_a_feature_location_is_start_dot_dot_end() {
+    assert uniprot.feature_location({location: {start: {value: 10}, end: {value: 50}}}) == "10..50"
+    assert uniprot.feature_location({location: {end: {value: 50}}}) == "0..50"
+    assert uniprot.feature_location({location: {start: {value: 10}}}) == "10..0"
+    assert uniprot.feature_location({location: {}}) == ""
+    assert uniprot.feature_location({}) == ""
+}
+
+fn test_a_go_reference_is_split_into_aspect_and_term() {
+    let ref = {database: "GO", id: "GO:0005634", properties: [{key: "GoEvidenceType", value: "IDA:UniProtKB"}, {key: "GoTerm", value: "C:nucleus"}]}
+    assert uniprot.go_record(ref) == {id: "GO:0005634", term: "nucleus", aspect: "C"}
+    assert uniprot.go_record({id: "GO:1", properties: [{key: "GoTerm", value: "no aspect"}]}) == {id: "GO:1", term: "no aspect", aspect: ""}
+    assert uniprot.go_record({id: "GO:2"}) == {id: "GO:2", term: "", aspect: ""}
+}
+
+fn test_the_search_query_goes_in_as_written() {
+    let url = uniprot.search_url("gene:TP53+AND+reviewed:true", 5)
+    assert ends_with(url, "/uniprotkb/search?query=gene:TP53+AND+reviewed:true&format=json&size=5")
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| uniprot.search(5), "uniprot_search() requires Str, got Int")
+    assert fails_with(|| uniprot.search("TP53", -1), "uniprot_search(): expected a whole number from 0 to 4294967295, got -1")
+    assert fails_with(|| uniprot.search("TP53", "3"), "uniprot_search() requires Int, got Str")
+    assert fails_with(|| uniprot.entry(nil), "uniprot_entry() requires Str, got Nil")
+    assert fails_with(|| uniprot.fasta(1), "uniprot_fasta() requires Str, got Int")
+    assert fails_with(|| uniprot.features([]), "uniprot_features() requires Str, got List")
+    assert fails_with(|| uniprot.go(true), "uniprot_go() requires Str, got Bool")
+}
+
+fn test_an_answer_that_is_not_an_entry_names_what_is_missing() {
+    assert fails_with(|| api_check({messages: ["gone"]}, "UniProt", "an entry", ["primaryAccession"]), "UniProt")
+    assert api_check({primaryAccession: "P04637"}, "UniProt", "an entry", ["primaryAccession"]) == nil
+}

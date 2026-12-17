@@ -281,6 +281,16 @@ pub fn eval_source(interpreter: &mut Interpreter, source: &str) -> Result<Value,
     interpreter.run(&parsed.program).map_err(failure)
 }
 
+/// Registers a package bundle (JSON; see `bl_runtime::package_bundle`), so
+/// the session imports it by name and its code runs within the capabilities
+/// it declares. The value is the package's name.
+pub fn register_package(interpreter: &mut Interpreter, bundle: &str) -> Result<Value, Failure> {
+    interpreter
+        .register_package(bundle)
+        .map(|name| Value::Str(name.into()))
+        .map_err(|message| Failure::new("PackageError", message))
+}
+
 /// Calls a builtin, or a function the session defined, by name.
 pub fn call_function(
     interpreter: &mut Interpreter,

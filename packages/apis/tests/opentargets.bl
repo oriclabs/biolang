@@ -1,0 +1,126 @@
+# Offline checks: how the Open Targets functions read answers and check
+# their arguments. The live answers are compared with BioLang 1.9 by the
+# daily api-health check.
+import "apis/src/opentargets" as ot
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn keys_in_order(record) {
+    let order = []
+    for kv in record { order = order + [kv.key] }
+    order
+}
+
+fn test_a_missing_step_in_the_answer_is_an_error() {
+    assert ot.follow({data: {target: {a: 1}}}, ["data", "target"]) == {a: 1}
+    assert ot.follow({data: {target: nil}}, ["data", "target"]) == nil
+    assert fails_with(|| ot.follow({data: {target: nil}}, ["data", "target", "rows"]),
+    "parse error in OpenTargets GraphQL: missing key 'rows' in response")
+    assert fails_with(|| ot.follow({errors: [{message: "x"}], data: nil}, ["data", "target"]),
+    "missing key 'target' in response")
+}
+
+fn test_a_target_becomes_a_record_in_the_built_in_order() {
+    let t = ot.target_record({
+            id: "ENSG00000157764",
+            approvedSymbol: "BRAF",
+            approvedName: "B-Raf proto-oncogene",
+            biotype: "protein_coding",
+            genomicLocation: {chromosome: "7"},
+            functionDescriptions: ["Protein kinase involved in MAPK signaling", "second"]
+    }, "ENSG00000157764")
+    assert keys_in_order(t) == ["id", "approved_symbol", "approved_name", "biotype", "chromosome", "description"]
+    assert t.chromosome == "7"
+    assert t.description == "Protein kinase involved in MAPK signaling"
+    let bare = ot.target_record({id: "X", functionDescriptions: []}, "X")
+    assert bare.description == ""
+    assert bare.chromosome == ""
+}
+
+fn test_an_unknown_id_is_not_a_target() {
+    let message = "parse error in Open Targets target: no target has the ID 'TP53'; ot_target takes an Ensembl gene ID such as ENSG00000141510"
+    assert fails_with(|| ot.target_record(nil, "TP53"), message)
+    assert fails_with(|| ot.target_record({id: ""}, "TP53"), message)
+}
+
+# Rows for ENSG00000141510 as the live API returns them.
+fn test_associations_take_the_first_datatype_score() {
+    let rows = ot.association_records([
+            {disease: {id: "MONDO_0018875", name: "Li-Fraumeni syndrome"}, score: 0.8763240905984302, datatypeScores: [{id: "genetic_literature", score: 0.8539007869518103}, {id: "literature", score: 0.37}]},
+            {disease: {id: "MONDO_0007256", name: "hepatocellular carcinoma"}, score: 1, datatypeScores: []}
+    ])
+    assert rows[0] == {disease_id: "MONDO_0018875", disease_name: "Li-Fraumeni syndrome", score: 0.8763240905984302, datatypes_score: 0.8539007869518103}
+    assert rows[1].score == 1.0
+    assert type(rows[1].score) == "Float"
+    assert rows[1].datatypes_score == 0.0
+    assert fails_with(|| ot.association_records(nil), "parse error in OpenTargets associations: expected array")
+}
+
+fn test_stages_become_phases() {
+    assert ot.stage_to_phase("APPROVAL") == 4
+    assert ot.stage_to_phase("PHASE_4") == 4
+    assert ot.stage_to_phase("PHASE_2_3") == 3
+    assert ot.stage_to_phase("PHASE_1_2") == 2
+    assert ot.stage_to_phase("PHASE_1") == 1
+    assert ot.stage_to_phase("WITHDRAWAL") == 0
+    assert ot.stage_to_phase("") == 0
+}
+
+# drugAndClinicalCandidates.rows in the shape the live API returns them.
+fn test_drugs_give_one_record_per_drug_and_indication() {
+    let recs = ot.drug_records([
+            {maxClinicalStage: "PHASE_3", drug: {id: "CHEMBL3678958", name: "RUSERONTINIB", drugType: "Small molecule"}, diseases: [
+                    {diseaseFromSource: "acute myeloid leukemia", disease: {name: "acute myeloid leukemia"}},
+                    {diseaseFromSource: "solid tumor", disease: nil},
+                    {diseaseFromSource: "neoplasm", disease: {name: "neoplasm"}}
+            ]},
+            {maxClinicalStage: "APPROVAL", drug: {id: "CHEMBL3544983", name: "TESEVATINIB", drugType: "Small molecule"}, diseases: [
+                    {diseaseFromSource: "non-small cell lung cancer", disease: {name: "non-small cell lung carcinoma"}},
+                    {diseaseFromSource: "non-small-cell lung cancer", disease: {name: "non-small cell lung carcinoma"}}
+            ]},
+            {maxClinicalStage: "PHASE_1_2", drug: {id: "CHEMBL0000001", name: "NO-DISEASE-LISTED", drugType: "Antibody"}, diseases: []}
+    ])
+    assert recs |> map(|r| r.name + "/" + r.indication) == [
+        "RUSERONTINIB/acute myeloid leukemia",
+        "RUSERONTINIB/solid tumor",
+        "RUSERONTINIB/neoplasm",
+        "TESEVATINIB/non-small cell lung carcinoma",
+        "NO-DISEASE-LISTED/"
+    ]
+    assert keys_in_order(recs[0]) == ["id", "name", "molecule_type", "max_phase", "max_stage", "indication"]
+    assert recs[0].max_phase == 3
+    assert recs[3].max_stage == "APPROVAL"
+    assert recs[3].max_phase == 4
+    assert recs[4].max_phase == 2
+    assert fails_with(|| ot.drug_records({}), "parse error in OpenTargets drugs: expected array")
+}
+
+fn test_safety_effects_name_their_dosing() {
+    let events = ot.safety_records([
+            {event: "ALT increase", effects: [{direction: "Inhibition/Decrease/Downregulation", dosing: nil}], datasource: "Brennan et al. (2024)"},
+            {event: "Diarrhea", effects: [], datasource: "ClinPGx"},
+            {event: "cardiotoxicity", effects: [{direction: "activation", dosing: "high"}], datasource: ""},
+            {}
+    ])
+    assert events[0] == {event: "ALT increase", effects: ["Inhibition/Decrease/Downregulation"], sources: ["Brennan et al. (2024)"]}
+    assert events[1].effects == []
+    assert events[2].effects == ["activation (high)"]
+    assert events[2].sources == []
+    assert events[3] == {event: "", effects: [], sources: []}
+    assert fails_with(|| ot.safety_records(nil), "parse error in OpenTargets safety: expected array")
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| ot.target(1), "ot_target() requires Str, got Int")
+    assert fails_with(|| ot.associations(nil), "ot_associations() requires Str, got Nil")
+    assert fails_with(|| ot.associations("ENSG00000141510", 2.5), "ot_associations() requires Int, got Float")
+    assert fails_with(|| ot.associations("ENSG00000141510", -3), "ot_associations(): expected a whole number from 0 to 4294967295, got -3")
+    assert fails_with(|| ot.drugs([]), "ot_drugs() requires Str, got List")
+    assert fails_with(|| ot.safety({}), "ot_safety() requires Str, got Record")
+}

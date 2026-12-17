@@ -145,13 +145,16 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         | "azure_download" | "azure_list" => &[Subprocess, NetRead],
 
         // ── Environment ─────────────────────────────────────────────────────
-        "env" => &[Env],
+        "env" | "api_key" => &[Env],
+        // A service's address, after the BIOLANG_<SERVICE>_URL variables and
+        // ~/.biolang/apis.yaml: what they say is the user's, as an API key is.
+        "api_url" | "api_endpoints" => &[Env],
 
         // ── Network, sending ────────────────────────────────────────────────
         // Separated from reading because this is the half that carries data off
         // the machine. A script that reads UniProt is ordinary; one that POSTs
         // is making a claim about where your data goes.
-        "http_post" => &[NetWrite],
+        "http_post" | "api_post" => &[NetWrite],
         // Messages to a webhook or mailbox the script names: the same
         // exfiltration channel as a POST, with a friendlier name.
         "slack" | "teams" | "telegram" | "discord" | "notify" | "email" => &[NetWrite],
@@ -160,21 +163,26 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
         "upload" | "ftp_upload" => &[NetWrite, FsRead],
 
         // ── Network, fetching ───────────────────────────────────────────────
-        "http_get" => &[NetRead],
+        "http_get" | "api_get" => &[NetRead],
         // A prompt is data leaving the machine, sent with the user's key.
         "chat" | "chat_code" => &[NetWrite],
         "llm_models" => &[NetRead],
         // BioContainers registry queries. They fetch and return; nothing runs.
         "tool_search" | "tool_popular" | "tool_info" => &[NetRead],
+        "biocontainers_search"
+        | "biocontainers_popular"
+        | "biocontainers_info"
+        | "biocontainers_versions" => &[NetRead],
         // Catalogue lookups that answer from a built-in table until asked for a
         // named source, at which point they fetch.
         "bio_sources" => &[NetRead],
         "ftp_list" => &[NetRead],
-        // Lookups that go through the host's fetch hook.
-        "resolve" | "liftover" | "clinvar_lookup" | "gnomad_freq" | "fetch_sra"
-        | "blast_remote" | "cite" => &[NetRead],
         // Fetch and write to disk.
         "download" | "ftp_download" | "ref_genome" | "bio_fetch" => &[NetRead, FsWrite],
+        // Installs into ~/.biolang/packages, and so changes what later
+        // imports run.
+        "package_update" => &[NetRead, FsWrite],
+        "package_version" => &[FsRead],
 
         // ── Filesystem, writing ─────────────────────────────────────────────
         "write_text" | "write_lines" | "append_text" | "mkdir" | "remove" | "remove_dir"
@@ -228,10 +236,6 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
             &[FsRead]
         }
 
-        // The database clients choose their own hosts, so the name is all there
-        // is to go on; the host allowlist is applied where the request is made.
-        _ if is_api_client(name) => &[NetRead],
-
         // Path arithmetic (`basename`, `path_join`, `extension`, `abs_path`)
         // touches no disk and stays unrestricted; so does `temp_file`, which
         // only names a path inside the sandbox's own scratch area.
@@ -243,17 +247,6 @@ pub fn required_capabilities(name: &str) -> &'static [Capability] {
 /// govern it. See [`required_capabilities`] for the whole list.
 pub fn required_capability(name: &str) -> Option<Capability> {
     required_capabilities(name).first().copied()
-}
-
-#[cfg(feature = "native")]
-fn is_api_client(name: &str) -> bool {
-    // Answers from a table compiled into the binary.
-    name != "api_endpoints" && crate::apis::is_apis_builtin(name)
-}
-
-#[cfg(not(feature = "native"))]
-fn is_api_client(_name: &str) -> bool {
-    false
 }
 
 /// Builtins whose first argument is either text to work on or the path of a
@@ -311,6 +304,12 @@ pub struct Policy {
     net_hosts: Option<BTreeSet<String>>,
     /// Human label used in denial messages ("remote", "trusted").
     label: &'static str,
+    /// The package whose manifest narrowed this policy, if one did; denial
+    /// messages then name the package and what it declares.
+    package: Option<std::sync::Arc<bl_core::value::PackageLimit>>,
+    /// The policy before a package narrowed it: what decides whether the
+    /// package may import its own files and installed packages.
+    host: Option<Box<Policy>>,
 }
 
 impl Default for Policy {
@@ -328,6 +327,8 @@ impl Policy {
             fs_root: None,
             net_hosts: None,
             label: "trusted",
+            package: None,
+            host: None,
         }
     }
 
@@ -344,6 +345,8 @@ impl Policy {
             fs_root: None,
             net_hosts: None,
             label: "remote",
+            package: None,
+            host: None,
         }
     }
 
@@ -354,6 +357,8 @@ impl Policy {
             fs_root: None,
             net_hosts: None,
             label: "sandbox",
+            package: None,
+            host: None,
         }
     }
 
@@ -386,12 +391,57 @@ impl Policy {
         self.label
     }
 
+    /// This policy, narrowed to what a package declares: what both allow.
+    /// The file root and the host list stay as they are, since a package
+    /// cannot widen them either.
+    pub fn within(&self, limit: &std::sync::Arc<bl_core::value::PackageLimit>) -> Policy {
+        let declared: BTreeSet<Capability> = limit
+            .capabilities
+            .iter()
+            .filter_map(|name| Capability::parse(name))
+            .collect();
+        Policy {
+            allowed: self.allowed.intersection(&declared).copied().collect(),
+            fs_root: self.fs_root.clone(),
+            net_hosts: self.net_hosts.clone(),
+            label: self.label,
+            package: Some(limit.clone()),
+            // Kept once: narrowing an already narrowed policy keeps the host.
+            host: Some(self.host.clone().unwrap_or_else(|| Box::new(self.clone()))),
+        }
+    }
+
     /// The capabilities this policy grants, for run records and reports.
     pub fn granted(&self) -> Vec<Capability> {
         self.allowed.iter().copied().collect()
     }
 
     fn deny(&self, name: &str, capability: Capability) -> BioLangError {
+        if let Some(limit) = &self.package {
+            if !limit
+                .capabilities
+                .iter()
+                .any(|c| Capability::parse(c) == Some(capability))
+            {
+                let declared = if limit.capabilities.is_empty() {
+                    "none".to_string()
+                } else {
+                    limit.capabilities.join(", ")
+                };
+                return BioLangError::runtime(
+                    ErrorKind::PermissionDenied,
+                    format!(
+                        "{what} needs the '{cap}' capability, which the {package} package does \
+                         not declare (its biolang.toml lists: {declared}). A package's code can \
+                         do only what its manifest declares, whatever the script allows.",
+                        what = described(name),
+                        cap = capability.as_str(),
+                        package = limit.package,
+                    ),
+                    None,
+                );
+            }
+        }
         BioLangError::runtime(
             ErrorKind::PermissionDenied,
             format!(
@@ -412,6 +462,28 @@ impl Policy {
         let needed = required_capabilities(name);
         if needed.is_empty() {
             return Ok(());
+        }
+        // A package reads the files it ships (its tables, its panels) without
+        // declaring fs-read: a read whose every path is inside the package's
+        // folder is for the host to allow or not.
+        if let (Some(limit), Some(host), [Capability::FsRead]) = (&self.package, &self.host, needed)
+        {
+            let mut paths = args.iter().filter_map(|arg| match arg {
+                Value::Str(path) if !is_url(path) => Some(path),
+                _ => None,
+            });
+            let all_inside = limit.root.as_ref().is_some_and(|root| {
+                let mut any = false;
+                let ok = paths.all(|path| {
+                    any = true;
+                    let path = Path::new(path.as_str());
+                    path.is_absolute() && inside(path, root)
+                });
+                any && ok
+            });
+            if !self.allowed.contains(&Capability::FsRead) && all_inside {
+                return host.check(name, args);
+            }
         }
         for capability in needed {
             if !self.allowed.contains(capability) {
@@ -480,6 +552,20 @@ impl Policy {
     /// passes through [`Policy::check`]. Without this a confined script could
     /// read outside its folder by importing.
     pub fn check_import(&self, resolved: &Path) -> Result<()> {
+        // A package's code loads its own files and the installed packages it
+        // uses without declaring fs-read: that is reading code, not data. The
+        // host still decides whether such an import may happen.
+        if let (Some(limit), Some(host)) = (&self.package, &self.host) {
+            if !self.allowed.contains(&Capability::FsRead)
+                && (limit
+                    .root
+                    .as_ref()
+                    .is_some_and(|root| inside(resolved, root))
+                    || installed_code(resolved))
+            {
+                return host.check_import(resolved);
+            }
+        }
         if !self.allowed.contains(&Capability::FsRead) {
             return Err(self.deny("an import", Capability::FsRead));
         }
@@ -763,6 +849,49 @@ fn host_matches(allowed: &str, host: &str) -> bool {
     }
 }
 
+/// Whether `path` is inside `folder`, comparing canonical forms as well.
+/// The path is resolved first (links, `..`), so it cannot climb out.
+fn inside(path: &Path, folder: &Path) -> bool {
+    let canonical = folder
+        .canonicalize()
+        .unwrap_or_else(|_| folder.to_path_buf());
+    match path.canonicalize() {
+        Ok(resolved) => resolved.starts_with(&canonical) || resolved.starts_with(folder),
+        // Not there to resolve: only a path with no `..` can be judged.
+        Err(_) => {
+            !path
+                .components()
+                .any(|part| matches!(part, std::path::Component::ParentDir))
+                && (path.starts_with(&canonical) || path.starts_with(folder))
+        }
+    }
+}
+
+/// Whether `path` is in a folder of installed BioLang code: the user's
+/// standard library and packages, or the packages beside the executable.
+fn installed_code(path: &Path) -> bool {
+    #[cfg(feature = "native")]
+    {
+        if let Some(home) = user_home() {
+            for folder in ["stdlib", "packages", "bundled-packages"] {
+                if inside(path, &home.join(".biolang").join(folder)) {
+                    return true;
+                }
+            }
+        }
+        if let Some(beside) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|dir| dir.join("packages")))
+        {
+            if inside(path, &beside) {
+                return true;
+            }
+        }
+    }
+    let _ = path;
+    false
+}
+
 thread_local! {
     static CURRENT: RefCell<Policy> = RefCell::new(Policy::trusted());
 }
@@ -842,6 +971,38 @@ mod tests {
 
     fn s(value: &str) -> Value {
         Value::Str(value.into())
+    }
+
+    // The database clients are the `apis` package; what the engine keeps for
+    // them is classified by what each builtin does, so the pure helpers the
+    // package is written with still work offline.
+    #[test]
+    fn the_engine_side_of_the_database_clients_needs_only_what_it_uses() {
+        use Capability::*;
+        for (name, needs) in [
+            ("api_get", &[NetRead][..]),
+            ("api_post", &[NetWrite][..]),
+            ("biocontainers_search", &[NetRead][..]),
+            ("biocontainers_popular", &[NetRead][..]),
+            ("biocontainers_info", &[NetRead][..]),
+            ("biocontainers_versions", &[NetRead][..]),
+            ("api_key", &[Env][..]),
+            ("api_url", &[Env][..]),
+            ("api_endpoints", &[Env][..]),
+            ("url_encode", &[][..]),
+            ("biolang_version", &[][..]),
+            ("bio_icon", &[][..]),
+            ("api_check", &[][..]),
+        ] {
+            assert_eq!(required_capabilities(name), needs, "{name}");
+        }
+        let offline = Policy::nothing();
+        for name in ["url_encode", "biolang_version", "bio_icon", "api_check"] {
+            assert!(
+                offline.check(name, &[s("a b")]).is_ok(),
+                "{name} was denied"
+            );
+        }
     }
 
     #[test]

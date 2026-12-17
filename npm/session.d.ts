@@ -346,7 +346,13 @@ export class BioLangSession {
   reset(): void;
   /** Every builtin of the WebAssembly module, by name, with its arity. */
   builtins(): Builtin[];
-  /** Whether the WebAssembly module has the builtin `name` (in snake_case). */
+  /**
+   * Whether the WebAssembly module has the builtin `name` (in snake_case).
+   * The database clients (`ncbi_gene`, `uniprot_entry`, ...) are functions of
+   * the bundled `apis` package, not builtins, so this is false for them; they
+   * are still called as `bl.ncbiGene(...)`, and are listed in
+   * PACKAGE_FUNCTION_NAMES (from "biolang/expressions").
+   */
   supports(name: string): boolean;
   /**
    * The variables the session code defined, each with its name, type, a short
@@ -367,6 +373,17 @@ export class BioLangSession {
   exportVariable(name: string, options?: VariableExportOptions): Uint8Array;
   /** Makes `import "path"` in this session load `source`, as there may be no file system to read it from. */
   registerModule(path: string, source: string): void;
+  /**
+   * Registers a package bundle (JSON text or an object): `use(name)` and
+   * `import` then find it, and its code runs with only the capabilities it
+   * declares. Registering the same name again replaces it.
+   *
+   * @returns The package's name.
+   * @throws BioLangError (kind "PackageError") when the bundle is not valid or needs a newer BioLang.
+   */
+  registerPackage(bundle: string | PackageBundle): string;
+  /** A BioLang package, its functions as methods: `session.use("pgx").star(calls)`. */
+  use(name: string): BioLangPackage;
   /** Make a file readable at `path` by read_sav, read_dta, read_excel, excel_sheets and read_pzfx. */
   registerFile(path: string, bytes: Uint8Array | ArrayBuffer): void;
   /** Forgets a file `registerFile()` handed over. */
@@ -421,3 +438,25 @@ export class BioLangSession {
   /** Frees the interpreter. Calls after this throw; disposing again does nothing. */
   dispose(): void;
 }
+
+/** A whole package, as `registerPackage` takes it. */
+export interface PackageBundle {
+  schema: 1;
+  name: string;
+  version: string;
+  /** The BioLang it needs, such as ">=1.10.0". */
+  biolang?: string;
+  /** What its code may do; absent means not limited. */
+  capabilities?: string[];
+  /** Import key ("pgx", "pgx/src/alleles") to source. */
+  modules: Record<string, string>;
+  /** Left to the host: what the registry says about it. */
+  registry?: unknown;
+}
+
+/** A package from `use(name)`: each of its functions is a method. */
+export type BioLangPackage = {
+  readonly name: string;
+  /** The package's function names. */
+  functions(): string[];
+} & { [fn: string]: (...args: unknown[]) => unknown };

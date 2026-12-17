@@ -22,6 +22,8 @@ export interface Spec extends TurboModule {
   getVariable(session: number, name: string): string;
   /** bl_set with a wire value. */
   setVariable(session: number, name: string, value: string): string;
+  /** bl_register_package with a package bundle's JSON. */
+  registerPackage(session: number, bundle: string): string;
   /** bl_eval on a thread of its own; interrupt() stops it. */
   evaluateAsync(session: number, source: string): Promise<string>;
   /** bl_call on a thread of its own; interrupt() stops it. */

@@ -2,7 +2,9 @@
 // Regenerate with: node scripts/generate-sdk-methods.mjs
 // The generated methods for the builtins sdk/conformance/cases.json calls,
 // so conformance_test.dart can run each call step through them as well as
-// through call.
+// through call; a bundled package's function under the name the case calls
+// it by (__bl_apis.ncbi_gene), through its package's method
+// (s.apis.ncbiGene).
 
 import 'package:biolang/biolang.dart';
 
@@ -17,6 +19,7 @@ final methodCases =
   'is_snp': (1, 1, (s, a) => s.isSnp(a[0])),
   'len': (1, 1, (s, a) => s.len(a[0])),
   'mean': (1, 1, (s, a) => s.mean(a[0])),
+  'package_update': (1, 2, (s, a) => s.packageUpdate(a[0], _at(a, 1))),
   'parse_alignment': (1, 2, (s, a) => s.parseAlignment(a[0], _at(a, 1))),
   'parse_blast': (1, 2, (s, a) => s.parseBlast(a[0], _at(a, 1))),
   'parse_genbank': (1, 1, (s, a) => s.parseGenbank(a[0])),
@@ -26,4 +29,5 @@ final methodCases =
   'str': (1, 1, (s, a) => s.str(a[0])),
   'str_repeat': (2, 2, (s, a) => s.strRepeat(a[0], a[1])),
   'tm': (1, 2, (s, a) => s.tm(a[0], _at(a, 1))),
+  '__bl_apis.ncbi_gene': (1, 2, (s, a) => s.apis.ncbiGene(a[0], _at(a, 1))),
 };

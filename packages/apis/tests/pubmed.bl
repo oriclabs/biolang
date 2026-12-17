@@ -1,0 +1,34 @@
+# Offline checks for pubmed_search and pubmed_abstract. Nothing here goes online.
+import "apis/src/pubmed" as pubmed
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn test_the_count_is_read_from_ncbi_text() {
+    assert pubmed.count_of({count: "26501"}) == 26501
+    assert pubmed.count_of({count: "many"}) == 0
+    assert pubmed.count_of({count: 5}) == 0
+    assert pubmed.count_of({}) == 0
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| pubmed.search(5), "pubmed_search() requires Str, got Int")
+    assert fails_with(|| pubmed.search("x", "3"), "pubmed_search() requires Int, got Str")
+    assert fails_with(|| pubmed.search("x", -1), "pubmed_search(): expected a whole number from 0 to 4294967295, got -1")
+    assert fails_with(|| pubmed.abstract_text(33116299), "pubmed_abstract() requires Str, got Int")
+}
+
+# efetch's answers, recorded 2026-12-17 from
+# https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=...&rettype=abstract&retmode=text
+# 999999999 gives the three bytes "1. "; 33116299 a citation (trimmed here).
+fn test_an_unknown_pmid_is_an_error_naming_it() {
+    assert fails_with(|| pubmed.found_abstract("1. ", "999999999"), "pubmed_abstract(): PubMed has no article with PMID '999999999'")
+    assert fails_with(|| pubmed.found_abstract("", "1"), "PMID '1'")
+    let text = "1. Nature. 2021 Jan;589(7841):270-275. doi: 10.1038/s41586-020-2901-9.\n\nIdentification of SARS-CoV-2 inhibitors using lung and colonic organoids.\n"
+    assert pubmed.found_abstract(text, "33116299") == text
+}

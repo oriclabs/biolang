@@ -1,0 +1,146 @@
+# UniProt REST API (https://www.uniprot.org/help/api).
+#
+# Requests are spaced to UniProt's limit by api_get. The address can be
+# changed with BIOLANG_UNIPROT_URL or the `uniprot` key in
+# ~/.biolang/apis.yaml.
+
+import "apis/src/common" as c
+
+fn base() { api_url("uniprot", "https://rest.uniprot.org") }
+
+# value[key] when value is a record that has the key, otherwise nil.
+# A field of a record, or nil when the value is not a record or lacks it.
+fn at(value, key) { get(value, [key]) }
+
+fn text_or_empty(value) {
+    if type(value) == "Str" { value } else { "" }
+}
+
+fn list_or_empty(value) {
+    if type(value) == "List" { value } else { [] }
+}
+
+# A whole number that is not negative, otherwise 0.
+fn whole_or_zero(value) {
+    if type(value) == "Int" && value >= 0 { value } else { 0 }
+}
+
+fn protein_name(entry) {
+    let description = at(entry, "proteinDescription")
+    let recommended = at(at(at(description, "recommendedName"), "fullName"), "value")
+    if type(recommended) == "Str" { return recommended }
+    let submitted = list_or_empty(at(description, "submissionNames"))
+    if len(submitted) > 0 {
+        let name = at(at(submitted[0], "fullName"), "value")
+        if type(name) == "Str" { return name }
+    }
+    ""
+}
+
+# The text of the first FUNCTION comment that has one.
+fn function_text(entry) {
+    for comment in list_or_empty(at(entry, "comments")) {
+        if at(comment, "commentType") == "FUNCTION" {
+            let texts = list_or_empty(at(comment, "texts"))
+            if len(texts) > 0 {
+                let value = at(texts[0], "value")
+                if type(value) == "Str" { return value }
+            }
+        }
+    }
+    ""
+}
+
+# An entry as the record uniprot_search and uniprot_entry return.
+fn protein_record(entry) {
+    let genes = []
+    for gene in list_or_empty(at(entry, "genes")) {
+        let name = at(at(gene, "geneName"), "value")
+        if type(name) == "Str" { genes = push(genes, name) }
+    }
+    {
+        accession: text_or_empty(at(entry, "primaryAccession")),
+        name: protein_name(entry),
+        organism: text_or_empty(at(at(entry, "organism"), "scientificName")),
+        sequence_length: whole_or_zero(at(at(entry, "sequence"), "length")),
+        gene_names: genes,
+        function: function_text(entry)
+    }
+}
+
+# "start..end", or "" when neither is known.
+fn feature_location(feature) {
+    let location = at(feature, "location")
+    let start = whole_or_zero(at(at(location, "start"), "value"))
+    let stop = whole_or_zero(at(at(location, "end"), "value"))
+    if start == 0 && stop == 0 { "" } else { f"{start}..{stop}" }
+}
+
+# A GO cross-reference as {id, term, aspect}; "C:membrane" gives aspect "C".
+fn go_record(ref) {
+    let term = ""
+    let aspect = ""
+    for p in list_or_empty(at(ref, "properties")) {
+        if at(p, "key") == "GoTerm" {
+            let value = text_or_empty(at(p, "value"))
+            let colon = index_of(value, ":")
+            if colon >= 0 {
+                aspect = slice(value, 0, colon)
+                term = slice(value, colon + 1)
+            } else {
+                term = value
+            }
+        }
+    }
+    {id: text_or_empty(at(ref, "id")), term: term, aspect: aspect}
+}
+
+# The entry's JSON, checked to be an entry. The accession goes into the
+# address as written, as it did in BioLang 1.9.
+fn entry_json(accession) {
+    let answer = api_get(base() + "/uniprotkb/" + accession + ".json")
+    api_check(answer, "UniProt", "an entry", ["primaryAccession"])
+    answer
+}
+
+# The search URL as BioLang 1.9 built it: the query goes in as written, so
+# a query such as "gene:BRCA1+AND+reviewed:true" keeps its meaning.
+fn search_url(query, limit) {
+    base() + "/uniprotkb/search?query=" + query + "&format=json&size=" + str(limit)
+}
+
+fn search(query, limit = 10) {
+    let query = c.text(query, "uniprot_search")
+    let limit = c.count(limit, "uniprot_search")
+    let answer = api_get(search_url(query, limit))
+    let results = at(answer, "results")
+    if type(results) != "List" {
+        error("parse error in UniProt search: missing results array")
+    }
+    results |> map(|r| protein_record(r))
+}
+
+fn entry(accession) {
+    protein_record(entry_json(c.text(accession, "uniprot_entry")))
+}
+
+fn fasta(accession) {
+    let accession = c.text(accession, "uniprot_fasta")
+    api_get(base() + "/uniprotkb/" + accession + ".fasta", {as: "fasta"})
+}
+
+fn features(accession) {
+    let answer = entry_json(c.text(accession, "uniprot_features"))
+    list_or_empty(at(answer, "features")) |> map(|f| {
+            type: text_or_empty(at(f, "type")),
+            location: feature_location(f),
+            description: text_or_empty(at(f, "description"))
+    })
+}
+
+fn go(accession) {
+    let answer = entry_json(c.text(accession, "uniprot_go"))
+    list_or_empty(at(answer, "uniProtKBCrossReferences"))
+        |> filter(|r| at(r, "database") == "GO")
+        |> map(|r| go_record(r))
+}

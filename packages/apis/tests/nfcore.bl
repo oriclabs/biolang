@@ -1,0 +1,131 @@
+# Offline checks for the nf-core functions: how the catalog, GitHub's answers
+# and parameter schemas are read, how pipelines are sorted, and how arguments
+# are checked. Nothing here goes online.
+import "apis/src/nfcore" as nfcore
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn field_names(record) {
+    let names = []
+    for kv in record { names = names + [kv.key] }
+    names
+}
+
+fn entry(name, stars, published) {
+    {name: name, description: name + " pipeline", topics: [], stargazers_count: stars, releases: [{tag_name: "1.0", published_at: published}]}
+}
+
+fn test_the_catalog_is_an_array_or_remote_workflows() {
+    let items = [entry("a", 1, "2024"), {name: "old", archived: true}]
+    assert nfcore.parse_catalog(items) |> map(|p| p.name) == ["a"]
+    assert nfcore.parse_catalog({remote_workflows: items}) |> map(|p| p.name) == ["a"]
+    assert fails_with(|| nfcore.parse_catalog({x: 1}), "parse error in nf-core pipelines.json: expected array or object with remote_workflows key")
+}
+
+fn test_null_text_and_lists_read_as_empty() {
+    let p = nfcore.parse_pipeline({name: "x", description: nil, topics: nil, releases: nil})
+    assert p == {name: "x", description: "", topics: [], stars: 0, archived: false, releases: []}
+    let r = nfcore.parse_pipeline({releases: [{tag_name: nil}, {}]}).releases
+    assert r == [{tag_name: "", published_at: ""}, {tag_name: "", published_at: ""}]
+}
+
+# The catalog is read as strictly as BioLang 1.9 read it.
+fn test_an_entry_of_the_wrong_type_fails_with_serdes_words() {
+    let fails = |item, text| fails_with(|| nfcore.parse_pipeline(item), "parse error in nf-core pipeline entry: " + text)
+    assert fails({stargazers_count: nil}, "invalid type: null, expected u64")
+    assert fails({stargazers_count: -1}, "invalid value: integer `-1`, expected u64")
+    assert fails({stargazers_count: 1.5}, "invalid type: floating point `1.5`, expected u64")
+    assert fails({stargazers_count: "7"}, "invalid type: string \"7\", expected u64")
+    assert fails({name: 5}, "invalid type: integer `5`, expected a string")
+    assert fails({description: true}, "invalid type: boolean `true`, expected a string")
+    assert fails({topics: [1]}, "invalid type: integer `1`, expected a string")
+    assert fails({topics: {a: 1}}, "invalid type: map, expected a sequence")
+    assert fails({archived: nil}, "invalid type: null, expected a boolean")
+    assert fails({releases: [5]}, "invalid type: integer `5`, expected struct Release")
+    assert fails({releases: "x"}, "invalid type: string \"x\", expected a sequence")
+    assert fails(5, "invalid type: integer `5`, expected struct PipelineSummary")
+    # The first bad field in the entry's own order is the one named.
+    assert fails({stargazers_count: nil, name: 5}, "invalid type: null, expected u64")
+}
+
+fn test_pipelines_sort_by_stars_name_or_newest_release_keeping_ties() {
+    let ps = nfcore.parse_catalog([entry("zeta", 10, "2024"), entry("alpha", 10, ""), entry("Beta", 30, "2023"), entry("gamma", 5, "2025")])
+    assert nfcore.sort_pipelines(ps, "stars") |> map(|p| p.name) == ["Beta", "zeta", "alpha", "gamma"]
+    assert nfcore.sort_pipelines(ps, "anything") |> map(|p| p.name) == ["Beta", "zeta", "alpha", "gamma"]
+    assert nfcore.sort_pipelines(ps, "name") |> map(|p| p.name) == ["Beta", "alpha", "gamma", "zeta"]
+    assert nfcore.sort_pipelines(ps, "release") |> map(|p| p.name) == ["gamma", "zeta", "Beta", "alpha"]
+    assert len(nfcore.limited(ps, 0)) == 4
+    assert len(nfcore.limited(ps, 2)) == 2
+}
+
+fn test_a_summary_names_the_first_release() {
+    let s = nfcore.summary(nfcore.parse_pipeline(entry("rnaseq", 3, "2024")))
+    assert field_names(s) == ["name", "description", "stars", "topics", "latest_release"]
+    assert s.latest_release == "1.0"
+    assert nfcore.summary(nfcore.parse_pipeline({name: "x"})).latest_release == nil
+}
+
+fn test_a_search_matches_name_description_or_topic_ignoring_case() {
+    let p = nfcore.parse_pipeline({name: "rnaseq", description: "RNA sequencing", topics: ["Transcriptomics"]})
+    assert nfcore.pipeline_matches(p, "RNASEQ")
+    assert nfcore.pipeline_matches(p, "sequencing")
+    assert nfcore.pipeline_matches(p, "transcript")
+    assert !nfcore.pipeline_matches(p, "chip")
+}
+
+fn test_info_reads_github_leniently() {
+    let r = nfcore.info_record({full_name: "nf-core/p", stargazers_count: -1, license: nil, topics: ["a", 1], open_issues_count: 1.5}, "p")
+    assert field_names(r) == ["name", "full_name", "description", "stars", "url", "license", "topics", "open_issues", "created", "updated"]
+    assert r.name == "p"
+    assert r.stars == 0
+    assert r.license == nil
+    assert r.topics == ["a"]
+    assert r.open_issues == 0
+    assert nfcore.info_record({license: {spdx_id: "MIT"}}, "p").license == "MIT"
+    assert nfcore.info_record({license: {}}, "p").license == ""
+    assert nfcore.info_record({}, "p").license == nil
+}
+
+fn test_github_requests_carry_its_headers() {
+    let h = nfcore.github_headers()
+    assert h.Accept == "application/vnd.github.v3+json"
+    assert h["User-Agent"] == "bio-apis/0.1"
+    let token = api_key("GITHUB_TOKEN")
+    if token == nil { assert !has_key(h, "Authorization") } else { assert h.Authorization == "Bearer " + token }
+    assert nfcore.releases_url("rnaseq", 2) == nfcore.github_url() + "/repos/nf-core/rnaseq/releases?per_page=100&page=2"
+}
+
+fn test_parameters_are_grouped_from_the_schema_definitions() {
+    let schema = {"$defs": {
+            g1: {properties: {input: {type: "string", description: "in", default: "a.csv"}, n: {type: ["integer", "null"]}}},
+            g2: {title: "no properties"},
+            g3: 5
+    }}
+    let groups = nfcore.param_groups(schema)
+    assert field_names(groups) == ["g1"]
+    assert groups.g1 == [
+        {name: "input", type: "string", description: "in", default: "a.csv"},
+        {name: "n", type: "string", description: "", default: nil}
+    ]
+    # `definitions` wins even when it is null, and then the schema comes back.
+    let odd = {definitions: nil, defs: {g: {properties: {x: {}}}}}
+    assert nfcore.param_groups(odd) == odd
+    assert nfcore.param_groups({title: "t"}) == {title: "t"}
+    assert nfcore.param_groups([1]) == [1]
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| nfcore.pipelines(5), "nfcore_list() requires Str, got Int")
+    assert fails_with(|| nfcore.pipelines("name", -1), "nfcore_list(): expected a whole number from 0 to 4294967295, got -1")
+    assert fails_with(|| nfcore.search(5), "nfcore_search() requires Str, got Int")
+    assert fails_with(|| nfcore.search("x", 1.5), "nfcore_search() requires Int, got Float")
+    assert fails_with(|| nfcore.info(nil), "nfcore_info() requires Str, got Nil")
+    assert fails_with(|| nfcore.releases(1), "nfcore_releases() requires Str, got Int")
+    assert fails_with(|| nfcore.params(1), "nfcore_params() requires Str, got Int")
+}

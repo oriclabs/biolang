@@ -1,0 +1,104 @@
+# Offline checks for the RCSB PDB functions: how answers are read, what a
+# search sends, and how arguments are checked. Nothing here goes online.
+import "apis/src/pdb" as pdb
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn field_names(record) {
+    let names = []
+    for kv in record { names = names + [kv.key] }
+    names
+}
+
+# 1TUP: two synthetic DNA strands, then p53.
+fn entry_1tup() { {rcsb_entry_container_identifiers: {polymer_entity_ids: ["1", "2", "3"]}} }
+
+fn test_the_organism_is_the_first_one_an_entity_has() {
+    let fetch = |id| {
+        if id == "3" {
+            {rcsb_entity_source_organism: [{scientific_name: "Homo sapiens"}]}
+        } else {
+            {entity_poly: {rcsb_entity_polymer_type: "DNA"}}
+        }
+    }
+    assert pdb.first_entity_organism(entry_1tup(), fetch) == "Homo sapiens"
+}
+
+fn test_an_entity_that_cannot_be_fetched_is_passed_over() {
+    assert pdb.first_entity_organism(entry_1tup(), |id| nil) == ""
+    assert pdb.first_entity_organism({}, |id| nil) == ""
+}
+
+fn test_the_ncbi_name_stands_in_for_a_missing_scientific_name() {
+    assert pdb.entity_organism({rcsb_entity_source_organism: [{ncbi_scientific_name: "Mus musculus"}]}) == "Mus musculus"
+    assert pdb.entity_organism({rcsb_entity_source_organism: []}) == ""
+    assert pdb.entity_organism({}) == ""
+}
+
+fn test_every_polymer_entity_of_an_entry_is_listed() {
+    assert pdb.polymer_entity_ids_of(entry_1tup()) == [1, 2, 3]
+    assert pdb.polymer_entity_ids_of({rcsb_entry_container_identifiers: {polymer_entity_ids: ["1", "x", 2]}}) == [1]
+    assert pdb.polymer_entity_ids_of({}) == []
+}
+
+fn test_a_resolution_is_a_float_or_nil() {
+    assert pdb.resolution_of({rcsb_entry_info: {resolution_combined: [2.16]}}) == 2.16
+    assert type(pdb.resolution_of({rcsb_entry_info: {resolution_combined: [2]}})) == "Float"
+    assert pdb.resolution_of({rcsb_entry_info: {}}) == nil
+    assert pdb.resolution_of({}) == nil
+}
+
+fn test_an_entity_knows_its_polymer_type_and_chains() {
+    let ent = pdb.parse_entity({
+            rcsb_polymer_entity: {pdbx_description: "DNA strand"},
+            entity_poly: {type: "polydeoxyribonucleotide", rcsb_entity_polymer_type: "DNA", pdbx_seq_one_letter_code_can: "TTTCC"},
+            rcsb_polymer_entity_container_identifiers: {auth_asym_ids: ["E"]}
+    }, 1)
+    assert field_names(ent) == ["entity_id", "description", "entity_type", "polymer_type", "chains", "sequence"]
+    assert ent.entity_id == 1
+    assert ent.polymer_type == "DNA"
+    assert ent.chains == ["E"]
+    assert ent.sequence == "TTTCC"
+}
+
+fn test_a_missing_field_of_an_entity_is_empty() {
+    let ent = pdb.parse_entity({}, 7)
+    assert ent.description == ""
+    assert ent.chains == []
+    assert ent.sequence == ""
+}
+
+fn test_a_sequence_has_the_type_of_its_polymer() {
+    assert type(pdb.polymer_sequence("DNA", "acgt")) == "DNA"
+    assert type(pdb.polymer_sequence("RNA", "acgu")) == "RNA"
+    assert type(pdb.polymer_sequence("Protein", "mkv")) == "Protein"
+    assert pdb.polymer_sequence("NA-hybrid", "acgu") == "ACGU"
+}
+
+fn test_letters_the_type_does_not_take_come_back_as_text() {
+    assert pdb.polymer_sequence("DNA", "ACGU") == "ACGU"
+}
+
+fn test_a_search_asks_for_25_experimental_entries() {
+    let body = pdb.search_body("hemoglobin")
+    assert body.query.parameters.value == "hemoglobin"
+    assert body.query.service == "full_text"
+    assert body.return_type == "entry"
+    assert body.request_options.paginate.rows == 25
+    assert body.request_options.results_content_type == ["experimental"]
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| pdb.entry(5), "pdb_entry() requires Str, got Int")
+    assert fails_with(|| pdb.search(nil), "pdb_search() requires Str, got Nil")
+    assert fails_with(|| pdb.entity("4HHB", "1"), "pdb_entity() requires Int, got Str")
+    assert fails_with(|| pdb.entity("4HHB", -1), "pdb_entity(): expected a whole number from 0 to 4294967295, got -1")
+    assert fails_with(|| pdb.sequence(4, 1), "pdb_sequence() requires Str, got Int")
+    assert fails_with(|| pdb.chains(1), "pdb_chains() requires Str, got Int")
+}

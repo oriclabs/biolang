@@ -10,7 +10,8 @@
 //
 // A case fails only if it fails twice, the second time after a pause, so a
 // momentary upstream error is not reported. Exit status is 1 when any case
-// failed. --summary <file> writes a Markdown report.
+// failed. --summary <file> writes a Markdown report; --failures and
+// --previous carry the failing cases from one run to the next.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -26,7 +27,20 @@ const option = (name, fallback) => {
 };
 
 const bl = path.resolve(option("--bl", "target/debug/bl"));
+// The clients are the `apis` package (packages/apis), and it is this
+// repository's copy that is checked, not one installed in a home folder.
+const packages = path.resolve(option("--packages", path.join(here, "..", "..", "packages")));
 const summaryPath = option("--summary", null);
+// --failures <file>: this run's failing cases, one name a line, for the next
+// run. --previous <file>: the last run's, so the report can say which failed
+// on both (the workflow reports only those: one bad run is often an outage).
+const failuresPath = option("--failures", null);
+const previousPath = option("--previous", null);
+const previous = new Set(
+  previousPath && fs.existsSync(previousPath)
+    ? fs.readFileSync(previousPath, "utf8").split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+    : [],
+);
 const only = option("--only", null);
 const retryPauseSeconds = Number(option("--retry-pause", "60"));
 const gapMilliseconds = Number(option("--gap", "500"));
@@ -50,13 +64,17 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // A case with `expectError` passes only when the call fails and the error
 // contains that text: a service's refusal must reach the user as an error,
 // never as an empty result.
+// No `import "apis"`: the cases call the clients as scripts written for 1.9
+// do, so the package's import on first use is checked too. BIOLANG_PATH
+// points at the repository's packages, so it is that copy that runs.
 function script(entry) {
+  const head = "";
   if (entry.expectError) {
-    return `let r = ${entry.call}\nprintln("api-health-unexpected-success")\n`;
+    return `${head}let r = ${entry.call}\nprintln("api-health-unexpected-success")\n`;
   }
   const check = entry.check ?? DEFAULT_CHECK;
   const expects = (entry.expects ?? "the call returns data").replaceAll('"', "'");
-  return `let r = ${entry.call}\nassert ${check}, "expected: ${expects}"\nprintln("api-health-ok")\n`;
+  return `${head}let r = ${entry.call}\nassert ${check}, "expected: ${expects}"\nprintln("api-health-ok")\n`;
 }
 
 function attempt(entry) {
@@ -75,6 +93,7 @@ function attempt(entry) {
       // back to an expired answer when the service cannot be reached.
       BIOLANG_API_CACHE: "0",
       BIOLANG_API_STALE: "0",
+      BIOLANG_PATH: packages,
     },
   });
   const seconds = (Date.now() - started) / 1000;
@@ -167,7 +186,8 @@ if (failed.length > 0) {
   lines.push("", "| Client | Call | What went wrong |", "|---|---|---|");
   for (const { entry, result } of failed) {
     const cell = (text) => text.replaceAll("|", "\|");
-    lines.push(`| \`${entry.name}\` | \`${cell(entry.call)}\` | ${cell(result.reason)} |`);
+    const again = previous.has(entry.name) ? " (also on the previous run)" : "";
+    lines.push(`| \`${entry.name}\` | \`${cell(entry.call)}\` | ${cell(result.reason)}${again} |`);
   }
   lines.push(
     "",
@@ -184,6 +204,9 @@ if (skipped.length > 0) {
 const summary = `${lines.join("\n")}\n`;
 console.log(`\n${summary}`);
 if (summaryPath) fs.writeFileSync(summaryPath, summary);
+if (failuresPath) {
+  fs.writeFileSync(failuresPath, failed.map(({ entry }) => `${entry.name}\n`).join(""));
+}
 
 fs.rmSync(work, { recursive: true, force: true });
 process.exit(failed.length > 0 ? 1 : 0);

@@ -17,6 +17,11 @@
 // JsonArray, Table, JsonObject) and throws BioLangException of kind
 // ReturnTypeError for a value of another type; an Int is widened to a
 // double. Otherwise it returns the JsonNode? as Call does.
+// Also, for compatibility, the functions of the apis package that were
+// builtins before 1.10, under their plain names (NcbiGene calls "ncbi_gene"
+// by name; the engine loads the package on first use), unless a builtin of
+// that name is still here. The documented form is session.Apis.NcbiGene
+// (Packages.g.cs).
 // </auto-generated>
 
 #nullable enable
@@ -339,6 +344,18 @@ public sealed partial class Session
     public bool Any(JsonNode? list, JsonNode? fn) =>
         ReturnType.Bool("any", InvokeBuiltin("any", 2, [list, fn]));
 
+    /// <summary>Raises the error the database clients raise when an answer lacks fields they read ("&lt;service&gt;'s answer for &lt;what&gt; has no &lt;paths&gt;", or the service's own message); returns nil when every dotted path is present and not nil.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>api_check(answer, service, what, paths) → Nil</c></para>
+    /// </remarks>
+    /// <param name="answer">Required.</param>
+    /// <param name="service">Required.</param>
+    /// <param name="what">Required.</param>
+    /// <param name="paths">Required.</param>
+    /// <returns>The value (Nil), in the wire format.</returns>
+    public JsonNode? ApiCheck(JsonNode? answer, JsonNode? service, JsonNode? what, JsonNode? paths) =>
+        InvokeBuiltin("api_check", 4, [answer, service, what, paths]);
+
     /// <summary>Returns a record mapping each database client (ncbi, ensembl, uniprot, kegg, gnomad, gtex, ...) to the base URL it uses, after BIOLANG_&lt;SERVICE&gt;_URL or ~/.biolang/apis.yaml overrides.</summary>
     /// <remarks>
     /// <para>BioLang: <c>api_endpoints() → Record</c></para>
@@ -347,6 +364,47 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject ApiEndpoints() =>
         ReturnType.Record("api_endpoints", InvokeBuiltin("api_endpoints", 0, []));
+
+    /// <summary>Sends a GET through the shared database client and returns the answer as data: JSON is parsed unless {as: "text"} is given. Options: query (a record appended to the URL, values percent-encoded, nil left out), headers (a record of text), as ("json", "text", or "fasta": text that must be FASTA, so a web page sent in its place is an error and is not cached), timeout (seconds; the default is 30, or BIOLANG_API_TIMEOUT_SECS), not_found (the value to answer with when the service says 404, such as [] or nil; without it a 404 is an error). Requests to NCBI, Ensembl, KEGG and UniProt are spaced to each service's limit, a busy service is retried, answers are cached on disk, and when the service cannot be reached a cached answer is used with a warning. The `apis` package is written with it.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>api_get(url, {query?, headers?, as?, timeout?, not_found?}) → Any</c></para>
+    /// </remarks>
+    /// <param name="url">Required.</param>
+    /// <param name="options">Optional: a record of options, {query?, headers?, as?, timeout?, not_found?}.</param>
+    /// <returns>The value (Any), in the wire format.</returns>
+    public JsonNode? ApiGet(JsonNode? url, JsonNode? options = null) =>
+        InvokeBuiltin("api_get", 1, [url, options]);
+
+    /// <summary>The value of a key variable such as NCBI_API_KEY, or nil when it is not set or empty.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>api_key(name) → Str?</c></para>
+    /// </remarks>
+    /// <param name="name">Required.</param>
+    /// <returns>The value (Str?), in the wire format.</returns>
+    public JsonNode? ApiKey(JsonNode? name) =>
+        InvokeBuiltin("api_key", 1, [name]);
+
+    /// <summary>Sends a POST through the shared database client: the body record is sent as JSON, or as a form with {form: true}, and the answer is returned as data (JSON parsed unless {as: "text"}); with {allow_empty: true} an empty answer (such as a search's 204 for no hits) is nil. timeout sets the seconds to wait. A busy service is retried; POST answers are not cached.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>api_post(url, body, {form?, as?, allow_empty?, timeout?}) → Any</c></para>
+    /// </remarks>
+    /// <param name="url">Required.</param>
+    /// <param name="body">Required.</param>
+    /// <param name="options">Optional: a record of options, {form?, as?, allow_empty?, timeout?}.</param>
+    /// <returns>The value (Any), in the wire format.</returns>
+    public JsonNode? ApiPost(JsonNode? url, JsonNode? body, JsonNode? options = null) =>
+        InvokeBuiltin("api_post", 2, [url, body, options]);
+
+    /// <summary>The base address of a web service: BIOLANG_&lt;SERVICE&gt;_URL if set, else the service's key in ~/.biolang/apis.yaml, else the default given.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>api_url(service, default) → Str</c></para>
+    /// </remarks>
+    /// <param name="service">Required.</param>
+    /// <param name="defaultArg">Required.</param>
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string ApiUrl(JsonNode? service, JsonNode? defaultArg) =>
+        ReturnType.Str("api_url", InvokeBuiltin("api_url", 2, [service, defaultArg]));
 
     /// <summary>Appends the text to the end of a file, creating the file if it does not exist, and returns nil; no newline is added.</summary>
     /// <remarks>
@@ -1038,9 +1096,18 @@ public sealed partial class Session
     public JsonArray BiocontainersVersions(JsonNode? name) =>
         ReturnType.List("biocontainers_versions", InvokeBuiltin("biocontainers_versions", 1, [name]));
 
-    /// <summary>Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of [filter, value] pairs, returning each result row as a list of strings.</summary>
+    /// <summary>The version of the running BioLang engine, such as "1.10.0".</summary>
     /// <remarks>
-    /// <para>BioLang: <c>biomart_query(dataset, attributes, filters) → List[List[Str]]</c></para>
+    /// <para>BioLang: <c>biolang_version() → Str</c></para>
+    /// </remarks>
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string BiolangVersion() =>
+        ReturnType.Str("biolang_version", InvokeBuiltin("biolang_version", 0, []));
+
+    /// <summary>Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of [filter, value] pairs, returning each result row as a list of strings. Kept for compatibility; the documented form is apis.biomart_query.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>biomart_query(dataset, attributes, filters) -&gt; List[List[Str]]</c></para>
     /// </remarks>
     /// <param name="dataset">Required.</param>
     /// <param name="attributes">Required.</param>
@@ -1072,12 +1139,12 @@ public sealed partial class Session
     public JsonArray Blast(JsonNode? query, JsonNode? targets = null) =>
         ReturnType.List("blast", InvokeBuiltin("blast", 1, [query, targets]));
 
-    /// <summary>Submits a sequence to NCBI BLAST (blastn for nucleotides, else blastp) and returns {program, database, query_length, rid, submitted, status_url, results_url} or an error field; results are not waited for.</summary>
+    /// <summary>Submits a sequence to NCBI BLAST (blastn for nucleotides, else blastp) and returns {program, database, query_length, rid, submitted, status_url, results_url} or an error field; results are not waited for. Kept for compatibility; the documented form is apis.blast_remote.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>blast_remote(sequence, database="nt") → Record</c></para>
+    /// <para>BioLang: <c>blast_remote(sequence, database = nil) -&gt; Record</c></para>
     /// </remarks>
     /// <param name="sequence">Required.</param>
-    /// <param name="database">Optional: default "nt".</param>
+    /// <param name="database">Optional: default nil.</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject BlastRemote(JsonNode? sequence, JsonNode? database = null) =>
@@ -1215,9 +1282,9 @@ public sealed partial class Session
     public JsonObject CategoricalData(JsonNode? values) =>
         ReturnType.Record("categorical_data", InvokeBuiltin("categorical_data", 1, [values]));
 
-    /// <summary>Returns the clinical data of every sample in a cBioPortal study as records {sample_id, patient_id, attribute, value}, one record per attribute.</summary>
+    /// <summary>Returns the clinical data of every sample in a cBioPortal study as records {sample_id, patient_id, attribute, value}, one record per attribute. Kept for compatibility; the documented form is apis.cbio_clinical.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>cbio_clinical(study_id) → List[Record]</c></para>
+    /// <para>BioLang: <c>cbio_clinical(study_id) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="studyId">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -1225,21 +1292,21 @@ public sealed partial class Session
     public JsonArray CbioClinical(JsonNode? studyId) =>
         ReturnType.List("cbio_clinical", InvokeBuiltin("cbio_clinical", 1, [studyId]));
 
-    /// <summary>Returns mRNA expression of a gene across samples of a cBioPortal study (its &lt;study&gt;_rna_seq_v2_mrna profile) as up to `max` (default 500) records {sample_id, gene, value}.</summary>
+    /// <summary>Returns mRNA expression of a gene across samples of a cBioPortal study (its &lt;study&gt;_rna_seq_v2_mrna profile) as up to `max` (default 500) records {sample_id, gene, value}. Kept for compatibility; the documented form is apis.cbio_expression.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>cbio_expression(study_id, gene, max?) → List[Record]</c></para>
+    /// <para>BioLang: <c>cbio_expression(study_id, gene, max = 500) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="studyId">Required.</param>
     /// <param name="gene">Required.</param>
-    /// <param name="max">Optional.</param>
+    /// <param name="max">Optional: default 500.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray CbioExpression(JsonNode? studyId, JsonNode? gene, JsonNode? max = null) =>
         ReturnType.List("cbio_expression", InvokeBuiltin("cbio_expression", 2, [studyId, gene, max]));
 
-    /// <summary>Returns the mutations in a gene for a cBioPortal study as records {sample_id, gene, protein_change, mutation_type, chromosome, start_position, ref_allele, alt_allele, variant_classification}.</summary>
+    /// <summary>Returns the mutations in a gene for a cBioPortal study as records {sample_id, gene, protein_change, mutation_type, chromosome, start_position, ref_allele, alt_allele, variant_classification}. Kept for compatibility; the documented form is apis.cbio_mutations.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>cbio_mutations(study_id, gene) → List[Record]</c></para>
+    /// <para>BioLang: <c>cbio_mutations(study_id, gene) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="studyId">Required.</param>
     /// <param name="gene">Required.</param>
@@ -1248,11 +1315,11 @@ public sealed partial class Session
     public JsonArray CbioMutations(JsonNode? studyId, JsonNode? gene) =>
         ReturnType.List("cbio_mutations", InvokeBuiltin("cbio_mutations", 2, [studyId, gene]));
 
-    /// <summary>Lists up to 50 cBioPortal cancer studies, optionally filtered by keyword, as records {study_id, name, description, cancer_type, reference_genome, n_samples}.</summary>
+    /// <summary>Lists up to 50 cBioPortal cancer studies, optionally filtered by keyword, as records {study_id, name, description, cancer_type, reference_genome, n_samples}. Kept for compatibility; the documented form is apis.cbio_studies.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>cbio_studies(keyword?) → List[Record]</c></para>
+    /// <para>BioLang: <c>cbio_studies(keyword = nil) -&gt; List[Record]</c></para>
     /// </remarks>
-    /// <param name="keyword">Optional.</param>
+    /// <param name="keyword">Optional: default nil.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray CbioStudies(JsonNode? keyword = null) =>
@@ -1491,13 +1558,13 @@ public sealed partial class Session
     public JsonNode? CircosPlot(JsonNode? data, JsonNode? options = null) =>
         InvokeBuiltin("circos_plot", 1, [data, options]);
 
-    /// <summary>Fetches a DOI's metadata from CrossRef and returns the citation formatted as apa, vancouver, harvard, bibtex or ris, or with no style a record {title, authors, year, journal, doi} plus all five formats.</summary>
+    /// <summary>Fetches a DOI's metadata from Crossref and returns the citation in one style (apa, vancouver, harvard, bibtex or bib, ris) as a Str, or with no style a record {title, authors, year, journal, doi, apa, vancouver, harvard, bibtex, ris}. Kept for compatibility; the documented form is apis.cite.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>cite(doi, style?) → Record|Str</c></para>
+    /// <para>BioLang: <c>cite(doi, style = "all") -&gt; Str|Record</c></para>
     /// </remarks>
     /// <param name="doi">Required.</param>
-    /// <param name="style">Optional.</param>
-    /// <returns>The value (Record|Str), in the wire format.</returns>
+    /// <param name="style">Optional: default "all".</param>
+    /// <returns>The value (Str|Record), in the wire format.</returns>
     public JsonNode? Cite(JsonNode? doi, JsonNode? style = null) =>
         InvokeBuiltin("cite", 1, [doi, style]);
 
@@ -1522,20 +1589,20 @@ public sealed partial class Session
     public JsonNode? ClassifyVariants(JsonNode? variants) =>
         InvokeBuiltin("classify_variants", 1, [variants]);
 
-    /// <summary>Returns up to `max` (default 20) ClinVar variants in a gene symbol as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.</summary>
+    /// <summary>Returns up to `max` (default 20) ClinVar variants in a gene (symbol) as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}. Kept for compatibility; the documented form is apis.clinvar_gene.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>clinvar_gene(gene, max?) → List[Record]</c></para>
+    /// <para>BioLang: <c>clinvar_gene(gene, max = 20) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="gene">Required.</param>
-    /// <param name="max">Optional.</param>
+    /// <param name="max">Optional: default 20.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray ClinvarGene(JsonNode? gene, JsonNode? max = null) =>
         ReturnType.List("clinvar_gene", InvokeBuiltin("clinvar_gene", 1, [gene, max]));
 
-    /// <summary>Searches ClinVar through NCBI E-utilities and returns the first hit as {id, title, clinical_significance, review_status, gene, conditions, variation_type}, or an error field when nothing matches.</summary>
+    /// <summary>Searches ClinVar and returns the first hit as {id, title, clinical_significance, review_status, gene, conditions, variation_type}, or an error field when nothing matches. Kept for compatibility; the documented form is apis.clinvar_lookup.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>clinvar_lookup(query) → Record</c></para>
+    /// <para>BioLang: <c>clinvar_lookup(query) -&gt; Record</c></para>
     /// </remarks>
     /// <param name="query">Required.</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
@@ -1543,34 +1610,34 @@ public sealed partial class Session
     public JsonObject ClinvarLookup(JsonNode? query) =>
         ReturnType.Record("clinvar_lookup", InvokeBuiltin("clinvar_lookup", 1, [query]));
 
-    /// <summary>Returns up to `max` (default 20) pathogenic or likely pathogenic ClinVar variants in a gene symbol as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.</summary>
+    /// <summary>Returns up to `max` (default 20) pathogenic or likely pathogenic ClinVar variants in a gene (symbol), as records like clinvar_search's. Kept for compatibility; the documented form is apis.clinvar_pathogenic.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>clinvar_pathogenic(gene, max?) → List[Record]</c></para>
+    /// <para>BioLang: <c>clinvar_pathogenic(gene, max = 20) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="gene">Required.</param>
-    /// <param name="max">Optional.</param>
+    /// <param name="max">Optional: default 20.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray ClinvarPathogenic(JsonNode? gene, JsonNode? max = null) =>
         ReturnType.List("clinvar_pathogenic", InvokeBuiltin("clinvar_pathogenic", 1, [gene, max]));
 
-    /// <summary>Searches ClinVar with an Entrez query and returns up to `max` (default 20) variants as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.</summary>
+    /// <summary>Searches ClinVar with an Entrez query and returns up to `max` (default 20) variants as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}. Kept for compatibility; the documented form is apis.clinvar_search.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>clinvar_search(query, max?) → List[Record]</c></para>
+    /// <para>BioLang: <c>clinvar_search(query, max = 20) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="query">Required.</param>
-    /// <param name="max">Optional.</param>
+    /// <param name="max">Optional: default 20.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray ClinvarSearch(JsonNode? query, JsonNode? max = null) =>
         ReturnType.List("clinvar_search", InvokeBuiltin("clinvar_search", 1, [query, max]));
 
-    /// <summary>Fetches one ClinVar variant by variation ID and returns its name, gene, clinical significance, review status, conditions and accessions.</summary>
+    /// <summary>Fetches one ClinVar variant by variation ID and returns {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}; errors if ClinVar has no such record. Kept for compatibility; the documented form is apis.clinvar_variant.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>clinvar_variant(variation_id) → Record{uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}</c></para>
+    /// <para>BioLang: <c>clinvar_variant(variation_id) -&gt; Record</c></para>
     /// </remarks>
     /// <param name="variationId">Required.</param>
-    /// <returns>Returns the BioLang Record (Record{uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}) as <c>JsonObject</c>.</returns>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject ClinvarVariant(JsonNode? variationId) =>
         ReturnType.Record("clinvar_variant", InvokeBuiltin("clinvar_variant", 1, [variationId]));
@@ -2149,9 +2216,9 @@ public sealed partial class Session
     public double Cos(JsonNode? radians) =>
         ReturnType.Float("cos", InvokeBuiltin("cos", 1, [radians]));
 
-    /// <summary>Returns COSMIC mutations in a gene as records {id, gene, cds, aa, primary_site, mutation_type, count}; needs the COSMIC_API_KEY environment variable.</summary>
+    /// <summary>Returns COSMIC mutations in a gene as records {id, gene, cds, aa, primary_site, mutation_type, count}; needs the COSMIC_API_KEY environment variable. Kept for compatibility; the documented form is apis.cosmic_gene.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>cosmic_gene(gene) → List[Record]</c></para>
+    /// <para>BioLang: <c>cosmic_gene(gene) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="gene">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -2468,12 +2535,12 @@ public sealed partial class Session
     public JsonArray CyclicSpectrum(JsonNode? peptide) =>
         ReturnType.List("cyclic_spectrum", InvokeBuiltin("cyclic_spectrum", 1, [peptide]));
 
-    /// <summary>Looks up a gene symbol in NCBI Datasets for a taxon (default human) and returns records {gene_id, symbol, description, taxname, chromosome, gene_type}.</summary>
+    /// <summary>Looks up a gene symbol in NCBI Datasets for a taxon (default human) and returns records {gene_id, symbol, description, taxname, chromosome, gene_type}. Kept for compatibility; the documented form is apis.datasets_gene.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>datasets_gene(symbol, taxon?) → List[Record]</c></para>
+    /// <para>BioLang: <c>datasets_gene(symbol, taxon = "human") -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="symbol">Required.</param>
-    /// <param name="taxon">Optional.</param>
+    /// <param name="taxon">Optional: default "human".</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray DatasetsGene(JsonNode? symbol, JsonNode? taxon = null) =>
@@ -3382,12 +3449,9 @@ public sealed partial class Session
     public double EnrichmentScore(JsonNode? values, JsonNode? geneSet) =>
         ReturnType.Float("enrichment_score", InvokeBuiltin("enrichment_score", 2, [values, geneSet]));
 
-    /// <summary>Looks up an Ensembl gene ID (e.g. ENSG00000141510) and returns its symbol, description, species, biotype, chromosome, 1-based start and end, strand and canonical transcript.</summary>
+    /// <summary>Looks up an Ensembl gene ID (e.g. ENSG00000141510) and returns its symbol, description, species, biotype, chromosome, 1-based start and end, strand and canonical transcript. Kept for compatibility; the documented form is apis.ensembl_gene.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ensembl_gene(id) → Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}</c></para>
-    /// <code>
-    /// ensembl_gene("ENSG00000141510")  # → gene info
-    /// </code>
+    /// <para>BioLang: <c>ensembl_gene(id) -&gt; Record</c></para>
     /// </remarks>
     /// <param name="id">Required.</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
@@ -3395,20 +3459,20 @@ public sealed partial class Session
     public JsonObject EnsemblGene(JsonNode? id) =>
         ReturnType.Record("ensembl_gene", InvokeBuiltin("ensembl_gene", 1, [id]));
 
-    /// <summary>Fetches the sequence of an Ensembl ID; type is genomic (default), cdna, cds or protein (cds and protein need a transcript ID), returned as {id, seq, molecule} with seq a Str.</summary>
+    /// <summary>Fetches the sequence of an Ensembl ID; type is genomic (default), cdna, cds or protein (cds and protein need a transcript ID), returned as {id, seq, molecule} with seq a Str. Kept for compatibility; the documented form is apis.ensembl_sequence.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ensembl_sequence(id, type?) → Record{id, seq, molecule}</c></para>
+    /// <para>BioLang: <c>ensembl_sequence(id, type = "genomic") -&gt; Record{id, seq, molecule}</c></para>
     /// </remarks>
     /// <param name="id">Required.</param>
-    /// <param name="type">Optional.</param>
+    /// <param name="type">Optional: default "genomic".</param>
     /// <returns>Returns the BioLang Record (Record{id, seq, molecule}) as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject EnsemblSequence(JsonNode? id, JsonNode? type = null) =>
         ReturnType.Record("ensembl_sequence", InvokeBuiltin("ensembl_sequence", 1, [id, type]));
 
-    /// <summary>Looks up a gene by species (e.g. homo_sapiens) and symbol in Ensembl and returns the same record as ensembl_gene, with 1-based start and end.</summary>
+    /// <summary>Looks up a gene by species (e.g. homo_sapiens) and symbol in Ensembl and returns the same record as ensembl_gene, with 1-based start and end. Kept for compatibility; the documented form is apis.ensembl_symbol.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ensembl_symbol(species, symbol) → Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}</c></para>
+    /// <para>BioLang: <c>ensembl_symbol(species, symbol) -&gt; Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}</c></para>
     /// </remarks>
     /// <param name="species">Required.</param>
     /// <param name="symbol">Required.</param>
@@ -3417,9 +3481,9 @@ public sealed partial class Session
     public JsonObject EnsemblSymbol(JsonNode? species, JsonNode? symbol) =>
         ReturnType.Record("ensembl_symbol", InvokeBuiltin("ensembl_symbol", 2, [species, symbol]));
 
-    /// <summary>Runs the Ensembl Variant Effect Predictor on a human HGVS notation and returns records {allele_string, most_severe_consequence, transcript_consequences}, each consequence {gene_id, transcript_id, impact, consequences}.</summary>
+    /// <summary>Runs the Ensembl Variant Effect Predictor on a human HGVS notation and returns records {allele_string, most_severe_consequence, transcript_consequences}, each consequence {gene_id, transcript_id, impact, consequences}. Kept for compatibility; the documented form is apis.ensembl_vep.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ensembl_vep(hgvs) → List[Record]</c></para>
+    /// <para>BioLang: <c>ensembl_vep(hgvs) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="hgvs">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -3761,9 +3825,9 @@ public sealed partial class Session
     public Protein FeatureTranslate(JsonNode? record, JsonNode? feature, JsonNode? options = null) =>
         ReturnType.Protein("feature_translate", InvokeBuiltin("feature_translate", 2, [record, feature, options]));
 
-    /// <summary>Looks up an SRA accession through NCBI E-utilities and returns {accession, title, platform, strategy, source, organism, total_runs, total_bases, download_cmd}, or an error field when nothing is found.</summary>
+    /// <summary>Looks up an SRA accession through NCBI E-utilities and returns {accession, title, platform, strategy, source, organism, total_runs, total_bases, download_cmd}, or an error field when nothing is found. Kept for compatibility; the documented form is apis.fetch_sra.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>fetch_sra(accession) → Record</c></para>
+    /// <para>BioLang: <c>fetch_sra(accession) -&gt; Record</c></para>
     /// </remarks>
     /// <param name="accession">Required.</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
@@ -4198,31 +4262,31 @@ public sealed partial class Session
     public JsonObject FtpUpload(JsonNode? path, JsonNode? url) =>
         ReturnType.Record("ftp_upload", InvokeBuiltin("ftp_upload", 2, [path, url]));
 
-    /// <summary>Lists the Galaxy ToolShed tool categories as records {name, description}.</summary>
+    /// <summary>Lists the Galaxy ToolShed tool categories as records {name, description}. Kept for compatibility; the documented form is apis.galaxy_categories.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>galaxy_categories() → List[Record]</c></para>
+    /// <para>BioLang: <c>galaxy_categories() -&gt; List[Record]</c></para>
     /// </remarks>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray GalaxyCategories() =>
         ReturnType.List("galaxy_categories", InvokeBuiltin("galaxy_categories", 0, []));
 
-    /// <summary>Returns the `limit` (default 20) most-downloaded Galaxy ToolShed repositories as records {name, owner, description, downloads, approved, last_updated, url}.</summary>
+    /// <summary>Returns the `limit` (default 20) most-downloaded Galaxy ToolShed repositories as records {name, owner, description, downloads, approved, last_updated, url}. Kept for compatibility; the documented form is apis.galaxy_popular.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>galaxy_popular(limit?) → List[Record]</c></para>
+    /// <para>BioLang: <c>galaxy_popular(limit = 20) -&gt; List[Record]</c></para>
     /// </remarks>
-    /// <param name="limit">Optional.</param>
+    /// <param name="limit">Optional: default 20.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray GalaxyPopular(JsonNode? limit = null) =>
         ReturnType.List("galaxy_popular", InvokeBuiltin("galaxy_popular", 0, [limit]));
 
-    /// <summary>Searches Galaxy ToolShed repositories and returns up to `limit` (default 25) records {name, owner, description, downloads, approved, last_updated, url}.</summary>
+    /// <summary>Searches Galaxy ToolShed repositories and returns up to `limit` (default 25) records {name, owner, description, downloads, approved, last_updated, url}. Kept for compatibility; the documented form is apis.galaxy_search.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>galaxy_search(query, limit?) → List[Record]</c></para>
+    /// <para>BioLang: <c>galaxy_search(query, limit = 25) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="query">Required.</param>
-    /// <param name="limit">Optional.</param>
+    /// <param name="limit">Optional: default 25.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray GalaxySearch(JsonNode? query, JsonNode? limit = null) =>
@@ -4238,9 +4302,9 @@ public sealed partial class Session
     public string GalaxyToBl(JsonNode? workflowOrPath) =>
         ReturnType.Str("galaxy_to_bl", InvokeBuiltin("galaxy_to_bl", 1, [workflowOrPath]));
 
-    /// <summary>Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times.</summary>
+    /// <summary>Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times. Kept for compatibility; the documented form is apis.galaxy_tool.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>galaxy_tool(owner, name) → Record{name, owner, description, downloads, approved, url, created, last_updated}</c></para>
+    /// <para>BioLang: <c>galaxy_tool(owner, name) -&gt; Record{name, owner, description, downloads, approved, url, created, last_updated}</c></para>
     /// </remarks>
     /// <param name="owner">Required.</param>
     /// <param name="name">Required.</param>
@@ -4517,45 +4581,45 @@ public sealed partial class Session
     public Table GenormStability(JsonNode? ctTable, JsonNode? refRows) =>
         ReturnType.Table("genorm_stability", InvokeBuiltin("genorm_stability", 2, [ctTable, refRows]));
 
-    /// <summary>Lists up to `max` (default 20) GEO platforms (GPL) for an organism as records {accession, title, organism, technology, n_samples}.</summary>
+    /// <summary>Lists up to `max` (default 20) GEO platforms for an organism as records {accession, title, organism, technology, n_samples}. Kept for compatibility; the documented form is apis.geo_platforms.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>geo_platforms(organism, max?) → List[Record]</c></para>
+    /// <para>BioLang: <c>geo_platforms(organism, max = 20) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="organism">Required.</param>
-    /// <param name="max">Optional.</param>
+    /// <param name="max">Optional: default 20.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray GeoPlatforms(JsonNode? organism, JsonNode? max = null) =>
         ReturnType.List("geo_platforms", InvokeBuiltin("geo_platforms", 1, [organism, max]));
 
-    /// <summary>Lists up to `max` (default 50) samples (GSM) of a GEO series as records {accession, title, source, organism, characteristics}.</summary>
+    /// <summary>Lists up to `max` (default 50) samples of a GEO series as records {accession, title, source, organism, characteristics}. Kept for compatibility; the documented form is apis.geo_samples.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>geo_samples(series, max?) → List[Record]</c></para>
+    /// <para>BioLang: <c>geo_samples(series, max = 50) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="series">Required.</param>
-    /// <param name="max">Optional.</param>
+    /// <param name="max">Optional: default 50.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray GeoSamples(JsonNode? series, JsonNode? max = null) =>
         ReturnType.List("geo_samples", InvokeBuiltin("geo_samples", 1, [series, max]));
 
-    /// <summary>Searches GEO DataSets with free text and returns up to `max` (default 20) records {accession, title, summary, organism, n_samples, platform, pubmed_ids}.</summary>
+    /// <summary>Searches GEO DataSets with a text query and returns up to `max` (default 20) records {accession, title, summary, organism, n_samples, platform, pubmed_ids}. Kept for compatibility; the documented form is apis.geo_search.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>geo_search(query, max?) → List[Record]</c></para>
+    /// <para>BioLang: <c>geo_search(query, max = 20) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="query">Required.</param>
-    /// <param name="max">Optional.</param>
+    /// <param name="max">Optional: default 20.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray GeoSearch(JsonNode? query, JsonNode? max = null) =>
         ReturnType.List("geo_search", InvokeBuiltin("geo_search", 1, [query, max]));
 
-    /// <summary>Fetches a GEO series by accession (e.g. GSE12345) and returns its title, summary, organism, sample count, platform and PubMed IDs; errors if no series matches.</summary>
+    /// <summary>Fetches a GEO series by accession (e.g. GSE2553) and returns {accession, title, summary, organism, n_samples, platform, pubmed_ids}; platform lists GPL IDs separated by ";". Kept for compatibility; the documented form is apis.geo_series.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>geo_series(accession) → Record{accession, title, summary, organism, n_samples, platform, pubmed_ids}</c></para>
+    /// <para>BioLang: <c>geo_series(accession) -&gt; Record</c></para>
     /// </remarks>
     /// <param name="accession">Required.</param>
-    /// <returns>Returns the BioLang Record (Record{accession, title, summary, organism, n_samples, platform, pubmed_ids}) as <c>JsonObject</c>.</returns>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject GeoSeries(JsonNode? accession) =>
         ReturnType.Record("geo_series", InvokeBuiltin("geo_series", 1, [accession]));
@@ -4569,6 +4633,17 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public double GeometricMean(JsonNode? x) =>
         ReturnType.Float("geometric_mean", InvokeBuiltin("geometric_mean", 1, [x]));
+
+    /// <summary>Reads a value at a path such as "a.b.0" (or ["a", "b", 0] for keys with dots) inside records, maps and lists, and gives `default` (nil if not given) when a step is missing, lands on another kind of value, or the value is nil. It never fails on the data's shape, so it suits answers whose fields may be absent.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>get(value, path, default?) → Any</c></para>
+    /// </remarks>
+    /// <param name="value">Required.</param>
+    /// <param name="path">Required.</param>
+    /// <param name="defaultArg">Optional.</param>
+    /// <returns>The value (Any), in the wire format.</returns>
+    public JsonNode? GetBuiltin(JsonNode? value, JsonNode? path, JsonNode? defaultArg = null) =>
+        InvokeBuiltin("get", 2, [value, path, defaultArg]);
 
     /// <summary>Streams a GFF3/GTF file as records {seqid, source, type, start, end, score, strand, phase, attributes} with 1-based inclusive coordinates as in the file; a region (bgzipped, indexed) limits it and "table" returns a Table.</summary>
     /// <remarks>
@@ -4633,9 +4708,9 @@ public sealed partial class Session
     public JsonArray Glob(JsonNode? pattern) =>
         ReturnType.List("glob", InvokeBuiltin("glob", 1, [pattern]));
 
-    /// <summary>Queries myvariant.info for a variant ID and returns its gene, ref and alt alleles and gnomAD genome and exome allele frequencies; fields are nil when there is no hit.</summary>
+    /// <summary>Queries myvariant.info for a variant ID and returns its gene, ref and alt alleles and gnomAD genome and exome allele frequencies; fields are nil when there is no hit. Kept for compatibility; the documented form is apis.gnomad_freq.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>gnomad_freq(rsid) → Record{rsid, gene, ref, alt, genome_af, exome_af}</c></para>
+    /// <para>BioLang: <c>gnomad_freq(rsid) -&gt; Record{rsid, gene, ref, alt, genome_af, exome_af}</c></para>
     /// </remarks>
     /// <param name="rsid">Required.</param>
     /// <returns>Returns the BioLang Record (Record{rsid, gene, ref, alt, genome_af, exome_af}) as <c>JsonObject</c>.</returns>
@@ -4643,42 +4718,42 @@ public sealed partial class Session
     public JsonObject GnomadFreq(JsonNode? rsid) =>
         ReturnType.Record("gnomad_freq", InvokeBuiltin("gnomad_freq", 1, [rsid]));
 
-    /// <summary>Returns every gnomAD variant in a gene symbol (GRCh38) for a dataset (default gnomad_r4) as {gene_id, gene_name, variants}, each variant the record gnomad_variant returns.</summary>
+    /// <summary>Returns every gnomAD variant in a gene symbol (GRCh38) for a dataset (default gnomad_r4) as {gene_id, gene_name, variants}, each variant the record gnomad_variant returns. Kept for compatibility; the documented form is apis.gnomad_gene.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>gnomad_gene(gene, dataset?) → Record{gene_id, gene_name, variants}</c></para>
+    /// <para>BioLang: <c>gnomad_gene(gene, dataset = "gnomad_r4") -&gt; Record{gene_id, gene_name, variants}</c></para>
     /// </remarks>
     /// <param name="gene">Required.</param>
-    /// <param name="dataset">Optional.</param>
+    /// <param name="dataset">Optional: default "gnomad_r4".</param>
     /// <returns>Returns the BioLang Record (Record{gene_id, gene_name, variants}) as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject GnomadGene(JsonNode? gene, JsonNode? dataset = null) =>
         ReturnType.Record("gnomad_gene", InvokeBuiltin("gnomad_gene", 1, [gene, dataset]));
 
-    /// <summary>Returns per-population allele frequencies of a gnomAD variant (chrom-pos-ref-alt, e.g. 1-55516888-G-GA) as records {population, af, ac, an, n_homozygotes}; dataset defaults to gnomad_r4.</summary>
+    /// <summary>Returns per-population allele frequencies of a gnomAD variant (chrom-pos-ref-alt, e.g. 1-55516888-G-GA) as records {population, af, ac, an, n_homozygotes}; dataset defaults to gnomad_r4. Kept for compatibility; the documented form is apis.gnomad_populations.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>gnomad_populations(variant_id, dataset?) → List[Record]</c></para>
+    /// <para>BioLang: <c>gnomad_populations(variant_id, dataset = "gnomad_r4") -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="variantId">Required.</param>
-    /// <param name="dataset">Optional.</param>
+    /// <param name="dataset">Optional: default "gnomad_r4".</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray GnomadPopulations(JsonNode? variantId, JsonNode? dataset = null) =>
         ReturnType.List("gnomad_populations", InvokeBuiltin("gnomad_populations", 1, [variantId, dataset]));
 
-    /// <summary>Fetches a gnomAD variant by chrom-pos-ref-alt ID (e.g. 1-55516888-G-GA) and returns its allele frequency, counts, homozygote count, consequence and LoF call; dataset defaults to gnomad_r4.</summary>
+    /// <summary>Fetches a gnomAD variant by chrom-pos-ref-alt ID (e.g. 1-55516888-G-GA) and returns its allele frequency, counts, homozygote count, consequence and LoF call; dataset defaults to gnomad_r4. Kept for compatibility; the documented form is apis.gnomad_variant.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>gnomad_variant(variant_id, dataset?) → Record{variant_id, chrom, pos, ref, alt, af, ac, an, n_homozygotes, consequence, lof, gene, dataset}</c></para>
+    /// <para>BioLang: <c>gnomad_variant(variant_id, dataset = "gnomad_r4") -&gt; Record{variant_id, chrom, pos, ref, alt, af, ac, an, n_homozygotes, consequence, lof, gene, dataset}</c></para>
     /// </remarks>
     /// <param name="variantId">Required.</param>
-    /// <param name="dataset">Optional.</param>
+    /// <param name="dataset">Optional: default "gnomad_r4".</param>
     /// <returns>Returns the BioLang Record (Record{variant_id, chrom, pos, ref, alt, af, ac, an, n_homozygotes, consequence, lof, gene, dataset}) as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject GnomadVariant(JsonNode? variantId, JsonNode? dataset = null) =>
         ReturnType.Record("gnomad_variant", InvokeBuiltin("gnomad_variant", 1, [variantId, dataset]));
 
-    /// <summary>Returns every ancestor of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.</summary>
+    /// <summary>Returns every ancestor of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_ancestors.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>go_ancestors(go_id) → List[Record]</c></para>
+    /// <para>BioLang: <c>go_ancestors(go_id) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="goId">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -4686,20 +4761,20 @@ public sealed partial class Session
     public JsonArray GoAncestors(JsonNode? goId) =>
         ReturnType.List("go_ancestors", InvokeBuiltin("go_ancestors", 1, [goId]));
 
-    /// <summary>Returns up to `limit` (default 25) QuickGO annotations for a gene product (UniProt accession, or a human symbol resolved to its reviewed UniProt entry) as records {go_id, go_name, aspect, evidence, gene_product_id}.</summary>
+    /// <summary>Returns up to `limit` (default 25) QuickGO annotations for a gene product (UniProt accession, or a human symbol resolved to its reviewed UniProt entry) as records {go_id, go_name, aspect, evidence, gene_product_id}. Kept for compatibility; the documented form is apis.go_annotations.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>go_annotations(gene, limit?) → List[Record]</c></para>
+    /// <para>BioLang: <c>go_annotations(gene, limit = 25) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="gene">Required.</param>
-    /// <param name="limit">Optional.</param>
+    /// <param name="limit">Optional: default 25.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray GoAnnotations(JsonNode? gene, JsonNode? limit = null) =>
         ReturnType.List("go_annotations", InvokeBuiltin("go_annotations", 1, [gene, limit]));
 
-    /// <summary>Returns the direct children of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.</summary>
+    /// <summary>Returns the direct children of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_children.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>go_children(go_id) → List[Record]</c></para>
+    /// <para>BioLang: <c>go_children(go_id) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="goId">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -4707,9 +4782,9 @@ public sealed partial class Session
     public JsonArray GoChildren(JsonNode? goId) =>
         ReturnType.List("go_children", InvokeBuiltin("go_children", 1, [goId]));
 
-    /// <summary>Returns every descendant of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.</summary>
+    /// <summary>Returns every descendant of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_descendants.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>go_descendants(go_id) → List[Record]</c></para>
+    /// <para>BioLang: <c>go_descendants(go_id) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="goId">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -4728,9 +4803,9 @@ public sealed partial class Session
     public JsonArray GoEnrichment(JsonNode? genes, JsonNode? library = null) =>
         ReturnType.List("go_enrichment", InvokeBuiltin("go_enrichment", 1, [genes, library]));
 
-    /// <summary>Returns the direct parents of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.</summary>
+    /// <summary>Returns the direct parents of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}. Kept for compatibility; the documented form is apis.go_parents.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>go_parents(go_id) → List[Record]</c></para>
+    /// <para>BioLang: <c>go_parents(go_id) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="goId">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -4738,12 +4813,9 @@ public sealed partial class Session
     public JsonArray GoParents(JsonNode? goId) =>
         ReturnType.List("go_parents", InvokeBuiltin("go_parents", 1, [goId]));
 
-    /// <summary>Looks up a GO term by ID (e.g. GO:0008150) in QuickGO and returns its name, aspect, definition and whether it is obsolete.</summary>
+    /// <summary>Looks up a GO term by ID (e.g. GO:0008150) in QuickGO and returns its name, aspect, definition and whether it is obsolete. Kept for compatibility; the documented form is apis.go_term.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>go_term(go_id) → Record{id, name, aspect, definition, is_obsolete}</c></para>
-    /// <code>
-    /// go_term("GO:0006915")  # → GO term info
-    /// </code>
+    /// <para>BioLang: <c>go_term(go_id) -&gt; Record</c></para>
     /// </remarks>
     /// <param name="goId">Required.</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
@@ -4907,9 +4979,9 @@ public sealed partial class Session
     public double GseaScore(JsonNode? rankedGenes, JsonNode? geneSet) =>
         ReturnType.Float("gsea_score", InvokeBuiltin("gsea_score", 2, [rankedGenes, geneSet]));
 
-    /// <summary>Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.</summary>
+    /// <summary>Returns every significant GTEx single-tissue eQTL for a gene (versioned GENCODE ID; a symbol or unversioned Ensembl ID is resolved first, and an unknown one is an error) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}. Kept for compatibility; the documented form is apis.gtex_eqtls.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>gtex_eqtls(gencode_id, tissue) → List[Record]</c></para>
+    /// <para>BioLang: <c>gtex_eqtls(gencode_id, tissue) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="gencodeId">Required.</param>
     /// <param name="tissue">Required.</param>
@@ -4918,9 +4990,9 @@ public sealed partial class Session
     public JsonArray GtexEqtls(JsonNode? gencodeId, JsonNode? tissue) =>
         ReturnType.List("gtex_eqtls", InvokeBuiltin("gtex_eqtls", 2, [gencodeId, tissue]));
 
-    /// <summary>Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first.</summary>
+    /// <summary>Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first, and a gene or version GTEx does not have is an error. Kept for compatibility; the documented form is apis.gtex_expression.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>gtex_expression(gene) → List[Record]</c></para>
+    /// <para>BioLang: <c>gtex_expression(gene) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="gene">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -4928,21 +5000,21 @@ public sealed partial class Session
     public JsonArray GtexExpression(JsonNode? gene) =>
         ReturnType.List("gtex_expression", InvokeBuiltin("gtex_expression", 1, [gene]));
 
-    /// <summary>Lists the GTEx tissues as records {tissue_id, tissue_name, tissue_site, sample_count, color_hex}.</summary>
+    /// <summary>Lists the GTEx tissues as records {tissue_id, tissue_name, tissue_site, sample_count, color_hex}. Kept for compatibility; the documented form is apis.gtex_tissues.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>gtex_tissues() → List[Record]</c></para>
+    /// <para>BioLang: <c>gtex_tissues() -&gt; List[Record]</c></para>
     /// </remarks>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray GtexTissues() =>
         ReturnType.List("gtex_tissues", InvokeBuiltin("gtex_tissues", 0, []));
 
-    /// <summary>Returns the `n` (default 10) GTEx tissues with the highest median TPM for a gene, highest first, as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}.</summary>
+    /// <summary>Returns the `n` (default 10) GTEx tissues with the highest median TPM for a gene, highest first, as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}. Kept for compatibility; the documented form is apis.gtex_top_tissues.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>gtex_top_tissues(gene, n?) → List[Record]</c></para>
+    /// <para>BioLang: <c>gtex_top_tissues(gene, n = 10) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="gene">Required.</param>
-    /// <param name="n">Optional.</param>
+    /// <param name="n">Optional: default 10.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray GtexTopTissues(JsonNode? gene, JsonNode? n = null) =>
@@ -6183,9 +6255,9 @@ public sealed partial class Session
     public JsonNode? Kb(JsonNode? n) =>
         InvokeBuiltin("kb", 1, [n]);
 
-    /// <summary>Searches a KEGG database (e.g. genes, pathway, compound) for a keyword and returns records {id, description}.</summary>
+    /// <summary>Searches a KEGG database (e.g. genes, pathway, compound) for a keyword and returns records {id, description}. Kept for compatibility; the documented form is apis.kegg_find.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>kegg_find(db, query) → List[Record]</c></para>
+    /// <para>BioLang: <c>kegg_find(db, query) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="db">Required.</param>
     /// <param name="query">Required.</param>
@@ -6194,12 +6266,9 @@ public sealed partial class Session
     public JsonArray KeggFind(JsonNode? db, JsonNode? query) =>
         ReturnType.List("kegg_find", InvokeBuiltin("kegg_find", 2, [db, query]));
 
-    /// <summary>Fetches a KEGG entry (e.g. hsa:7157 or hsa05200) and returns its flat-file text.</summary>
+    /// <summary>Fetches a KEGG entry (e.g. hsa:7157 or hsa05200) and returns its flat-file text. Kept for compatibility; the documented form is apis.kegg_get.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>kegg_get(entry) → Str</c></para>
-    /// <code>
-    /// kegg_get("hsa:7157")  # → KEGG entry text
-    /// </code>
+    /// <para>BioLang: <c>kegg_get(entry) -&gt; Str</c></para>
     /// </remarks>
     /// <param name="entry">Required.</param>
     /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
@@ -6207,9 +6276,9 @@ public sealed partial class Session
     public string KeggGet(JsonNode? entry) =>
         ReturnType.Str("kegg_get", InvokeBuiltin("kegg_get", 1, [entry]));
 
-    /// <summary>Returns KEGG cross-references from a source entry or database (e.g. hsa:7157) to a target database (e.g. pathway) as records {source, target}.</summary>
+    /// <summary>Returns KEGG cross-references from a source entry or database (e.g. hsa:7157) to a target database (e.g. pathway) as records {source, target}. Kept for compatibility; the documented form is apis.kegg_link.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>kegg_link(target_db, source) → List[Record]</c></para>
+    /// <para>BioLang: <c>kegg_link(target_db, source) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="targetDb">Required.</param>
     /// <param name="source">Required.</param>
@@ -6621,19 +6690,19 @@ public sealed partial class Session
     public Table LfcGuides(JsonNode? counts, JsonNode? ctrlCols, JsonNode? trtCols) =>
         ReturnType.Table("lfc_guides", InvokeBuiltin("lfc_guides", 3, [counts, ctrlCols, trtCols]));
 
-    /// <summary>Maps a human region between assemblies with the Ensembl REST map endpoint (1-based coordinates) and returns {input_chrom, input_start, input_end, mapped_chrom, mapped_start, mapped_end, strand, from_build, to_build}, or an error field.</summary>
+    /// <summary>Maps a human region between assemblies with the Ensembl REST map endpoint (1-based coordinates) and returns {input_chrom, input_start, input_end, mapped_chrom, mapped_start, mapped_end, strand, from_build, to_build}, or an error field. Kept for compatibility; the documented form is apis.liftover.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>liftover(chrom, start, end, from_build="GRCh37", to_build="GRCh38") → Record</c></para>
+    /// <para>BioLang: <c>liftover(chrom, start, stop, from_build = "GRCh37", to_build = "GRCh38") -&gt; Record</c></para>
     /// </remarks>
     /// <param name="chrom">Required.</param>
     /// <param name="start">Required.</param>
-    /// <param name="end">Required.</param>
+    /// <param name="stop">Required.</param>
     /// <param name="fromBuild">Optional: default "GRCh37".</param>
     /// <param name="toBuild">Optional: default "GRCh38".</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonObject Liftover(JsonNode? chrom, JsonNode? start, JsonNode? end, JsonNode? fromBuild = null, JsonNode? toBuild = null) =>
-        ReturnType.Record("liftover", InvokeBuiltin("liftover", 3, [chrom, start, end, fromBuild, toBuild]));
+    public JsonObject Liftover(JsonNode? chrom, JsonNode? start, JsonNode? stop, JsonNode? fromBuild = null, JsonNode? toBuild = null) =>
+        ReturnType.Record("liftover", InvokeBuiltin("liftover", 3, [chrom, start, stop, fromBuild, toBuild]));
 
     /// <summary>Fits an ordinary least-squares line of y on x and returns slope, intercept and a data Table of fitted values with confidence and prediction bands (level `confidence`, 0.95) at each x or at the `at` values.</summary>
     /// <remarks>
@@ -7659,60 +7728,54 @@ public sealed partial class Session
     public JsonObject NbTest(JsonNode? fit, JsonNode? contrast, JsonNode? options = null) =>
         ReturnType.Record("nb_test", InvokeBuiltin("nb_test", 2, [fit, contrast, options]));
 
-    /// <summary>Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.</summary>
+    /// <summary>Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise. Kept for compatibility; the documented form is apis.ncbi_fetch.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ncbi_fetch(ids, db, rettype?) → Str</c></para>
+    /// <para>BioLang: <c>ncbi_fetch(ids, db, rettype = nil) -&gt; Str</c></para>
     /// </remarks>
     /// <param name="ids">Required.</param>
     /// <param name="db">Required.</param>
-    /// <param name="rettype">Optional.</param>
+    /// <param name="rettype">Optional: default nil.</param>
     /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public string NcbiFetch(JsonNode? ids, JsonNode? db, JsonNode? rettype = null) =>
         ReturnType.Str("ncbi_fetch", InvokeBuiltin("ncbi_fetch", 2, [ids, db, rettype]));
 
-    /// <summary>Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs.</summary>
+    /// <summary>Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs. Kept for compatibility; the documented form is apis.ncbi_gene.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ncbi_gene(query, max?) → Record|List[Str]</c></para>
-    /// <code>
-    /// ncbi_gene("BRCA1")  # → gene info record
-    /// </code>
+    /// <para>BioLang: <c>ncbi_gene(query, max = 10) -&gt; Record|List[Str]</c></para>
     /// </remarks>
     /// <param name="query">Required.</param>
-    /// <param name="max">Optional.</param>
+    /// <param name="max">Optional: default 10.</param>
     /// <returns>The value (Record|List[Str]), in the wire format.</returns>
     public JsonNode? NcbiGene(JsonNode? query, JsonNode? max = null) =>
         InvokeBuiltin("ncbi_gene", 1, [query, max]);
 
-    /// <summary>Searches PubMed and returns up to `max` (default 10) matching PMIDs as strings.</summary>
+    /// <summary>Searches PubMed and returns up to `max` (default 10) matching PMIDs as strings. Kept for compatibility; the documented form is apis.ncbi_pubmed.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ncbi_pubmed(query, max?) → List[Str]</c></para>
+    /// <para>BioLang: <c>ncbi_pubmed(query, max = 10) -&gt; List[Str]</c></para>
     /// </remarks>
     /// <param name="query">Required.</param>
-    /// <param name="max">Optional.</param>
+    /// <param name="max">Optional: default 10.</param>
     /// <returns>Returns the BioLang List (List[Str]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray NcbiPubmed(JsonNode? query, JsonNode? max = null) =>
         ReturnType.List("ncbi_pubmed", InvokeBuiltin("ncbi_pubmed", 1, [query, max]));
 
-    /// <summary>Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.</summary>
+    /// <summary>Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings. Kept for compatibility; the documented form is apis.ncbi_search.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ncbi_search(db, query, max?) → List[Str]</c></para>
-    /// <code>
-    /// ncbi_search("gene", "TP53")  # → search results
-    /// </code>
+    /// <para>BioLang: <c>ncbi_search(db, query, max = 20) -&gt; List[Str]</c></para>
     /// </remarks>
     /// <param name="db">Required.</param>
     /// <param name="query">Required.</param>
-    /// <param name="max">Optional.</param>
+    /// <param name="max">Optional: default 20.</param>
     /// <returns>Returns the BioLang List (List[Str]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray NcbiSearch(JsonNode? db, JsonNode? query, JsonNode? max = null) =>
         ReturnType.List("ncbi_search", InvokeBuiltin("ncbi_search", 2, [db, query, max]));
 
-    /// <summary>Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text.</summary>
+    /// <summary>Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text. Kept for compatibility; the documented form is apis.ncbi_sequence.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ncbi_sequence(accession) → Str</c></para>
+    /// <para>BioLang: <c>ncbi_sequence(accession) -&gt; Str</c></para>
     /// </remarks>
     /// <param name="accession">Required.</param>
     /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
@@ -7720,9 +7783,9 @@ public sealed partial class Session
     public string NcbiSequence(JsonNode? accession) =>
         ReturnType.Str("ncbi_sequence", InvokeBuiltin("ncbi_sequence", 1, [accession]));
 
-    /// <summary>Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends.</summary>
+    /// <summary>Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends. Kept for compatibility; the documented form is apis.ncbi_summary.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ncbi_summary(ids, db) → List[Record]</c></para>
+    /// <para>BioLang: <c>ncbi_summary(ids, db) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="ids">Required.</param>
     /// <param name="db">Required.</param>
@@ -7837,53 +7900,53 @@ public sealed partial class Session
     public string NfToBl(JsonNode? pipelineOrPath) =>
         ReturnType.Str("nf_to_bl", InvokeBuiltin("nf_to_bl", 1, [pipelineOrPath]));
 
-    /// <summary>Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times.</summary>
+    /// <summary>Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times. Kept for compatibility; the documented form is apis.nfcore_info.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>nfcore_info(pipeline) → Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}</c></para>
+    /// <para>BioLang: <c>nfcore_info(name) -&gt; Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}</c></para>
     /// </remarks>
-    /// <param name="pipeline">Required.</param>
+    /// <param name="name">Required.</param>
     /// <returns>Returns the BioLang Record (Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}) as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonObject NfcoreInfo(JsonNode? pipeline) =>
-        ReturnType.Record("nfcore_info", InvokeBuiltin("nfcore_info", 1, [pipeline]));
+    public JsonObject NfcoreInfo(JsonNode? name) =>
+        ReturnType.Record("nfcore_info", InvokeBuiltin("nfcore_info", 1, [name]));
 
-    /// <summary>Lists the non-archived nf-core pipelines sorted by stars (default), name or release (newest first) as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all.</summary>
+    /// <summary>Lists the non-archived nf-core pipelines sorted by stars (default), name or release (newest first) as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all. Kept for compatibility; the documented form is apis.nfcore_list.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>nfcore_list(sort_by?, limit?) → List[Record]</c></para>
+    /// <para>BioLang: <c>nfcore_list(sort_by = "stars", limit = 0) -&gt; List[Record]</c></para>
     /// </remarks>
-    /// <param name="sortBy">Optional.</param>
-    /// <param name="limit">Optional.</param>
+    /// <param name="sortBy">Optional: default "stars".</param>
+    /// <param name="limit">Optional: default 0.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray NfcoreList(JsonNode? sortBy = null, JsonNode? limit = null) =>
         ReturnType.List("nfcore_list", InvokeBuiltin("nfcore_list", 0, [sortBy, limit]));
 
-    /// <summary>Reads an nf-core pipeline's nextflow_schema.json and returns a record mapping each parameter group to a list of {name, type, description, default}, or the raw schema if it has no definitions.</summary>
+    /// <summary>Reads an nf-core pipeline's nextflow_schema.json and returns a record mapping each parameter group to a list of {name, type, description, default}, or the raw schema if it has no definitions. Kept for compatibility; the documented form is apis.nfcore_params.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>nfcore_params(pipeline) → Record</c></para>
+    /// <para>BioLang: <c>nfcore_params(name) -&gt; Record</c></para>
     /// </remarks>
-    /// <param name="pipeline">Required.</param>
+    /// <param name="name">Required.</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonObject NfcoreParams(JsonNode? pipeline) =>
-        ReturnType.Record("nfcore_params", InvokeBuiltin("nfcore_params", 1, [pipeline]));
+    public JsonObject NfcoreParams(JsonNode? name) =>
+        ReturnType.Record("nfcore_params", InvokeBuiltin("nfcore_params", 1, [name]));
 
-    /// <summary>Returns every GitHub release of an nf-core pipeline, newest first, as records {tag, published_at}.</summary>
+    /// <summary>Returns every GitHub release of an nf-core pipeline, newest first, as records {tag, published_at}. Kept for compatibility; the documented form is apis.nfcore_releases.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>nfcore_releases(pipeline) → List[Record]</c></para>
+    /// <para>BioLang: <c>nfcore_releases(name) -&gt; List[Record]</c></para>
     /// </remarks>
-    /// <param name="pipeline">Required.</param>
+    /// <param name="name">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonArray NfcoreReleases(JsonNode? pipeline) =>
-        ReturnType.List("nfcore_releases", InvokeBuiltin("nfcore_releases", 1, [pipeline]));
+    public JsonArray NfcoreReleases(JsonNode? name) =>
+        ReturnType.List("nfcore_releases", InvokeBuiltin("nfcore_releases", 1, [name]));
 
-    /// <summary>Returns nf-core pipelines whose name, description or topics contain the query (case-insensitive), most stars first, as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all.</summary>
+    /// <summary>Returns nf-core pipelines whose name, description or topics contain the query (case-insensitive), most stars first, as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all. Kept for compatibility; the documented form is apis.nfcore_search.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>nfcore_search(query, limit?) → List[Record]</c></para>
+    /// <para>BioLang: <c>nfcore_search(query, limit = 0) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="query">Required.</param>
-    /// <param name="limit">Optional.</param>
+    /// <param name="limit">Optional: default 0.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray NfcoreSearch(JsonNode? query, JsonNode? limit = null) =>
@@ -8234,20 +8297,20 @@ public sealed partial class Session
     public Table Ora(JsonNode? genes, JsonNode? sets, JsonNode? bg) =>
         ReturnType.Table("ora", InvokeBuiltin("ora", 3, [genes, sets, bg]));
 
-    /// <summary>Returns up to `max` (default 20) Open Targets disease associations for a target (Ensembl gene ID), highest score first, as records {disease_id, disease_name, score, datatypes_score}.</summary>
+    /// <summary>Returns up to `max` (default 20) Open Targets disease associations for a target (Ensembl gene ID), highest score first, as records {disease_id, disease_name, score, datatypes_score}, the last the highest of its per-datatype scores. Kept for compatibility; the documented form is apis.ot_associations.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ot_associations(ensembl_id, max?) → List[Record]</c></para>
+    /// <para>BioLang: <c>ot_associations(ensembl_id, max = 20) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="ensemblId">Required.</param>
-    /// <param name="max">Optional.</param>
+    /// <param name="max">Optional: default 20.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray OtAssociations(JsonNode? ensemblId, JsonNode? max = null) =>
         ReturnType.List("ot_associations", InvokeBuiltin("ot_associations", 1, [ensemblId, max]));
 
-    /// <summary>Returns known drugs for an Open Targets target (Ensembl gene ID) as records {id, name, molecule_type, max_phase, max_stage, indication}; max_phase is 0-4 with approval counted as 4.</summary>
+    /// <summary>Returns known drugs for an Open Targets target (Ensembl gene ID) as records {id, name, molecule_type, max_phase, max_stage, indication}; max_phase is 0-4 with approval counted as 4. Kept for compatibility; the documented form is apis.ot_drugs.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ot_drugs(ensembl_id) → List[Record]</c></para>
+    /// <para>BioLang: <c>ot_drugs(ensembl_id) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="ensemblId">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -8255,9 +8318,9 @@ public sealed partial class Session
     public JsonArray OtDrugs(JsonNode? ensemblId) =>
         ReturnType.List("ot_drugs", InvokeBuiltin("ot_drugs", 1, [ensemblId]));
 
-    /// <summary>Returns the Open Targets safety liabilities of a target (Ensembl gene ID) as records {event, effects, sources}.</summary>
+    /// <summary>Returns the Open Targets safety liabilities of a target (Ensembl gene ID) as records {event, effects, sources}. Kept for compatibility; the documented form is apis.ot_safety.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ot_safety(ensembl_id) → List[Record]</c></para>
+    /// <para>BioLang: <c>ot_safety(ensembl_id) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="ensemblId">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -8265,9 +8328,9 @@ public sealed partial class Session
     public JsonArray OtSafety(JsonNode? ensemblId) =>
         ReturnType.List("ot_safety", InvokeBuiltin("ot_safety", 1, [ensemblId]));
 
-    /// <summary>Fetches an Open Targets target by Ensembl gene ID (e.g. ENSG00000141510) and returns its approved symbol and name, biotype, chromosome and description.</summary>
+    /// <summary>Fetches an Open Targets target by Ensembl gene ID (e.g. ENSG00000141510) and returns its approved symbol and name, biotype, chromosome and description. Kept for compatibility; the documented form is apis.ot_target.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ot_target(ensembl_id) → Record{id, approved_symbol, approved_name, biotype, chromosome, description}</c></para>
+    /// <para>BioLang: <c>ot_target(ensembl_id) -&gt; Record{id, approved_symbol, approved_name, biotype, chromosome, description}</c></para>
     /// </remarks>
     /// <param name="ensemblId">Required.</param>
     /// <returns>Returns the BioLang Record (Record{id, approved_symbol, approved_name, biotype, chromosome, description}) as <c>JsonObject</c>.</returns>
@@ -8300,6 +8363,27 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray PAdjust(JsonNode? pValues, JsonNode? method) =>
         ReturnType.List("p_adjust", InvokeBuiltin("p_adjust", 2, [pValues, method]));
+
+    /// <summary>Installs the newest release of a package (e.g. apis) from the BioLang Registry into ~/.biolang/packages, or the release given (an older one rolls back), checking its signature and every file's SHA-256; returns package_version's record with changed. The next session imports it.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>package_update(name, version?) → Record{name, installed, builtin, used, path, changed}</c></para>
+    /// </remarks>
+    /// <param name="name">Required.</param>
+    /// <param name="version">Optional.</param>
+    /// <returns>Returns the BioLang Record (Record{name, installed, builtin, used, path, changed}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PackageUpdate(JsonNode? name, JsonNode? version = null) =>
+        ReturnType.Record("package_update", InvokeBuiltin("package_update", 1, [name, version]));
+
+    /// <summary>Returns {name, installed, builtin, used, path}: the version in ~/.biolang/packages, the one built into this BioLang (apis only), and the one an import uses, which is the installed copy unless it is older.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>package_version(name) → Record{name, installed, builtin, used, path}</c></para>
+    /// </remarks>
+    /// <param name="name">Required.</param>
+    /// <returns>Returns the BioLang Record (Record{name, installed, builtin, used, path}) as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject PackageVersion(JsonNode? name) =>
+        ReturnType.Record("package_version", InvokeBuiltin("package_version", 1, [name]));
 
     /// <summary>Returns the string padded on the left with the first character of pad_char up to width characters; a string already that long is returned unchanged.</summary>
     /// <remarks>
@@ -8339,13 +8423,13 @@ public sealed partial class Session
     public JsonObject PairwiseTtest(JsonNode? groups, JsonNode? options = null) =>
         ReturnType.Record("pairwise_ttest", InvokeBuiltin("pairwise_ttest", 1, [groups, options]));
 
-    /// <summary>Takes a PMID (Int or digit string) or a search query (top hit used; db defaults to pubmed) and returns the paper's metadata plus quality_indicators, the study-design keywords found in its title and publication types.</summary>
+    /// <summary>Looks up a paper by PMID (Int or digits) or by the top hit of a search in `db` (default pubmed) and returns {pmid, title, journal, pub_date, doi, authors, pub_types, quality_indicators}, the last listing study-design words found in the title and publication types. Kept for compatibility; the documented form is apis.paper_score.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>paper_score(query, db?) → Record{pmid, title, journal, pub_date, doi, authors, pub_types, quality_indicators}</c></para>
+    /// <para>BioLang: <c>paper_score(query, db = "pubmed") -&gt; Record</c></para>
     /// </remarks>
     /// <param name="query">Required.</param>
-    /// <param name="db">Optional.</param>
-    /// <returns>Returns the BioLang Record (Record{pmid, title, journal, pub_date, doi, authors, pub_types, quality_indicators}) as <c>JsonObject</c>.</returns>
+    /// <param name="db">Optional: default "pubmed".</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject PaperScore(JsonNode? query, JsonNode? db = null) =>
         ReturnType.Record("paper_score", InvokeBuiltin("paper_score", 1, [query, db]));
@@ -8682,9 +8766,9 @@ public sealed partial class Session
     public Table PcrEfficiency(JsonNode? cts, JsonNode? log10Dilutions) =>
         ReturnType.Table("pcr_efficiency", InvokeBuiltin("pcr_efficiency", 2, [cts, log10Dilutions]));
 
-    /// <summary>Returns one record per polymer entity of a PDB entry, {entity_id, description, entity_type, polymer_type, chains, sequence}, where chains lists the author chain IDs that are copies of it.</summary>
+    /// <summary>Returns one record per polymer entity of a PDB entry, {entity_id, description, entity_type, polymer_type, chains, sequence}, where chains lists the author chain IDs that are copies of it. Kept for compatibility; the documented form is apis.pdb_chains.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pdb_chains(pdb_id) → List[Record]</c></para>
+    /// <para>BioLang: <c>pdb_chains(pdb_id) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="pdbId">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -8692,9 +8776,9 @@ public sealed partial class Session
     public JsonArray PdbChains(JsonNode? pdbId) =>
         ReturnType.List("pdb_chains", InvokeBuiltin("pdb_chains", 1, [pdbId]));
 
-    /// <summary>Fetches one polymer entity of a PDB entry by number and returns its description, entity and polymer type, author chain IDs and one-letter sequence.</summary>
+    /// <summary>Fetches one polymer entity of a PDB entry by number and returns its description, entity and polymer type, author chain IDs and one-letter sequence. Kept for compatibility; the documented form is apis.pdb_entity.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pdb_entity(pdb_id, entity_id) → Record{entity_id, description, entity_type, polymer_type, chains, sequence}</c></para>
+    /// <para>BioLang: <c>pdb_entity(pdb_id, entity_id) -&gt; Record{entity_id, description, entity_type, polymer_type, chains, sequence}</c></para>
     /// </remarks>
     /// <param name="pdbId">Required.</param>
     /// <param name="entityId">Required.</param>
@@ -8703,12 +8787,9 @@ public sealed partial class Session
     public JsonObject PdbEntity(JsonNode? pdbId, JsonNode? entityId) =>
         ReturnType.Record("pdb_entity", InvokeBuiltin("pdb_entity", 2, [pdbId, entityId]));
 
-    /// <summary>Fetches an RCSB PDB entry (e.g. 4HHB) and returns its title, experimental method, resolution in angstroms (nil if none), release date and source organism.</summary>
+    /// <summary>Fetches an RCSB PDB entry (e.g. 4HHB) and returns its title, experimental method, resolution in angstroms (nil if none), release date and source organism. Kept for compatibility; the documented form is apis.pdb_entry.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pdb_entry(pdb_id) → Record{id, title, method, resolution, release_date, organism}</c></para>
-    /// <code>
-    /// pdb_entry("6LU7")  # → structure info
-    /// </code>
+    /// <para>BioLang: <c>pdb_entry(pdb_id) -&gt; Record</c></para>
     /// </remarks>
     /// <param name="pdbId">Required.</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
@@ -8727,9 +8808,9 @@ public sealed partial class Session
     public Table PdbParse(JsonNode? pdbText, JsonNode? options = null) =>
         ReturnType.Table("pdb_parse", InvokeBuiltin("pdb_parse", 1, [pdbText, options]));
 
-    /// <summary>Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches.</summary>
+    /// <summary>Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches. Kept for compatibility; the documented form is apis.pdb_search.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pdb_search(query) → List[Str]</c></para>
+    /// <para>BioLang: <c>pdb_search(query) -&gt; List[Str]</c></para>
     /// </remarks>
     /// <param name="query">Required.</param>
     /// <returns>Returns the BioLang List (List[Str]) as <c>JsonArray</c>.</returns>
@@ -8737,9 +8818,9 @@ public sealed partial class Session
     public JsonArray PdbSearch(JsonNode? query) =>
         ReturnType.List("pdb_search", InvokeBuiltin("pdb_search", 1, [query]));
 
-    /// <summary>Returns the sequence of a PDB polymer entity typed by its polymer: Protein, DNA or RNA, or a Str for a DNA/RNA hybrid; errors if the entity has no sequence.</summary>
+    /// <summary>Returns the sequence of a PDB polymer entity typed by its polymer: Protein, DNA or RNA, or a Str for a DNA/RNA hybrid; errors if the entity has no sequence. Kept for compatibility; the documented form is apis.pdb_sequence.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pdb_sequence(pdb_id, entity_id) → Protein|DNA|RNA|Str</c></para>
+    /// <para>BioLang: <c>pdb_sequence(pdb_id, entity_id) -&gt; Protein|DNA|RNA|Str</c></para>
     /// </remarks>
     /// <param name="pdbId">Required.</param>
     /// <param name="entityId">Required.</param>
@@ -9020,6 +9101,18 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject PlotSpec(JsonNode? table, JsonNode? options = null) =>
         ReturnType.Record("plot_spec", InvokeBuiltin("plot_spec", 1, [table, options]));
+
+    /// <summary>Reads the same path from every item of a list, as get does, and returns the list of values, with `default` (nil if not given) where an item lacks it.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>pluck(list, path, default?) → List</c></para>
+    /// </remarks>
+    /// <param name="list">Required.</param>
+    /// <param name="path">Required.</param>
+    /// <param name="defaultArg">Optional.</param>
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Pluck(JsonNode? list, JsonNode? path, JsonNode? defaultArg = null) =>
+        ReturnType.List("pluck", InvokeBuiltin("pluck", 2, [list, path, defaultArg]));
 
     /// <summary>pnbinom(k, size, prob): probability of at most k failures before size successes.</summary>
     /// <remarks>
@@ -9398,9 +9491,9 @@ public sealed partial class Session
     public double Pt(JsonNode? t, JsonNode? df) =>
         ReturnType.Float("pt", InvokeBuiltin("pt", 2, [t, df]));
 
-    /// <summary>Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract.</summary>
+    /// <summary>Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract; a PMID PubMed does not have is an error. Kept for compatibility; the documented form is apis.pubmed_abstract.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pubmed_abstract(pmid) → Str</c></para>
+    /// <para>BioLang: <c>pubmed_abstract(pmid) -&gt; Str</c></para>
     /// </remarks>
     /// <param name="pmid">Required.</param>
     /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
@@ -9408,12 +9501,12 @@ public sealed partial class Session
     public string PubmedAbstract(JsonNode? pmid) =>
         ReturnType.Str("pubmed_abstract", InvokeBuiltin("pubmed_abstract", 1, [pmid]));
 
-    /// <summary>Searches PubMed and returns {count, ids}: the total number of hits and up to `max` (default 10) PMIDs as strings.</summary>
+    /// <summary>Searches PubMed and returns {count, ids}: the total number of hits and up to `max` (default 10) PMIDs as strings. Kept for compatibility; the documented form is apis.pubmed_search.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>pubmed_search(query, max?) → Record{count, ids}</c></para>
+    /// <para>BioLang: <c>pubmed_search(query, max = 10) -&gt; Record{count, ids}</c></para>
     /// </remarks>
     /// <param name="query">Required.</param>
-    /// <param name="max">Optional.</param>
+    /// <param name="max">Optional: default 10.</param>
     /// <returns>Returns the BioLang Record (Record{count, ids}) as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject PubmedSearch(JsonNode? query, JsonNode? max = null) =>
@@ -9877,20 +9970,20 @@ public sealed partial class Session
     public JsonArray Rchisq(JsonNode? n, JsonNode? df) =>
         ReturnType.List("rchisq", InvokeBuiltin("rchisq", 2, [n, df]));
 
-    /// <summary>Returns the lowest-level Reactome pathways a gene (symbol, UniProt accession or Ensembl gene ID) maps to in a species (default Homo sapiens) as records {id, name, species}.</summary>
+    /// <summary>Returns the lowest-level Reactome pathways a gene (symbol, UniProt accession or Ensembl gene ID) maps to in a species (default Homo sapiens) as records {id, name, species}. Kept for compatibility; the documented form is apis.reactome_pathways.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>reactome_pathways(gene, species?) → List[Record]</c></para>
+    /// <para>BioLang: <c>reactome_pathways(gene, species = "Homo sapiens") -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="gene">Required.</param>
-    /// <param name="species">Optional.</param>
+    /// <param name="species">Optional: default "Homo sapiens".</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray ReactomePathways(JsonNode? gene, JsonNode? species = null) =>
         ReturnType.List("reactome_pathways", InvokeBuiltin("reactome_pathways", 1, [gene, species]));
 
-    /// <summary>Searches Reactome by text and returns records {id, name, schema_class, species}, with the highlight markup stripped from names.</summary>
+    /// <summary>Searches Reactome by text and returns records {id, name, schema_class, species}, with the highlight markup stripped from names. Kept for compatibility; the documented form is apis.reactome_search.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>reactome_search(query) → List[Record]</c></para>
+    /// <para>BioLang: <c>reactome_search(query) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="query">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -10632,12 +10725,12 @@ public sealed partial class Session
     public string Replace(JsonNode? str, JsonNode? from, JsonNode? to) =>
         ReturnType.Str("replace", InvokeBuiltin("replace", 3, [str, from, to]));
 
-    /// <summary>Resolves a gene symbol, NCBI Gene ID, RefSeq, Ensembl or UniProt ID through NCBI, Ensembl or UniProt (chosen from the ID or by database) and returns a record with input, type, symbol, name and database-specific IDs.</summary>
+    /// <summary>Says what a gene or protein identifier stands for: Ensembl IDs are looked up in Ensembl, UniProt accessions in UniProt, symbols, Gene IDs and RefSeq accessions in NCBI Gene; `db` (ncbi, ensembl or uniprot) picks the database. Returns a record that starts {input, type, ...}. Kept for compatibility; the documented form is apis.resolve.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>resolve(id, database?) → Record</c></para>
+    /// <para>BioLang: <c>resolve(id, database = nil) -&gt; Record</c></para>
     /// </remarks>
     /// <param name="id">Required.</param>
-    /// <param name="database">Optional.</param>
+    /// <param name="database">Optional: default nil.</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonObject Resolve(JsonNode? id, JsonNode? database = null) =>
@@ -12770,9 +12863,9 @@ public sealed partial class Session
     public JsonArray StreamTake(JsonNode? stream, JsonNode? n) =>
         ReturnType.List("stream_take", InvokeBuiltin("stream_take", 2, [stream, n]));
 
-    /// <summary>Runs STRING functional enrichment on a list of protein identifiers for an NCBI taxon ID (e.g. 9606) and returns records {category, term, description, gene_count, p_value, fdr}.</summary>
+    /// <summary>Runs STRING functional enrichment on a list of protein identifiers for an NCBI taxon ID (e.g. 9606) and returns records {category, term, description, gene_count, p_value, fdr}. Kept for compatibility; the documented form is apis.string_enrichment.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>string_enrichment(identifiers, species) → List[Record]</c></para>
+    /// <para>BioLang: <c>string_enrichment(identifiers, species) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="identifiers">Required.</param>
     /// <param name="species">Required.</param>
@@ -12781,9 +12874,9 @@ public sealed partial class Session
     public JsonArray StringEnrichment(JsonNode? identifiers, JsonNode? species) =>
         ReturnType.List("string_enrichment", InvokeBuiltin("string_enrichment", 2, [identifiers, species]));
 
-    /// <summary>Returns the STRING interactions among a list of protein identifiers for an NCBI taxon ID (e.g. 9606) as records {protein_a, protein_b, score}, score being the combined score from 0 to 1.</summary>
+    /// <summary>Returns the STRING interactions among a list of protein identifiers for an NCBI taxon ID (e.g. 9606) as records {protein_a, protein_b, score}, score being the combined score from 0 to 1. Kept for compatibility; the documented form is apis.string_network.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>string_network(identifiers, species) → List[Record]</c></para>
+    /// <para>BioLang: <c>string_network(identifiers, species) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="identifiers">Required.</param>
     /// <param name="species">Required.</param>
@@ -13883,31 +13976,31 @@ public sealed partial class Session
     public string Typeof(JsonNode? value) =>
         ReturnType.Str("typeof", InvokeBuiltin("typeof", 1, [value]));
 
-    /// <summary>Lists the UCSC Genome Browser assemblies as records {name, description, organism}.</summary>
+    /// <summary>Lists the UCSC Genome Browser assemblies as records {name, description, organism}. Kept for compatibility; the documented form is apis.ucsc_genomes.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ucsc_genomes() → List[Record]</c></para>
+    /// <para>BioLang: <c>ucsc_genomes() -&gt; List[Record]</c></para>
     /// </remarks>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray UcscGenomes() =>
         ReturnType.List("ucsc_genomes", InvokeBuiltin("ucsc_genomes", 0, []));
 
-    /// <summary>Returns the DNA of a region (e.g. hg38, chr1, 1000000, 1000100) from the UCSC API as a Str; start is 0-based and end exclusive, the UCSC convention.</summary>
+    /// <summary>Returns the DNA of a region (e.g. hg38, chr1, 1000000, 1000100) from the UCSC API as a Str; start is 0-based and end exclusive, the UCSC convention. Kept for compatibility; the documented form is apis.ucsc_sequence.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ucsc_sequence(genome, chrom, start, end) → Str</c></para>
+    /// <para>BioLang: <c>ucsc_sequence(genome, chrom, start, stop) -&gt; Str</c></para>
     /// </remarks>
     /// <param name="genome">Required.</param>
     /// <param name="chrom">Required.</param>
     /// <param name="start">Required.</param>
-    /// <param name="end">Required.</param>
+    /// <param name="stop">Required.</param>
     /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public string UcscSequence(JsonNode? genome, JsonNode? chrom, JsonNode? start, JsonNode? end) =>
-        ReturnType.Str("ucsc_sequence", InvokeBuiltin("ucsc_sequence", 4, [genome, chrom, start, end]));
+    public string UcscSequence(JsonNode? genome, JsonNode? chrom, JsonNode? start, JsonNode? stop) =>
+        ReturnType.Str("ucsc_sequence", InvokeBuiltin("ucsc_sequence", 4, [genome, chrom, start, stop]));
 
-    /// <summary>Lists the annotation tracks of a UCSC assembly, sorted by name, as records {name, short_label, long_label, type}.</summary>
+    /// <summary>Lists the annotation tracks of a UCSC assembly, sorted by name, as records {name, short_label, long_label, type}. Kept for compatibility; the documented form is apis.ucsc_tracks.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>ucsc_tracks(genome) → List[Record]</c></para>
+    /// <para>BioLang: <c>ucsc_tracks(genome) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="genome">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -13946,12 +14039,9 @@ public sealed partial class Session
     public JsonNode? Union(JsonNode? set1, JsonNode? set2) =>
         InvokeBuiltin("union", 2, [set1, set2]);
 
-    /// <summary>Fetches a UniProtKB entry by accession (e.g. P04637) and returns its protein name, organism, sequence length, gene names and function text.</summary>
+    /// <summary>Fetches a UniProtKB entry by accession (e.g. P04637) and returns its protein name, organism, sequence length, gene names and function text. Kept for compatibility; the documented form is apis.uniprot_entry.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>uniprot_entry(accession) → Record{accession, name, organism, sequence_length, gene_names, function}</c></para>
-    /// <code>
-    /// uniprot_entry("P04637")  # → protein entry
-    /// </code>
+    /// <para>BioLang: <c>uniprot_entry(accession) -&gt; Record</c></para>
     /// </remarks>
     /// <param name="accession">Required.</param>
     /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
@@ -13959,9 +14049,9 @@ public sealed partial class Session
     public JsonObject UniprotEntry(JsonNode? accession) =>
         ReturnType.Record("uniprot_entry", InvokeBuiltin("uniprot_entry", 1, [accession]));
 
-    /// <summary>Fetches a UniProtKB entry by accession and returns it as FASTA text.</summary>
+    /// <summary>Fetches a UniProtKB entry by accession and returns it as FASTA text. Kept for compatibility; the documented form is apis.uniprot_fasta.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>uniprot_fasta(accession) → Str</c></para>
+    /// <para>BioLang: <c>uniprot_fasta(accession) -&gt; Str</c></para>
     /// </remarks>
     /// <param name="accession">Required.</param>
     /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
@@ -13969,9 +14059,9 @@ public sealed partial class Session
     public string UniprotFasta(JsonNode? accession) =>
         ReturnType.Str("uniprot_fasta", InvokeBuiltin("uniprot_fasta", 1, [accession]));
 
-    /// <summary>Returns the sequence features (domains, sites, regions, ...) of a UniProtKB entry as records {type, location, description}, location being a 1-based start..end string.</summary>
+    /// <summary>Returns the sequence features (domains, sites, regions, ...) of a UniProtKB entry as records {type, location, description}, location being a 1-based start..end string. Kept for compatibility; the documented form is apis.uniprot_features.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>uniprot_features(accession) → List[Record]</c></para>
+    /// <para>BioLang: <c>uniprot_features(accession) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="accession">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -13979,9 +14069,9 @@ public sealed partial class Session
     public JsonArray UniprotFeatures(JsonNode? accession) =>
         ReturnType.List("uniprot_features", InvokeBuiltin("uniprot_features", 1, [accession]));
 
-    /// <summary>Returns the GO cross-references of a UniProtKB entry as records {id, term, aspect}.</summary>
+    /// <summary>Returns the GO cross-references of a UniProtKB entry as records {id, term, aspect}. Kept for compatibility; the documented form is apis.uniprot_go.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>uniprot_go(accession) → List[Record]</c></para>
+    /// <para>BioLang: <c>uniprot_go(accession) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="accession">Required.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
@@ -13989,15 +14079,12 @@ public sealed partial class Session
     public JsonArray UniprotGo(JsonNode? accession) =>
         ReturnType.List("uniprot_go", InvokeBuiltin("uniprot_go", 1, [accession]));
 
-    /// <summary>Searches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to `limit` (default 10) records {accession, name, organism, sequence_length, gene_names, function}.</summary>
+    /// <summary>Searches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to `limit` (default 10) records {accession, name, organism, sequence_length, gene_names, function}. Kept for compatibility; the documented form is apis.uniprot_search.</summary>
     /// <remarks>
-    /// <para>BioLang: <c>uniprot_search(query, limit?) → List[Record]</c></para>
-    /// <code>
-    /// uniprot_search("kinase AND organism_id:9606")  # → results
-    /// </code>
+    /// <para>BioLang: <c>uniprot_search(query, limit = 10) -&gt; List[Record]</c></para>
     /// </remarks>
     /// <param name="query">Required.</param>
-    /// <param name="limit">Optional.</param>
+    /// <param name="limit">Optional: default 10.</param>
     /// <returns>Returns the BioLang List (List[Record]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public JsonArray UniprotSearch(JsonNode? query, JsonNode? limit = null) =>
@@ -14101,6 +14188,16 @@ public sealed partial class Session
     /// <returns>The value (Str (SVG) | Nil), in the wire format.</returns>
     public JsonNode? UpsetPlot(JsonNode? sets, JsonNode? options = null) =>
         InvokeBuiltin("upset_plot", 1, [sets, options]);
+
+    /// <summary>Percent-encodes text for a URL: letters, digits and - _ . ~ stay, every other byte of its UTF-8 becomes %XX (a space is %20).</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>url_encode(text) → Str</c></para>
+    /// </remarks>
+    /// <param name="text">Required.</param>
+    /// <returns>Returns the BioLang Str as <c>string</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public string UrlEncode(JsonNode? text) =>
+        ReturnType.Str("url_encode", InvokeBuiltin("url_encode", 1, [text]));
 
     /// <summary>Converts a variant allele frequency to cancer cell fraction as vaf x (2(1 - purity) + purity x cn_total) / (purity x multiplicity), clamped to 0-1 (cn_total default 2, multiplicity default 1); returns 0 when purity is 0 or less.</summary>
     /// <remarks>

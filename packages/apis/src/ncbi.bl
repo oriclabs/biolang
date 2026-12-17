@@ -1,0 +1,113 @@
+# NCBI E-utilities (https://www.ncbi.nlm.nih.gov/books/NBK25501/).
+#
+# Requests are spaced to NCBI's limit by api_get: 3 a second, or 10 with
+# NCBI_API_KEY set. The address can be changed with BIOLANG_NCBI_URL or the
+# `ncbi` key in ~/.biolang/apis.yaml.
+
+import "apis/src/common" as c
+
+fn base() { api_url("ncbi", "https://eutils.ncbi.nlm.nih.gov/entrez/eutils") }
+
+fn with_key(query) {
+    let key = api_key("NCBI_API_KEY")
+    if key == nil { query } else { merge(query, {api_key: key}) }
+}
+
+fn esearch(db, term, max) {
+    let answer = api_get(base() + "/esearch.fcgi", {
+            query: with_key({db: db, term: term, retmax: max, retmode: "json", usehistory: "y"})
+    })
+    api_check(answer, "NCBI", "search results", ["esearchresult.idlist"])
+    answer.esearchresult.idlist |> filter(|id| type(id) == "Str")
+}
+
+fn esummary(db, ids) {
+    let answer = api_get(base() + "/esummary.fcgi", {
+            query: with_key({db: db, id: ids, retmode: "json"})
+    })
+    api_check(answer, "NCBI", "summaries", ["result"])
+    let result = answer.result
+    let uids = if has_key(result, "uids") && type(result.uids) == "List" { result.uids } else { [] }
+    let docs = []
+    for uid in uids {
+        if type(uid) == "Str" && has_key(result, uid) && type(result[uid]) == "Record" {
+            # merge keeps NCBI's field order; keys() would sort it.
+            docs = docs + [merge({uid: uid}, result[uid])]
+        }
+    }
+    docs
+}
+
+fn efetch(db, ids, rettype) {
+    let kind = if starts_with(rettype, "fasta") { "fasta" } else { "text" }
+    api_get(base() + "/efetch.fcgi", {
+            query: with_key({db: db, id: ids, rettype: rettype, retmode: "text"}),
+            as: kind
+    })
+}
+
+# A bare symbol such as "BRCA1" is first looked up as a current human gene
+# symbol; a number or a query with spaces or field tags goes as written.
+fn gene_symbol_query(term) {
+    let symbol = trim(term)
+    if symbol != "" && regex_match(symbol, "^[A-Za-z0-9._-]+$") && !regex_match(symbol, "^[0-9]+$") {
+        return f"{symbol}[sym] AND human[orgn] AND alive[prop]"
+    }
+    nil
+}
+
+fn search(db, term, max = 20) {
+    esearch(c.text(db, "ncbi_search"), c.text(term, "ncbi_search"), c.count(max, "ncbi_search"))
+}
+
+fn default_rettype(db) {
+    if db == "nucleotide" || db == "protein" { return "fasta" }
+    if db == "pubmed" { return "abstract" }
+    "xml"
+}
+
+fn fetch(ids, db, rettype = nil) {
+    let id_text = c.id_list(ids, "ncbi_fetch")
+    let db = c.text(db, "ncbi_fetch")
+    let rettype = if rettype != nil { c.text(rettype, "ncbi_fetch") } else { default_rettype(db) }
+    efetch(db, id_text, rettype)
+}
+
+fn summary(ids, db) {
+    esummary(c.text(db, "ncbi_summary"), c.id_list(ids, "ncbi_summary"))
+}
+
+fn gene(term, max = 10) {
+    let term = c.text(term, "ncbi_gene")
+    let max = c.count(max, "ncbi_gene")
+    let query = gene_symbol_query(term)
+    let ids = if query != nil { esearch("gene", query, max) } else { [] }
+    if len(ids) == 0 { ids = esearch("gene", term, max) }
+    if len(ids) == 1 {
+        let docs = esummary("gene", ids[0])
+        if len(docs) > 0 {
+            let d = docs[0]
+            let symbol = if has_key(d, "nomenclaturesymbol") { c.text_field(d, "nomenclaturesymbol") } else { c.text_field(d, "name") }
+            let organism = if has_key(d, "organism") && type(d.organism) == "Record" { c.text_field(d.organism, "scientificname") } else { "" }
+            return {
+                id: d.uid,
+                symbol: symbol,
+                name: c.text_field(d, "name"),
+                description: c.text_field(d, "description"),
+                organism: organism,
+                chromosome: c.text_field(d, "chromosome"),
+                location: c.text_field(d, "maplocation"),
+                summary: c.text_field(d, "summary")
+            }
+        }
+    }
+    ids
+}
+
+fn pubmed(term, max = 10) {
+    esearch("pubmed", c.text(term, "ncbi_pubmed"), c.count(max, "ncbi_pubmed"))
+}
+
+fn sequence(id) {
+    efetch("nucleotide", c.text(id, "ncbi_sequence"), "fasta")
+}

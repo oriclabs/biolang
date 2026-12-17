@@ -25,14 +25,22 @@ external Pointer<Utf8> blEval(int session, Pointer<Utf8> source);
 external Pointer<Utf8> blGet(int session, Pointer<Utf8> name);
 
 @Native<Pointer<Utf8> Function(Uint64, Pointer<Utf8>, Pointer<Utf8>)>(
-    symbol: 'bl_call')
+  symbol: 'bl_call',
+)
 external Pointer<Utf8> blCall(
-    int session, Pointer<Utf8> function, Pointer<Utf8> arguments);
+  int session,
+  Pointer<Utf8> function,
+  Pointer<Utf8> arguments,
+);
 
 @Native<Pointer<Utf8> Function(Uint64, Pointer<Utf8>, Pointer<Utf8>)>(
-    symbol: 'bl_set')
+  symbol: 'bl_set',
+)
 external Pointer<Utf8> blSet(
-    int session, Pointer<Utf8> name, Pointer<Utf8> value);
+  int session,
+  Pointer<Utf8> name,
+  Pointer<Utf8> value,
+);
 
 @Native<Void Function(Pointer<Utf8>)>(symbol: 'bl_string_free')
 external void blStringFree(Pointer<Utf8> text);
@@ -45,3 +53,8 @@ external int blInterfaceVersion();
 
 @Native<Int32 Function(Uint64, Uint64)>(symbol: 'bl_handle_release')
 external int blHandleRelease(int session, int handle);
+
+@Native<Pointer<Utf8> Function(Uint64, Pointer<Utf8>)>(
+  symbol: 'bl_register_package',
+)
+external Pointer<Utf8> blRegisterPackage(int session, Pointer<Utf8> bundle);

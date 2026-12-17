@@ -3,8 +3,11 @@ name: API health
 # Calls every bioinformatics API client against its live service and checks
 # the answers. It runs on a timer and on demand, never on push: a database
 # being down, or changing its schema, is something to hear about, not
-# something that should block a merge. Parsing is covered offline, on every
-# push, by the unit tests in crates/bl-apis.
+# something that should block a merge. The clients are the `apis` package
+# (packages/apis); every case calls them without an import, as 1.9 scripts
+# do, and runs this repository's copy (BIOLANG_PATH). What
+# each function sends and how it checks its arguments is covered offline by
+# the package's tests (packages/apis/tests) and by crates/bl-apis.
 #
 # It runs nightly so a changed service is found before users find it. The
 # checks never use the response cache, and some cases expect an error: a
@@ -45,6 +48,17 @@ jobs:
       - name: Build bl
         run: cargo build --release --bin bl
 
+      # The failing cases of the last run, kept in the cache: an issue is opened
+      # only for a client that failed on this run and the one before. A single
+      # bad run is most often an outage (a service down for an hour, a slow
+      # answer), which the next day's run no longer sees.
+      - name: Fetch the last run's failures
+        uses: actions/cache/restore@v4
+        with:
+          path: previous-failures.txt
+          key: api-health-failures-${{ github.run_id }}
+          restore-keys: api-health-failures-
+
       - name: Call every client
         id: check
         # The result decides what happens to the tracking issue below, so a
@@ -53,20 +67,48 @@ jobs:
         env:
           # Optional. cosmic_gene is skipped when this secret is not set.
           COSMIC_API_KEY: ${{ secrets.COSMIC_API_KEY }}
-        run: node scripts/api-health/run.mjs --bl target/release/bl --summary api-health.md
+        run: >-
+          node scripts/api-health/run.mjs --bl target/release/bl --summary api-health.md
+          --failures failures.txt --previous previous-failures.txt
 
       - name: Show the report
         if: always()
         run: |
           if [ -f api-health.md ]; then cat api-health.md >> "$GITHUB_STEP_SUMMARY"; fi
 
+      # Which clients failed on this run and the last one too.
+      - name: Find the failures seen twice
+        id: twice
+        # Not when bl did not build: no client was called, and an empty list
+        # would wipe the last run's.
+        if: always() && steps.check.outcome != 'skipped'
+        run: |
+          [ -f failures.txt ] || : > failures.txt
+          [ -f previous-failures.txt ] || : > previous-failures.txt
+          sort -u failures.txt > now.txt
+          sort -u previous-failures.txt > before.txt
+          comm -12 now.txt before.txt > twice.txt
+          echo "count=$(wc -l < twice.txt | tr -d ' ')" >> "$GITHUB_OUTPUT"
+          if [ -s now.txt ] && [ ! -s twice.txt ]; then
+            echo "::warning::$(wc -l < now.txt | tr -d ' ') client(s) failed on this run only; an issue is opened if they fail on the next run too."
+          fi
+          # What the next run compares with.
+          cp failures.txt previous-failures.txt
+
+      - name: Save this run's failures
+        if: always() && steps.check.outcome != 'skipped'
+        uses: actions/cache/save@v4
+        with:
+          path: previous-failures.txt
+          key: api-health-failures-${{ github.run_id }}
+
       # One open issue, labelled api-health, holds the current state: it is
-      # opened on the first failing run, gets a comment when a later run's
-      # report differs from the last one posted (a run every night would
-      # otherwise repeat the same report daily), and is closed by the first
-      # run that passes.
+      # opened when a client fails on two runs in a row, gets a comment when a
+      # later run's report differs from the last one posted (a run every night
+      # would otherwise repeat the same report daily), and is closed by the
+      # first run on which no client has failed twice in a row.
       - name: Open or update the tracking issue
-        if: steps.check.outcome == 'failure'
+        if: steps.twice.outputs.count != '0'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -83,8 +125,8 @@ jobs:
             gh issue view "$existing" --json body,comments \
               --jq 'if (.comments | length) > 0 then .comments[-1].body else .body end' \
               | grep '^| `' > last-failures.txt || true
-            grep '^| `' issue-body.md > failures.txt || true
-            if [ -s failures.txt ] && cmp -s failures.txt last-failures.txt; then
+            grep '^| `' issue-body.md > report-rows.txt || true
+            if [ -s report-rows.txt ] && cmp -s report-rows.txt last-failures.txt; then
               echo "Same failures as the last report on #$existing; not commenting again."
             else
               gh issue comment "$existing" --body-file issue-body.md
@@ -95,16 +137,16 @@ jobs:
           fi
 
       - name: Close the tracking issue
-        if: steps.check.outcome == 'success'
+        if: steps.twice.outputs.count == '0'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           existing=$(gh issue list --label api-health --state open --json number --jq '.[0].number')
           if [ -n "$existing" ]; then
-            gh issue close "$existing" --comment "Every client passed its live check again: $RUN_URL"
+            gh issue close "$existing" --comment "No client has failed on two runs in a row any more: $RUN_URL"
           fi
 
-      - name: Fail the run when a client failed
-        if: steps.check.outcome == 'failure'
+      - name: Fail the run when a client failed twice in a row
+        if: steps.twice.outputs.count != '0'
         run: exit 1

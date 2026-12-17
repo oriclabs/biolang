@@ -1,0 +1,132 @@
+# Sequence Read Archive metadata through NCBI E-utilities. fetch_sra looks an
+# accession up and describes it; it downloads nothing, and download_cmd is
+# the fasterq-dump command (SRA Toolkit) that would.
+#
+# Requests go to the NCBI address (BIOLANG_NCBI_URL or the `ncbi` key in
+# ~/.biolang/apis.yaml) and are spaced like every NCBI request.
+
+import "apis/src/common" as c
+import "apis/src/ncbi" as ncbi
+
+# Everything after the first `marker` in `text`, or nil when there is none.
+fn after(text, marker) {
+    let parts = split(text, marker)
+    if len(parts) < 2 { return nil }
+    parts |> slice(1, len(parts)) |> join(marker)
+}
+
+# The value of `attr` in the first `<tag ...>` of `xml`, or nil.
+fn xml_attr(xml, tag, attr) {
+    let rest = after(xml, "<" + tag)
+    if rest == nil || !contains(rest, ">") { return nil }
+    let inside = split(rest, ">")[0]
+    let value = after(inside, attr + "=\"")
+    if value == nil || !contains(value, "\"") { return nil }
+    split(value, "\"")[0]
+}
+
+# The text of the first `<tag ...>text</tag>` in `xml`, trimmed, or nil.
+fn xml_tag(xml, tag) {
+    let rest = after(xml, "<" + tag)
+    if rest == nil { return nil }
+    let body = after(rest, ">")
+    let before_close = split("<" + tag + rest, "</" + tag)
+    if body == nil || len(before_close) < 2 { return nil }
+    let content = after(before_close[0], ">")
+    if content == nil || content == "" { return nil }
+    trim(content)
+}
+
+# How many times `marker` occurs in `text`.
+fn count_text(text, marker) {
+    if text == "" { 0 } else { len(split(text, marker)) - 1 }
+}
+
+fn or_nil(text) { if text == nil || text == "" { nil } else { text } }
+
+fn first_some(a, b) { if a != nil { a } else { b } }
+
+fn text_or_number(record, key) {
+    if !has_key(record, key) { return nil }
+    let v = record[key]
+    let t = type(v)
+    if t == "Str" { return v }
+    if t == "Int" || t == "Float" { return str(v) }
+    nil
+}
+
+fn not_found(accession) {
+    {
+        accession: accession,
+        error: "no SRA results found",
+        title: nil,
+        platform: nil,
+        strategy: nil,
+        source: nil,
+        organism: nil,
+        total_runs: nil,
+        total_bases: nil,
+        download_cmd: nil
+    }
+}
+
+# A whole number of bases read from text, or nil.
+fn bases_of(text) {
+    if text != nil && regex_match(text, "^\\+?[0-9]{1,18}$") {
+        let n = int(text)
+        if n > 0 { return n }
+    }
+    nil
+}
+
+# The bases of the run `accession` names when it is one of `runs`; for any
+# other accession (an experiment, study or sample) the whole experiment's,
+# from expxml's <Statistics>; nil when neither says.
+fn total_bases(expxml, runs, accession) {
+    let wanted = upper(accession)
+    let pieces = split(runs, "<Run")
+    for piece in slice(pieces, 1, len(pieces)) {
+        let acc = xml_attr("<Run" + piece, "Run", "acc")
+        if acc != nil && upper(acc) == wanted {
+            return bases_of(xml_attr("<Run" + piece, "Run", "total_bases"))
+        }
+    }
+    bases_of(xml_attr(expxml, "Statistics", "total_bases"))
+}
+
+# The record for one esummary document (a record; {} when NCBI gave none).
+# The title, library strategy and source are in expxml (<Title>,
+# <LIBRARY_STRATEGY>, <LIBRARY_SOURCE>); a `title` field, if NCBI ever sends
+# one, is used when expxml has none.
+fn describe(accession, data) {
+    let expxml = c.text_field(data, "expxml")
+    let runs = c.text_field(data, "runs")
+    {
+        accession: accession,
+        title: or_nil(first_some(xml_tag(expxml, "Title"), text_or_number(data, "title"))),
+        platform: or_nil(first_some(xml_attr(expxml, "Platform", "instrument_model"), xml_tag(expxml, "Platform"))),
+        strategy: or_nil(xml_tag(expxml, "LIBRARY_STRATEGY")),
+        source: or_nil(xml_tag(expxml, "LIBRARY_SOURCE")),
+        organism: or_nil(first_some(xml_attr(expxml, "Organism", "ScientificName"), xml_tag(expxml, "Organism"))),
+        total_runs: count_text(runs, "<Run"),
+        total_bases: total_bases(expxml, runs, accession),
+        download_cmd: f"fasterq-dump {accession} --split-3 -e 8"
+    }
+}
+
+fn fetch(accession) {
+    let accession = c.text(accession, "fetch_sra")
+    let found = api_get(ncbi.base() + "/esearch.fcgi", {
+            query: ncbi.with_key({db: "sra", term: accession, retmode: "json"})
+    })
+    let result = if type(found) == "Record" && has_key(found, "esearchresult") { found.esearchresult } else { nil }
+    let ids = if type(result) == "Record" && has_key(result, "idlist") { result.idlist } else { nil }
+    if type(ids) != "List" || len(ids) == 0 || type(ids[0]) != "Str" { return not_found(accession) }
+    let id = ids[0]
+    let summary = api_get(ncbi.base() + "/esummary.fcgi", {
+            query: ncbi.with_key({db: "sra", id: id, retmode: "json"})
+    })
+    let all = if type(summary) == "Record" && has_key(summary, "result") { summary.result } else { nil }
+    let data = if type(all) == "Record" && has_key(all, id) && type(all[id]) == "Record" { all[id] } else { {} }
+    describe(accession, data)
+}

@@ -1,0 +1,45 @@
+# Offline checks: what each NCBI function sends and how it checks its
+# arguments. The live answers are compared with BioLang 1.9 by the daily
+# api-health check.
+import "apis" as api
+import "apis/src/ncbi" as ncbi
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn test_a_bare_symbol_is_looked_up_as_a_current_human_symbol() {
+    assert ncbi.gene_symbol_query(" BRCA1 ") == "BRCA1[sym] AND human[orgn] AND alive[prop]"
+    assert ncbi.gene_symbol_query("HLA-A") == "HLA-A[sym] AND human[orgn] AND alive[prop]"
+}
+
+fn test_a_number_or_a_query_goes_as_written() {
+    assert ncbi.gene_symbol_query("7157") == nil
+    assert ncbi.gene_symbol_query("insulin AND human[orgn]") == nil
+    assert ncbi.gene_symbol_query("  ") == nil
+}
+
+fn test_each_database_has_its_own_default_format() {
+    assert ncbi.default_rettype("nucleotide") == "fasta"
+    assert ncbi.default_rettype("protein") == "fasta"
+    assert ncbi.default_rettype("pubmed") == "abstract"
+    assert ncbi.default_rettype("gene") == "xml"
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| api.ncbi_gene(5), "ncbi_gene() requires Str, got Int")
+    assert fails_with(|| api.ncbi_search("gene", "x", -1), "ncbi_search(): expected a whole number from 0 to 4294967295, got -1")
+    assert fails_with(|| api.ncbi_fetch(1.5, "gene"), "ncbi_fetch() ids must be Str, Int, or List, got Float")
+    assert fails_with(|| api.ncbi_fetch(["1", 2], "gene"), "ncbi_fetch() list items must be Str, got Int")
+    assert fails_with(|| api.ncbi_summary("1", 2), "ncbi_summary() requires Str, got Int")
+}
+
+fn test_an_answer_without_the_expected_fields_names_what_is_missing() {
+    assert fails_with(|| api_check({esearchresult: {}}, "NCBI", "search results", ["esearchresult.idlist"]),
+    "NCBI's answer for search results has no esearchresult.idlist")
+    assert api_check({esearchresult: {idlist: []}}, "NCBI", "search results", ["esearchresult.idlist"]) == nil
+}

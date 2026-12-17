@@ -63,7 +63,6 @@ pub mod mixed;
 mod mosaic_plot;
 pub mod motif;
 pub mod mzml;
-pub mod ncbi_wasm;
 pub mod network;
 mod nls;
 pub mod outbreak;
@@ -136,12 +135,19 @@ pub mod notify;
 pub mod options;
 #[cfg(feature = "native")]
 pub mod package;
+pub mod package_bundle;
 #[cfg(feature = "native")]
 pub mod parquet;
 #[cfg(feature = "native")]
 pub mod plugins;
 #[cfg(feature = "native")]
 pub mod references;
+/// The BioLang Registry: datasets (`bl data`) and packages (`bl install`,
+/// `package_update`).
+#[cfg(feature = "native")]
+pub mod registry;
+#[cfg(feature = "native")]
+pub mod registry_signature;
 #[cfg(feature = "native")]
 pub mod sqlite;
 #[cfg(feature = "native")]
