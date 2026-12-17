@@ -1,4 +1,5 @@
 bin/
 obj/
-# Native libraries copied in to pack the NuGet package.
-BioLang/runtimes/
+# Native libraries copied in to pack the BioLang.Native.* NuGet packages.
+BioLang.Native/runtimes/
+BioLang.Native/native/

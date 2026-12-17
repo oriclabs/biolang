@@ -689,9 +689,14 @@ jobs:
         with:
           pattern: biolang-c-*
           path: c
-      - name: Native libraries into runtimes/<rid>/native
+      # BioLang is the managed code; the engine for each platform is a package
+      # of its own, BioLang.Native.<platform>, and BioLang depends on the ones
+      # the app's target framework needs (sdk/dotnet/BioLang/BioLang.nuspec).
+      # One package of every platform passed 200 MB, near nuget.org's 250 MB
+      # limit, and everyone downloaded the iOS and Android libraries.
+      - name: Native libraries into sdk/dotnet/BioLang.Native
         run: |
-          r=sdk/dotnet/BioLang/runtimes
+          r=sdk/dotnet/BioLang.Native/runtimes
           # A missing library fails the job rather than packing without it.
           # On Windows the library is packed as biolang_native.dll: file names
           # there ignore case, and a build for a runtime identifier (dotnet
@@ -714,25 +719,54 @@ jobs:
             cp "c/biolang-c-android/jniLibs/$abi/libbiolang.so" "$r/$rid/native/"
           done
           find "$r" -type f
-          # iOS (MAUI and .NET for iOS): the static XCFramework, which the
-          # package's buildTransitive/BioLang.targets links into the app.
-          mkdir -p sdk/dotnet/BioLang/native/ios
-          cp -R c/biolang-c-ios/BioLang.xcframework sdk/dotnet/BioLang/native/ios/
-          find sdk/dotnet/BioLang/native -type f
-      - run: dotnet pack sdk/dotnet/BioLang -c Release -o nupkg
-      - name: Check what the package carries
+          # iOS (MAUI and .NET for iOS): the static XCFramework, which
+          # BioLang.Native.ios's buildTransitive/BioLang.Native.ios.targets
+          # links into the app.
+          mkdir -p sdk/dotnet/BioLang.Native/native/ios
+          cp -R c/biolang-c-ios/BioLang.xcframework sdk/dotnet/BioLang.Native/native/ios/
+          find sdk/dotnet/BioLang.Native/native -type f
+      - name: Pack BioLang and the native packages
         run: |
-          unzip -l nupkg/BioLang.*.nupkg | tee contents.txt
-          for f in LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt buildTransitive/BioLang.targets build/BioLang.targets \
-                   native/ios/BioLang.xcframework/Info.plist \
-                   runtimes/android-arm64/native/libbiolang.so runtimes/linux-x64/native/libbiolang.so \
-                   runtimes/win-x64/native/biolang_native.dll; do
-            grep -q " $f\$" contents.txt || { echo "missing $f"; exit 1; }
+          dotnet pack sdk/dotnet/BioLang -c Release -o nupkg
+          for p in win-x64 linux-x64 linux-arm64 osx-x64 osx-arm64 android ios; do
+            dotnet pack sdk/dotnet/BioLang.Native -c Release -o nupkg -p:BioLangPlatform=$p
           done
-          # No native library whose name differs from BioLang.dll only in case.
-          if grep -Eiq ' runtimes/[^ ]*/biolang\.dll$' contents.txt; then echo "a native biolang.dll is packed"; exit 1; fi
+      - name: Check what the packages carry
+        run: |
+          v=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' sdk/dotnet/BioLang/BioLang.csproj)
+          # Each package's files, and the notices every one of them carries.
+          check() {
+            unzip -l "nupkg/$1.$v.nupkg" > contents.txt || { echo "no $1.$v.nupkg"; exit 1; }
+            shift
+            for f in LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt README.md "$@"; do
+              grep -q " $f\$" contents.txt || { echo "missing $f"; cat contents.txt; exit 1; }
+            done
+            # No native library whose name differs from BioLang.dll only in case.
+            if grep -Eiq ' runtimes/[^ ]*/biolang\.dll$' contents.txt; then echo "a native biolang.dll is packed"; exit 1; fi
+          }
+          check BioLang lib/net8.0/BioLang.dll lib/net8.0/BioLang.xml
+          if grep -q ' runtimes/\| native/' contents.txt; then echo "BioLang carries native files"; exit 1; fi
+          check BioLang.Native.win-x64 runtimes/win-x64/native/biolang_native.dll
+          check BioLang.Native.linux-x64 runtimes/linux-x64/native/libbiolang.so
+          check BioLang.Native.linux-arm64 runtimes/linux-arm64/native/libbiolang.so
+          check BioLang.Native.osx-x64 runtimes/osx-x64/native/libbiolang.dylib
+          check BioLang.Native.osx-arm64 runtimes/osx-arm64/native/libbiolang.dylib
+          check BioLang.Native.android runtimes/android-arm64/native/libbiolang.so \
+                runtimes/android-arm/native/libbiolang.so runtimes/android-x64/native/libbiolang.so
+          check BioLang.Native.ios buildTransitive/BioLang.Native.ios.targets build/BioLang.Native.ios.targets \
+                native/ios/BioLang.xcframework/Info.plist
           test "$(grep -c 'native/ios/BioLang.xcframework/.*/libbiolang.a$' contents.txt)" -eq 2
+          # BioLang requires each native package at exactly its own version.
+          unzip -p "nupkg/BioLang.$v.nupkg" BioLang.nuspec | tee nuspec.xml
+          for p in win-x64 linux-x64 linux-arm64 osx-x64 osx-arm64 android ios; do
+            grep -q "id=\"BioLang.Native.$p\" version=\"\[$v\]\"" nuspec.xml || { echo "BioLang does not require BioLang.Native.$p [$v]"; exit 1; }
+          done
+          # Eight packages, and none near nuget.org's limit of 250 MB.
+          test "$(ls nupkg/*.nupkg | wc -l)" -eq 8
           ls -la nupkg
+          for f in nupkg/*.nupkg; do
+            test "$(stat -c %s "$f")" -lt $((240 * 1024 * 1024)) || { echo "$f is over 240 MB"; exit 1; }
+          done
       - name: Use it from a new console app
         run: |
           dotnet new console -o "$RUNNER_TEMP/app"
@@ -755,7 +789,8 @@ jobs:
           path: nupkg/*.nupkg
 
   # The NuGet package in a .NET for iOS app on the simulator: the static
-  # XCFramework linked by buildTransitive/BioLang.targets, the P/Invokes
+  # XCFramework, from BioLang.Native.ios, linked by its
+  # buildTransitive/BioLang.Native.ios.targets, the P/Invokes
   # resolved inside the app, and printing called back from native code
   # under iOS's ahead-of-time compilation. The app
   # (sdk/dotnet/samples/MobileCheck/iOS) writes its report and exits.
@@ -822,6 +857,9 @@ jobs:
             -p:ValidateXcodeVersion=false \
             -p:RestoreAdditionalProjectSources="$GITHUB_WORKSPACE/nupkg" \
             -p:RestorePackagesPath="$RUNNER_TEMP/packages"
+          # BioLang chose the iOS native package and no other platform's.
+          ls "$RUNNER_TEMP/packages" | grep '^biolang' | tee restored.txt
+          test "$(cat restored.txt | tr '\n' ' ')" = "biolang biolang.native.ios "
           app=$(find bin -name '*.app' -type d | head -1)
           echo "APP=$PWD/$app" >> "$GITHUB_ENV"
           # The engine is linked into the executable, not shipped beside it.
@@ -883,6 +921,9 @@ jobs:
             -p:AndroidSdkDirectory="$ANDROID_HOME" \
             -p:RestoreAdditionalProjectSources="$GITHUB_WORKSPACE/nupkg" \
             -p:RestorePackagesPath="$RUNNER_TEMP/packages"
+          # BioLang chose the Android native package and no other platform's.
+          ls "$RUNNER_TEMP/packages" | grep '^biolang' | tee restored.txt
+          test "$(cat restored.txt | tr '\n' ' ')" = "biolang biolang.native.android "
           apk=$(find bin -name '*-Signed.apk' | head -1)
           unzip -l "$apk" | grep libbiolang.so | tee libs.txt
           for abi in arm64-v8a armeabi-v7a x86_64; do
@@ -917,6 +958,25 @@ jobs:
           dotnet publish -r win-x64 --self-contained false -o published
           ls published
           ./published/app.exe
+      # An app whose target framework is Windows only (WPF, WinForms, WinUI,
+      # MAUI's Windows head) gets BioLang.Native.win-x64 and no other
+      # platform's library. A plain net8.0 app gets all five desktop ones,
+      # as NuGet chooses dependencies by target framework, not by runtime.
+      - name: A net8.0-windows app downloads only the Windows library
+        shell: bash
+        env:
+          # A packages folder of its own, so what is in it is what this app restored.
+          NUGET_PACKAGES: ${{ runner.temp }}/winpackages
+        run: |
+          dotnet new console -o "$RUNNER_TEMP/winapp"
+          cd "$RUNNER_TEMP/winapp"
+          sed -i -E 's|<TargetFramework>(net[0-9.]+)</TargetFramework>|<TargetFramework>\1-windows</TargetFramework>|' winapp.csproj
+          grep -q -- '-windows</TargetFramework>' winapp.csproj
+          dotnet add package BioLang --source "$GITHUB_WORKSPACE/nupkg"
+          echo 'Console.WriteLine(BioLang.Session.EngineVersion);' > Program.cs
+          dotnet run
+          ls "$NUGET_PACKAGES" | grep '^biolang' | tee restored.txt
+          test "$(cat restored.txt | tr '\n' ' ')" = "biolang biolang.native.win-x64 "
 
   r-binaries:
     name: R binary package (${{ matrix.name }})
@@ -1071,7 +1131,8 @@ jobs:
           # A rerun after some files were uploaded goes on with the rest.
           skip-existing: true
 
-  # On a v* tag: the same BioLang.<version>.nupkg to nuget.org. NuGet trusts
+  # On a v* tag: the same BioLang.<version>.nupkg and the seven
+  # BioLang.Native.<platform>.<version>.nupkg to nuget.org. NuGet trusts
   # this workflow in the `nuget` environment (trusted publishing) and hands
   # it a key that lasts an hour, so none is stored. `NUGET_USER`, a variable
   # on the environment, is the nuget.org account that owns the policy.
@@ -1091,18 +1152,30 @@ jobs:
         with:
           name: nuget
           path: nupkg
-      - name: Check it
+      - name: Check them
         run: |
           ls -la nupkg
-          test "$(ls nupkg/*.nupkg | wc -l)" -eq 1
-          case "$(basename nupkg/*.nupkg)" in "BioLang.${GITHUB_REF_NAME#v}.nupkg") ;; *) echo "not BioLang.${GITHUB_REF_NAME#v}.nupkg"; exit 1;; esac
+          v=${GITHUB_REF_NAME#v}
+          test "$(ls nupkg/*.nupkg | wc -l)" -eq 8
+          for id in BioLang BioLang.Native.win-x64 BioLang.Native.linux-x64 BioLang.Native.linux-arm64 \
+                    BioLang.Native.osx-x64 BioLang.Native.osx-arm64 BioLang.Native.android BioLang.Native.ios; do
+            test -f "nupkg/$id.$v.nupkg" || { echo "no $id.$v.nupkg"; exit 1; }
+          done
       - name: Get a short-lived key
         id: login
         uses: NuGet/login@v1
         with:
           user: ${{ vars.NUGET_USER }}
-      - name: Push it
-        run: dotnet nuget push nupkg/*.nupkg --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      # The native packages first: BioLang requires them, and a restore of
+      # BioLang fails until nuget.org lists them. A rerun skips what is there.
+      - name: Push them
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          for f in nupkg/BioLang.Native.*.$v.nupkg "nupkg/BioLang.$v.nupkg"; do
+            dotnet nuget push "$f" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
 
   # On a v* tag: the release's R source package replaces the contents of
   # oriclabs/biolang-r, which https://oriclabs.r-universe.dev builds into

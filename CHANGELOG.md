@@ -177,6 +177,14 @@ them:
   an exponent: `1e-200`, and not two hundred zeros.
 - A decorator that does not exist, such as `@paralel`, is named in a warning. It
   was ignored without a word.
+- The NuGet package `BioLang` no longer carries the engine for every platform
+  (217 MB in 1.9.1, close to nuget.org's 250 MB limit). The engine is in
+  `BioLang.Native.win-x64`, `.linux-x64`, `.linux-arm64`, `.osx-x64`,
+  `.osx-arm64`, `.android` and `.ios`, at the same version, and `BioLang`
+  depends on the ones the app's target framework can use: a Windows-only app
+  downloads 18 MB, an Android app 49 MB, an iOS app 77 MB, and a plain `net8.0`
+  app the five desktop libraries, 91 MB. `dotnet add package BioLang` installs
+  as before, and iOS and Android apps build as before.
 - The published benchmarks are BioLang 1.9.1 on GitHub-hosted runners
   (ubuntu-24.04 and windows-2025, AMD EPYC 7763, 4 vCPU), run by
   `.github/workflows/benchmarks.yml`. BioLang is faster than Python on 27 of 32

@@ -110,7 +110,7 @@ are for installing without a registry:
 |---|---|
 | Python 3.9+ | `biolang-<version>-cp39-abi3-<platform>.whl`, and the source package `biolang-<version>.tar.gz` |
 | R | `biolang_<version>.zip` (Windows), `biolang_<version>.tgz` (macOS, Apple silicon), `biolang_<version>_R_x86_64-pc-linux-gnu.tar.gz` (Linux), and the source package `biolang_<version>.tar.gz` |
-| .NET 8+ | `BioLang.<version>.nupkg` |
+| .NET 8+ | `BioLang.<version>.nupkg` and `BioLang.Native.<platform>.<version>.nupkg` (win-x64, linux-x64, linux-arm64, osx-x64, osx-arm64, android, ios); install `BioLang` with the folder as a source |
 | Go, Dart, C | `biolang-c-<platform>.tar.gz` (`.zip` for Windows), `biolang-c-android.tar.gz`, `biolang-c-ios.tar.gz`: the C library and header |
 
 `sdk-checksums.sha256` lists their checksums. How to install each:

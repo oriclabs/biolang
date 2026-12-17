@@ -8,7 +8,7 @@
     <RootNamespace>BioLang</RootNamespace>
     <!-- Ships BioLang.xml in the package, so editors show each builtin's help. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>The BioLang bioinformatics engine for .NET: call BioLang's builtins with .NET values, and run BioLang code in sessions. The engine is a native library this package carries for Windows, Linux and macOS.</Description>
+    <Description>The BioLang bioinformatics engine for .NET: call BioLang's builtins with .NET values, and run BioLang code in sessions. The engine is a native library, in the BioLang.Native.* package for each platform. NuGet adds the ones the app's target framework needs.</Description>
 
     <PackageId>BioLang</PackageId>
     <Version>1.9.1</Version>
@@ -20,40 +20,26 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
-  <ItemGroup>
-    <None Include="README.md" Pack="true" PackagePath="\" />
-    <None Include="..\..\..\LICENSE" Pack="true" PackagePath="\" Visible="false" />
-    <None Include="..\..\..\THIRD_PARTY_NOTICES.md" Pack="true" PackagePath="\" Visible="false" />
-    <!-- Made for each build by scripts/dependency-licences.mjs; sdk-builds checks that it is in the package. -->
-    <None Include="..\..\..\THIRD_PARTY_LICENSES.txt" Condition="Exists('..\..\..\THIRD_PARTY_LICENSES.txt')" Pack="true" PackagePath="\" Visible="false" />
-    <!--
-      The native library for each platform, placed here by the build (CI's
-      sdk-builds workflow, or by hand) as runtimes/<rid>/native/libbiolang.so
-      or libbiolang.dylib, and on Windows as biolang_native.dll: the C
-      library's biolang.dll renamed, since Windows file names ignore case and
-      a build for a runtime identifier copies the native library into the
-      same folder as this assembly, BioLang.dll. .NET loads the one for the
-      machine it runs on, by the name "biolang" (Native.cs maps it to
-      biolang_native on Windows).
-    -->
-    <None Include="runtimes\**\native\*" Pack="true" PackagePath="runtimes" />
-    <!--
-      iOS: the engine as a static XCFramework, placed by the build as
-      native/ios/BioLang.xcframework, which buildTransitive/BioLang.targets
-      links into an iOS app (iOS apps take static native code, not a
-      library loaded at run time).
-    -->
-    <None Include="native\**\*" Pack="true" PackagePath="native" />
-    <None Include="buildTransitive\BioLang.targets" Pack="true" PackagePath="buildTransitive;build" />
-  </ItemGroup>
+  <!--
+    The package is packed from BioLang.nuspec rather than from this file,
+    because its dependencies differ by target framework in a way a project
+    that builds only net8.0 cannot declare: the engine's native library is
+    in a package of its own for each platform (BioLang.Native.win-x64,
+    .linux-x64, .osx-arm64, .ios, .android and the rest; their project is
+    ../BioLang.Native), and BioLang depends on the ones the app's target
+    framework can use. See BioLang.nuspec.
+  -->
+  <PropertyGroup>
+    <NuspecFile>BioLang.nuspec</NuspecFile>
+    <!-- Dependency groups for net8.0-ios and the rest, with lib/net8.0 only: intended. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
 
-  <!-- A biolang.dll in the package would replace BioLang.dll in an app built for win-x64. -->
-  <Target Name="_BioLangCheckWindowsLibraryName" BeforeTargets="GenerateNuspec">
-    <ItemGroup>
-      <_BioLangMisnamedLibrary Include="runtimes\win-*\native\biolang.dll" />
-    </ItemGroup>
-    <Error Condition="'@(_BioLangMisnamedLibrary)' != ''"
-           Text="Rename @(_BioLangMisnamedLibrary) to biolang_native.dll: on Windows a native biolang.dll overwrites the managed BioLang.dll when an app is built for a runtime identifier." />
+  <!-- The values BioLang.nuspec reads (no semicolons in them: NuspecProperties is split on them). The commit is known only once source control has been asked. -->
+  <Target Name="_BioLangNuspecProperties" BeforeTargets="GenerateNuspec" DependsOnTargets="InitializeSourceControlInformation">
+    <PropertyGroup>
+      <NuspecProperties>id=$(PackageId);version=$(PackageVersion);authors=$(Authors);description=$(Description);projectUrl=$(PackageProjectUrl);repositoryUrl=$(RepositoryUrl);commit=$(SourceRevisionId);output=$(OutputPath);repository=$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory), `..`, `..`, `..`))</NuspecProperties>
+    </PropertyGroup>
   </Target>
 
 </Project>
