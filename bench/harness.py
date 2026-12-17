@@ -167,7 +167,10 @@ def time_r(script: str, repeats: int) -> tuple[list[float], str]:
     return samples, answer
 
 
-DONE_IN = re.compile(r"done in ([0-9.]+)(ms|s)")
+# Under a millisecond bl prints microseconds ("done in 896.07µs"), and
+# could print nanoseconds. The empty-script baseline takes under 1 ms on Linux.
+DONE_IN = re.compile(r"done in ([0-9.]+)(ns|\u00b5s|\u03bcs|us|ms|s)\b")
+_UNIT_MS = {"ns": 1e-6, "\u00b5s": 1e-3, "\u03bcs": 1e-3, "us": 1e-3, "ms": 1.0, "s": 1000.0}
 
 # What BioLang's clock reports for doing nothing: runtime setup that the
 # Python comparators, timed in-process around their work, are never charged.
@@ -187,7 +190,7 @@ def time_biolang(script: str, repeats: int) -> tuple[list[float], str]:
         match = DONE_IN.search(out)
         if not match:
             raise RuntimeError(f"no timing in BioLang output:\n{out[:400]}")
-        ms = float(match.group(1)) * (1000.0 if match.group(2) == "s" else 1.0)
+        ms = float(match.group(1)) * _UNIT_MS[match.group(2)]
         # The answer is what the script prints; `bl` itself writes to stderr.
         lines = [l.strip() for l in proc.stdout.splitlines() if l.strip()]
         answer = lines[-1] if lines else ""

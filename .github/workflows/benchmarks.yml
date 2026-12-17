@@ -241,6 +241,7 @@ jobs:
           docker run --rm -e BIOLANG_NO_UPDATE_CHECK=1 -v "$PWD/$out:/out" biolang-bench \
             python3 bench/harness.py --repeats 10 --json /out/results-container.json 2>&1 | tee "$out/harness-console.log"
           docker run --rm biolang-bench sh -c './target/release/bl --version; python3 -c "import sys, Bio, numpy; print(\"Python\", sys.version.split()[0], \"Biopython\", Bio.__version__, \"NumPy\", numpy.__version__)"; Rscript -e "cat(\"R\", as.character(getRversion()), \"Bioconductor\", as.character(BiocManager::version()), \"Biostrings\", as.character(packageVersion(\"Biostrings\")), \"\n\")"' | tee "$out/versions-container.txt"
+          { echo "runner: GitHub Actions ${{ matrix.os }} (image ${ImageOS:-?} ${ImageVersion:-?})"; echo "cpu: $(lscpu | sed -n 's/^Model name: *//p' | head -1), $(nproc) vCPU"; } | tee -a "$out/versions-container.txt"
           # BuildKit does not keep the base image in the local store, so ask the registry.
           base=$(sed -n 's/^FROM //p' bench/Dockerfile | head -1)
           { echo "base image: $base"; docker buildx imagetools inspect "$base" | grep -m1 '^Digest:' || echo "Digest: unavailable"; } | tee -a "$out/versions-container.txt"
