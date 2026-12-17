@@ -6,7 +6,7 @@ a session that keeps its variables and functions between calls. From the SDK gui
 biolang.dev/docs/tools/ (python.html, r.html, javascript.html, dotnet.html, go.html,
 dart.html, c.html).
 
-Names: a builtin keeps its snake_case name in Python, R and C; it is camelCase in
+Names: a builtin keeps its snake_case name in Python, R, Rust and C; it is camelCase in
 JavaScript (`gcContent`, and `gc_content` works too) and Dart (`gcContent`), and
 PascalCase in .NET and Go (`GcContent`). To check a builtin's arguments, look it up as in
 SKILL.md; the SDK adds nothing to them.
@@ -19,10 +19,11 @@ SKILL.md; the SDK adds nothing to them.
 | .NET | `dotnet add package BioLang` | `session.GcContent(Wire.Dna("ATGC"))` | `session.Eval(src)` |
 | Go | `go get github.com/oriclabs/biolang/sdk/go@v<version>` plus the C library from the release | `s.GcContent(biolang.DNA("ATGC"))` | `s.Eval(src)` |
 | Dart | `dart pub add biolang` | `session.gcContent(const Dna('ATGC'))` | `session.eval(src)` |
+| Rust | `cargo add biolang` | `bl.gc_content(&Dna::new("ATGC"))` | `bl.eval(src)` |
 | C | `biolang.h` and the library from the release (`biolang-c-<platform>`) | `bl_call(s, "gc_content", "[{\"$dna\": \"ATGC\"}]")` | `bl_eval(s, src)` |
 
 Sequences must be passed as the SDK's sequence type (`bl.DNA`, `bl_dna`, `bl.dna`,
-`Wire.Dna`, `biolang.DNA`, `Dna`, `{"$dna": ...}`): a plain string is a Str, and
+`Wire.Dna`, `biolang.DNA`, `Dna`, `Dna::new`, `{"$dna": ...}`): a plain string is a Str, and
 `gc_content` of a Str is a TypeError, as in BioLang itself.
 
 ## Python

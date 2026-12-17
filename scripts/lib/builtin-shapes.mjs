@@ -114,12 +114,15 @@ export function slotsOf(builtin) {
   return { slots, rest };
 }
 
-/** Parameter names in one language: from the base, unique, not reserved. */
-export function parameterNames(shape, convert, reserved) {
+/**
+ * Parameter names in one language: from the base, unique, not reserved. A
+ * reserved one gets `suffix` added ("Arg", or "_arg" in snake_case).
+ */
+export function parameterNames(shape, convert, reserved, suffix = "Arg") {
   const taken = new Set();
   const name = (base, index) => {
     let candidate = base ? convert(base) : "";
-    if (candidate && reserved.has(candidate)) candidate += "Arg";
+    if (candidate && reserved.has(candidate)) candidate += suffix;
     if (!candidate || !isIdentifier(candidate) || taken.has(candidate)) candidate = `arg${index + 1}`;
     while (taken.has(candidate) || reserved.has(candidate)) candidate += "_";
     taken.add(candidate);
@@ -139,16 +142,16 @@ export function parameterNames(shape, convert, reserved) {
  * known for certain, keeps the untyped return (JsonNode?, any, Object?).
  */
 export const RETURN_TYPES = {
-  Float: { dotnet: "double", go: "float64", dart: "double", helper: "Float" },
-  Int: { dotnet: "long", go: "int64", dart: "int", helper: "Int" },
-  Bool: { dotnet: "bool", go: "bool", dart: "bool", helper: "Bool" },
-  Str: { dotnet: "string", go: "string", dart: "String", helper: "Str" },
-  DNA: { dotnet: "Dna", go: "DNA", dart: "Dna", helper: "DNA" },
-  RNA: { dotnet: "Rna", go: "RNA", dart: "Rna", helper: "RNA" },
-  Protein: { dotnet: "Protein", go: "Protein", dart: "Protein", helper: "Protein" },
-  List: { dotnet: "JsonArray", go: "[]any", dart: "List<Object?>", helper: "List" },
-  Table: { dotnet: "Table", go: "Table", dart: "BlTable", helper: "Table" },
-  Record: { dotnet: "JsonObject", go: "map[string]any", dart: "Map<String, Object?>", helper: "Record" },
+  Float: { dotnet: "double", go: "float64", dart: "double", rust: "f64", helper: "Float" },
+  Int: { dotnet: "long", go: "int64", dart: "int", rust: "i64", helper: "Int" },
+  Bool: { dotnet: "bool", go: "bool", dart: "bool", rust: "bool", helper: "Bool" },
+  Str: { dotnet: "string", go: "string", dart: "String", rust: "String", helper: "Str" },
+  DNA: { dotnet: "Dna", go: "DNA", dart: "Dna", rust: "Dna", helper: "DNA" },
+  RNA: { dotnet: "Rna", go: "RNA", dart: "Rna", rust: "Rna", helper: "RNA" },
+  Protein: { dotnet: "Protein", go: "Protein", dart: "Protein", rust: "Protein", helper: "Protein" },
+  List: { dotnet: "JsonArray", go: "[]any", dart: "List<Object?>", rust: "Vec<Value>", helper: "List" },
+  Table: { dotnet: "Table", go: "Table", dart: "BlTable", rust: "Table", helper: "Table" },
+  Record: { dotnet: "JsonObject", go: "map[string]any", dart: "Map<String, Object?>", rust: "Record", helper: "Record" },
 };
 
 /**

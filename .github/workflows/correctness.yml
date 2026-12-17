@@ -3,8 +3,8 @@ name: Correctness through the SDKs
 # The correctness tasks (benchmarks/correctness) with BioLang reached from
 # each SDK, compared with references that use no BioLang: Python with the
 # biolang package against BioPython, R with the biolang package against
-# Bioconductor, and C#, Go and Dart running the BioLang task scripts against
-# the Python references. Then the one-liner cases, through `bl` and through
+# Bioconductor, and C#, Go, Dart and Rust running the BioLang task scripts
+# against the Python references. Then the one-liner cases, through `bl` and through
 # the Python and R packages.
 #
 # Installing Bioconductor takes several minutes, so this runs when the SDKs,

@@ -1,11 +1,17 @@
 [package]
-name = "bl-jit"
+name = "biolang-jit"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "JIT compilation via Cranelift for BioLang hot loops"
+description = "Internal to BioLang: BioLang's experimental JIT (Cranelift). Not a stable API of its own; to use BioLang from Rust, use the `biolang` crate."
+# What crates.io gets: the code, without the tests and their data.
+include = ["src/**/*.rs", "Cargo.toml", "LICENSE"]
+
+# Published as biolang-jit; the library keeps its name, so code says `bl_jit::`.
+[lib]
+name = "bl_jit"
 
 [features]
 default = []

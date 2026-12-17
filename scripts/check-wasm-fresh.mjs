@@ -67,7 +67,7 @@ async function builtinsInSource() {
       "--example",
       "builtin-names",
       "--package",
-      "bl-runtime",
+      "biolang-runtime",
       "--no-default-features",
       "--features",
       "full-builtins,files,apis",

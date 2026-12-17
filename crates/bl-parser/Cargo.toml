@@ -1,11 +1,17 @@
 [package]
-name = "bl-parser"
+name = "biolang-parser"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "Recursive descent parser with Pratt expression parsing for BioLang"
+description = "Internal to BioLang: BioLang's parser. Not a stable API of its own; to use BioLang from Rust, use the `biolang` crate."
+# What crates.io gets: the code, without the tests and their data.
+include = ["src/**/*.rs", "Cargo.toml", "LICENSE"]
+
+# Published as biolang-parser; the library keeps its name, so code says `bl_parser::`.
+[lib]
+name = "bl_parser"
 
 [dependencies]
 bl-core = { workspace = true }

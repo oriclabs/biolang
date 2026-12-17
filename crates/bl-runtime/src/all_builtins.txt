@@ -1,5 +1,5 @@
 # Every builtin the full command-line build registers, one per line, sorted.
-# Regenerate with: BL_BLESS_BUILTINS=1 cargo test -p bl-runtime --test resolve_tests
+# Regenerate with: BL_BLESS_BUILTINS=1 cargo test -p biolang-runtime --test resolve_tests
 abs
 abs_path
 acos

@@ -8,7 +8,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { attach } from "../attach-release-assets.mjs";
-import { DECLARED, versionProblems } from "../check-versions.mjs";
+import { DECLARED, fixPins, versionProblems } from "../check-versions.mjs";
 import { LICENCES } from "../dependency-licences.mjs";
 import { LIBRARIES } from "../write-dart-prebuilt.mjs";
 
@@ -111,6 +111,29 @@ test("each package that falls behind is named", (t) => {
     edit(dir, file, (s) => s.replaceAll(version, "0.0.1"));
     assert.deepEqual(versionProblems({ root: dir }).map((p) => p.file), [file]);
   }
+});
+
+test("an engine crate pinned at another version is named", (t) => {
+  const dir = checkout(t);
+  edit(dir, "Cargo.toml", (s) => s.replace(/(bl-jit = \{[^}\n]*version = ")=[^"]+/, "$1=0.0.1"));
+  const problems = versionProblems({ root: dir });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0].what, /pins bl-jit at =0\.0\.1/);
+});
+
+test("--fix-pins moves every engine pin to a bumped workspace version, and nothing else", (t) => {
+  const dir = checkout(t);
+  edit(dir, "Cargo.toml", (s) => s.replace(/(\[workspace\.package\][^[]*?\nversion = ")[^"]+/, "$19.9.9"));
+  const before = readFileSync(path.join(dir, "Cargo.toml"), "utf8");
+  assert.equal(versionProblems({ root: dir }).filter((p) => /pins/.test(p.what)).length, 12);
+  assert.equal(fixPins({ root: dir }).length, 12);
+  const after = readFileSync(path.join(dir, "Cargo.toml"), "utf8");
+  assert.equal(versionProblems({ root: dir }).filter((p) => /pins/.test(p.what)).length, 0);
+  assert.equal((after.match(/version = "=9\.9\.9"/g) ?? []).length, 12);
+  // Only the pins changed: the same lines, the same count of each.
+  assert.equal(after.split("\n").length, before.split("\n").length);
+  assert.equal(after.replaceAll("=9.9.9", "=X"), before.replace(/="=[^"]+"/g, '"=X"').replace(/"=[\d.]+"/g, '"=X"'));
+  assert.deepEqual(fixPins({ root: dir }), []); // a second run changes nothing
 });
 
 // --- write-dart-prebuilt.mjs -------------------------------------------------

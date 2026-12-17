@@ -19,7 +19,9 @@ BioLang without each language binding the engine on its own.
 ```
 
 Python and R keep their own bindings (PyO3 and extendr), because data frames,
-NumPy arrays and R vectors should cross natively rather than as text.
+NumPy arrays and R vectors should cross natively rather than as text. Rust
+needs no C at all: the `biolang` crate (`sdk/rust`) calls `bl-embed` (published as `biolang-embed`), which
+this crate is built on, in-process.
 JavaScript already has `bl-wasm` and the npm package.
 
 ## Downloading
@@ -170,6 +172,7 @@ the cases.
 | R (extendr) | R vectors, lists, data frames and matrices in and out, NA as nil, Ctrl-C | `crates/bl-r` |
 | Dart / Flutter (`dart:ffi`) | Dart values in and out, background isolates with interrupt, a build hook that bundles the library (tested on an Android emulator and the iOS simulator, not on devices) | `sdk/dart` |
 | Go (cgo, library loaded at run time) | Go values in and out, `EvalContext`, shared across goroutines | `sdk/go` |
+| Rust (`bl-embed` in-process, not this interface) | Rust values in and out, a typed method per builtin, `eval_timeout`, shared across threads | `sdk/rust` |
 
 To try the .NET SDK:
 

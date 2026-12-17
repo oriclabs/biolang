@@ -259,7 +259,7 @@ fn the_list_of_all_builtins_matches_the_native_registrations() {
         }
         panic!(
             "src/all_builtins.txt is out of date ({} listed, {} registered). Regenerate it with \
-             BL_BLESS_BUILTINS=1 cargo test -p bl-runtime --test resolve_tests",
+             BL_BLESS_BUILTINS=1 cargo test -p biolang-runtime --test resolve_tests",
             listed.len(),
             names.len()
         );

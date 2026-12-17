@@ -1,7 +1,7 @@
 //! Checks against the live services. They need the network and the services'
 //! goodwill, so they are ignored in the ordinary run:
 //!
-//!     cargo test -p bl-apis --test live_tests -- --ignored --test-threads=1
+//!     cargo test -p biolang-apis --test live_tests -- --ignored --test-threads=1
 //!
 //! Each records an answer a builtin once got wrong.
 

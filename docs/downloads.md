@@ -34,6 +34,7 @@ Each package has the same engine inside, so you do not need `bl` as well.
 | Flutter | `flutter pub add biolang` | [pub.dev](https://pub.dev/packages/biolang) | [Dart](https://biolang.dev/docs/tools/dart.html) |
 | React Native | `npm install @biolang/react-native` | [npm](https://www.npmjs.com/package/@biolang/react-native) | [README](../sdk/react-native/README.md) |
 | Go | `go get github.com/oriclabs/biolang/sdk/go`, and the C library | [pkg.go.dev](https://pkg.go.dev/github.com/oriclabs/biolang/sdk/go) | [Go](https://biolang.dev/docs/tools/go.html) |
+| Rust 1.90+ | `cargo add biolang` | [crates.io](https://crates.io/crates/biolang) | [README](../sdk/rust/README.md), [docs.rs](https://docs.rs/biolang) |
 | C, and anything that can call it | The C library | | [C](https://biolang.dev/docs/tools/c.html) |
 
 In R:

@@ -5,7 +5,7 @@
 //! actually reaches now. Reports the generation time and the size of the
 //! string, plus the DOM node count a browser would have to build from it.
 //!
-//!   cargo run --release --example plot-scale -p bl-runtime
+//!   cargo run --release --example plot-scale -p biolang-runtime
 
 use bl_core::value::RecordMap;
 use bl_core::value::Value;

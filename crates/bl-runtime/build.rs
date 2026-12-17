@@ -28,9 +28,14 @@ use std::path::{Path, PathBuf};
 fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let mut roots = vec![manifest.join("src")];
-    // The bio readers and writers live in bl-bio; outside the workspace
-    // (a published crate) it is not there and is skipped.
-    let bio = manifest.join("../bl-bio/src");
+    // The bio readers and writers live in bl-bio. Its build script names its
+    // source folder (DEP_BIOLANG_BIO_SRC, from its `links`), which is how a
+    // published crate finds it; in the workspace it is beside this one. A
+    // build without the `files` feature has no bl-bio, and needs none of its
+    // keys.
+    let bio = std::env::var_os("DEP_BIOLANG_BIO_SRC")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| manifest.join("../bl-bio/src"));
     if bio.is_dir() {
         roots.push(bio);
     }

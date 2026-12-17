@@ -89,6 +89,8 @@ output ready to commit. `git push --no-verify` skips it.
 | `bl-lsp` | Language Server Protocol |
 | `bl-cli` | CLI binary (`bl`) |
 
+The engine crates the `biolang` crate (`sdk/rust`) is built from are published to crates.io with a `biolang-` prefix: their folders, their keys in `[workspace.dependencies]` and their library names (`bl_core::`) keep the short names, but cargo knows the packages by the long ones, so it is `cargo test -p biolang-runtime`, not `-p bl-runtime`. `scripts/package-crates.mjs` lists them all.
+
 ### Adding a Builtin Function
 
 1. Add the implementation in `bl-runtime/src/builtins.rs`

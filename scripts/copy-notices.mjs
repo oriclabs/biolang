@@ -35,6 +35,14 @@ export const COPIES = {
   "sdk/react-native/LICENSE": LICENSE,
   "sdk/react-native/THIRD_PARTY_NOTICES.md": NOTICES,
   "npm/LICENSE": LICENSE,
+  // crates.io: the Rust SDK, and the engine crates it is built from
+  // (scripts/package-crates.mjs), each of which carries the licence.
+  "sdk/rust/LICENSE": LICENSE,
+  "sdk/rust/THIRD_PARTY_NOTICES.md": NOTICES,
+  ...Object.fromEntries([
+    "bio-core", "bl-core", "bl-lexer", "bl-parser", "bl-compiler", "bl-jit", "bl-refs",
+    "bl-apis", "bl-bio", "bl-seurat-compat", "bl-runtime", "bl-embed",
+  ].map((name) => [`crates/${name}/LICENSE`, LICENSE])),
 };
 
 function main(args) {

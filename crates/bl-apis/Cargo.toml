@@ -1,11 +1,17 @@
 [package]
-name = "bl-apis"
+name = "biolang-apis"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "Typed bioinformatics API clients for NCBI, Ensembl, UniProt, KEGG, and more"
+description = "Internal to BioLang: BioLang's clients for NCBI, Ensembl, UniProt, KEGG and other databases. Not a stable API of its own; to use BioLang from Rust, use the `biolang` crate."
+# What crates.io gets: the code, without the tests and their data.
+include = ["src/**/*.rs", "Cargo.toml", "LICENSE"]
+
+# Published as biolang-apis; the library keeps its name, so code says `bl_apis::`.
+[lib]
+name = "bl_apis"
 
 [dependencies]
 bio-core = { workspace = true }

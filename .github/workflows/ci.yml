@@ -305,7 +305,7 @@ jobs:
         run: node scripts/check-pack-session.mjs --brief
 
   sdks:
-    name: SDK conformance (.NET, Python, R, Dart, Go) on ${{ matrix.os }}
+    name: SDK conformance (.NET, Python, R, Dart, Go, Rust) on ${{ matrix.os }}
     strategy:
       fail-fast: false
       # Linux on every pull request; macOS too for a release (a v* tag) or a
@@ -318,7 +318,7 @@ jobs:
       BIOLANG_LIBRARY: ${{ github.workspace }}/${{ matrix.lib }}
     # Each SDK runs the shared cases in sdk/conformance/cases.json through its
     # own binding: the C interface from .NET, Dart and Go, the PyO3 module
-    # from Python, the extendr package from R.
+    # from Python, the extendr package from R, bl-embed in-process from Rust.
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -394,6 +394,25 @@ jobs:
           go vet ./...
           go test -count=1 ./...
           go run ./example/hello ${{ github.workspace }}/${{ matrix.lib }}
+      - name: Rust crate, in-process
+        # The biolang crate (sdk/rust) calls the engine directly, without the
+        # C library: the shared cases and its own tests, the README's example
+        # as a doc test, the docs docs.rs would build, its example program,
+        # and the 14 correctness tasks against the Python references.
+        run: |
+          cargo test -p biolang
+          RUSTDOCFLAGS="-D warnings" cargo doc -p biolang --no-deps
+          cargo run -p biolang --example hello
+          python -m pip install --quiet biopython
+          python benchmarks/generate_data.py
+          python benchmarks/correctness/validate_sdks.py --sdk rust
+      - name: The crates crates.io would get
+        if: runner.os == 'Linux'
+        # Packs biolang and the engine crates without building them: what
+        # each holds, that none is over crates.io's 10 MB or carries its
+        # tests. The release workflow builds them from these files before it
+        # publishes (scripts/package-crates.mjs --verify).
+        run: node scripts/package-crates.mjs --check
 
       # The Rosalind problems solved with each SDK's own methods. Private
       # like the others: see the rosalind job for the key and what is printed.

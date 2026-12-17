@@ -15,6 +15,6 @@ crate-type = ["staticlib"]
 name = "biolang"
 
 [dependencies]
-bl-core = { path = "../../../bl-core" }
-bl-embed = { path = "../../../bl-embed" }
+bl-core = { package = "biolang-core", path = "../../../bl-core" }
+bl-embed = { package = "biolang-embed", path = "../../../bl-embed" }
 extendr-api = "0.8"

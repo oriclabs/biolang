@@ -117,8 +117,8 @@ neighbors.
 Run the native runtime coverage:
 
 ```text
-cargo test -p bl-runtime --test singlecell_tests
-cargo test -p bl-runtime --test anchor_integration_tests
+cargo test -p biolang-runtime --test singlecell_tests
+cargo test -p biolang-runtime --test anchor_integration_tests
 ```
 
 Run the package-level behavior test from the repository `packages` directory:

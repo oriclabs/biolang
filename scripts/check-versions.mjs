@@ -5,16 +5,20 @@
 //
 //   node scripts/check-versions.mjs               # the packages agree
 //   node scripts/check-versions.mjs --tag v1.9.0  # and the tag is their version
+//   node scripts/check-versions.mjs --fix-pins    # set the engine crates' pins
 //
 // With --tag, CHANGELOG.md must also have a dated section for the version, so
 // a date left as a placeholder stops the release.
 //
 // Compared rather than rewritten: which version is right is a release
-// decision. (npm sat at 1.1.0 through three releases when nothing checked.)
-// Python takes its version from Cargo, Go from its tag, and the podspec from
-// package.json.
+// decision. The one exception is the engine crates' exact pins in
+// [workspace.dependencies] (`version = "=1.9.1"` beside each path): they are
+// not a decision but a copy of the workspace version, so --fix-pins writes
+// it into them. Bump [workspace.package] version, then run it. (npm sat at 1.1.0 through three releases when nothing checked.)
+// Python and Rust (sdk/rust) take their version from Cargo, Go from its tag,
+// and the podspec from package.json.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -43,6 +47,30 @@ export const DECLARED = [
   ["crates/bl-r/src/rust/Cargo.toml", match(/^version\s*=\s*"([^"]+)"/m)],
 ];
 
+const PIN = /^([\w-]+\s*=\s*\{[^}\n]*\bpath\s*=[^}\n]*\bversion\s*=\s*")([^"]+)(")/gm;
+
+/**
+ * Sets every exact pin in [workspace.dependencies] to the workspace version;
+ * returns the names of the dependencies it changed.
+ */
+export function fixPins({ root = repository } = {}) {
+  const file = path.join(root, WORKSPACE);
+  const text = readFileSync(file, "utf8");
+  const version = readWorkspace(text);
+  if (!version) throw new Error("Cargo.toml declares no workspace version");
+  const [before, rest = ""] = text.split(/(?<=\[workspace\.dependencies\])/);
+  const end = rest.search(/^\[/m);
+  const [body, after] = end < 0 ? [rest, ""] : [rest.slice(0, end), rest.slice(end)];
+  const changed = [];
+  const fixed = body.replace(PIN, (line, head, pinned, tail) => {
+    if (pinned === `=${version}`) return line;
+    changed.push(head.match(/^[\w-]+/)[0]);
+    return `${head}=${version}${tail}`;
+  });
+  if (changed.length) writeFileSync(file, before + fixed + after);
+  return changed;
+}
+
 /** What is wrong, as [{what, file, fix}]; empty when all is well. */
 export function versionProblems({ tag = null, root = repository } = {}) {
   const read = (file) => readFileSync(path.join(root, file), "utf8");
@@ -55,6 +83,20 @@ export function versionProblems({ tag = null, root = repository } = {}) {
     }];
   }
   const problems = [];
+  // The engine crates published for the `biolang` crate are pinned to each
+  // other's exact version in [workspace.dependencies]: crates.io needs a
+  // version beside each path, and a pin left behind would build the new
+  // `biolang` against the old engine.
+  const dependencies = read(WORKSPACE).split(/\[workspace\.dependencies\]/)[1]?.split(/^\[/m)[0] ?? "";
+  for (const [, name, pinned] of dependencies.matchAll(/^([\w-]+)\s*=\s*\{[^}\n]*\bpath\s*=[^}\n]*\bversion\s*=\s*"([^"]+)"/gm)) {
+    if (pinned !== `=${version}`) {
+      problems.push({
+        what: `Cargo.toml pins ${name} at ${pinned}, the workspace is ${version}`,
+        file: WORKSPACE,
+        fix: `set its version to "=${version}" in [workspace.dependencies]`,
+      });
+    }
+  }
   for (const [file, pick] of DECLARED) {
     const found = pick(read(file));
     if (found !== version) {
@@ -88,6 +130,11 @@ export function versionProblems({ tag = null, root = repository } = {}) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes("--fix-pins")) {
+    const changed = fixPins();
+    console.log(changed.length ? `Pinned ${changed.join(", ")} to the workspace version.` : "Every pin is the workspace version.");
+    process.exit(0);
+  }
   const at = process.argv.indexOf("--tag");
   const tag = at === -1 ? null : (process.argv[at + 1] ?? "");
   const problems = versionProblems({ tag });
