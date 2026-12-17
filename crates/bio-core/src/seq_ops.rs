@@ -297,21 +297,36 @@ pub fn gc_content_of_length(seq: &str) -> f64 {
 /// this, so a read, a window, a file and `gc_content()` cannot disagree
 /// about the same bases. Sum the pairs to pool reads or windows.
 pub fn gc_counts(bases: &[u8]) -> (usize, usize) {
+    // A table lookup per byte, summed: no branch per base. On random
+    // sequence a `match` mispredicts on most bases and runs at about a
+    // quarter of this speed; the sums also vectorise.
+    const GC: [u8; 256] = base_table(b"GCSgcs");
+    const KNOWN: [u8; 256] = base_table(b"GCSATUWgcsatuw");
     let mut gc = 0usize;
     let mut known = 0usize;
-    for b in bases {
-        match b.to_ascii_uppercase() {
-            b'G' | b'C' | b'S' => {
-                gc += 1;
-                known += 1;
-            }
-            b'A' | b'T' | b'U' | b'W' => {
-                known += 1;
-            }
-            _ => {}
+    // Chunks small enough that a u32 per lane cannot overflow.
+    for chunk in bases.chunks(1 << 20) {
+        let mut g = 0u32;
+        let mut k = 0u32;
+        for &b in chunk {
+            g += GC[b as usize] as u32;
+            k += KNOWN[b as usize] as u32;
         }
+        gc += g as usize;
+        known += k as usize;
     }
     (gc, known)
+}
+
+/// A table with 1 at each listed byte and 0 elsewhere.
+const fn base_table(bytes: &[u8]) -> [u8; 256] {
+    let mut table = [0u8; 256];
+    let mut i = 0;
+    while i < bytes.len() {
+        table[bytes[i] as usize] = 1;
+        i += 1;
+    }
+    table
 }
 
 /// The fraction for a `(gc, known)` pair: 0.0 when no base is known.
@@ -506,4 +521,25 @@ pub fn find_orfs_in_frame(seq: &str, frame: usize, min_length: usize) -> Vec<Orf
     }
 
     orfs
+}
+
+#[cfg(test)]
+mod gc_table_tests {
+    use super::gc_counts;
+
+    /// The table gives every byte what the rule gives it: G, C and S count as
+    /// GC and as known; A, T, U and W as known; either case; nothing else.
+    #[test]
+    fn every_byte_counts_as_the_rule_says() {
+        for b in 0u8..=255 {
+            let (gc, known) = match b.to_ascii_uppercase() {
+                b'G' | b'C' | b'S' => (1, 1),
+                b'A' | b'T' | b'U' | b'W' => (0, 1),
+                _ => (0, 0),
+            };
+            assert_eq!(gc_counts(&[b]), (gc, known), "byte {b}");
+        }
+        let long = b"ACGTSWUNacgtswun-".repeat(100_000);
+        assert_eq!(gc_counts(&long), (600_000, 1_400_000));
+    }
 }
