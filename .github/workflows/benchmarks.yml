@@ -15,6 +15,7 @@ name: Benchmarks
 #
 # Started by hand, or by pushing to a bench-run/** branch (which takes the
 # defaults below), so a change to this file can be tried before it is on main.
+# A push to bench-run/per-op-* runs only the per-operation harness.
 on:
   workflow_dispatch:
     inputs:
@@ -26,6 +27,11 @@ on:
         description: Runs per task; the suite reports the best
         type: number
         default: 3
+      only:
+        description: "What to run: all, suite (both platforms) or per-operation (Linux harness only)"
+        type: choice
+        options: [all, suite, per-operation]
+        default: all
   push:
     branches: ['bench-run/**']
 
@@ -50,6 +56,9 @@ env:
   # `bl run` starts a background update check when its cache is older than a
   # day: on a fresh runner, a network request inside the first timed run.
   BIOLANG_NO_UPDATE_CHECK: "1"
+  # all | suite | per-operation. The matrix below repeats this expression,
+  # because strategy cannot read env.
+  ONLY: ${{ inputs.only || (startsWith(github.ref_name, 'bench-run/per-op-') && 'per-operation' || 'all') }}
 
 jobs:
   suite:
@@ -59,13 +68,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: linux
-            os: ubuntu-24.04
-            asset: biolang-linux-x86_64.tar.gz
-          - platform: windows
-            os: windows-2025
-            asset: biolang-windows-x86_64.zip
+        # The per-operation harness runs on Linux only, so that mode has no
+        # Windows job.
+        include: ${{ fromJSON((inputs.only || (startsWith(github.ref_name, 'bench-run/per-op-') && 'per-operation' || 'all')) == 'per-operation' && '[{"platform":"linux","os":"ubuntu-24.04","asset":"biolang-linux-x86_64.tar.gz"}]' || '[{"platform":"linux","os":"ubuntu-24.04","asset":"biolang-linux-x86_64.tar.gz"},{"platform":"windows","os":"windows-2025","asset":"biolang-windows-x86_64.zip"}]') }}
     defaults:
       run:
         shell: bash
@@ -103,17 +108,20 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Python packages
+        if: env.ONLY != 'per-operation'
         run: |
           python -m pip install --disable-pip-version-check -q \
             "biopython==${BIOPYTHON_VERSION}" "numpy==${NUMPY_VERSION}"
           python -c "import Bio, numpy, sys; print('Python', sys.version.split()[0], '| Biopython', Bio.__version__, '| NumPy', numpy.__version__)"
 
       - uses: r-lib/actions/setup-r@v2
+        if: env.ONLY != 'per-operation'
         with:
           r-version: ${{ env.R_VERSION }}
           use-public-rspm: true
 
       - name: Cache the R library
+        if: env.ONLY != 'per-operation'
         id: r-cache
         uses: actions/cache@v4
         with:
@@ -122,7 +130,7 @@ jobs:
           key: bench-rlib-${{ runner.os }}-r${{ env.R_VERSION }}-bioc${{ env.BIOC_VERSION }}-1
 
       - name: Bioconductor packages
-        if: steps.r-cache.outputs.cache-hit != 'true'
+        if: env.ONLY != 'per-operation' && steps.r-cache.outputs.cache-hit != 'true'
         # The same install as correctness.yml. On Linux Bioconductor builds from
         # source: BiocParallel (needed by ShortRead) does not compile with BH
         # 1.93.0, so BH 1.90.0 goes in first, as it does there.
@@ -140,16 +148,19 @@ jobs:
           Rscript -e "$cran"' BiocManager::install(c("Biostrings", "ShortRead", "VariantAnnotation", "GenomicRanges", "dplyr"), ask = FALSE, update = FALSE)'
 
       - name: Check R packages load
+        if: env.ONLY != 'per-operation'
         run: |
           Rscript -e 'for (p in c("Biostrings", "ShortRead", "VariantAnnotation", "GenomicRanges", "dplyr")) if (!requireNamespace(p, quietly = TRUE)) stop(p, " did not install")'
 
       - name: Cache real-world data
+        if: env.ONLY != 'per-operation'
         uses: actions/cache@v4
         with:
           path: benchmarks/data_real
           key: bench-data-real-${{ runner.os }}-${{ hashFiles('benchmarks/download_data.py') }}
 
       - name: Data
+        if: env.ONLY != 'per-operation'
         working-directory: benchmarks
         env:
           # gene_annotations.csv assigns pathways with hash(); a fixed seed
@@ -160,6 +171,7 @@ jobs:
           python generate_data.py
 
       - name: Runner and versions
+        if: env.ONLY != 'per-operation'
         id: versions
         run: |
           mkdir -p benchmarks/results
@@ -203,7 +215,7 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then lscpu > "benchmarks/results/lscpu-linux.txt"; fi
 
       - name: Suite (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && env.ONLY != 'per-operation'
         working-directory: benchmarks
         timeout-minutes: 120
         run: |
@@ -211,7 +223,7 @@ jobs:
           bash run_all.sh 2>&1 | tee "results/console-linux.log"
 
       - name: Suite (Windows)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && env.ONLY != 'per-operation'
         working-directory: benchmarks
         timeout-minutes: 120
         shell: pwsh
@@ -220,7 +232,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Per-operation harness (bench/Dockerfile, median of 10)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && env.ONLY != 'suite'
         timeout-minutes: 60
         run: |
           docker build -f bench/Dockerfile --build-arg BL_VERSION="$BL_VERSION" -t biolang-bench .
