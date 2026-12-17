@@ -3,7 +3,7 @@
 The previous chapter is about writing BioLang if you know R or Python. This
 one goes the other way: you keep your Python or R project, and call BioLang
 from it — one builtin, or a function you wrote in BioLang. There are
-packages for Python, R, Go, .NET and Dart, and a C interface for everything
+packages for Python, R, Go, .NET, Dart and Rust, and a C interface for everything
 else. They all contain the same engine as `bl`, so a script gives the same
 answers wherever it runs.
 
@@ -180,7 +180,9 @@ used in the next; `%%biolang --reset` starts with an empty one. On one line,
 
 - **Go**, **.NET** and **Dart/Flutter** have packages of their own, with
   sessions, values and errors like the ones above.
-- **C**: the C interface is what those three use, and works from any
+- **Rust** has the `biolang` crate, which compiles the engine into the
+  program and calls it directly, with a typed method for every builtin.
+- **C**: the C interface is what Go, .NET and Dart use, and works from any
   language that can call C.
 
 Each one's README says how to install it from a release and use it:
@@ -189,6 +191,7 @@ Each one's README says how to install it from a release and use it:
 [Go](https://github.com/oriclabs/biolang/blob/main/sdk/go/README.md),
 [.NET](https://github.com/oriclabs/biolang/blob/main/sdk/dotnet/BioLang/README.md),
 [Dart](https://github.com/oriclabs/biolang/blob/main/sdk/dart/README.md),
+[Rust](https://github.com/oriclabs/biolang/blob/main/sdk/rust/README.md),
 [C](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md).
 
 A script run from a package can do whatever `bl run` can: read and write

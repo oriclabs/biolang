@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Correctness through the SDKs: the same tasks as validate.sh, with BioLang
-reached from Python, R, C#, Go and Dart instead of through `bl`.
+reached from Python, R, C#, Go, Dart and Rust instead of through `bl`.
 
   python_sdk/<task>.py  BioPython, pandas and plain Python, with the BioLang
                         Python package doing part of the work. Compared with
@@ -11,19 +11,22 @@ reached from Python, R, C#, Go and Dart instead of through `bl`.
   dotnet, go, dart      biolang/<task>.bl, run through that SDK by the small
                         program in sdk_runners/, compared with
                         python/<task>.py.
+  rust                  the same, through the biolang crate's run_bl example
+                        (sdk/rust/examples/run_bl.rs), in-process.
 
 Outputs are compared as validate.sh compares them: floats to 1e-6, integers
 and strings exactly. Run from anywhere; tasks run in benchmarks/, where
 data/ is (python ../generate_data.py makes it).
 
-  python validate_sdks.py --sdk python,r,dotnet,go,dart
+  python validate_sdks.py --sdk python,r,dotnet,go,dart,rust
       [--python PATH] [--rscript PATH]
-      [--dotnet-runner CMD] [--go-runner CMD] [--dart-runner CMD]
+      [--dotnet-runner CMD] [--go-runner CMD] [--dart-runner CMD] [--rust-runner CMD]
       [--json OUT] [--md OUT]
 
 --python must have BioPython, pandas and the biolang package; --rscript
 Biostrings, GenomicRanges, pwalign, jsonlite and biolang. For .NET and Go,
-BIOLANG_LIBRARY must name the C library; Dart uses it too when set. By
+BIOLANG_LIBRARY must name the C library; Dart uses it too when set; Rust
+needs none, as the crate builds the engine in. By
 default the programs in sdk_runners/ are built once and run for each task;
 a --<sdk>-runner command replaces that (split on spaces, run in benchmarks/,
 given the script's path as its last argument).
@@ -50,7 +53,7 @@ TASKS = ["gc_content", "kmer_count", "vcf_filter", "reverse_complement", "transl
          "alignment", "diversity", "hardy_weinberg", "peptide_mass"]
 
 RUNNERS_DIR = os.path.join(HERE, "sdk_runners")
-RUNNERS = ("dotnet", "go", "dart")
+RUNNERS = ("dotnet", "go", "dart", "rust")
 
 
 def prepare_runner(sdk: str, build_dir: str) -> tuple[list[str], str]:
@@ -65,6 +68,12 @@ def prepare_runner(sdk: str, build_dir: str) -> tuple[list[str], str]:
     if sdk == "go":
         exe = os.path.join(build_dir, "run_bl" + (".exe" if os.name == "nt" else ""))
         subprocess.run(["go", "build", "-o", exe, "."], cwd=source, check=True)
+        return [exe], BENCH
+    if sdk == "rust":
+        # The crate's own example, built in the workspace's target folder.
+        subprocess.run(["cargo", "build", "-p", "biolang", "--example", "run_bl"], cwd=ROOT, check=True)
+        target = os.environ.get("CARGO_TARGET_DIR") or os.path.join(ROOT, "target")
+        exe = os.path.join(target, "debug", "examples", "run_bl" + (".exe" if os.name == "nt" else ""))
         return [exe], BENCH
     # `dart build cli` runs the package's build hook, which bundles the
     # library beside the program (used when BIOLANG_LIBRARY is not set).
@@ -130,7 +139,7 @@ def digest(value) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--sdk", default="python,r,dotnet,go,dart")
+    ap.add_argument("--sdk", default="python,r,dotnet,go,dart,rust")
     ap.add_argument("--python", default=sys.executable)
     ap.add_argument("--rscript", default="Rscript")
     for name in RUNNERS:

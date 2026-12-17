@@ -131,7 +131,7 @@ if (!versionOnly) {
   }
 }
 
-// 1c. The .NET, Go and Dart SDKs' builtin methods, built from the same
+// 1c. The .NET, Go, Dart, React Native and Rust SDKs' builtin methods, built from the same
 // metadata, and their conformance tables from sdk/conformance/cases.json.
 // Regenerated from the committed metadata without the CLI, so this runs under
 // --version-only too: a push that edits only an SDK or the cases is caught.
@@ -144,6 +144,8 @@ if (!versionOnly) {
     "sdk/dart/lib/src/builtins.g.dart",
     "sdk/dart/test/methods.g.dart",
     "sdk/react-native/src/builtins.g.ts",
+    "sdk/rust/src/builtins_gen.rs",
+    "sdk/rust/tests/conformance/methods_gen.rs",
   ];
   const dirtyBefore = await dirtyPaths(methods);
   await run("node", ["scripts/generate-sdk-methods.mjs"], repositoryRoot);

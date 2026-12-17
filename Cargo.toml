@@ -24,6 +24,7 @@ members = [
     "crates/bl-embed",
     "crates/bl-ffi",
     "crates/bl-py",
+    "sdk/rust",
 ]
 
 [workspace.package]
@@ -40,16 +41,19 @@ keywords = ["bioinformatics", "genomics", "dna", "pipe", "dsl"]
 categories = ["science", "command-line-utilities"]
 
 [workspace.dependencies]
-bio-core = { path = "crates/bio-core" }
-bl-core = { path = "crates/bl-core" }
-bl-lexer = { path = "crates/bl-lexer" }
-bl-parser = { path = "crates/bl-parser" }
-bl-runtime = { path = "crates/bl-runtime", default-features = false }
-bl-seurat-compat = { path = "crates/bl-seurat-compat" }
-bl-bio = { path = "crates/bl-bio" }
-bl-apis = { path = "crates/bl-apis" }
-bl-compiler = { path = "crates/bl-compiler" }
-bl-jit = { path = "crates/bl-jit" }
+# The engine crates are published to crates.io for the `biolang` crate
+# (sdk/rust), so each path has the exact version beside it: they move
+# together, and scripts/check-versions.mjs holds these to the workspace's.
+bio-core = { path = "crates/bio-core", version = "=1.9.1" }
+bl-core = { path = "crates/bl-core", version = "=1.9.1" }
+bl-lexer = { path = "crates/bl-lexer", version = "=1.9.1" }
+bl-parser = { path = "crates/bl-parser", version = "=1.9.1" }
+bl-runtime = { path = "crates/bl-runtime", version = "=1.9.1", default-features = false }
+bl-seurat-compat = { path = "crates/bl-seurat-compat", version = "=1.9.1" }
+bl-bio = { path = "crates/bl-bio", version = "=1.9.1" }
+bl-apis = { path = "crates/bl-apis", version = "=1.9.1" }
+bl-compiler = { path = "crates/bl-compiler", version = "=1.9.1" }
+bl-jit = { path = "crates/bl-jit", version = "=1.9.1" }
 bl-repl = { path = "crates/bl-repl" }
 bl-lsp = { path = "crates/bl-lsp" }
 bl-language = { path = "crates/bl-language" }
@@ -57,7 +61,8 @@ bl-import = { path = "crates/bl-import" }
 bl-cli = { path = "crates/bl-cli" }
 bl-fmt = { path = "crates/bl-fmt" }
 bl-qc = { path = "crates/bl-qc" }
-bl-refs = { path = "crates/bl-refs" }
+bl-refs = { path = "crates/bl-refs", version = "=1.9.1" }
+bl-embed = { path = "crates/bl-embed", version = "=1.9.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 
 # Debug builds keep line numbers for our own code, so panics and backtraces

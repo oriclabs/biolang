@@ -107,6 +107,7 @@ Packages for other languages put the same engine inside your own program:
 | [Dart and Flutter](https://biolang.dev/docs/tools/dart.html) | `dart pub add biolang` or `flutter pub add biolang` |
 | React Native | `npm install @biolang/react-native` |
 | [Go](https://biolang.dev/docs/tools/go.html) | `go get github.com/oriclabs/biolang/sdk/go`, and the C library from the [latest release](https://github.com/oriclabs/biolang/releases/latest) |
+| [Rust](https://github.com/oriclabs/biolang/blob/main/sdk/rust/README.md) 1.90+ | `cargo add biolang` |
 | [C](https://biolang.dev/docs/tools/c.html), and any language that can call it | the C library from the [latest release](https://github.com/oriclabs/biolang/releases/latest) |
 
 ```python

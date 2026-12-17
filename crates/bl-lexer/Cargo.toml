@@ -5,7 +5,9 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "Tokenizer for BioLang with pipe operators, DNA literals, and newline suppression"
+description = "Internal to BioLang: BioLang's tokenizer. Not a stable API of its own; to use BioLang from Rust, use the `biolang` crate."
+# What crates.io gets: the code, without the tests and their data.
+include = ["src/**/*.rs", "Cargo.toml", "LICENSE"]
 
 [dependencies]
 bl-core = { workspace = true }

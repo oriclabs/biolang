@@ -1,5 +1,6 @@
 //! Running the BioLang engine inside another program: the shared core of the
-//! C interface (`bl-ffi`) and the Python and R packages.
+//! C interface (`bl-ffi`), the Python and R packages and the Rust SDK
+//! (the `biolang` crate, which is what a Rust program should use).
 //!
 //! An [`Engine`] is one interpreter on a thread of its own, and every call
 //! runs there, in order. That thread has the stack the `bl` command gives
@@ -190,11 +191,16 @@ impl Engine {
     /// Sends what scripts print, and their warnings, to these sinks instead
     /// of the process's stdout and stderr; `None` restores those.
     pub fn set_output(&self, printed: Option<Sink>, warned: Option<Sink>) -> Result<(), Failure> {
-        self.run(move |_| {
-            bl_runtime::builtins::set_output_sink(printed);
-            bl_core::warnings::set_sink(warned);
-        })
+        self.run(move |_| set_sinks(printed, warned))
     }
+}
+
+/// From inside a call (on the engine's thread): sends what scripts print,
+/// and their warnings, to these sinks until they are set again; `None`
+/// restores stdout and stderr.
+pub fn set_sinks(printed: Option<Sink>, warned: Option<Sink>) {
+    bl_runtime::builtins::set_output_sink(printed);
+    bl_core::warnings::set_sink(warned);
 }
 
 impl Drop for Engine {

@@ -4,7 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Running the BioLang engine inside another program: an interpreter on its own thread, for the C interface and the Python and R packages"
+homepage.workspace = true
+description = "Internal to BioLang: the BioLang engine on a thread of its own, for embedding it in another program. Not a stable API of its own; to use BioLang from Rust, use the `biolang` crate."
+# What crates.io gets: the code, without the tests and their data.
+include = ["src/**/*.rs", "build.rs", "packages/**/*", "Cargo.toml", "LICENSE"]
 
 [dependencies]
 bl-core = { workspace = true }

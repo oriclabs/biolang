@@ -1,0 +1,22 @@
+[package]
+name = "biolang"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/biolang"
+description = "Bioinformatics in Rust with the BioLang engine: sequences, file formats, intervals, statistics, plots and 1000+ more functions, called as typed methods"
+readme = "README.md"
+keywords = ["bioinformatics", "genomics", "dna", "sequence", "biolang"]
+categories = ["science", "parser-implementations"]
+include = ["src/**/*.rs", "examples/*.rs", "Cargo.toml", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"]
+
+[dependencies]
+bl-core = { workspace = true }
+bl-embed = { workspace = true, features = ["native"] }
+indexmap = "2"
+
+[dev-dependencies]
+serde_json = "1"

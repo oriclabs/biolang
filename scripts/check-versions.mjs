@@ -11,8 +11,8 @@
 //
 // Compared rather than rewritten: which version is right is a release
 // decision. (npm sat at 1.1.0 through three releases when nothing checked.)
-// Python takes its version from Cargo, Go from its tag, and the podspec from
-// package.json.
+// Python and Rust (sdk/rust) take their version from Cargo, Go from its tag,
+// and the podspec from package.json.
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -55,6 +55,20 @@ export function versionProblems({ tag = null, root = repository } = {}) {
     }];
   }
   const problems = [];
+  // The engine crates published for the `biolang` crate are pinned to each
+  // other's exact version in [workspace.dependencies]: crates.io needs a
+  // version beside each path, and a pin left behind would build the new
+  // `biolang` against the old engine.
+  const dependencies = read(WORKSPACE).split(/\[workspace\.dependencies\]/)[1]?.split(/^\[/m)[0] ?? "";
+  for (const [, name, pinned] of dependencies.matchAll(/^([\w-]+)\s*=\s*\{[^}\n]*\bpath\s*=[^}\n]*\bversion\s*=\s*"([^"]+)"/gm)) {
+    if (pinned !== `=${version}`) {
+      problems.push({
+        what: `Cargo.toml pins ${name} at ${pinned}, the workspace is ${version}`,
+        file: WORKSPACE,
+        fix: `set its version to "=${version}" in [workspace.dependencies]`,
+      });
+    }
+  }
   for (const [file, pick] of DECLARED) {
     const found = pick(read(file));
     if (found !== version) {

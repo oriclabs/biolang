@@ -5,7 +5,9 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "AST, Value, Table, and error types for the BioLang language"
+description = "Internal to BioLang: BioLang's syntax tree, values, tables and errors. Not a stable API of its own; to use BioLang from Rust, use the `biolang` crate."
+# What crates.io gets: the code, without the tests and their data.
+include = ["src/**/*.rs", "Cargo.toml", "LICENSE"]
 
 [dependencies]
 indexmap = "2"

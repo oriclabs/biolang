@@ -4,9 +4,11 @@
 //! its `src/` under `<name>/src/<path>`, which is how packages import their
 //! own files.
 //!
-//! The packages are found at ../../packages, or at BIOLANG_PACKAGES_DIR.
-//! When neither exists (a build from a copy of the crates alone), the
-//! engine is built without them and cargo says so.
+//! The packages are found at BIOLANG_PACKAGES_DIR; else in this crate's own
+//! packages/ folder, which scripts/package-crates.mjs fills before the crate
+//! is packed for crates.io (it is not in the repository); else at
+//! ../../packages, the repository's. When none exists, the engine is built
+//! without them and cargo says so.
 
 use std::env;
 use std::fmt::Write as _;
@@ -15,11 +17,11 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     println!("cargo:rerun-if-env-changed=BIOLANG_PACKAGES_DIR");
+    let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let dir = env::var_os("BIOLANG_PACKAGES_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../packages")
-        });
+        .or_else(|| Some(manifest.join("packages")).filter(|dir| dir.is_dir()))
+        .unwrap_or_else(|| manifest.join("../../packages"));
     let mut modules: Vec<(String, PathBuf)> = Vec::new();
     if dir.is_dir() {
         println!("cargo:rerun-if-changed={}", dir.display());

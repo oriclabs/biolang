@@ -113,6 +113,14 @@ test("each package that falls behind is named", (t) => {
   }
 });
 
+test("an engine crate pinned at another version is named", (t) => {
+  const dir = checkout(t);
+  edit(dir, "Cargo.toml", (s) => s.replace(/(bl-jit = \{[^}\n]*version = ")=[^"]+/, "$1=0.0.1"));
+  const problems = versionProblems({ root: dir });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0].what, /pins bl-jit at =0\.0\.1/);
+});
+
 // --- write-dart-prebuilt.mjs -------------------------------------------------
 
 test("the Dart list is written whole or not at all, and --check guards publishing", (t) => {

@@ -5,7 +5,12 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "FASTA, FASTQ, BED, GFF, VCF I/O and sequence operations for BioLang"
+description = "Internal to BioLang: BioLang's FASTA, FASTQ, BED, GFF, VCF, SAM, BAM and CRAM readers and writers. Not a stable API of its own; to use BioLang from Rust, use the `biolang` crate."
+# What crates.io gets: the code, without the tests and their data.
+# Not a native library: `links` lets build.rs tell bl-runtime's build script
+# where this crate's source is (DEP_BL_BIO_SRC), which it reads for option keys.
+links = "bl_bio"
+include = ["src/**/*.rs", "build.rs", "Cargo.toml", "LICENSE"]
 
 [dependencies]
 bio-core = { workspace = true }

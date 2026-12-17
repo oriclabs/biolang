@@ -4,7 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "MIT/Apache compatibility kernels for Seurat-style workflows"
+homepage.workspace = true
+description = "Internal to BioLang: BioLang's MIT/Apache kernels for Seurat-style single-cell workflows. Not a stable API of its own; to use BioLang from Rust, use the `biolang` crate."
+# What crates.io gets: the code, without the tests and their data.
+include = ["src/**/*", "vendor/**/*", "build.rs", "NOTICE.md", "Cargo.toml", "LICENSE"]
 
 [build-dependencies]
 cc = "1"
