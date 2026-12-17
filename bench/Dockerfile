@@ -36,15 +36,20 @@ ARG BL_VERSION=""
 
 # Python comparators. Versions are pinned so a rerun months later measures the
 # same libraries; an unpinned benchmark compares against a moving target.
-# --ignore-installed: newer Bioconductor images carry Debian's numpy, which pip
-# cannot uninstall (no RECORD file); the pinned one goes in /usr/local beside it
-# and comes first on sys.path.
-RUN python3 -m pip install --no-cache-dir --break-system-packages --ignore-installed \
+# The interpreter is pinned too: the R 4.6 image's system Python is 3.14, for
+# which these pins have no wheels (pydivsufsort then builds without its C
+# library and fails at import). uv installs CPython 3.12 into a venv that comes
+# first on PATH, the same minor version the suite workflow measures.
+RUN python3 -m pip install --no-cache-dir --break-system-packages uv==0.13.17 && \
+    uv venv --python 3.12 /opt/bench && \
+    VIRTUAL_ENV=/opt/bench uv pip install --no-cache \
       biopython==1.88 \
       edlib==1.3.9.post1 \
       hmmlearn==0.3.3 \
       numpy==2.2.6 \
-      pydivsufsort==0.0.15
+      pydivsufsort==0.0.15 && \
+    /opt/bench/bin/python3 -c "import sys, Bio, numpy, edlib, hmmlearn, pydivsufsort; print(sys.version, Bio.__version__, numpy.__version__)"
+ENV PATH="/opt/bench/bin:${PATH}"
 
 # Biostrings is *not* in the base image — it ships BiocManager and the
 # Bioconductor repositories, not the packages themselves. Assuming otherwise is
