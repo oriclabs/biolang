@@ -105,6 +105,13 @@ to_wire_items <- function(x) {
 
 ordered <- function(items) items[order(vapply(items, function(v) paste(deparse(v), collapse = ""), ""))]
 
+# A table's variable dictionary is left out of comparisons (see
+# table_from_wire), from the expected value as from the one R gives.
+without_meta <- function(v) {
+  if (is.list(v) && identical(names(v), "$table")) v[["$table"]][["meta"]] <- NULL
+  v
+}
+
 same <- function(got, expected) {
   if (is.list(expected) && identical(names(expected), "$set")) {
     return(is.list(got) && identical(names(got), "$set") &&
@@ -167,7 +174,7 @@ for (case in document$cases) {
     got <- run_step(session, step)
     wrong <- character()
     if (!identical(got$ok, expect$ok)) wrong <- c(wrong, "ok")
-    if ("value" %in% names(expect) && !same(to_wire(got$value), expect$value)) wrong <- c(wrong, "value")
+    if ("value" %in% names(expect) && !same(to_wire(got$value), without_meta(expect$value))) wrong <- c(wrong, "value")
     if (!is.null(expect$output) && !identical(got$output, expect$output)) wrong <- c(wrong, "output")
     if (!is.null(expect$error_kind) && !identical(got$kind, expect$error_kind)) wrong <- c(wrong, "error_kind")
     if (!is.null(expect$error_contains) && !grepl(expect$error_contains, got$message %||% "", fixed = TRUE)) {
