@@ -142,7 +142,7 @@ pub fn back_transcribe(rna: &str) -> String {
 /// them came back from a reverse complement with the wrong letters. S, W and N
 /// are their own complements.
 #[inline]
-fn complement_ambiguity(b: u8) -> u8 {
+const fn complement_ambiguity(b: u8) -> u8 {
     match b {
         b'R' => b'Y',
         b'Y' => b'R',
@@ -167,7 +167,7 @@ fn complement_ambiguity(b: u8) -> u8 {
 /// DNA complement: A↔T, G↔C, and the ambiguity codes to their partners.
 /// Anything else (gaps, N, S, W) passes through unchanged.
 #[inline]
-fn complement_base_dna(b: u8) -> u8 {
+const fn complement_base_dna(b: u8) -> u8 {
     match b {
         b'A' => b'T',
         b'T' => b'A',
@@ -181,9 +181,42 @@ fn complement_base_dna(b: u8) -> u8 {
     }
 }
 
+/// RNA complement of one byte: A↔U, G↔C, ambiguity codes to their partners.
+const fn complement_base_rna(b: u8) -> u8 {
+    match b {
+        b'A' => b'U',
+        b'U' => b'A',
+        b'G' => b'C',
+        b'C' => b'G',
+        b'a' => b'u',
+        b'u' => b'a',
+        b'g' => b'c',
+        b'c' => b'g',
+        _ => complement_ambiguity(b),
+    }
+}
+
+/// Every byte's complement, worked out once from the rules above. Indexing
+/// a table has no branch per base, where the `match` mispredicts on most
+/// bases of a random sequence.
+macro_rules! complement_table {
+    ($rule:ident) => {{
+        let mut table = [0u8; 256];
+        let mut i = 0;
+        while i < 256 {
+            table[i] = $rule(i as u8);
+            i += 1;
+        }
+        table
+    }};
+}
+
+const DNA_COMPLEMENT: [u8; 256] = complement_table!(complement_base_dna);
+const RNA_COMPLEMENT: [u8; 256] = complement_table!(complement_base_rna);
+
 pub fn complement_dna(dna: &str) -> String {
     let mut out = Vec::with_capacity(dna.len());
-    out.extend(dna.bytes().map(complement_base_dna));
+    out.extend(dna.bytes().map(|b| DNA_COMPLEMENT[b as usize]));
     // Complementing never changes how many bytes a character occupies and never
     // touches a byte outside the ASCII range, so this cannot fail.
     String::from_utf8(out).expect("complementing preserves UTF-8")
@@ -224,7 +257,7 @@ pub fn reverse_complement_dna(dna: &str) -> String {
     if dna.is_ascii() {
         let bytes = dna.as_bytes();
         let mut out = Vec::with_capacity(bytes.len());
-        out.extend(bytes.iter().rev().map(|&b| complement_base_dna(b)));
+        out.extend(bytes.iter().rev().map(|&b| DNA_COMPLEMENT[b as usize]));
         return String::from_utf8(out).expect("ASCII in, ASCII out");
     }
     // Anything else is reversed by character, since reversing the bytes of a
@@ -234,6 +267,12 @@ pub fn reverse_complement_dna(dna: &str) -> String {
 
 /// RNA reverse complement.
 pub fn reverse_complement_rna(rna: &str) -> String {
+    if rna.is_ascii() {
+        let bytes = rna.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        out.extend(bytes.iter().rev().map(|&b| RNA_COMPLEMENT[b as usize]));
+        return String::from_utf8(out).expect("ASCII in, ASCII out");
+    }
     complement_rna(rna).chars().rev().collect()
 }
 
