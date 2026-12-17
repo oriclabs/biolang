@@ -1,0 +1,4 @@
+bl 1.9.1
+Python 3.12.16 Biopython 1.88 NumPy 2.2.6
+R 4.6.2 Bioconductor 3.24 Biostrings 2.82.0 
+
