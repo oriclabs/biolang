@@ -382,6 +382,8 @@ impl SparseMatrix {
         // scales to a negative number. Only the stored values used to be
         // scaled, leaving the zeros at 0, which is not a z-score. The result
         // is therefore mostly dense. A row with no spread scales to zeros.
+        // The SD is the sample SD (n - 1), as R's scale() and Seurat's
+        // ScaleData use; it was the population SD.
         let mut indptr = Vec::with_capacity(self.nrow + 1);
         let mut indices = Vec::new();
         let mut data = Vec::new();
@@ -395,7 +397,7 @@ impl SparseMatrix {
             // Variance over every column, the zeros counted.
             let var = (stored.iter().map(|&v| (v - mean).powi(2)).sum::<f64>()
                 + (self.ncol - stored.len()) as f64 * mean * mean)
-                / n;
+                / (n - 1.0).max(1.0);
             let std_dev = var.sqrt();
             if std_dev > 1e-10 {
                 let mut row = vec![0.0; self.ncol];

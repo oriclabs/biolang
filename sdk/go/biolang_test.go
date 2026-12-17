@@ -731,3 +731,25 @@ func TestPackages(t *testing.T) {
 		t.Fatal("a bad package name was accepted")
 	}
 }
+
+// A Go map has no order, so TableFromRecords takes the columns' order. It
+// needs no library.
+func TestTableFromRecords(t *testing.T) {
+	table, err := TableFromRecords([]string{"gene", "count"}, []map[string]any{
+		{"gene": "TP53", "count": 3},
+		{"gene": "MYC"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Table{Columns: []string{"gene", "count"}, Rows: [][]any{{"TP53", 3}, {"MYC", nil}}}
+	if !reflect.DeepEqual(table, want) {
+		t.Errorf("got %#v", table)
+	}
+	if _, err := TableFromRecords([]string{"gene"}, []map[string]any{{"gene": "TP53", "cuont": 3}}); kindOf(err) != "ArgumentError" {
+		t.Errorf("an unknown key gave %v", err)
+	}
+	if _, err := TableFromRecords([]string{"gene", "gene"}, nil); kindOf(err) != "ArgumentError" {
+		t.Errorf("a repeated column gave %v", err)
+	}
+}

@@ -335,7 +335,8 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         }
         "codon_usage" => {
             let seq = get_seq_data(&args[0], "codon_usage")?;
-            let mut usage: HashMap<String, i64> = HashMap::new();
+            // Sorted by codon, so the record's key order is the same every run.
+            let mut usage: BTreeMap<String, i64> = BTreeMap::new();
             let bytes = seq.as_bytes();
             let mut i = 0;
             while i + 3 <= bytes.len() {
@@ -646,28 +647,36 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
                 })
                 .collect();
 
-            let n = ranked_list.len() as f64;
-            let nh = gene_set_names.len() as f64;
+            let names: Vec<String> = ranked_list
+                .iter()
+                .map(|v| match v {
+                    Value::Str(s) => s.clone(),
+                    other => other.to_string(),
+                })
+                .collect();
+            // N_H counts the set's genes that are in the ranking: a gene the
+            // ranking does not have can never be a hit (Subramanian et al. 2005).
+            let n = names.len() as f64;
+            let nh = names
+                .iter()
+                .filter(|name| gene_set_names.contains(*name))
+                .count() as f64;
 
             if n == 0.0 || nh == 0.0 || n == nh {
                 return Ok(Value::Float(0.0));
             }
 
-            // Standard GSEA walking sum:
-            // hit increment = sqrt((N - Nh) / Nh)
-            // miss decrement = sqrt(Nh / (N - Nh))
-            let hit_inc = ((n - nh) / nh).sqrt();
-            let miss_dec = (nh / (n - nh)).sqrt();
+            // The running sum of Subramanian et al. (2005, PNAS 102:15545)
+            // with p = 0: each hit adds 1/N_H and each miss takes 1/(N - N_H),
+            // so the sum ends at 0 and the score lies between -1 and 1.
+            let hit_inc = 1.0 / nh;
+            let miss_dec = 1.0 / (n - nh);
 
             let mut running_sum = 0.0_f64;
             let mut max_dev = 0.0_f64;
 
-            for gene_val in ranked_list.iter() {
-                let gene_name = match gene_val {
-                    Value::Str(s) => s.clone(),
-                    other => other.to_string(),
-                };
-                if gene_set_names.contains(&gene_name) {
+            for gene_name in &names {
+                if gene_set_names.contains(gene_name) {
                     running_sum += hit_inc;
                 } else {
                     running_sum -= miss_dec;
@@ -719,7 +728,8 @@ pub fn call_seq_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
 // ── blast() — local k-mer overlap BLAST-like search ─────────────────
 
 fn builtin_blast(args: &[Value]) -> Result<Value> {
-    let query = get_seq_data_or_str(&args[0], "blast")?;
+    let protein = matches!(&args[0], Value::Protein(_));
+    let query = get_seq_data_or_str(&args[0], "blast")?.to_ascii_uppercase();
     let targets = match args.get(1) {
         Some(Value::List(list)) => list.clone(),
         Some(other) => {
@@ -744,12 +754,14 @@ fn builtin_blast(args: &[Value]) -> Result<Value> {
     if k == 0 {
         return Ok(Value::List((vec![]).into()));
     }
-    let query_kmers: HashSet<&str> = (0..=query.len().saturating_sub(k))
-        .map(|i| &query[i..i + k])
-        .collect();
+    // Each distinct query word, with every place it starts in the query.
+    let mut query_words: HashMap<&str, Vec<usize>> = HashMap::new();
+    for i in 0..=query.len() - k {
+        query_words.entry(&query[i..i + k]).or_default().push(i);
+    }
 
     let mut hits: Vec<(String, f64, f64, usize)> = Vec::new();
-    for target_val in targets.iter() {
+    for (index, target_val) in targets.iter().enumerate() {
         let (id, seq) = match target_val {
             Value::Record(fields) => {
                 let id = match fields.get("id") {
@@ -763,27 +775,52 @@ fn builtin_blast(args: &[Value]) -> Result<Value> {
                 };
                 (id, seq)
             }
-            other => {
-                let seq = get_seq_data_or_str(other, "blast")?;
-                (String::new(), seq)
-            }
+            // A plain sequence has no name: it is known by its place in the
+            // list, counted from 0.
+            other => (index.to_string(), get_seq_data_or_str(other, "blast")?),
         };
+        let seq = seq.to_ascii_uppercase();
 
         if seq.len() < k {
             continue;
         }
-        let target_kmers: HashSet<&str> = (0..=seq.len() - k).map(|i| &seq[i..i + k]).collect();
-        let shared = query_kmers
-            .iter()
-            .filter(|km| target_kmers.contains(*km))
-            .count();
-        let total = query_kmers.len().max(1);
-        let score = shared as f64 / total as f64;
-        let identity = score * 100.0;
-        let alignment_length = shared * k;
-        if shared > 0 {
-            hits.push((id, score, identity, alignment_length));
+        // Shared words, and the diagonal (target start - query start) that
+        // most of them lie on: the seed the alignment is extended from.
+        let mut shared_words: HashSet<&str> = HashSet::new();
+        let mut diagonals: BTreeMap<isize, usize> = BTreeMap::new();
+        for j in 0..=seq.len() - k {
+            if let Some(starts) = query_words.get(&seq[j..j + k]) {
+                shared_words.insert(&seq[j..j + k]);
+                for &i in starts {
+                    *diagonals.entry(j as isize - i as isize).or_default() += 1;
+                }
+            }
         }
+        let shared = shared_words.len();
+        if shared == 0 {
+            continue;
+        }
+        let total = query_words.len().max(1);
+        let score = shared as f64 / total as f64;
+        let mut seed = 0isize;
+        let mut seed_count = 0usize;
+        for (&diagonal, &count) in &diagonals {
+            if count > seed_count {
+                seed = diagonal;
+                seed_count = count;
+            }
+        }
+        // The part of the target the query can lie on, with room for gaps.
+        let margin = 100isize;
+        let from = (seed - margin).max(0) as usize;
+        let to = ((seed + query.len() as isize + margin).max(0) as usize).min(seq.len());
+        let (columns, identical) =
+            local_alignment_counts(query.as_bytes(), &seq.as_bytes()[from..to], protein);
+        if columns == 0 {
+            continue;
+        }
+        let identity = identical as f64 / columns as f64 * 100.0;
+        hits.push((id, score, identity, columns));
     }
 
     hits.sort_by(|a, b| a.1.order_down(&b.1));
@@ -801,6 +838,102 @@ fn builtin_blast(args: &[Value]) -> Result<Value> {
         })
         .collect();
     Ok(Value::List((result).into()))
+}
+
+/// The best local alignment (Smith-Waterman with affine gaps, Gotoh 1982) of
+/// a query against a target, as BLAST reports it: the number of alignment
+/// columns, gaps included, and how many of them are identical letters.
+///
+/// Scores are BLAST+'s defaults: blastn +2/-3 with a gap of length L costing
+/// 5 + 2L; blastp BLOSUM62 with 11 + 1L. Only the counts are kept, not the
+/// path, so memory grows with the target and not with query x target.
+fn local_alignment_counts(query: &[u8], target: &[u8], protein: bool) -> (usize, usize) {
+    #[derive(Clone, Copy)]
+    struct Cell {
+        score: i32,
+        columns: usize,
+        identical: usize,
+    }
+    const EMPTY: Cell = Cell {
+        score: 0,
+        columns: 0,
+        identical: 0,
+    };
+    const NONE: Cell = Cell {
+        score: i32::MIN / 2,
+        columns: 0,
+        identical: 0,
+    };
+    let blosum = if protein {
+        bl_core::bio_core::alignment::SubstitutionMatrix::named("blosum62")
+    } else {
+        None
+    };
+    let (open, extend) = if protein { (11, 1) } else { (5, 2) };
+    let pair = |a: u8, b: u8| -> i32 {
+        match &blosum {
+            Some(matrix) => matrix.score(a, b).unwrap_or(if a == b { 1 } else { -1 }),
+            None if a == b => 2,
+            None => -3,
+        }
+    };
+    let best_of = |cells: [Cell; 3]| -> Cell {
+        let mut best = EMPTY;
+        for cell in cells {
+            if cell.score > best.score {
+                best = cell;
+            }
+        }
+        best
+    };
+    let gap = |from: Cell, cost: i32| Cell {
+        score: from.score - cost,
+        columns: from.columns + 1,
+        identical: from.identical,
+    };
+
+    let m = target.len();
+    // H and F of the previous query row; H is the best cell ending there.
+    let mut h_above = vec![EMPTY; m + 1];
+    let mut f_above = vec![NONE; m + 1];
+    let mut best = EMPTY;
+    for &q in query {
+        let mut h_row = vec![EMPTY; m + 1];
+        let mut f_row = vec![NONE; m + 1];
+        let mut e = NONE;
+        for j in 1..=m {
+            let t = target[j - 1];
+            let diagonal = h_above[j - 1];
+            let matched = Cell {
+                score: diagonal.score + pair(q, t),
+                columns: diagonal.columns + 1,
+                identical: diagonal.identical + usize::from(q == t),
+            };
+            // A gap in the query (target letter against nothing) ...
+            let opened = gap(h_row[j - 1], open + extend);
+            let extended = gap(e, extend);
+            e = if extended.score > opened.score {
+                extended
+            } else {
+                opened
+            };
+            // ... and a gap in the target.
+            let opened = gap(h_above[j], open + extend);
+            let extended = gap(f_above[j], extend);
+            f_row[j] = if extended.score > opened.score {
+                extended
+            } else {
+                opened
+            };
+            h_row[j] = best_of([matched, e, f_row[j]]);
+            if h_row[j].score > best.score {
+                best = h_row[j];
+            }
+        }
+        h_above = h_row;
+        f_above = f_row;
+    }
+    (best.columns, best.identical)
 }
 
 // ── diff_table() — compare two tables/lists of records ──────────────
@@ -2454,7 +2587,18 @@ fn builtin_read_pdf(args: &[Value]) -> Result<Value> {
 fn get_seq_data_or_str(val: &Value, func: &str) -> Result<String> {
     match val {
         Value::DNA(seq) | Value::RNA(seq) | Value::Protein(seq) => Ok(seq.data.clone()),
-        Value::Str(s) => Ok(s.to_uppercase()),
+        // Sequence letters are ASCII, and these builtins count positions in
+        // bytes: a letter such as "É" would put an index inside a character
+        // and end the process, so it is an error here instead.
+        Value::Str(s) => match s.chars().find(|c| !c.is_ascii()) {
+            Some(letter) => Err(BioLangError::type_error(
+                format!(
+                    "{func}() reads a sequence, and the text has '{letter}', which is not a sequence letter"
+                ),
+                None,
+            )),
+            None => Ok(s.to_uppercase()),
+        },
         other => Err(BioLangError::type_error(
             format!(
                 "{func}() requires a sequence type or Str, got {}",
@@ -2760,15 +2904,22 @@ fn builtin_kmer_index(args: Vec<Value>) -> Result<Value> {
         return Ok(Value::Record(RecordMap::new().into()));
     }
 
+    // In the order each k-mer first appears, the same every run.
+    let mut order: Vec<String> = Vec::new();
     let mut index: HashMap<String, Vec<i64>> = HashMap::new();
     for i in 0..=(seq.len() - k) {
         let kmer = seq[i..i + k].to_string();
-        index.entry(kmer).or_default().push(i as i64);
+        let positions = index.entry(kmer.clone()).or_default();
+        if positions.is_empty() {
+            order.push(kmer);
+        }
+        positions.push(i as i64);
     }
 
-    let result: RecordMap = index
+    let result: RecordMap = order
         .into_iter()
-        .map(|(kmer, positions)| {
+        .map(|kmer| {
+            let positions = index.remove(&kmer).unwrap_or_default();
             (
                 kmer,
                 Value::List(
@@ -3911,6 +4062,11 @@ fn builtin_tile_genome(args: Vec<Value>) -> Result<Value> {
                 Value::Int(bin_id),
             ]);
             bin_id += 1;
+            // The tile reached the chromosome's end: a next one would lie
+            // wholly inside this one (2400-2500 after 1600-2500).
+            if end == size {
+                break;
+            }
             start += step;
         }
     }

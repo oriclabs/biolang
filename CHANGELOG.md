@@ -249,9 +249,19 @@ them:
   an exponent: `1e-200`, and not two hundred zeros.
 - A decorator that does not exist, such as `@paralel`, is named in a warning. It
   was ignored without a word.
+- The published benchmarks are BioLang 1.9.1 on GitHub-hosted runners
+  (ubuntu-24.04 and windows-2025, AMD EPYC 7763, 4 vCPU), run by
+  `.github/workflows/benchmarks.yml`. BioLang is faster than Python on 27 of 32
+  tasks on Linux and 19 of 32 on Windows, with smaller margins than the August
+  2026 set, which is kept in `benchmarks/results/archive/2026-08/`.
 
 ### Fixed
-
+- On Windows, `bl` and `bl-lsp` start in about a third of the time: `bl --version`
+  went from 92 ms to 34 ms, and `bl run` of an empty script from 153 ms to 88 ms.
+  Both executables loaded `opengl32.dll` at start, through the GPU library's
+  OpenGL backend, and a process that has loaded it takes about 60 ms longer to
+  exit. The DLL is now delay-loaded and the GPU code uses DirectX 12 or Vulkan on
+  Windows; `WGPU_BACKEND=gl` still selects OpenGL.
 - `xs = xs + [item]` in a loop copied the whole list each time: 20,000 items
   took 3.5 s, now as fast as `push`. A copy taken earlier is unaffected.
 - The shrunken changes of `nb_shrink` no longer depend on the last bit of the arithmetic: near the peak the search went on or stopped as rounding fell, so the packages for other languages could differ from BioLang in the seventh digit. It now goes on to where the slope is zero.

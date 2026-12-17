@@ -121,6 +121,7 @@ impl Checker {
             "Range" => Type::Range,
             "Set" => Type::Set,
             "Regex" => Type::Regex,
+            "Database" => Type::Database,
             "Stream" => Type::Stream,
             "Function" | "Fn" => Type::Function,
             "Future" => Type::Future,

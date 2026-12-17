@@ -367,7 +367,18 @@ fn main(
             };
         }
 
-        let instance = wgpu::Instance::default();
+        // On Windows the OpenGL backend is left out: DirectX 12 and Vulkan
+        // cover the same devices, and once opengl32.dll is loaded the process
+        // takes about 60 ms longer to exit. WGPU_BACKEND still overrides.
+        let backends = if cfg!(windows) {
+            wgpu::Backends::PRIMARY
+        } else {
+            wgpu::Backends::all()
+        };
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends: wgpu::util::backend_bits_from_env().unwrap_or(backends),
+            ..Default::default()
+        });
         let adapter =
             match pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,

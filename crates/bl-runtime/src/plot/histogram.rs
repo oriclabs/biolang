@@ -178,31 +178,23 @@ pub(super) fn histogram_equal_edges(values: &[f64], bins: usize) -> Vec<f64> {
 
 /// ggplot2's `bin_breaks_bins()`, which is not an equal split of the range.
 ///
-/// `bins = n` in ggplot2 uses a width of `range / (n - 1)` and a boundary of
-/// half a width, so the first bin is centred on the minimum and the outer
+/// `bins = n` in ggplot2 uses a width of `range / (n - 1)` and centres the
+/// first bin on the minimum (its boundary is `min - width / 2`), so the outer
 /// edges sit half a bin beyond the data. Cutting `[min, max]` into `n` equal
 /// parts instead — the matplotlib and `hist(breaks = n)` reading — gives
 /// different bar widths and different counts from the same `bins` value.
+///
+/// The layered `plot()` histogram uses the same rule; both go through
+/// `layered::bin_breaks`. This one used to put the boundary at `width / 2`
+/// from zero rather than from the minimum, which shifted every bin by part
+/// of a width whenever the minimum was not a multiple of it.
 pub(crate) fn histogram_ggplot_edges(values: &[f64], bins: usize) -> Vec<f64> {
-    let (mut lo, mut hi) = col_range(values);
-    if (hi - lo).abs() < f64::EPSILON {
-        let padding = (lo.abs() * 0.01).max(0.5);
-        lo -= padding;
-        hi += padding;
+    let edges = super::layered::bin_breaks(values, bins.max(1), None);
+    if edges.len() >= 2 {
+        edges
+    } else {
+        vec![0.0, 1.0]
     }
-    if bins < 2 {
-        return vec![lo, hi];
-    }
-    let width = (hi - lo) / (bins - 1) as f64;
-    let boundary = width / 2.0;
-    // find_origin(): the boundary-aligned edge at or below the minimum.
-    let origin = boundary + ((lo - boundary) / width).floor() * width;
-    // ggplot2 nudges the upper limit so an exact multiple does not add a bin.
-    let limit = hi + (1.0 - 1e-8) * width;
-    let breaks = (((limit - origin) / width).floor() as i64 + 1).max(2) as usize;
-    (0..breaks)
-        .map(|index| origin + index as f64 * width)
-        .collect()
 }
 
 pub(super) fn histogram_explicit_edges(items: &[Value]) -> Result<Vec<f64>> {

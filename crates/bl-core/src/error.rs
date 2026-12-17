@@ -95,6 +95,9 @@ pub enum ErrorKind {
     /// Shown as a `SyntaxError`, which is what it is; it is only found when
     /// the statement runs.
     ControlFlow,
+    /// Raised by the script itself with `error("...")`. Shown as `Error`: the
+    /// script said what went wrong, and calling it a `TypeError` misnamed it.
+    Error,
 }
 
 impl BioLangError {
@@ -273,6 +276,7 @@ impl BioLangError {
             ErrorKind::PermissionDenied => "PermissionDenied",
             ErrorKind::Interrupted => "Interrupted",
             ErrorKind::ControlFlow => "SyntaxError",
+            ErrorKind::Error => "Error",
         }
     }
 }

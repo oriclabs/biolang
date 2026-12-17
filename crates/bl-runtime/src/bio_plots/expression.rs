@@ -901,6 +901,14 @@ pub(super) fn clustered_heatmap_spec_value(
             Value::Float(get_opt_f64(opts, "height", 600.0)),
         ),
     ]);
+    // How the cells and names are drawn, so the figure drawn from the
+    // specification is the one drawn directly.
+    let mut options = options;
+    for key in ["colors", "border", "column_label_angle", "row_labels_side"] {
+        if let Some(value) = opts.get(key) {
+            options.insert(key.into(), value.clone());
+        }
+    }
     Value::Record(
         RecordMap::from([
             (
@@ -1485,7 +1493,14 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
         .get("__diverging")
         .and_then(Value::as_bool)
         .unwrap_or_else(|| {
-            publication_theme && (requested_centre.is_some() || (vmin < 0.0 && vmax > 0.0))
+            // A diverging scheme asked for by name is centred as well, so
+            // its white middle falls on zero.
+            let diverging_colours = matches!(
+                opts.get("colors"),
+                Some(Value::Str(name)) if name.eq_ignore_ascii_case("rdbu")
+            );
+            (publication_theme || diverging_colours)
+                && (requested_centre.is_some() || (vmin < 0.0 && vmax > 0.0))
         });
     let frozen_scale = opts
         .get("__scale_min")
@@ -1534,6 +1549,21 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
         "green-black-red" | "green_black_red" | "nmf"
     );
     let red_yellow_blue = matches!(colours_named.as_str(), "rdylbu" | "pheatmap");
+    // The schemes heatmap() draws with are taken by name as well; any other
+    // name was drawn in the default colours without a word.
+    let named_scheme = crate::plot::HEATMAP_SCHEMES
+        .contains(&colours_named.as_str())
+        .then(|| colours_named.clone());
+    if !colours_named.is_empty()
+        && !green_black_red
+        && !red_yellow_blue
+        && named_scheme.is_none()
+        && matches!(opts.get("colors"), Some(Value::Str(_)))
+    {
+        let mut accepted = crate::plot::HEATMAP_SCHEMES.to_vec();
+        accepted.extend(["rdylbu", "pheatmap", "green-black-red", "nmf"]);
+        crate::options::one_of("clustered_heatmap", "colors", &colours_named, &accepted)?;
+    }
     // colors as a list: the range cut into as many equal bins, one colour
     // each, lowest first, as pheatmap's color argument does.
     let binned = match opts.get("colors") {
@@ -1591,6 +1621,8 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
             green_black_red_color(t)
         } else if red_yellow_blue {
             red_yellow_blue_color(t)
+        } else if let Some(scheme) = &named_scheme {
+            crate::plot::heatmap_color(t, scheme)
         } else if let Some(colour) = theme.ramp(t) {
             colour
         } else if publication_theme {
@@ -1647,37 +1679,39 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
             .map(|label| estimate_text_width(label, theme.tick_size))
             .fold(0.0, f64::max);
         let label_margin = (widest_row + 12.0).clamp(52.0, w * 0.27);
+        let widest_col = col_names
+            .iter()
+            .map(|label| estimate_text_width(label, theme.tick_size))
+            .fold(0.0, f64::max);
+        let legend_label = [scale_min, 0.5 * (scale_min + scale_max), scale_max]
+            .iter()
+            .map(|value| estimate_text_width(&key_label(*value), theme.legend_size))
+            .fold(0.0, f64::max);
+        let widest_annotation_legend = column_annotations
+            .iter()
+            .flat_map(|annotation| {
+                annotation.levels.iter().map(move |level| {
+                    estimate_text_width(&format!("{}: {level}", annotation.name), theme.legend_size)
+                })
+            })
+            .fold(0.0, f64::max);
+        let legend_margin = (42.0
+            + legend_label
+                .max(estimate_text_width(&legend_title, theme.legend_size))
+                .max(widest_annotation_legend))
+        .clamp(78.0, w * 0.34);
+        let upright = if column_label_angle == 90.0 {
+            1.0
+        } else {
+            0.72
+        };
         if theme.is_adaptive() {
-            let widest_col = col_names
-                .iter()
-                .map(|label| estimate_text_width(label, theme.tick_size))
-                .fold(0.0, f64::max);
-            let legend_label = [scale_min, 0.5 * (scale_min + scale_max), scale_max]
-                .iter()
-                .map(|value| estimate_text_width(&key_label(*value), theme.legend_size))
-                .fold(0.0, f64::max);
             c.margin.left = if row_labels_right {
                 (20.0 + row_dendrogram_width + if draw_row_tree { 8.0 } else { 0.0 }).min(w * 0.34)
             } else {
                 (label_margin + row_dendrogram_width + if draw_row_tree { 8.0 } else { 0.0 })
                     .min(w * 0.43)
             };
-            let widest_annotation_legend = column_annotations
-                .iter()
-                .flat_map(|annotation| {
-                    annotation.levels.iter().map(move |level| {
-                        estimate_text_width(
-                            &format!("{}: {level}", annotation.name),
-                            theme.legend_size,
-                        )
-                    })
-                })
-                .fold(0.0, f64::max);
-            let legend_margin = (42.0
-                + legend_label
-                    .max(estimate_text_width(&legend_title, theme.legend_size))
-                    .max(widest_annotation_legend))
-            .clamp(78.0, w * 0.34);
             c.margin.right = if row_labels_right {
                 (legend_margin + label_margin + 16.0).min(w * 0.48)
             } else {
@@ -1698,18 +1732,20 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
                 + column_dendrogram_height
                 + dendrogram_gap;
             c.margin.top += annotation_height + annotation_gap;
-            let upright = if column_label_angle == 90.0 {
-                1.0
-            } else {
-                0.72
-            };
             c.margin.bottom = (widest_col * upright + 18.0).clamp(48.0, h * 0.28)
                 + if caption.is_empty() { 0.0 } else { 18.0 };
         } else {
             c.margin.left = 80.0 + row_dendrogram_width + if draw_row_tree { 8.0 } else { 0.0 };
             c.margin.top +=
                 column_dendrogram_height + dendrogram_gap + annotation_height + annotation_gap;
-            c.margin.bottom = 60.0;
+            // The default theme draws the column names and the colour key
+            // too: a heatmap without them cannot be read.
+            c.margin.right = if row_labels_right {
+                (legend_margin + label_margin + 16.0).min(w * 0.48)
+            } else {
+                legend_margin
+            };
+            c.margin.bottom = (widest_col * upright + 18.0).clamp(60.0, h * 0.28);
         }
         let cw = c.plot_width() / ncols as f64;
         let ch = c.plot_height() / nrows as f64;
@@ -1879,7 +1915,7 @@ pub(super) fn builtin_clustered_heatmap(args: Vec<Value>) -> Result<Value> {
                 },
             );
         }
-        if theme.is_adaptive() {
+        {
             let col_step = (10.0 / cw.max(1.0)).ceil().max(1.0) as usize;
             let label_y = c.margin.top + c.plot_height() + 10.0;
             for (ci, &col_i) in col_order.iter().enumerate().step_by(col_step) {
@@ -2087,12 +2123,15 @@ pub(super) fn render_dot_plot_geometry_svg(
     } else {
         180.0 + cell * cluster_names.len() as f64 + 120.0
     };
+    // Tall enough for the two keys beside the grid as well, the z-score bar
+    // ending 72 below its top: with few genes it was cut off at the bottom.
     let height = if requested_height > 0.0 {
         requested_height
     } else if theme.is_adaptive() {
-        adaptive_top + cell * gene_names.len() as f64 + adaptive_bottom
+        (adaptive_top + cell * gene_names.len() as f64 + adaptive_bottom)
+            .max(adaptive_top + 112.0 + 72.0 + 12.0 + adaptive_bottom)
     } else {
-        90.0 + cell * gene_names.len() as f64
+        (90.0 + cell * gene_names.len() as f64).max(60.0 + 90.0 + 72.0 + 12.0)
     };
     let mut canvas = SvgCanvas::with_theme(width, height, theme);
     if theme.is_adaptive() {
@@ -2100,6 +2139,14 @@ pub(super) fn render_dot_plot_geometry_svg(
         canvas.margin.right = adaptive_right.min(width * 0.36);
         canvas.margin.top = adaptive_top.min(height * 0.38);
         canvas.margin.bottom = adaptive_bottom.min(height * 0.15);
+        if requested_height <= 0.0 {
+            // The extra height for the keys is room below the grid, not
+            // taller cells.
+            canvas.margin.bottom = canvas
+                .margin
+                .bottom
+                .max(height - canvas.margin.top - cell * gene_names.len() as f64);
+        }
     }
     let left = if theme.is_adaptive() {
         canvas.margin.left
@@ -2755,12 +2802,15 @@ pub(super) fn builtin_dot_plot(args: Vec<Value>) -> Result<Value> {
     } else {
         180.0 + cell * cluster_order.len() as f64 + 120.0
     };
+    // Tall enough for the two keys beside the grid as well, the z-score bar
+    // ending 72 below its top: with few genes it was cut off at the bottom.
     let height = if requested_height > 0.0 {
         requested_height
     } else if theme.is_adaptive() {
-        adaptive_top + cell * selected.len() as f64 + adaptive_bottom
+        (adaptive_top + cell * selected.len() as f64 + adaptive_bottom)
+            .max(adaptive_top + 112.0 + 72.0 + 12.0 + adaptive_bottom)
     } else {
-        90.0 + cell * selected.len() as f64
+        (90.0 + cell * selected.len() as f64).max(60.0 + 90.0 + 72.0 + 12.0)
     };
     let mut canvas = SvgCanvas::with_theme(width, height, theme);
 
@@ -2769,6 +2819,14 @@ pub(super) fn builtin_dot_plot(args: Vec<Value>) -> Result<Value> {
         canvas.margin.right = adaptive_right.min(width * 0.36);
         canvas.margin.top = adaptive_top.min(height * 0.38);
         canvas.margin.bottom = adaptive_bottom.min(height * 0.15);
+        if requested_height <= 0.0 {
+            // The extra height for the keys is room below the grid, not
+            // taller cells.
+            canvas.margin.bottom = canvas
+                .margin
+                .bottom
+                .max(height - canvas.margin.top - cell * selected.len() as f64);
+        }
     }
 
     let left = if theme.is_adaptive() {

@@ -1,0 +1,10 @@
+runner: GitHub Actions windows-2025 (image win25-vs2026 20261207.335.1)
+cpu: AMD EPYC 7763 64-Core Processor
+cores: 2 cores / 4 threads
+ram: 16 GB
+biolang: bl 1.9.1 (release asset biolang-windows-x86_64.zip, sha256 checked)
+python: Python 3.12.10; Biopython 1.88; NumPy 2.2.6
+r: R 4.6.2; Bioconductor 3.24 (Biostrings 2.82.0, ShortRead 1.72.1, VariantAnnotation 1.60.1, GenomicRanges 1.66.0); dplyr 1.2.1
+repeats: 3 (best of)
+commit: c942e7271ee0e75206b4d388782fe05c2b23751a
+run: https://github.com/oriclabs/biolang/actions/runs/49943977215

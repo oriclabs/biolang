@@ -1,0 +1,7 @@
+﻿task,language,time_sec,loc
+4_vcf_filter,biolang,0.159,11
+4_vcf_filter,python,0.133,28
+4_vcf_filter,r,9.191,19
+7_clinvar_filter,biolang,0.265,20
+7_clinvar_filter,python,0.156,28
+7_clinvar_filter,r,1.175,36

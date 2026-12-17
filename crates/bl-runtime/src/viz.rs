@@ -606,18 +606,23 @@ fn builtin_heatmap_ascii(args: Vec<Value>) -> Result<Value> {
     let max_row_label = row_names.iter().map(|s| s.len()).max().unwrap_or(0);
 
     let mut out = String::new();
-    // Column header
+    // Column header: each name in full, its column as wide as the name, and
+    // each cell filling its column. Names cut to two characters ("co co")
+    // could not be told apart.
+    let widths: Vec<usize> = col_names
+        .iter()
+        .map(|name| name.chars().count().max(2))
+        .collect();
     out.push_str(&format!("  {:>w$}  ", "", w = max_row_label));
-    for col in &col_names {
-        // Show first 2 chars of each column
-        let label: String = col.chars().take(2).collect();
-        out.push_str(&format!("{label} "));
+    for (col, &width) in col_names.iter().zip(&widths) {
+        out.push_str(&format!("{col:<width$} "));
     }
     out.push('\n');
 
     for (ri, row) in data.iter().enumerate() {
         out.push_str(&format!("  {:>w$}  ", row_names[ri], w = max_row_label));
-        for &v in row {
+        for (ci, &v) in row.iter().enumerate() {
+            let width = widths.get(ci).copied().unwrap_or(2);
             let t = if (vmax - vmin).abs() < f64::EPSILON {
                 0.5
             } else {
@@ -625,7 +630,8 @@ fn builtin_heatmap_ascii(args: Vec<Value>) -> Result<Value> {
             };
             let idx = (t * (nlevels - 1) as f64).round() as usize;
             let ch = heat_chars[idx.min(nlevels - 1)];
-            out.push_str(&format!("{ch}  "));
+            out.push_str(&ch.to_string().repeat(width));
+            out.push(' ');
         }
         out.push('\n');
     }

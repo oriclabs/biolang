@@ -3502,6 +3502,17 @@ impl Interpreter {
                 Some(row) => Ok(Value::Record((t.row_to_record(row)).into())),
                 None => Err(out_of_bounds(*i, t.num_rows(), "row ", expr.span)),
             },
+            // A matrix row, counted from 0 as lists and mat_col() count.
+            (Value::Matrix(m), Value::Int(i)) => match index_in(*i, m.nrow) {
+                Some(row) => Ok(Value::List(
+                    m.row(row)
+                        .into_iter()
+                        .map(Value::Float)
+                        .collect::<Vec<_>>()
+                        .into(),
+                )),
+                None => Err(out_of_bounds(*i, m.nrow, "row ", expr.span)),
+            },
             (Value::Table(t), Value::Str(col_name)) => match t.col_index(col_name) {
                 Some(ci) => Ok(Value::List(
                     t.rows
@@ -4451,10 +4462,13 @@ impl Interpreter {
             ("filter" | "where", Value::Table(table)) => {
                 let kept = table.rows.iter().zip(results);
                 let kept = kept.filter(|(_, keep)| keep.is_truthy());
-                Value::Table(bl_core::value::Table::new(
-                    table.columns.clone(),
-                    kept.map(|(row, _)| row.clone()).collect(),
-                ))
+                Value::Table(
+                    bl_core::value::Table::new(
+                        table.columns.clone(),
+                        kept.map(|(row, _)| row.clone()).collect(),
+                    )
+                    .with_meta(table.meta.clone()),
+                )
             }
             _ => Value::Nil,
         }))
@@ -4787,7 +4801,11 @@ impl Interpreter {
                                 kept_rows.push(t.rows[i].clone());
                             }
                         }
-                        Ok(Value::Table(bl_core::value::Table::new(columns, kept_rows)))
+                        // Keeps the variable dictionary, as filter_by does.
+                        Ok(Value::Table(
+                            bl_core::value::Table::new(columns, kept_rows)
+                                .with_meta(t.meta.clone()),
+                        ))
                     }
                     Value::List(items) => {
                         let mut result = Vec::new();
@@ -5116,6 +5134,15 @@ impl Interpreter {
                 // Build new table: add or replace column
                 let mut columns = table.columns.clone();
                 let mut rows = table.rows.to_vec();
+                // The variable dictionary stays, except for a column whose
+                // values were just replaced: its labels described the old ones.
+                let kept: Vec<String> = table
+                    .columns
+                    .iter()
+                    .filter(|c| **c != col_name)
+                    .cloned()
+                    .collect();
+                let meta = table.meta.as_ref().and_then(|m| m.subset(&kept));
 
                 if let Some(ci) = table.col_index(&col_name) {
                     // Replace existing column
@@ -5130,7 +5157,9 @@ impl Interpreter {
                     }
                 }
 
-                Ok(Value::Table(bl_core::value::Table::new(columns, rows)))
+                Ok(Value::Table(
+                    bl_core::value::Table::new(columns, rows).with_meta(meta),
+                ))
             }
             "summarize" => {
                 // summarize(grouped_map, |key, subtable| record)
@@ -6107,6 +6136,10 @@ impl Interpreter {
                         }
                     };
                     let (mut items, is_table, cols) = coll_to_items(&args[0])?;
+                    let meta = match &args[0] {
+                        Value::Table(tbl) => tbl.meta.clone(),
+                        _ => None,
+                    };
                     items = self.sort_compared(items, &func, "sort_by", span)?;
                     if is_table {
                         // Convert records back to table rows
@@ -6120,7 +6153,9 @@ impl Interpreter {
                                 rows.push(row);
                             }
                         }
-                        Ok(Value::Table(bl_core::value::Table::new(cols, rows)))
+                        Ok(Value::Table(
+                            bl_core::value::Table::new(cols, rows).with_meta(meta),
+                        ))
                     } else {
                         Ok(Value::List((items).into()))
                     }
@@ -6164,10 +6199,10 @@ impl Interpreter {
                             keyed.sort_by(|(ka, _), (kb, _)| cmp_keys(ka, kb));
                             let sorted_rows: Vec<Vec<Value>> =
                                 keyed.iter().map(|(_, i)| tbl.rows[*i].clone()).collect();
-                            Ok(Value::Table(bl_core::value::Table::new(
-                                cols.clone(),
-                                sorted_rows,
-                            )))
+                            Ok(Value::Table(
+                                bl_core::value::Table::new(cols.clone(), sorted_rows)
+                                    .with_meta(tbl.meta.clone()),
+                            ))
                         }
                         other => Err(BioLangError::type_error(
                             format!("sort_by() requires List or Table, got {}", other.type_of()),
@@ -6909,7 +6944,10 @@ impl Interpreter {
                             kept_rows.push(t.rows[i].clone());
                         }
                     }
-                    return Ok(Value::Table(bl_core::value::Table::new(columns, kept_rows)));
+                    // Keeps the variable dictionary, as filter_by does.
+                    return Ok(Value::Table(
+                        bl_core::value::Table::new(columns, kept_rows).with_meta(t.meta.clone()),
+                    ));
                 }
                 let is_stream = matches!(&list, Value::Stream(_));
                 let mut result = Vec::new();

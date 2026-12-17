@@ -51,13 +51,20 @@ pub(super) fn render_legacy_violin_svg(shapes: &[ViolinShape], opts: &RecordMap)
     let h = get_opt_f64(opts, "height", 400.0);
     let mut c = themed_canvas(w, h, opts);
     c.margin.bottom = 60.0;
+    // The density runs past the smallest and largest values (its tails), so
+    // the axis covers the whole shape: from the data range alone the tails
+    // were drawn outside the panel and out of the figure.
     let global_min = shapes
         .iter()
-        .map(|shape| shape.input_min)
+        .flat_map(|shape| {
+            std::iter::once(shape.input_min).chain(shape.points.iter().map(|point| point.0))
+        })
         .fold(f64::INFINITY, f64::min);
     let global_max = shapes
         .iter()
-        .map(|shape| shape.input_max)
+        .flat_map(|shape| {
+            std::iter::once(shape.input_max).chain(shape.points.iter().map(|point| point.0))
+        })
         .fold(f64::NEG_INFINITY, f64::max);
     let ys = Scale {
         domain: (global_min, global_max),
@@ -947,6 +954,16 @@ pub(super) fn builtin_density(args: Vec<Value>) -> Result<Value> {
         let w = get_opt_f64(&opts, "width", 800.0);
         let h = get_opt_f64(&opts, "height", 400.0);
         let mut c = themed_canvas(w, h, &opts);
+        // Several curves are named in a key to the right of the panel; the
+        // curves were otherwise told apart only by colour.
+        let show_legend = groups.len() > 1;
+        if show_legend {
+            let widest = groups
+                .iter()
+                .map(|(name, _)| estimate_text_width(name, c.theme.legend_size))
+                .fold(0.0, f64::max);
+            c.margin.right = c.margin.right.max((widest + 50.0).clamp(80.0, w * 0.35));
+        }
         let mut global_xs: Vec<f64> = Vec::new();
         let mut global_ys: Vec<f64> = Vec::new();
         let mut curves: Vec<(Vec<f64>, Vec<f64>)> = Vec::new();
@@ -998,6 +1015,25 @@ pub(super) fn builtin_density(args: Vec<Value>) -> Result<Value> {
         };
         c.draw_x_axis(&dx, get_opt_str(&opts, "xlab", "Value"));
         c.draw_y_axis(&dy, get_opt_str(&opts, "ylab", "Density"));
+        if show_legend {
+            let x = c.margin.left + c.plot_width() + 14.0;
+            c.elements
+                .push(r#"<g data-biolang-legend="density">"#.to_string());
+            for (gi, (name, _)) in groups.iter().enumerate() {
+                let y = c.margin.top + 10.0 + 18.0 * gi as f64;
+                let colour = c
+                    .theme
+                    .category(gi, groups.len(), PALETTE[gi % PALETTE.len()]);
+                c.elements.push(format!(
+                    r#"<rect x="{x:.1}" y="{:.1}" width="14" height="10" {} />"#,
+                    y - 8.0,
+                    c.theme.area_style(colour, "0.4")
+                ));
+                let size = c.theme.legend_size;
+                c.add_text(x + 20.0, y + 1.0, name, "start", size);
+            }
+            c.elements.push("</g>".to_string());
+        }
         finish_themed_canvas(&mut c, &opts, "Density");
         return Ok(Value::Str(c.render()));
     }
