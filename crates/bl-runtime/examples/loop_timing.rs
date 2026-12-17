@@ -16,6 +16,8 @@ fn run(source: &str, rounds: usize) -> f64 {
     let mut best = f64::MAX;
     for _ in 0..rounds {
         let mut interpreter = bl_runtime::Interpreter::new();
+        // As `bl run` does.
+        interpreter.set_current_file(Some("loop.bl".into()));
         let started = Instant::now();
         interpreter.run(&parsed.program).expect("run");
         best = best.min(started.elapsed().as_secs_f64());
@@ -55,7 +57,10 @@ fn main() {
         ),
     ];
     let only = std::env::args().nth(1);
-    let rounds = std::env::var("ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(5);
+    let rounds = std::env::var("ROUNDS")
+        .ok()
+        .and_then(|r| r.parse().ok())
+        .unwrap_or(5);
     for (name, source) in &cases {
         if only.as_deref().is_some_and(|only| only != *name) {
             continue;

@@ -30,6 +30,31 @@ use std::sync::Arc;
 /// Raising this without also raising the stack size reintroduces the crash.
 const MAX_CALL_DEPTH: usize = 600;
 
+/// A call under way. Pushing one makes no strings: the file name is shared,
+/// and the `StackFrame` an error reports is made only when an error needs it.
+#[derive(Debug, Clone)]
+struct CallFrame {
+    span: bl_core::span::Span,
+    /// The file the call is written in, when it is not an imported module.
+    file: Option<std::sync::Arc<str>>,
+    /// The imported module the call is written in.
+    module: Option<std::sync::Arc<bl_core::error::ModuleSource>>,
+}
+
+impl CallFrame {
+    fn to_stack_frame(&self) -> StackFrame {
+        StackFrame {
+            function_name: "anonymous".to_string(),
+            span: Some(self.span),
+            file: match &self.module {
+                Some(module) => Some(module.path.clone()),
+                None => self.file.as_deref().map(str::to_string),
+            },
+            module: self.module.clone(),
+        }
+    }
+}
+
 /// What may stand after an `@` above a function, besides a function of the
 /// script's own.
 const DECORATORS: [&str; 8] = [
@@ -284,7 +309,11 @@ pub struct Interpreter {
     /// Output capture buffer for TUI/Web IDE (if set, print/println write here instead of stdout)
     pub output_buffer: Option<std::sync::Arc<std::sync::Mutex<String>>>,
     /// Call stack for stack traces (F3)
-    call_stack: Vec<StackFrame>,
+    /// The calls under way, innermost last. Kept light (no strings made per
+    /// call); an error gets them as `StackFrame`s.
+    call_stack: Vec<CallFrame>,
+    /// The current file as text, made once per file for the frames.
+    file_text: Option<(PathBuf, std::sync::Arc<str>)>,
     /// Yield collector for eager generator execution (legacy)
     yield_collector: Option<Vec<Value>>,
     /// Yield sender for lazy generator execution (channel-based)
@@ -385,6 +414,7 @@ impl Interpreter {
             current_file: None,
             output_buffer: None,
             call_stack: Vec::new(),
+            file_text: None,
             yield_collector: None,
             yield_sender: None,
             profiling: None,
@@ -412,6 +442,7 @@ impl Interpreter {
             current_file: None,
             output_buffer: None,
             call_stack: Vec::new(),
+            file_text: None,
             yield_collector: None,
             yield_sender: None,
             profiling: None,
@@ -3781,7 +3812,11 @@ impl Interpreter {
         match &function.file {
             Some(file) => {
                 let here = self.trace_file.as_deref().or(self.current_file.as_ref());
-                (here != Some(&**file)).then(|| Some(file.clone()))
+                // Path equality compares component by component; the same
+                // bytes, the usual case, settle it at once.
+                let same = here
+                    .is_some_and(|here| here.as_os_str() == file.as_os_str() || here == &**file);
+                (!same).then(|| Some(file.clone()))
             }
             // Written in the file being run, or in code with no file: a call
             // of it from a module's function leaves that module.
@@ -6333,6 +6368,27 @@ impl Interpreter {
         ))))
     }
 
+    /// The calls under way, as an error reports them.
+    fn stack_frames(&self) -> Vec<StackFrame> {
+        self.call_stack
+            .iter()
+            .map(CallFrame::to_stack_frame)
+            .collect()
+    }
+
+    /// The current file's name as text, shared, made once per file.
+    fn current_file_text(&mut self) -> Option<std::sync::Arc<str>> {
+        let path = self.current_file.as_ref()?;
+        if let Some((cached, text)) = &self.file_text {
+            if cached.as_os_str() == path.as_os_str() {
+                return Some(text.clone());
+            }
+        }
+        let text: std::sync::Arc<str> = path.display().to_string().into();
+        self.file_text = Some((path.clone(), text.clone()));
+        Some(text)
+    }
+
     fn call_function(
         &mut self,
         params: &[Param],
@@ -6375,10 +6431,6 @@ impl Interpreter {
             ));
         }
 
-        // Check if this is an enum constructor call
-        // Enum constructors have names like "EnumName::VariantName" and empty body
-        let func_name_for_stack = "anonymous".to_string();
-
         // Stack trace: push frame
         // The file the call is written in: the caller's, when the call has
         // already moved into the file of the function it calls.
@@ -6387,19 +6439,16 @@ impl Interpreter {
             None => self.trace_file.clone(),
         };
         let here = caller.as_deref().or(self.current_file.as_ref());
+        // Most scripts import nothing: no path to hash on every call.
         let module = here
+            .filter(|_| !self.module_sources.is_empty())
             .and_then(|path| self.module_sources.get(path))
             .map(|(_, source)| source.clone());
         let file = match &module {
-            Some(module) => Some(module.path.clone()),
-            None => self.current_file.as_ref().map(|p| p.display().to_string()),
+            Some(_) => None,
+            None => self.current_file_text(),
         };
-        self.call_stack.push(StackFrame {
-            function_name: func_name_for_stack.clone(),
-            span: Some(span),
-            file,
-            module,
-        });
+        self.call_stack.push(CallFrame { span, file, module });
 
         // Profiling: record start time
         let profile_start = if self.profiling.is_some() {
@@ -6453,7 +6502,7 @@ impl Interpreter {
         // Profiling: record elapsed
         if let (Some(start), Some(ref mut prof)) = (profile_start, &mut self.profiling) {
             let elapsed = start.elapsed().as_nanos();
-            let entry = prof.entry(func_name_for_stack).or_insert((0, 0));
+            let entry = prof.entry("anonymous".to_string()).or_insert((0, 0));
             entry.0 += 1;
             entry.1 += elapsed;
         }
@@ -6468,14 +6517,14 @@ impl Interpreter {
             Err(e) if matches!(e.kind, ErrorKind::Break | ErrorKind::Continue) => {
                 let mut e = misplaced_control_flow(e);
                 if e.call_stack.is_empty() && !self.call_stack.is_empty() {
-                    e.call_stack = self.call_stack.clone();
+                    e.call_stack = self.stack_frames();
                 }
                 Err(e)
             }
             Err(mut e) => {
                 // Attach stack trace to error
                 if e.call_stack.is_empty() && !self.call_stack.is_empty() {
-                    e.call_stack = self.call_stack.clone();
+                    e.call_stack = self.stack_frames();
                 }
                 Err(e)
             }
