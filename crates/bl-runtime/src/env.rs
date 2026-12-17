@@ -205,6 +205,31 @@ impl Environment {
         }
     }
 
+    /// Makes the current scope ready for a loop's next turn, as leaving it and
+    /// pushing a new one would, and binds `name` in it. False, with nothing
+    /// done, when a closure may have kept the scope: it needs a new one.
+    pub(crate) fn next_turn(&mut self, name: &str, value: &mut Option<Value>) -> bool {
+        let is_tail = self.current + 1 == self.scopes.len();
+        let scope = &mut self.scopes[self.current];
+        if !is_tail || scope.handed_out_at_birth != self.handed_out {
+            return false;
+        }
+        let Some(value) = value.take() else {
+            return false;
+        };
+        // Most bodies declare nothing: the loop variable is the only one, and
+        // its slot and key are used again.
+        if scope.vars.len() == 1 {
+            if let Some(slot) = scope.vars.get_mut(name) {
+                *slot = value;
+                return true;
+            }
+        }
+        scope.vars.clear();
+        scope.vars.insert(name.to_string(), value);
+        true
+    }
+
     /// How many scopes are currently held.
     ///
     /// Exposed so the reclamation in `pop_scope` can be asserted directly. A

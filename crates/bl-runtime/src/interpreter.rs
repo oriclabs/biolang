@@ -3556,41 +3556,49 @@ impl Interpreter {
 
         let mut last = Value::Nil;
         let mut did_break = false;
+        // One scope serves every turn, unless a closure keeps it.
+        let prev = self.env.push_scope();
         for item in items {
             // A body with no statements never reaches exec_stmt's check.
-            self.tick()?;
-            let prev = self.env.push_scope();
-            self.bind_for_pattern(pattern, item);
+            if let Err(stopped) = self.tick() {
+                self.env.pop_scope(prev);
+                return Err(stopped);
+            }
+            let mut item = Some(item);
+            let bound = match pattern {
+                ForPattern::Single(name) => self.env.next_turn(name, &mut item),
+                _ => false,
+            };
+            if !bound {
+                self.env.pop_scope(prev);
+                self.env.push_scope();
+                self.bind_for_pattern(pattern, item.unwrap_or(Value::Nil));
+            }
             // Evaluate `when` guard — skip iteration if false
             if let Some(guard) = when_guard {
-                let cond = self.eval_expr(guard)?;
-                if !cond.is_truthy() {
-                    self.env.pop_scope(prev);
-                    continue;
+                match self.eval_expr(guard) {
+                    Ok(cond) if cond.is_truthy() => {}
+                    Ok(_) => continue,
+                    Err(e) => {
+                        self.env.pop_scope(prev);
+                        return Err(e);
+                    }
                 }
             }
             match self.exec_block(body) {
                 Ok(val) => last = val,
                 Err(e) if e.kind == ErrorKind::Break => {
-                    self.env.pop_scope(prev);
                     did_break = true;
                     break;
                 }
-                Err(e) if e.kind == ErrorKind::Continue => {
-                    self.env.pop_scope(prev);
-                    continue;
-                }
-                Err(e) if e.kind == ErrorKind::Return => {
-                    self.env.pop_scope(prev);
-                    return Err(e);
-                }
+                Err(e) if e.kind == ErrorKind::Continue => {}
                 Err(e) => {
                     self.env.pop_scope(prev);
                     return Err(e);
                 }
             }
-            self.env.pop_scope(prev);
         }
+        self.env.pop_scope(prev);
         // `else` body runs if loop completed without break
         if !did_break {
             if let Some(eb) = else_body {
@@ -6464,23 +6472,29 @@ impl Interpreter {
         };
 
         // Bind parameters (with rest param support)
-        let mut pos_idx = 0;
+        let mut positional = positional.into_iter();
         for param in params {
             if param.rest {
                 // Rest param: collect all remaining positional args into a List
-                let rest_vals: Vec<Value> = positional[pos_idx..].to_vec();
+                let rest_vals: Vec<Value> = positional.by_ref().collect();
                 self.env
                     .define(param.name.clone(), Value::List((rest_vals).into()));
-                pos_idx = positional.len();
             } else {
                 let val = if let Some((_, v)) = named.iter().find(|(n, _)| n == &param.name) {
                     v.clone()
-                } else if pos_idx < positional.len() {
-                    let v = positional[pos_idx].clone();
-                    pos_idx += 1;
+                } else if let Some(v) = positional.next() {
                     v
                 } else if let Some(default) = &param.default {
-                    self.eval_expr(default)?
+                    match self.eval_expr(default) {
+                        Ok(v) => v,
+                        // Leave the call as it was entered: code that catches
+                        // the error goes on in its own scope.
+                        Err(e) => {
+                            self.env.pop_scope(prev);
+                            self.call_stack.pop();
+                            return Err(e);
+                        }
+                    }
                 } else {
                     self.env.pop_scope(prev);
                     self.call_stack.pop();
