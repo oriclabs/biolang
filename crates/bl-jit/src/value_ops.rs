@@ -221,6 +221,27 @@ pub fn get_index(object: &Value, index: &Value, span: Option<Span>) -> Result<Va
                 BioLangError::runtime(ErrorKind::NameError, format!("key '{key}' not found"), span)
             })
         }
+        // A matrix row, as the interpreter gives it.
+        (Value::Matrix(m), Value::Int(i)) => {
+            let idx = if *i < 0 { m.nrow as i64 + i } else { *i };
+            if idx < 0 || idx as usize >= m.nrow {
+                return Err(BioLangError::runtime(
+                    ErrorKind::IndexOutOfBounds,
+                    format!(
+                        "row index {i} out of bounds for a matrix of {} rows",
+                        m.nrow
+                    ),
+                    span,
+                ));
+            }
+            Ok(Value::List(
+                m.row(idx as usize)
+                    .into_iter()
+                    .map(Value::Float)
+                    .collect::<Vec<_>>()
+                    .into(),
+            ))
+        }
         (Value::Str(s), Value::Int(i)) => {
             // Characters, not bytes, as the interpreter counts them.
             let len = s.chars().count();

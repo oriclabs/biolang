@@ -368,9 +368,14 @@ fn split_url(url: &str) -> Option<(String, String, u16)> {
 
 // ── Certificates ──────────────────────────────────────────────────────────
 
+/// The TLS stack the agents use, for callers that open their own TLS
+/// connections (email() over SMTP) without a second copy of it.
+pub use rustls;
+
 /// The TLS configuration every agent shares: built once, on first use, as
-/// loading the system store takes a moment.
-fn tls_config() -> Arc<rustls::ClientConfig> {
+/// loading the system store takes a moment. Public so other connections
+/// (SMTP in bl-runtime) check certificates the same way.
+pub fn tls_config() -> Arc<rustls::ClientConfig> {
     static CONFIG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
     CONFIG
         .get_or_init(|| {

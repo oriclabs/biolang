@@ -103,7 +103,7 @@ pub(super) fn heatmap_interp_stops(t: f64, stops: &[(f64, f64, f64)]) -> String 
     format!("rgb({r},{g},{b})")
 }
 
-pub(super) fn heatmap_color(t: f64, scheme: &str) -> String {
+pub(crate) fn heatmap_color(t: f64, scheme: &str) -> String {
     match scheme {
         "viridis" => interpolate_viridis(t),
         "plasma" => interpolate_plasma(t),
@@ -879,7 +879,7 @@ pub(super) fn render_heatmap_plot_spec_value(
 }
 
 /// The colour schemes `heatmap` draws with, for its `colors` option.
-pub(super) const HEATMAP_SCHEMES: &[&str] = &[
+pub(crate) const HEATMAP_SCHEMES: &[&str] = &[
     "viridis", "plasma", "inferno", "rdbu", "blues", "reds", "greens",
 ];
 

@@ -126,3 +126,33 @@ test("a checkpoint is in the home folder, and needs write: true", async (t) => {
   assert.deepEqual({ ...later.resumeCheckpoint("step-1") }, { genes: ["TP53"], n: 2 });
   assert.throws(() => later.checkpoint("step-2", 1), /write: true/);
 });
+
+test("every writer writes on Node, and the readers take a path", async (t) => {
+  const cwd = folder(t);
+  fs.writeFileSync(path.join(cwd, "reads.fq"), "@r1\nACGTACGT\n+\nIIIIIIII\n@r2\nGGCC\n+\nIIII\n");
+  const bl = await BioLang.create({ cwd, write: true });
+  t.after(() => bl.dispose());
+  const run = (source) => {
+    const result = bl.run(source);
+    assert.equal(result.error ?? null, null, source);
+  };
+  run('let t = table({gene: ["TP53", "MYC"], count: [3, 5]})');
+  run('write_csv(t, "t.csv")');
+  run('write_tsv(t, "t.tsv")');
+  run('write_json({a: 1}, "a.json")');
+  run('write_text("t.txt", "hello")');
+  run('write_lines("l.txt", ["a", "b"])');
+  run('write_fasta([{id: "s1", seq: "ACGT"}], "s.fa")');
+  run('write_fastq(read_fastq("reads.fq"), "copy.fq")');
+  run('save_svg(plot(t, {x: "gene", y: "count", type: "bar"}), "p.svg")');
+  assert.equal(fs.readFileSync(path.join(cwd, "t.csv"), "utf8"), "gene,count\nTP53,3\nMYC,5\n");
+  assert.equal(fs.readFileSync(path.join(cwd, "t.tsv"), "utf8"), "gene\tcount\nTP53\t3\nMYC\t5\n");
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(cwd, "a.json"), "utf8")), { a: 1 });
+  assert.equal(fs.readFileSync(path.join(cwd, "t.txt"), "utf8"), "hello");
+  assert.match(fs.readFileSync(path.join(cwd, "s.fa"), "utf8"), /^>s1\nACGT/);
+  assert.equal(fs.readFileSync(path.join(cwd, "copy.fq"), "utf8"), fs.readFileSync(path.join(cwd, "reads.fq"), "utf8"));
+  assert.match(fs.readFileSync(path.join(cwd, "p.svg"), "utf8"), /^<\?xml|^<svg/);
+
+  assert.equal(bl.evalValue('fastq_stats("reads.fq").n_reads'), 2);
+  assert.equal(bl.evalValue('read_stats("reads.fq").total_reads'), 2);
+});

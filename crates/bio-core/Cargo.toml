@@ -9,3 +9,4 @@ description = "Core bioinformatics types: BioSequence, GenomicInterval, Variant,
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
+libm = "0.2"

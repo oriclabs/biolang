@@ -26,8 +26,8 @@ fit <- aov(y ~ g); s <- summary(fit)[[1]]
 e("anova.f_statistic", s$`F value`[1]); e("anova.p_value", s$`Pr(>F)`[1]); e("anova.ss_between", s$`Sum Sq`[1]); e("anova.ss_within", s$`Sum Sq`[2])
 e("anova.eta_squared", s$`Sum Sq`[1] / sum(s$`Sum Sq`)); e("anova.omega_squared", (s$`Sum Sq`[1] - 2 * s$`Mean Sq`[2]) / (sum(s$`Sum Sq`) + s$`Mean Sq`[2]))
 ev("anova.group_variances", tapply(y, g, var))
-k <- kruskal.test(y, g); e("kruskal.statistic", k$statistic); e("kruskal.p_value", k$p.value); # Convention: (H - k + 1) / (n - k), not H / (n - 1).
-e("kruskal.epsilon_squared", (k$statistic - 3 + 1) / (30 - 3))
+k <- kruskal.test(y, g); e("kruskal.statistic", k$statistic); e("kruskal.p_value", k$p.value); # Epsilon squared as Tomczak & Tomczak (2014): H / (n - 1).
+e("kruskal.epsilon_squared", k$statistic / (30 - 1))
 ev("kruskal.group_rank_sums", tapply(rank(y), g, sum))
 tk <- TukeyHSD(fit)$g
 for (i in 1:3) { p <- paste0("tukey.", i - 1); e(paste0(p, ".mean_difference"), -tk[i, "diff"]); e(paste0(p, ".confidence_lower"), -tk[i, "upr"]); e(paste0(p, ".confidence_upper"), -tk[i, "lwr"]); e(paste0(p, ".p_adjusted"), tk[i, "p adj"]) }

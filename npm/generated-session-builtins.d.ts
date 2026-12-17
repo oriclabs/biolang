@@ -518,7 +518,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "blandAltman"(a: unknown, b: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by shared k-mer fraction; targets are required in practice.
+   * Runs a local k-mer search (k = 11) of a query against a list of sequences or {id, sequence} records and returns the top 10 hits {id, score, identity, alignment_length} by score, the shared k-mer fraction. identity and alignment_length come from the best local alignment around the seed, scored with BLAST+ defaults (blastn +2/-3, gaps 5 + 2 per base; BLOSUM62 for a protein query): percent identical columns and columns including gaps. A plain sequence's id is its place in the list, from 0.
    * BioLang: `blast(query, targets?) → List[Record]`
    * @category bio
    */
@@ -651,7 +651,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "ceil"(x: unknown): number | bigint;
   /**
-   * Scores each cell as the mean expression of the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix and assigns phase S, G2M or G1 (G1 when neither score exceeds 0.1); returns one record per cell.
+   * Scores each cell for the S-phase and G2/M gene columns (0-based indices) of a cells x genes matrix as scanpy's score_genes does: the set's mean expression less that of control genes, all other genes in the set genes' expression bins (25 bins). Phase is G1 when both scores are below 0, otherwise the larger (S on a tie); returns one record per cell.
    * BioLang: `cell_cycle_score(matrix, s_gene_indices, g2m_gene_indices) → List[Record{s_score, g2m_score, phase}]`
    * @category singlecell
    */
@@ -816,7 +816,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "clump"(sumstats: unknown, p_threshold?: unknown, window_kb?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.
+   * Draws a heatmap of a numeric Table (rows labelled by a gene/feature/name column) or Matrix, reordered by nearest-neighbour order or `order: "hierarchical"` with dendrograms. Cells carry their row, column and value as in heatmap(), with the same `names` option. `colors: "rdylbu"` takes pheatmap's red-yellow-blue colours; `colors` also takes heatmap()'s schemes (viridis, plasma, inferno, rdbu, blues, reds, greens; rdbu centred on zero when the values cross it); `colors` as a list of colours cuts the range into as many equal bins, as pheatmap's color does; `border: false` leaves the cell borders off, or `border` gives their colour; with `palette: "ggplot"` the column annotations' groups take ggplot's colours in sorted order; `row_labels_side: "right"` and `column_label_angle: 90` place the names as pheatmap does. Returns SVG text; format "spec" returns a Record.
    * BioLang: `clustered_heatmap(data, {order, linkage, distance, dendrogram, row_labels, col_labels, column_annotations, colors, border, column_label_angle, row_labels_side, center, title, theme, palette, names, format}?) → Str (SVG) | Record | Nil`
    * @category plot
    */
@@ -1076,7 +1076,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "corMatrix"(matrix: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater), conf_level (0.95).
+   * Test a correlation as R's cor.test() does: the estimate, t statistic, degrees of freedom, p-value and confidence interval (Fisher z) for Pearson. Options: method (pearson, spearman, kendall), alternative (two.sided, less, greater, for every method), conf_level (0.95), exact (spearman and kendall).
    * BioLang: `cor_test(x, y, options?) → Record`
    * @category stats
    */
@@ -1371,7 +1371,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "deltaDeltaCt"(sample_delta_ct: unknown, control_delta_ct: unknown): number | number[] | BioValueHandle;
   /**
-   * Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table. Returns SVG text.
+   * Draws Gaussian kernel density curves (Silverman bandwidth unless `bandwidth` is given) for a List of numbers or each numeric column of a Table, with a key naming the curves when there are several. Returns SVG text.
    * BioLang: `density(data, {bandwidth, title, xlab, ylab, width, height, theme, palette, format}?) → Str (SVG) | Nil`
    * @category plot
    */
@@ -1590,7 +1590,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "dotplot"(seq1: unknown, seq2: unknown, options?: unknown): null | string;
   /**
-   * Scores each cell of a cells x genes matrix for doublet likelihood as its highest Pearson correlation with n_simulated artificial doublets (sums of random cell pairs, fixed seed, default 500), min-max scaled to 0-1 across cells.
+   * Scores each cell of a cells x genes count matrix (dense or sparse) for doublet likelihood as Scrublet does: n_simulated artificial doublets (sums of two different random cells, fixed seed, default 2 x cells), normalised and log1p, then the Scrublet likelihood (expected rate 0.1) from the share of artificial doublets among each cell's nearest neighbours in gene space; 0 to 1.
    * BioLang: `doublet_score(matrix, n_simulated?) → List[Float]`
    * @category singlecell
    */
@@ -2108,7 +2108,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "fpkm"(counts: unknown, lengths: unknown, total_reads: unknown): BioTableValue | BioValueHandle;
   /**
-   * Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction.
+   * Bins fragment lengths into 10 bp bins from 0 to 1000 plus one overflow bin for 1000 and longer, returning bin_start, bin_end, count and fraction; the overflow bin's bin_end is nil, as it has no upper end.
    * BioLang: `fragment_size_dist(lengths) → Table`
    * @category bio
    */
@@ -2186,7 +2186,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "gb"(n: unknown): number | bigint;
   /**
-   * GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file, how many reads fall in each GC percentage.
+   * GC fraction in sliding windows along a sequence, or, given the path of a BAM, SAM or CRAM file (by its extension; a CRAM whose reads decode without a reference), how many reads fall in each GC percentage.
    * BioLang: `gc_bias(seq_or_path, window=100) → Table`
    * @category bio
    */
@@ -2360,7 +2360,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "glimpse"(table: unknown): string;
   /**
-   * Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Logistic models report odds ratios and count models rate ratios, with Wald intervals.
+   * Generalised linear model from a formula such as "y ~ x1 + x2". family is binomial (default, logistic regression), gaussian, poisson, quasipoisson or negative_binomial. Text columns, columns declared nominal and factor(x) are categories, compared with the first unless {reference: {col: level}} names another; a:b, a * b and - 1 are read as R reads them. For rates pass {family: "poisson", exposure: "person_years"}. Every family returns the same record (terms, coefficients, standard_errors, statistics, p_values, deviance, aic, ...); logistic models add odds ratios and count models rate ratios, with Wald intervals, and gaussian models t intervals for the coefficients (conf_lower, conf_upper) and r_squared.
    * BioLang: `glm(formula, table, family_or_options?) → Record`
    * @category stats
    */
@@ -2470,7 +2470,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "groupBy"(collection: unknown, key: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * One statistic of a column for each group from group_by. stat is count, sum, mean, stdev, min or max.
+   * One statistic of a column for each group from group_by, as a Table with columns key and value, groups in the order they first appear. stat is count, sum, mean, stdev, min or max.
    * BioLang: `group_stats(groups, col, stat) → Table`
    * @category table
    */
@@ -2514,7 +2514,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "gseaPlot"(ranked: unknown, genes: unknown, options?: unknown): string;
   /**
-   * Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum (unweighted hit and miss steps).
+   * Returns the GSEA enrichment score of a gene set over a ranked gene list: the largest signed deviation of the running sum, between -1 and 1, with unweighted steps (+1/N_H per hit, -1/(N - N_H) per miss; set genes missing from the ranking are not counted).
    * BioLang: `gsea_score(ranked_genes, gene_set) → Float`
    * @category enrich
    */
@@ -2647,11 +2647,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "hist"(values: unknown, bins?: unknown): string;
   /**
-   * Histogram of a list of numbers, returned as SVG text.
-   * BioLang: `histogram(list, opts?) → Str (SVG)`
+   * Histogram of a list of numbers, returned as SVG text: `bins` (default 20, placed as ggplot2 places them; `bin_rule: "span"` splits the range evenly) or `breaks` (a count, a rule such as "sturges", or a List of edges), `closed` "left" or "right", and `title`, `xlabel`, `ylabel`, `theme`.
+   * BioLang: `histogram(list, {bins, breaks, bin_rule, closed, right, include_lowest, title, xlabel, ylabel, theme, width, height}?) → Str (SVG)`
    * @category plot
    */
-  "histogram"(list: unknown, opts?: unknown): string;
+  "histogram"(list: unknown, options?: unknown): string;
   /**
    * Bins a List of numbers and returns the bin geometry: a bins Table with left, right, count, density and cumulative counts; `breaks` takes a count, explicit edges or sturges/fd/scott, and `closed` picks left- or right-closed bins.
    * BioLang: `histogram_data(values, {bins, breaks, closed, right, include_lowest}?) → Record{schema, kind, method, closure, include_lowest, n_total, n_finite, n_included, bins, ...}`
@@ -3220,7 +3220,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "keggLink"(target_db: unknown, source: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Kendall's tau rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.
+   * Kendall's tau-b rank correlation with its large-sample p-value; {exact: true} gives the exact p-value for fewer than 50 pairs without ties. alternative: two.sided (default), greater or less.
    * BioLang: `kendall(x, y, options?) → Record`
    * @category stats
    */
@@ -3307,7 +3307,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "knnGraph"(embedding: unknown, k?: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Independent-group Kruskal-Wallis rank-sum test with tie correction and epsilon-squared effect size.
+   * Independent-group Kruskal-Wallis rank-sum test with tie correction; effect size epsilon_squared = H / (n - 1) (Tomczak & Tomczak 2014), and eta_squared_h = (H - k + 1) / (n - k) as rstatix reports it.
    * BioLang: `kruskal_wallis(groups) → Record{h_statistic,p_value,epsilon_squared}`
    * @category stats
    * @example kruskal_wallis(groups)  # → H, p, tie correction, epsilon²
@@ -4032,17 +4032,17 @@ export interface BioLangSessionBuiltinMethods {
    */
   "ncbiSummary"(ids: unknown, db: unknown): BioJsValue[] | BioValueHandle;
   /**
-   * Number of columns.
-   * BioLang: `ncol(table) → Int`
+   * Number of columns of a Table, Matrix or SparseMatrix.
+   * BioLang: `ncol(table_or_matrix) → Int`
    * @category table
    */
-  "ncol"(table: unknown): number | bigint;
+  "ncol"(table_or_matrix: unknown): number | bigint;
   /**
-   * Alias of `ncol`. Number of columns.
-   * BioLang: `ncols(table) → Int`
+   * Alias of `ncol`. Number of columns of a Table, Matrix or SparseMatrix.
+   * BioLang: `ncols(table_or_matrix) → Int`
    * @category table
    */
-  "ncols"(table: unknown): number | bigint;
+  "ncols"(table_or_matrix: unknown): number | bigint;
   /**
    * Builds a neighbor-joining tree from an alignment (msa or read_alignment result, a read_fasta table, or a list of aligned sequences; model as in distance_matrix()), or from a distance Matrix or list of lists. Returns its nodes as {name, distance, children}, children being indices into the list and the root last; leaves use the sequence or matrix row names, or node_i. tree_reroot() and to_newick() take it as it is. The place of the root means nothing, and a branch that comes out negative is 0.
    * BioLang: `neighbor_joining(alignment_or_distances, {model}?) → List[Record{name, distance, children}]`
@@ -4123,7 +4123,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "nls"(x: unknown, y: unknown, model: unknown, start: unknown, options?: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Solves non-negative least squares of a mixture vector against the columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1.
+   * Solves non-negative least squares of a mixture vector against the numeric columns of a genes x cell-types reference table and returns the coefficients normalised to sum to 1, one per numeric column; a text column such as gene names is skipped.
    * BioLang: `nnls(mixture, reference) → List[Float]`
    * @category bio
    */
@@ -4172,10 +4172,10 @@ export interface BioLangSessionBuiltinMethods {
   "normalQqData"(values: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
    * Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().
-   * BioLang: `normal_qq_plot(values, opts?) → Str (SVG)`
+   * BioLang: `normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)`
    * @category plot
    */
-  "normalQqPlot"(values: unknown, opts?: unknown): string;
+  "normalQqPlot"(values: unknown, options?: unknown): string;
   /**
    * Rescales a numeric list by method: zscore (mean 0, sample SD 1), minmax (0 to 1) or quantile (rank / (n - 1)).
    * BioLang: `normalize(values, method) → List[Float]`
@@ -4190,7 +4190,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "normalizeChrom"(name: unknown): BioJsValue;
   /**
-   * Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}.
+   * Normalise counts, each row a sample and each column a gene, or a list of the counts of one sample. method is tpm, rpkm, cpm, total (to 10,000), quantile, log1p or zscore (within each sample); tpm and rpkm need {lengths: [...]}, one per gene. A Matrix is read the same way, a row per sample.
    * BioLang: `normalize_counts(counts, method, options?) → List`
    * @category stats
    */
@@ -4202,7 +4202,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "normalizeSamples"(features: unknown, method?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6), method 'scale' z-scores each row; only stored non-zero values change.
+   * Normalises a SparseMatrix: method 'log1p_cpm' gives ln(1 + value / column total x 1e6) and changes only the stored non-zero values; method 'scale' z-scores each row over all its columns, zeros included (sample SD, as R's scale()), so the zeros become negative and the result is mostly dense; a row with no spread becomes all zeros.
    * BioLang: `normalize_sparse(sparse, method) → SparseMatrix`
    * @category sparse
    */
@@ -4228,11 +4228,11 @@ export interface BioLangSessionBuiltinMethods {
    */
   "now"(): string;
   /**
-   * Number of rows.
-   * BioLang: `nrow(table) → Int`
+   * Number of rows of a Table, Matrix or SparseMatrix. A Matrix row is m[i], counted from 0 as lists are.
+   * BioLang: `nrow(table_or_matrix) → Int`
    * @category table
    */
-  "nrow"(table: unknown): number | bigint;
+  "nrow"(table_or_matrix: unknown): number | bigint;
   /**
    * Returns the fraction of fragment lengths in each class: sub_nfr (<100 bp), nfr (100-149), mono (150-299), di (300-499), tri (500-749) and higher (750 and up).
    * BioLang: `nucleosome_fractions(lengths) → Record{sub_nfr, nfr, mono, di, tri, higher}`
@@ -4282,8 +4282,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "once"(fn: unknown): BioJsValue;
   /**
-   * Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order. Returns SVG text.
-   * BioLang: `oncoprint(table, {sample, gene, width, height, format}?) → Str (SVG) | Nil`
+   * Draws a gene-by-sample mutation grid from a Table with sample, gene and optional type columns (missense, nonsense, frameshift, splice), in first-seen order, with the sample names below and a key of the mutation types; other types, or every type with `palette`, take palette colours. Returns SVG text.
+   * BioLang: `oncoprint(table, {sample, gene, title, theme, palette, width, height, format}?) → Str (SVG) | Nil`
    * @category plot
    */
   "oncoprint"(table: unknown, options?: unknown): string | null;
@@ -4642,7 +4642,7 @@ export interface BioLangSessionBuiltinMethods {
   "pgeom"(k: unknown, prob: unknown): number;
   /**
    * Draws a phylogenetic tree from a Newick Str, a tree table from nw_parse(), a List of them (side-by-side facets) or the node list neighbor_joining() returns. Returns SVG text.
-   * BioLang: `phylo_tree(tree, {title, layout, branch_length, tip_order, x_max, line_color, tip_color, clade_highlights, width, height, format}?) → Str (SVG) | Nil`
+   * BioLang: `phylo_tree(tree, {title, layout, branch_length, show_tip_labels, tip_label_size, tip_order, x_max, line_color, tip_color, clade_highlights, columns, width, height, format}?) → Str (SVG) | Nil`
    * @category plot
    */
   "phyloTree"(tree: unknown, options?: unknown): string | null;
@@ -4750,7 +4750,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "powerAnova"(k: unknown, f: unknown, options: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect; pass {clusters: ...} for the power.
+   * Cluster randomised trial comparing means, as CRTSize's n4means: power_cluster(delta, sd, cluster_size, icc, {power: 0.8}) gives clusters per arm, inflated by the design effect 1 + (m - 1) icc. Below 30 clusters the normal-formula answer is refined with t quantiles on 2(n - 1) degrees of freedom, as n4means does, so it is larger than the normal formula alone; pass {clusters: ...} for the power.
    * BioLang: `power_cluster(delta, sd, cluster_size, icc, options) → Record`
    * @category stats
    */
@@ -5058,7 +5058,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "quantile"(values: unknown, q: unknown, options?: unknown): number;
   /**
-   * Quantile normalisation: give every sample the same distribution of values. Columns are samples, rows are genes or other features.
+   * Quantile normalisation: give every sample the same distribution of values, the mean across samples at each rank (as limma's normalizeQuantiles; ties share the mean of their ranks' values). Columns are samples, rows are genes or other features, in a list of rows, a Matrix or a Table.
    * BioLang: `quantile_norm(matrix) → List`
    * @category stats
    */
@@ -5937,7 +5937,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "set"(list: unknown): Set<BioJsValue> | BioValueHandle;
   /**
-   * Give the table a descriptive label, shown by codebook.
+   * Give the table a descriptive label, shown when the table, its codebook or its glimpse is printed.
    * BioLang: `set_dataset_label(table, label) → Table`
    * @category table
    */
@@ -6143,7 +6143,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "spatialNeighbors"(coords: unknown, k?: unknown): BioTableValue | BioValueHandle;
   /**
-   * Spearman rank correlation with its p-value. Pass {exact: true} for the exact p-value in small samples.
+   * Spearman rank correlation with its p-value: exact (every permutation) for up to 9 pairs without ties, as R's cor.test, otherwise the t approximation; {exact: true} gives R's exact or Edgeworth p-value up to 1290 pairs, {exact: false} the t approximation. alternative: two.sided (default), greater or less.
    * BioLang: `spearman(x, y, options?) → Record`
    * @category stats
    */
@@ -6355,11 +6355,11 @@ export interface BioLangSessionBuiltinMethods {
   "statsNormalDiagram"(values?: unknown, options?: unknown): string;
   /**
    * Alias of `normal_qq_plot`. Normal-distribution Q-Q diagnostic, distinct from the genomic qq_plot().
-   * BioLang: `stats_normal_qq_plot(values, opts?) → Str (SVG)`
+   * BioLang: `stats_normal_qq_plot(values, {title, width, height, format}?) → Str (SVG)`
    * @category plot
    * @example stats_normal_qq_plot(values)  # distinct from the genomic qq_plot()
    */
-  "statsNormalQqPlot"(values: unknown, opts?: unknown): string;
+  "statsNormalQqPlot"(values: unknown, options?: unknown): string;
   /**
    * Dense or sparse matrix audit and domain-aware normalisation alternatives.
    * BioLang: `stats_normalization_guide(matrix, options?) → Record{data_type,suggestions,automatic_changes}`
@@ -6483,7 +6483,7 @@ export interface BioLangSessionBuiltinMethods {
    * Sample standard deviation of a list of numbers (n - 1 in the denominator).
    * BioLang: `stdev(list) → Float`
    * @category stats
-   * @example [2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.0
+   * @example [2, 4, 4, 4, 5, 5, 7, 9] |> stdev()  # → 2.138 (sample; the population SD is 2.0)
    */
   "stdev"(list: unknown): number;
   /**
@@ -6523,7 +6523,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "streamChunks"(stream: unknown, n: unknown): BioJsValue;
   /**
-   * Returns a stream of the items of a followed by the items of b, where each is a Stream or List; stream inputs are read in full first.
+   * Returns a stream of the items of a followed by the items of b, where each is a Stream or List; streams are read lazily, as items are asked for, so neither has to fit in memory.
    * BioLang: `stream_concat(a, b) → Stream`
    * @category stream
    */
@@ -6617,7 +6617,7 @@ export interface BioLangSessionBuiltinMethods {
    * For a numeric list returns count, min, median, mean, max and sample SD; for a table returns one row per column with column, type, non-nil count, min, max and mean.
    * BioLang: `summary(list_or_table) → Record{count, min, median, mean, max, sd}|Table`
    * @category stats
-   * @example [1,2,3,4,5] |> summary()  # → {min, q1, median, mean, q3, max}
+   * @example [1,2,3,4,5] |> summary()  # → {count: 5, max: 5.0, mean: 3.0, median: 3.0, min: 1.0, sd: 1.581} (quantile(xs, 0.25) for a quartile)
    */
   "summary"(list_or_table: unknown): Record<string, BioJsValue> | BioValueHandle | BioTableValue;
   /**
@@ -7218,7 +7218,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "validate"(path: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Returns true when the sequence's letters are all valid DNA or all valid RNA bases (IUPAC codes allowed); a protein is false.
+   * Returns true when every letter is valid for the sequence's kind, IUPAC codes allowed: a DNA, RNA or protein value is checked against its own alphabet, and a string as DNA or RNA, so "EFILPQ" is false while protein"EFILPQ" is true.
    * BioLang: `validate_seq(seq) → Bool`
    * @category bio
    */
@@ -7312,7 +7312,7 @@ export interface BioLangSessionBuiltinMethods {
   "verifyChecksum"(path: unknown, expected: unknown): boolean;
   /**
    * Draws Gaussian KDE violins for a List of numbers or each numeric column of a Table (wide form). Returns SVG text; format "spec" returns a Record with the frozen KDE geometry.
-   * BioLang: `violin(data, {ylab, width, height, format}?) → Str (SVG) | Record | Nil`
+   * BioLang: `violin(data, {ylab, title, subtitle, caption, theme, palette, width, height, format}?) → Str (SVG) | Record | Nil`
    * @category plot
    */
   "violin"(data: unknown, options?: unknown): string | Record<string, BioJsValue> | BioValueHandle | null;
@@ -7422,7 +7422,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "withProvenance"(value: unknown, meta: unknown): Record<string, BioJsValue> | BioValueHandle;
   /**
-   * Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance, and up to k neighbours are kept; returns a table with cell, neighbor and weight.
+   * Builds a weighted-nearest-neighbour graph from two modalities' cells x dims matrices: each cell's modality weight is a softmax of negative mean kNN distance; an edge's weight mixes the neighbour's closeness in both modalities (the exponential kernel of Hao et al. 2021, 1 for the nearest cell) by those weights, and the k heaviest of either modality's k neighbours are kept; returns a table with cell, neighbor and weight.
    * BioLang: `wnn_graph(matrix_a, matrix_b, k) → Table`
    * @category singlecell
    */
@@ -7496,7 +7496,7 @@ export interface BioLangSessionBuiltinMethods {
    */
   "writeJson"(value: unknown, path: unknown): null;
   /**
-   * Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; no trailing newline is written.
+   * Writes each list item on its own line (values are converted to text) to a file, replacing its contents, and returns nil; every line ends in a newline, the last one too.
    * BioLang: `write_lines(path, lines) → Nil`
    * @category fs
    */

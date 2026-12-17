@@ -23,6 +23,10 @@ pub enum Family {
     QuasiPoisson,
     /// Variance `mu + mu^2 / theta`, with theta estimated by maximum likelihood.
     NegativeBinomial,
+    /// Normal errors and the identity link: least squares, as R's
+    /// `glm(family = gaussian)`. Its `ratios` are the coefficients themselves
+    /// and their bounds a t interval, as nothing is exponentiated.
+    Gaussian,
 }
 
 impl Family {
@@ -32,6 +36,7 @@ impl Family {
             Family::Poisson => "poisson",
             Family::QuasiPoisson => "quasipoisson",
             Family::NegativeBinomial => "negative_binomial",
+            Family::Gaussian => "gaussian",
         }
     }
 }
@@ -80,6 +85,9 @@ pub fn fit(
     family: Family,
     conf_level: f64,
 ) -> Result<GlmFit, String> {
+    if family == Family::Gaussian {
+        return fit_gaussian(y, x, intercept, conf_level);
+    }
     let n = y.len();
     let p = x.first().map_or(0, Vec::len) + usize::from(intercept);
     if family == Family::Binomial {
@@ -280,6 +288,103 @@ pub fn fit(
         df_residual,
         iterations: state.iterations,
         converged: state.converged,
+    })
+}
+
+/// Least squares with normal errors, reported as R's `glm(family = gaussian)`
+/// reports it: t statistics on n - p degrees of freedom, the residual sum of
+/// squares as the deviance, and an AIC that counts the variance as a parameter.
+fn fit_gaussian(
+    y: &[f64],
+    x: &[Vec<f64>],
+    intercept: bool,
+    conf_level: f64,
+) -> Result<GlmFit, String> {
+    let n = y.len();
+    let p = x.first().map_or(0, Vec::len) + usize::from(intercept);
+    if n <= p {
+        return Err(format!(
+            "{n} complete rows cannot estimate {p} coefficients; more rows than coefficients are needed"
+        ));
+    }
+    let design: Vec<Vec<f64>> = x
+        .iter()
+        .map(|row| {
+            let first = intercept.then_some(1.0);
+            first.into_iter().chain(row.iter().copied()).collect()
+        })
+        .collect();
+    let xtx: Vec<Vec<f64>> = (0..p)
+        .map(|i| {
+            (0..p)
+                .map(|j| design.iter().map(|r| r[i] * r[j]).sum())
+                .collect()
+        })
+        .collect();
+    let xty: Vec<f64> = (0..p)
+        .map(|i| design.iter().zip(y).map(|(r, y)| r[i] * y).sum())
+        .collect();
+    let covariance = invert(&xtx).ok_or_else(|| {
+        "the predictors are collinear: one is a combination of the others, or is constant"
+            .to_string()
+    })?;
+    let coefficients: Vec<f64> = (0..p)
+        .map(|i| (0..p).map(|j| covariance[i][j] * xty[j]).sum())
+        .collect();
+    let fitted: Vec<f64> = design
+        .iter()
+        .map(|r| r.iter().zip(&coefficients).map(|(x, b)| x * b).sum())
+        .collect();
+    let deviance: f64 = y.iter().zip(&fitted).map(|(y, f)| (y - f).powi(2)).sum();
+    let null_deviance = if intercept {
+        let mean = y.iter().sum::<f64>() / n as f64;
+        y.iter().map(|y| (y - mean).powi(2)).sum()
+    } else {
+        y.iter().map(|y| y * y).sum()
+    };
+    let df_residual = n - p;
+    let df = df_residual as f64;
+    let dispersion = deviance / df;
+    let standard_errors: Vec<f64> = (0..p)
+        .map(|j| (covariance[j][j] * dispersion).sqrt())
+        .collect();
+    let statistics: Vec<f64> = coefficients
+        .iter()
+        .zip(&standard_errors)
+        .map(|(b, se)| b / se)
+        .collect();
+    let p_values = statistics
+        .iter()
+        .map(|t| 2.0 * dist::students_t_sf(t.abs(), df))
+        .collect();
+    let quantile = dist::students_t_quantile(1.0 - (1.0 - conf_level) / 2.0, df);
+    let bound = |sign: f64| -> Vec<f64> {
+        coefficients
+            .iter()
+            .zip(&standard_errors)
+            .map(|(b, se)| b + sign * quantile * se)
+            .collect()
+    };
+    let nf = n as f64;
+    let log_likelihood = -0.5 * nf * ((2.0 * std::f64::consts::PI * deviance / nf).ln() + 1.0);
+    Ok(GlmFit {
+        ratios: coefficients.clone(),
+        ratio_lower: bound(-1.0),
+        ratio_upper: bound(1.0),
+        deviance,
+        null_deviance,
+        log_likelihood: Some(log_likelihood),
+        aic: Some(-2.0 * log_likelihood + 2.0 * (p + 1) as f64),
+        coefficients,
+        standard_errors,
+        statistics,
+        p_values,
+        dispersion,
+        theta: None,
+        df_residual,
+        iterations: 1,
+        converged: true,
+        warnings: Vec::new(),
     })
 }
 

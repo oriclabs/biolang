@@ -455,82 +455,177 @@ fn builtin_email(args: Vec<Value>) -> Result<Value> {
     let smtp_pass = env_var("SMTP_PASS")?;
     let from = std::env::var("SMTP_FROM").unwrap_or_else(|_| smtp_user.clone());
 
-    // Raw SMTP session over TCP. Zero extra deps.
-    use std::io::{BufRead, BufReader};
+    let recipients: Vec<String> = std::iter::once(to.clone())
+        .chain(cc.iter().cloned())
+        .collect();
+    let msg = email_message(&from, &to, &cc, &subject, &body);
+    smtp_deliver(
+        &smtp_host,
+        smtp_port,
+        &smtp_user,
+        &smtp_pass,
+        &from,
+        &recipients,
+        &msg,
+    )?;
+    Ok(Value::Nil)
+}
+
+use bl_apis::net::rustls;
+
+/// A connection SMTP talks over: plain TCP until STARTTLS, then TLS.
+enum SmtpConn {
+    Plain(std::net::TcpStream),
+    Tls(Box<rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>>),
+}
+
+impl std::io::Read for SmtpConn {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            SmtpConn::Plain(s) => s.read(buf),
+            SmtpConn::Tls(s) => s.read(buf),
+        }
+    }
+}
+
+impl std::io::Write for SmtpConn {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            SmtpConn::Plain(s) => s.write(buf),
+            SmtpConn::Tls(s) => s.write(buf),
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            SmtpConn::Plain(s) => s.flush(),
+            SmtpConn::Tls(s) => s.flush(),
+        }
+    }
+}
+
+fn smtp_error(message: String) -> BioLangError {
+    BioLangError::runtime(ErrorKind::IOError, message, None)
+}
+
+/// Wraps `tcp` in TLS for `host`, checking the server's certificate the way
+/// every HTTPS request does (bl_apis::net::tls_config).
+fn smtp_tls(tcp: std::net::TcpStream, host: &str) -> Result<SmtpConn> {
+    let name = rustls::pki_types::ServerName::try_from(host.to_string())
+        .map_err(|e| smtp_error(format!("SMTP host '{host}' is not a valid TLS name: {e}")))?;
+    let conn = rustls::ClientConnection::new(bl_apis::net::tls_config(), name)
+        .map_err(|e| smtp_error(format!("SMTP TLS setup failed: {e}")))?;
+    let mut tls = rustls::StreamOwned::new(conn, tcp);
+    // Finish the handshake now, so a bad certificate is reported as such
+    // rather than as a failed write later.
+    while tls.conn.is_handshaking() {
+        tls.conn
+            .complete_io(&mut tls.sock)
+            .map_err(|e| smtp_error(format!("SMTP TLS handshake with {host} failed: {e}")))?;
+    }
+    Ok(SmtpConn::Tls(Box::new(tls)))
+}
+
+/// Sends `msg` (headers and body, ended with "\r\n.") through the SMTP server
+/// at `host:port`, logging in as `user`.
+///
+/// The credentials only ever go over an encrypted connection: port 465 is
+/// TLS from the first byte; any other port must offer STARTTLS, and the
+/// session is upgraded before AUTH. A server that offers neither gets no
+/// password; the call fails instead.
+fn smtp_deliver(
+    host: &str,
+    port: u16,
+    user: &str,
+    pass: &str,
+    from: &str,
+    recipients: &[String],
+    msg: &str,
+) -> Result<()> {
+    use std::io::BufReader;
     use std::net::TcpStream;
 
-    let tcp = TcpStream::connect(format!("{smtp_host}:{smtp_port}")).map_err(|e| {
-        BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("SMTP connection failed: {e}"),
-            None,
-        )
-    })?;
+    let tcp = TcpStream::connect((host, port))
+        .map_err(|e| smtp_error(format!("SMTP connection failed: {e}")))?;
     tcp.set_read_timeout(Some(std::time::Duration::from_secs(15)))
         .ok();
     tcp.set_write_timeout(Some(std::time::Duration::from_secs(15)))
         .ok();
 
-    let mut reader = BufReader::new(tcp.try_clone().unwrap());
-    let mut writer = tcp;
+    let implicit_tls = port == 465;
+    let stream = if implicit_tls {
+        smtp_tls(tcp, host)?
+    } else {
+        SmtpConn::Plain(tcp)
+    };
+    let mut conn = BufReader::new(stream);
 
-    smtp_read(&mut reader)?; // greeting
+    smtp_expect(&mut conn, None, "greeting", '2')?;
+    let ehlo = smtp_expect(&mut conn, Some("EHLO biolang"), "EHLO", '2')?;
 
-    smtp_send(&mut writer, &mut reader, "EHLO biolang")?;
-    // Drain multi-line EHLO
-    loop {
-        let mut line = String::new();
-        reader.read_line(&mut line).unwrap_or(0);
-        if line.len() < 4 || line.as_bytes().get(3) == Some(&b' ') {
-            break;
+    if !implicit_tls {
+        let offers_starttls = ehlo.iter().any(|line| {
+            line.get(4..)
+                .is_some_and(|rest| rest.trim().eq_ignore_ascii_case("STARTTLS"))
+        });
+        if !offers_starttls {
+            let _ = smtp_command(&mut conn, "QUIT");
+            return Err(smtp_error(format!(
+                "SMTP server {host}:{port} does not offer STARTTLS, so email() will not send \
+                 the password over an unencrypted connection. Use the server's TLS port \
+                 (SMTP_PORT=465) or its STARTTLS port (usually 587)."
+            )));
         }
-    }
-
-    smtp_send(&mut writer, &mut reader, "AUTH LOGIN")?;
-    smtp_send(
-        &mut writer,
-        &mut reader,
-        &base64_encode(smtp_user.as_bytes()),
-    )?;
-    let auth_reply = smtp_send(
-        &mut writer,
-        &mut reader,
-        &base64_encode(smtp_pass.as_bytes()),
-    )?;
-    if !auth_reply.starts_with('2') {
-        return Err(BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("SMTP auth failed: {auth_reply}"),
-            None,
-        ));
-    }
-
-    smtp_send(&mut writer, &mut reader, &format!("MAIL FROM:<{from}>"))?;
-    for recipient in std::iter::once(&to).chain(&cc) {
-        let reply = smtp_send(&mut writer, &mut reader, &format!("RCPT TO:<{recipient}>"))?;
-        if !reply.starts_with('2') {
-            return Err(BioLangError::runtime(
-                ErrorKind::IOError,
-                format!("SMTP refused recipient {recipient}: {reply}"),
-                None,
+        smtp_expect(&mut conn, Some("STARTTLS"), "STARTTLS", '2')?;
+        if !conn.buffer().is_empty() {
+            return Err(smtp_error(
+                "SMTP server sent data before the TLS handshake; refusing to continue".into(),
             ));
         }
-    }
-    smtp_send(&mut writer, &mut reader, "DATA")?;
-
-    let msg = email_message(&from, &to, &cc, &subject, &body);
-    let reply = smtp_send(&mut writer, &mut reader, &msg)?;
-    if !reply.starts_with('2') {
-        return Err(BioLangError::runtime(
-            ErrorKind::IOError,
-            format!("SMTP send failed: {reply}"),
-            None,
-        ));
+        let tcp = match conn.into_inner() {
+            SmtpConn::Plain(tcp) => tcp,
+            SmtpConn::Tls(_) => unreachable!("STARTTLS is only sent on a plain connection"),
+        };
+        conn = BufReader::new(smtp_tls(tcp, host)?);
+        smtp_expect(&mut conn, Some("EHLO biolang"), "EHLO after STARTTLS", '2')?;
     }
 
-    let _ = smtp_send(&mut writer, &mut reader, "QUIT");
+    smtp_expect(&mut conn, Some("AUTH LOGIN"), "AUTH LOGIN", '3')?;
+    smtp_expect(
+        &mut conn,
+        Some(&base64_encode(user.as_bytes())),
+        "AUTH user",
+        '3',
+    )?;
+    let auth = smtp_command(&mut conn, &base64_encode(pass.as_bytes()))?;
+    if !auth.0.starts_with('2') {
+        return Err(smtp_error(format!(
+            "SMTP auth failed: {}",
+            auth.1.join(" ")
+        )));
+    }
 
-    Ok(Value::Nil)
+    smtp_expect(
+        &mut conn,
+        Some(&format!("MAIL FROM:<{from}>")),
+        "MAIL FROM",
+        '2',
+    )?;
+    for recipient in recipients {
+        let (code, lines) = smtp_command(&mut conn, &format!("RCPT TO:<{recipient}>"))?;
+        if !code.starts_with('2') {
+            return Err(smtp_error(format!(
+                "SMTP refused recipient {recipient}: {}",
+                lines.join(" ")
+            )));
+        }
+    }
+    smtp_expect(&mut conn, Some("DATA"), "DATA", '3')?;
+    let (code, lines) = smtp_command(&mut conn, msg)?;
+    if !code.starts_with('2') {
+        return Err(smtp_error(format!("SMTP send failed: {}", lines.join(" "))));
+    }
+    let _ = smtp_command(&mut conn, "QUIT");
+    Ok(())
 }
 
 /// The `cc` addresses from email()'s options record: one address or a list.
@@ -575,26 +670,64 @@ fn email_message(from: &str, to: &str, cc: &[String], subject: &str, body: &str)
     )
 }
 
-fn smtp_read(reader: &mut impl std::io::BufRead) -> Result<String> {
-    let mut line = String::new();
-    reader.read_line(&mut line).map_err(|e| {
-        BioLangError::runtime(ErrorKind::IOError, format!("SMTP read error: {e}"), None)
-    })?;
-    Ok(line)
+/// One SMTP reply, all its lines: the three-digit code and the lines' text.
+/// A line whose fourth character is '-' is followed by more of the reply.
+fn smtp_reply(reader: &mut impl std::io::BufRead) -> Result<(String, Vec<String>)> {
+    let mut lines = Vec::new();
+    loop {
+        let mut line = String::new();
+        let n = reader
+            .read_line(&mut line)
+            .map_err(|e| smtp_error(format!("SMTP read error: {e}")))?;
+        if n == 0 {
+            return Err(smtp_error("SMTP server closed the connection".into()));
+        }
+        let line = line.trim_end_matches(['\r', '\n']).to_string();
+        let more = line.as_bytes().get(3) == Some(&b'-');
+        lines.push(line);
+        if !more {
+            break;
+        }
+    }
+    let code = lines
+        .last()
+        .map(|l| l.chars().take(3).collect())
+        .unwrap_or_default();
+    Ok((code, lines))
 }
 
-fn smtp_send(
-    writer: &mut impl std::io::Write,
-    reader: &mut impl std::io::BufRead,
+/// Sends one command line and reads its reply.
+fn smtp_command<S: std::io::Read + std::io::Write>(
+    conn: &mut std::io::BufReader<S>,
     cmd: &str,
-) -> Result<String> {
+) -> Result<(String, Vec<String>)> {
+    let writer = conn.get_mut();
     writer
         .write_all(format!("{cmd}\r\n").as_bytes())
-        .map_err(|e| {
-            BioLangError::runtime(ErrorKind::IOError, format!("SMTP write error: {e}"), None)
-        })?;
-    writer.flush().ok();
-    smtp_read(reader)
+        .and_then(|_| writer.flush())
+        .map_err(|e| smtp_error(format!("SMTP write error: {e}")))?;
+    smtp_reply(conn)
+}
+
+/// Sends `cmd` (or, with None, only reads) and fails unless the reply code
+/// starts with `class`. Returns the reply's lines.
+fn smtp_expect<S: std::io::Read + std::io::Write>(
+    conn: &mut std::io::BufReader<S>,
+    cmd: Option<&str>,
+    what: &str,
+    class: char,
+) -> Result<Vec<String>> {
+    let (code, lines) = match cmd {
+        Some(cmd) => smtp_command(conn, cmd)?,
+        None => smtp_reply(conn)?,
+    };
+    if !code.starts_with(class) {
+        return Err(smtp_error(format!(
+            "SMTP {what} failed: {}",
+            lines.join(" ")
+        )));
+    }
+    Ok(lines)
 }
 
 fn base64_encode(input: &[u8]) -> String {
@@ -698,5 +831,64 @@ mod tests {
         bad.insert("cc".to_string(), Value::Str("b@x\r\nBcc: e@x".into()));
         assert!(email_cc(Some(&Value::Record(bad.into()))).is_err());
         assert!(email_cc(Some(&Value::Int(1))).is_err());
+    }
+
+    /// A server that does not offer STARTTLS on a plain port never sees AUTH:
+    /// the password must not cross an unencrypted connection.
+    #[test]
+    fn email_refuses_to_log_in_without_tls() {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+                .ok();
+            let mut writer = stream.try_clone().unwrap();
+            let mut reader = BufReader::new(stream);
+            writer.write_all(b"220 fake ESMTP\r\n").unwrap();
+            let mut seen = Vec::new();
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                    break;
+                }
+                let line = line.trim_end().to_string();
+                let reply: &[u8] = if line.starts_with("EHLO") {
+                    b"250-fake\r\n250-AUTH LOGIN PLAIN\r\n250 8BITMIME\r\n"
+                } else if line.starts_with("AUTH") {
+                    b"334 VXNlcm5hbWU6\r\n"
+                } else if line == "QUIT" {
+                    b"221 bye\r\n"
+                } else {
+                    b"250 ok\r\n"
+                };
+                seen.push(line.clone());
+                let _ = writer.write_all(reply);
+                if line == "QUIT" {
+                    break;
+                }
+            }
+            seen
+        });
+        let err = smtp_deliver(
+            "127.0.0.1",
+            port,
+            "user",
+            "secret",
+            "me@example.org",
+            &["a@example.org".to_string()],
+            "Subject: x\r\n\r\nbody\r\n.",
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("STARTTLS"), "{err}");
+        let seen = server.join().unwrap();
+        assert!(
+            !seen
+                .iter()
+                .any(|l| l.starts_with("AUTH") || l.contains(&base64_encode(b"secret"))),
+            "credentials were sent: {seen:?}"
+        );
     }
 }

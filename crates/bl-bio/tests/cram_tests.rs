@@ -406,3 +406,24 @@ fn a_cram_given_to_read_bam_is_pointed_to_read_cram() {
         assert!(m.contains("read_cram"), "{func}: {m}");
     }
 }
+
+/// gc_bias reads SAM and CRAM as well as BAM, and the same reads give the
+/// same table whichever file holds them.
+#[test]
+fn gc_bias_reads_sam_and_cram() {
+    let gc = |name: &str| {
+        table(bl_bio::call_bio_builtin("gc_bias", vec![Value::Str(fixture(name))]).unwrap())
+    };
+    let from_sam = gc("expected.sam");
+    assert!(!from_sam.rows.is_empty());
+    let total: i64 = from_sam
+        .rows
+        .iter()
+        .map(|row| match &row[1] {
+            Value::Int(n) => *n,
+            other => panic!("{other:?}"),
+        })
+        .sum();
+    assert!(total > 0);
+    assert_eq!(gc("embedded.cram").rows, from_sam.rows);
+}

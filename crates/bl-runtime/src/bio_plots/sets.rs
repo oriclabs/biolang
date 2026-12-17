@@ -52,19 +52,69 @@ pub(super) fn builtin_oncoprint(args: Vec<Value>) -> Result<Value> {
     .into();
 
     if fmt == "svg" {
+        // The mutation types in the order first seen, each with its colour:
+        // the usual one for a known type, otherwise the next palette colour.
+        // A named palette colours every type.
+        let theme = plot_theme(&opts);
+        let mut type_order: Vec<String> = Vec::new();
+        for mt in &mut_types {
+            if !type_order.contains(mt) {
+                type_order.push(mt.clone());
+            }
+        }
+        let mut type_fill: HashMap<String, String> = HashMap::new();
+        if theme.palette.is_some() {
+            for (index, mt) in type_order.iter().enumerate() {
+                let colour = theme.category(index, type_order.len(), PALETTE[0]);
+                type_fill.insert(mt.clone(), colour.to_string());
+            }
+        } else {
+            for mt in &type_order {
+                if let Some(colour) = type_colors.get(mt.as_str()) {
+                    type_fill.insert(mt.clone(), (*colour).to_string());
+                }
+            }
+            // The other types take palette colours no type already has.
+            let mut spare = PALETTE
+                .iter()
+                .filter(|colour| !type_colors.values().any(|used| used == *colour));
+            for mt in &type_order {
+                if !type_fill.contains_key(mt) {
+                    let colour = spare.next().copied().unwrap_or("#999999");
+                    type_fill.insert(mt.clone(), colour.to_string());
+                }
+            }
+        }
         let cell = 12.0;
+        let label_size = 9.0;
+        let widest_sample = sample_order
+            .iter()
+            .map(|name| estimate_text_width(name, label_size))
+            .fold(0.0, f64::max);
+        let widest_type = type_order
+            .iter()
+            .map(|name| estimate_text_width(name, theme.legend_size))
+            .fold(0.0, f64::max);
+        // Sample names run down at 45 degrees below the grid; the key of
+        // mutation types stands to its right.
+        let bottom = (widest_sample * 0.72 + 18.0).clamp(40.0, 160.0);
+        let right = (widest_type + 40.0).clamp(80.0, 220.0);
         let w = get_opt_f64(
             &opts,
             "width",
-            (sample_order.len() as f64 * cell + 120.0).max(400.0),
+            (sample_order.len() as f64 * cell + 100.0 + right).max(400.0),
         );
         let h = get_opt_f64(
             &opts,
             "height",
-            (gene_order.len() as f64 * cell + 60.0).max(200.0),
+            (gene_order.len() as f64 * cell + 40.0 + bottom)
+                .max(200.0)
+                .max(type_order.len() as f64 * 16.0 + 60.0 + bottom),
         );
         let mut c = themed_canvas(w, h, &opts);
         c.margin.left = 100.0;
+        c.margin.right = right.min(w * 0.45);
+        c.margin.bottom = bottom.min(h * 0.5);
         let cw = c.plot_width() / sample_order.len().max(1) as f64;
         let ch = c.plot_height() / gene_order.len().max(1) as f64;
         for gi in 0..gene_order.len() {
@@ -85,11 +135,27 @@ pub(super) fn builtin_oncoprint(args: Vec<Value>) -> Result<Value> {
                         y + ch * 0.15,
                         cw - 1.0,
                         ch * 0.7,
-                        type_colors.get(mt.as_str()).copied().unwrap_or("#e15759"),
+                        type_fill.get(mt).map_or("#e15759", String::as_str),
                     );
                 }
             }
         }
+        let label_y = c.margin.top + c.plot_height() + 8.0;
+        let step = (8.0 / cw.max(1.0)).ceil().max(1.0) as usize;
+        for (si, sample) in sample_order.iter().enumerate().step_by(step) {
+            let x = c.margin.left + (si as f64 + 0.5) * cw;
+            c.add_text_rotated(x, label_y, sample, 45.0, "start", label_size);
+        }
+        let legend_x = c.margin.left + c.plot_width() + 14.0;
+        let legend_size = theme.legend_size;
+        c.elements
+            .push(r#"<g data-biolang-legend="mutation type">"#.to_string());
+        for (index, mt) in type_order.iter().enumerate() {
+            let y = c.margin.top + 10.0 + 16.0 * index as f64;
+            c.add_rect(legend_x, y - 8.0, 10.0, 10.0, &type_fill[mt]);
+            c.add_text(legend_x + 15.0, y + 1.0, mt, "start", legend_size);
+        }
+        c.elements.push("</g>".to_string());
         finish_themed_canvas(&mut c, &opts, "OncoPrint");
         return Ok(Value::Str(c.render()));
     }
@@ -1538,7 +1604,27 @@ fn render_phylo_single(canvas: &mut SvgCanvas, root: &TreeNode, opts: &RecordMap
         } else if !point.leaf && show_node_points {
             canvas.add_circle_with_opacity(x, y, node_radius, node_colour, node_opacity);
         }
-        if point.leaf && show_tip_labels && layout_name != "circular" {
+        if point.leaf && show_tip_labels && layout_name == "circular" {
+            // Out from the tip along its spoke, reading away from the centre.
+            let angle = -std::f64::consts::FRAC_PI_2
+                + 2.0 * std::f64::consts::PI * point.y / layout.leaf_count.max(1) as f64;
+            let (dx, dy) = (angle.cos(), angle.sin());
+            canvas.add_text_styled(
+                x + 7.0 * dx,
+                y + 7.0 * dy + 4.0,
+                &point.name,
+                if dx > 0.3 {
+                    "start"
+                } else if dx < -0.3 {
+                    "end"
+                } else {
+                    "middle"
+                },
+                get_opt_f64(opts, "tip_label_size", 11.0),
+                "normal",
+                tip_label_colour,
+            );
+        } else if point.leaf && show_tip_labels {
             canvas.add_text_styled(
                 x + 6.0,
                 y + 4.0,
@@ -1636,6 +1722,7 @@ fn render_phylo_facets(canvas: &mut SvgCanvas, values: &[Value], opts: &RecordMa
         ));
     }
     let columns = get_opt_usize(opts, "columns", 4).clamp(1, 8);
+    let show_tip_labels = phylo_bool(opts, "show_tip_labels", false);
     let rows = values.len().div_ceil(columns);
     // Match ggplot2's facet_wrap geometry rather than treating each facet as
     // a touching cell.  The explicit gutters are especially important for
@@ -1676,7 +1763,22 @@ fn render_phylo_facets(canvas: &mut SvgCanvas, values: &[Value], opts: &RecordMa
         );
         let left = x0 + 9.5;
         let top = y0 + strip_h + 2.5;
-        let width = (panel_width - 18.75).max(1.0);
+        // Facets follow ggtree's multiPhylo view, which names no tips; asked
+        // for, the names stand at the tips and the branches make room.
+        let tip_label_size = get_opt_f64(opts, "tip_label_size", 9.0);
+        let label_room = if show_tip_labels {
+            let letters = layout
+                .points
+                .values()
+                .filter(|point| point.leaf)
+                .map(|point| point.name.chars().count())
+                .max()
+                .unwrap_or(0) as f64;
+            (letters * tip_label_size * 0.6 + 8.0).min(panel_width * 0.5)
+        } else {
+            0.0
+        };
+        let width = (panel_width - 18.75 - label_room).max(1.0);
         let height = (panel_height - strip_h - 8.0).max(1.0);
         let x_scale = Scale {
             domain: (0.0, layout.max_x),
@@ -1721,6 +1823,17 @@ fn render_phylo_facets(canvas: &mut SvgCanvas, values: &[Value], opts: &RecordMa
                 "#111111",
                 0.9,
             );
+        }
+        if show_tip_labels {
+            for point in layout.points.values().filter(|point| point.leaf) {
+                canvas.add_text(
+                    x_scale.map(point.x) + 4.0,
+                    y_scale.map(point.y) + tip_label_size * 0.35,
+                    &point.name,
+                    "start",
+                    tip_label_size,
+                );
+            }
         }
     }
     canvas.set_accessible_description(format!(
