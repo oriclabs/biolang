@@ -4,6 +4,12 @@ The engine's full release notes are in BioLang's
 [CHANGELOG](https://github.com/oriclabs/biolang/blob/main/CHANGELOG.md).
 This package's version is the engine version it runs.
 
+## 1.9.2
+
+- Runs engine 1.9.2, which is 1.9.1 with new package pages. This page now
+  starts with how to install the package, a first example and links to the
+  guide, the API and the tutorials in Dart.
+
 ## 1.9.1
 
 - Runs engine 1.9.1. Damaged files are errors instead of shorter results,

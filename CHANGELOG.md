@@ -159,6 +159,9 @@ them:
 
 ### Changed
 
+- Every package names `oriclabs` as its author (PyPI, npm, NuGet, R-universe and
+  the Rust crates); 1.9.2 and earlier keep the name they were published with.
+
 - A linear axis of `layered_plot()` is marked where ggplot marks it: by the
   extended algorithm of Talbot, Lin and Hanrahan, so bars to 125 are marked at
   0, 40, 80 and 120. Tick labels are grey, as ggplot's.
@@ -279,6 +282,27 @@ them:
 - `feature_seq()` and `feature_translate()` no longer copy the whole genome for
   each feature.
 
+
+## [1.9.2] - 2026-12-18
+
+The package pages only: the code is 1.9.1's, and every result is the same.
+
+### Changed
+
+- Each package's page (npm, PyPI, R-universe, NuGet, pub.dev, Go and React
+  Native, and the C library's) starts the same way: what it is, how to install
+  it, a first example with what it prints, and links to its guide, API,
+  every function, the tutorials in its language and its samples. Each example
+  was run with the published package.
+- The JavaScript page no longer describes SOMER, a remote runner whose client
+  is not published, and says what needs a native package: writing files,
+  public databases, containers and PNG plots.
+- The npm package no longer lists `@somer/client` as an optional peer
+  dependency: that package is not published. Nothing installs or needs it.
+- The first example on each page is the first two steps of the Hello genomics
+  tutorial in that language, with the tutorial's own names, so the page leads
+  straight into it. The .NET page makes a sequence with `new Dna(...)`, as the
+  tutorial does.
 
 ## [1.9.1] - 2026-12-14
 

@@ -27,10 +27,10 @@ members = [
 ]
 
 [workspace.package]
-version = "1.9.1"
+version = "1.9.2"
 edition = "2021"
 license = "MIT"
-authors = ["Raj Bandi <oriclabsau@gmail.com>"]
+authors = ["oriclabs <oriclabsau@gmail.com>"]
 rust-version = "1.90"
 repository = "https://github.com/oriclabs/biolang"
 homepage = "https://biolang.dev"

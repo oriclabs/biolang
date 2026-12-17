@@ -16,7 +16,7 @@
     <ApplicationId>dev.biolang.mobilecheck</ApplicationId>
     <ApplicationVersion>1</ApplicationVersion>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-    <BioLangVersion Condition="'$(BioLangVersion)' == ''">1.9.1</BioLangVersion>
+    <BioLangVersion Condition="'$(BioLangVersion)' == ''">1.9.2</BioLangVersion>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/Check.cs" />

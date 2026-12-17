@@ -1,7 +1,34 @@
 # biolang for Go
 
-Bioinformatics functions for Go, from the BioLang engine: sequences, file
-formats, intervals, statistics and more, called as methods with Go values.
+The BioLang bioinformatics engine for Go: sequences, file formats,
+intervals, statistics, plots and public databases, called as methods with
+Go values. There are two things to install: this Go module, and the
+engine's C library for your platform, downloaded from a GitHub release.
+
+## Install
+
+```sh
+go get github.com/oriclabs/biolang/sdk/go@v1.9.2
+```
+
+The module does not contain the engine. Download the C library for your
+platform from the [latest release](https://github.com/oriclabs/biolang/releases/latest) (`biolang-c-linux-x64.tar.gz`,
+`biolang-c-linux-arm64.tar.gz`, `biolang-c-macos-arm64.tar.gz`,
+`biolang-c-macos-x64.tar.gz` or `biolang-c-windows-x64.zip`), unpack it,
+and give `biolang.Open` the library in its `lib` folder: `libbiolang.so`,
+`libbiolang.dylib` or `biolang.dll`. macOS will not load a library that a
+browser downloaded until you clear its quarantine flag
+(`xattr -dr com.apple.quarantine biolang-c-macos-arm64`); one downloaded
+with `curl` has no flag. The release's `sdk-checksums.sha256` lists each file's SHA-256.
+
+The package loads the library at run time, so programs build without it.
+It needs cgo (a C compiler) to call it.
+
+## A first example
+
+The first two steps of the Hello genomics tutorial: a DNA sequence, then its
+base composition. Run it with `BIOLANG_LIBRARY` set to the library you
+downloaded.
 
 ```go
 package main
@@ -9,53 +36,85 @@ package main
 import (
 	"fmt"
 	"log"
+	"os"
 
 	biolang "github.com/oriclabs/biolang/sdk/go"
 )
 
+// must gives back the value, or stops the program on an error.
+func must[T any](value T, err error) T {
+	if err != nil {
+		log.Fatal(err)
+	}
+	return value
+}
+
 func main() {
-	lib, err := biolang.Open("path/to/libbiolang.so")
-	if err != nil {
-		log.Fatal(err)
-	}
-	s, err := lib.Session()
-	if err != nil {
-		log.Fatal(err)
-	}
+	// BIOLANG_LIBRARY is the path of the C library you downloaded.
+	lib := must(biolang.Open(os.Getenv("BIOLANG_LIBRARY")))
+	s := must(lib.Session())
 	defer s.Close()
 
-	seq := biolang.DNA("ATGCGA")
-	gc, err := s.GcContent(seq)
-	fmt.Println(gc, err) // 0.5 <nil>
-	protein, err := s.Translate(seq)
-	fmt.Println(protein, err) // MR <nil>
+	// Step 1: a DNA sequence
+	seq := biolang.DNA("ATGCGATCGATCGATCG")
+	fmt.Printf("sequence %s\n", seq)            // sequence ATGCGATCGATCGATCG
+	fmt.Printf("length %d\n", must(s.Len(seq))) // length 17
+	fmt.Printf("type %s\n", must(s.Type(seq)))  // type DNA
 
-	// Which genes changed? Two controls, two treated.
-	cpm := biolang.Table{
-		Columns: []string{"gene", "ctrl_1", "ctrl_2", "drug_1", "drug_2"},
-		Rows: [][]any{
-			{"TP53", 120, 131, 262, 251},
-			{"MYC", 45, 48, 46, 43},
-			{"EGFR", 300, 291, 305, 298},
-		},
-	}
-	result, err := s.DiffExpr(cpm, []int{0, 0, 1, 1})
-	if err != nil {
-		log.Fatal(err)
-	}
-	fmt.Println(result.Columns) // [gene log2fc pvalue padj mean_a mean_b]
-	fmt.Println(result.Rows[0])
+	// Step 2: base composition and GC content
+	counts := must(s.BaseCounts(seq))
+	fmt.Printf("base_counts A %v C %v G %v T %v\n", counts["A"], counts["C"], counts["G"], counts["T"])
+	// base_counts A 4 C 4 G 5 T 4
+	gc := must(s.GcContent(seq))
+	fmt.Printf("gc_content %.4f\n", gc)   // gc_content 0.5294
+	fmt.Printf("at_content %.4f\n", 1-gc) // at_content 0.4706
 }
 ```
 
-The package loads the library at run time, so programs build without it.
-It needs cgo (a C compiler) to call it.
+The tutorial goes on from here: [Hello genomics in Go](https://learn.biolang.dev/tutorials/hello-genomics/?language=go)
+
+## Documentation
+
+- **Guide:** [BioLang for Go](https://biolang.dev/docs/tools/go)
+- **API:** [Go API reference](https://biolang.dev/docs/tools/go-api)
+- **Every function:** [every builtin as a Go method](https://biolang.dev/docs/tools/go-builtins)
+- **Tutorials:** [Real analyses, shown in Go](https://learn.biolang.dev/tutorials/hello-genomics/?language=go), and [all tutorials](https://learn.biolang.dev/tutorials/)
+- **Examples:** [Go samples](https://github.com/oriclabs/biolang-samples/tree/main/go)
+- **Help:** [Questions and bug reports](https://github.com/oriclabs/biolang/issues)
+
+## What is in it
+
+- Every BioLang builtin as a method of `*Session`, documented with the
+  builtin's help: `s.GcContent(seq)` is `gc_content(seq)`.
+- Sequences; FASTA, FASTQ, VCF, SAM and BAM; intervals, tables and
+  statistics, such as differential expression.
+- Plots as SVG text, and queries to NCBI, Ensembl and UniProt.
+- BioLang values as Go values: `biolang.DNA`, `biolang.Table`, slices and
+  maps.
+- BioLang source run in the session with `Eval`, or `EvalContext`, which
+  stops when its context ends.
+- A session that goroutines can share.
+
+The module does not contain the engine: you download the C library once
+(see [Install](#install)).
+
+## On this page
+
+- [Builtins as methods](#builtins-as-methods)
+- [Tables: which genes changed](#tables-which-genes-changed)
+- [Running BioLang code](#running-biolang-code)
+- [Values](#values)
+- [Behaviour](#behaviour)
+- [Versions](#versions)
+- [Only run scripts you trust](#only-run-scripts-you-trust)
+- [Testing](#testing)
+- [Licence](#licence)
 
 ## Builtins as methods
 
 Every builtin is a method of `*Session`, documented with the builtin's
 help: `s.GcContent(seq)` is `gc_content(seq)`. Each returns the value as Go
-values (below) or an `*biolang.Error`.
+values (see [Values](#values)) or an `*biolang.Error`.
 
 - **Names** are the builtin's in CamelCase: `gc_content` is `GcContent`,
   `read_fasta` is `ReadFasta`. A name `Session` already has (`Set`), one
@@ -88,11 +147,29 @@ The methods are generated from the builtins the library has
 `Call` does the same for any builtin, or a function the session defined,
 by name, and `Eval` runs BioLang source.
 
-Work that does not fit in memory is an `*biolang.Error` of kind `MemoryError`,
-and the program goes on. Go through a large file as a stream (`s.Fastq(path)`),
-and bring back only what you need of it. The session keeps each variant of a VCF
-and the interval of each SAM or BAM read until it is released, so after each
-batch call `s.ReleaseAll(batch)`.
+## Tables: which genes changed
+
+A `biolang.Table` is column names and rows. Here, two controls and two
+treated samples:
+
+```go
+cpm := biolang.Table{
+	Columns: []string{"gene", "ctrl_1", "ctrl_2", "drug_1", "drug_2"},
+	Rows: [][]any{
+		{"TP53", 120, 131, 262, 251},
+		{"MYC", 45, 48, 46, 43},
+		{"EGFR", 300, 291, 305, 298},
+	},
+}
+result := must(s.DiffExpr(cpm, []int{0, 0, 1, 1}))
+fmt.Println(result.Columns) // [gene log2fc pvalue padj mean_a mean_b]
+for _, row := range result.Rows {
+	fmt.Printf("%v: %.3f\n", row[0], row[1])
+}
+// TP53: 1.025
+// MYC: -0.062
+// EGFR: 0.029
+```
 
 ## Running BioLang code
 
@@ -108,22 +185,6 @@ ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 defer cancel()
 _, err = s.EvalContext(ctx, "while true { }") // stopped when ctx ends
 ```
-
-## Installing
-
-```sh
-go get github.com/oriclabs/biolang/sdk/go@v<version>
-```
-
-The module does not contain the engine. Download the C library for your
-platform from the [latest release](https://github.com/oriclabs/biolang/releases/latest) (`biolang-c-linux-x64.tar.gz`,
-`biolang-c-linux-arm64.tar.gz`, `biolang-c-macos-arm64.tar.gz`,
-`biolang-c-macos-x64.tar.gz` or `biolang-c-windows-x64.zip`), unpack it,
-and give `biolang.Open` the library in its `lib` folder: `libbiolang.so`,
-`libbiolang.dylib` or `biolang.dll`. macOS will not load a library that a
-browser downloaded until you clear its quarantine flag
-(`xattr -dr com.apple.quarantine biolang-c-macos-arm64`); one downloaded
-with `curl` has no flag. The release's `sdk-checksums.sha256` lists each file's SHA-256.
 
 ## Values
 
@@ -160,8 +221,30 @@ name. To keep the order you want, build the table in Go:
   engine thread, which has a large stack, so a deep recursion is an
   error and not a crash. `Interrupt` stops the running call from another
   goroutine; `EvalContext` does it when the context ends.
+- **Memory:** work that does not fit in memory is an `*biolang.Error` of
+  kind `MemoryError`, and the program goes on. Go through a large file as a
+  stream (`s.Fastq(path)`), and bring back only what you need of it. The
+  session keeps each variant of a VCF and the interval of each SAM or BAM
+  read until it is released, so after each batch call `s.ReleaseAll(batch)`.
+
+## Versions
+
+The module lives in a subfolder, so its versions are tags with that
+prefix: `sdk/go/v1.9.2` is what `go get github.com/oriclabs/biolang/sdk/go@v1.9.2`
+fetches. The release workflow pushes that tag beside each `v1.9.2`. The package
+checks that the library it loads speaks its interface version, so a
+program fails at `Open` rather than later if the two do not match.
+
+## Only run scripts you trust
+
+A BioLang script can read and write files and use the network, as `bl run`
+can, and there is not yet a way to switch that off for one session. Where
+the library runs, and how its versions work:
+[the C interface's notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).
 
 ## Testing
+
+For working on the package itself, in the BioLang repository:
 
 ```sh
 cargo build -p bl-ffi
@@ -173,13 +256,8 @@ go run ./example/hello ../../target/debug/biolang.dll
 The tests run the cases every BioLang SDK runs
 (`sdk/conformance/cases.json`).
 
-## Versions
+## Licence
 
-The module lives in a subfolder, so its versions are tags with that
-prefix: `sdk/go/v1.9.1` is what `go get github.com/oriclabs/biolang/sdk/go@v1.9.1`
-fetches. The release workflow pushes that tag beside each `v1.9.1`. The package
-checks that the library it loads speaks its interface version, so a
-program fails at `Open` rather than later if the two do not match.
-
-**Only run scripts you trust.** A BioLang script can read and write files and use the network, as `bl run` can, and there is not yet a way to switch that off for one session. Where the library runs, and how its versions work: [the C interface's
-notes](https://github.com/oriclabs/biolang/blob/main/crates/bl-ffi/README.md#versions).
+MIT ([LICENSE](https://github.com/oriclabs/biolang/blob/main/LICENSE)). The
+licences of the libraries compiled into the engine are in
+`THIRD_PARTY_LICENSES.txt`, in each C library archive.

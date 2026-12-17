@@ -11,8 +11,8 @@
     <Description>The BioLang bioinformatics engine for .NET: call BioLang's builtins with .NET values, and run BioLang code in sessions. The engine is a native library this package carries for Windows, Linux and macOS.</Description>
 
     <PackageId>BioLang</PackageId>
-    <Version>1.9.1</Version>
-    <Authors>Raj Bandi</Authors>
+    <Version>1.9.2</Version>
+    <Authors>oriclabs</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://biolang.dev</PackageProjectUrl>
     <RepositoryUrl>https://github.com/oriclabs/biolang</RepositoryUrl>

@@ -1,21 +1,14 @@
 # BioLang for React Native
 
-The BioLang bioinformatics engine in React Native apps on iOS and Android:
-sequences, statistics, tables and the whole language, running on the
-device. It is a C++ TurboModule (New Architecture) over the engine's C
-interface, the same library the .NET, Go and Dart packages use.
+The BioLang bioinformatics engine for React Native apps on iOS and Android:
+sequences, file formats, intervals, statistics, plots and public databases,
+called as methods with JavaScript values, running on the device. There is
+one npm package to install; its first `pod install` and Gradle build
+download the engine for your app. It is a C++ TurboModule (New
+Architecture) over the engine's C interface, the same library the .NET, Go
+and Dart packages use.
 
-```ts
-import { BioLang, dna } from '@biolang/react-native';
-
-const bl = await BioLang.create();
-bl.gcContent(dna('ATGCGC'));                          // 0.666...
-bl.reverseComplement(dna('ATGCCA')).data;             // "TGGCAT"
-bl.evalValue('import "statistics" as stat\nstat.bonferroni([0.01, 0.02])'); // [0.02, 0.04]
-bl.dispose();
-```
-
-## Installing
+## Install
 
 ```sh
 npm install @biolang/react-native
@@ -23,7 +16,70 @@ cd ios && pod install
 ```
 
 It needs React Native 0.80 or later with the New Architecture (the default
-since 0.76), iOS 15.1 or later, and Android 7.0 (API 24) or later.
+since 0.76), iOS 15.1 or later, and Android 7.0 (API 24) or later. In an
+Expo app it needs a development build (see [Expo](#expo)). How the engine
+is downloaded and checked: [The engine](#the-engine).
+
+## A first example
+
+The first two steps of the Hello genomics tutorial: a DNA sequence, then its
+base composition.
+
+```ts
+import { BioLang, dna } from "@biolang/react-native";
+
+const bl = await BioLang.create();
+
+// Step 1: a DNA sequence
+const seq = dna("ATGCGATCGATCGATCG");
+console.log(`sequence ${seq}`);         // sequence ATGCGATCGATCGATCG
+console.log(`length ${bl.len(seq)}`);   // length 17
+console.log(`type ${bl.type(seq)}`);    // type DNA
+
+// Step 2: base composition and GC content
+const counts = bl.baseCounts(seq) as Record<string, number>;
+console.log(`base_counts A ${counts.A} C ${counts.C} G ${counts.G} T ${counts.T}`);
+// base_counts A 4 C 4 G 5 T 4
+const gc = bl.gcContent(seq) as number;
+console.log(`gc_content ${gc.toFixed(4)}`);        // gc_content 0.5294
+console.log(`at_content ${(1 - gc).toFixed(4)}`);  // at_content 0.4706
+```
+
+The tutorial goes on from here: [Hello genomics in JavaScript](https://learn.biolang.dev/tutorials/hello-genomics/?language=javascript)
+
+## Documentation
+
+- **Guide:** [BioLang for React Native](https://biolang.dev/docs/tools/react-native)
+- **API:** [React Native API reference](https://biolang.dev/docs/tools/react-native-api)
+- **Every function:** [every builtin as a method](https://biolang.dev/docs/tools/react-native-builtins)
+- **Tutorials:** [Real analyses, shown in JavaScript](https://learn.biolang.dev/tutorials/hello-genomics/?language=javascript), and [all tutorials](https://learn.biolang.dev/tutorials/)
+- **Examples:** [React Native app](https://github.com/oriclabs/biolang-samples/tree/main/mobile/react-native)
+- **Help:** [Questions and bug reports](https://github.com/oriclabs/biolang/issues)
+
+## What is in it
+
+- Every BioLang builtin as a method of the session, with its help in the
+  editor: `bl.gcContent(seq)` is `bl.callValue('gc_content', [seq])`.
+- Sequences, tables, statistics and the whole language, on the device.
+- Plots as SVG text, and queries to NCBI, Ensembl and UniProt.
+- BioLang values as JavaScript values: `dna()`, `table()`, arrays, objects,
+  `Map` and `Set`.
+- Calls on the JavaScript thread, or on a thread of their own with the
+  `...Async` methods, which `interrupt()` stops.
+
+It is native code, so it does not run in Expo Go.
+
+## On this page
+
+- [The engine](#the-engine)
+- [Expo](#expo)
+- [The API](#the-api)
+- [Values](#values)
+- [Only run scripts you trust](#only-run-scripts-you-trust)
+- [The example app](#the-example-app)
+- [Licence](#licence)
+
+## The engine
 
 The engine is not in the npm package (it is tens of megabytes per
 platform). The first `pod install` and the first Gradle build download it
@@ -44,7 +100,7 @@ To use libraries of your own instead (a mirror, or a build from source):
 Gradle property `biolangJniLibs=/path/to/jniLibs` (a folder of
 `<abi>/libbiolang.so`) in the app's `android/gradle.properties`.
 
-### Expo
+## Expo
 
 The module has no config plugin and needs none: in an Expo app with a
 development build (`npx expo prebuild`, or EAS Build), autolinking finds it
@@ -68,14 +124,21 @@ The same main surface as the [`biolang` npm package](https://www.npmjs.com/packa
   its help in the editor: `bl.gcContent(seq)` is
   `bl.callValue('gc_content', [seq])`. Names are camelCase; `to_string` is
   `toStringBuiltin`, as the class has a `toString`. An optional argument
-  left `undefined` is not given.
+  left `undefined` is not given. A method's result is typed as any BioLang
+  value, so give it the type you expect (`as number`), as above.
 - **Threads:** these run on the JavaScript thread and return when the
   engine does. `evalValueAsync`, `callValueAsync` and `runAsync` run on a
   thread of their own; `interrupt()` stops the running one, which fails with
   kind `Interrupted`, and the session stays usable.
-- `version()` is the engine's version.
+- `version()`, which the package exports, is the engine's version.
 
-### Values
+For example, a statistics module through `evalValue`:
+
+```ts
+bl.evalValue('import "statistics" as stat\nstat.bonferroni([0.01, 0.02])'); // [0.02, 0.04]
+```
+
+## Values
 
 Values cross as the C library's JSON wire format and come back as
 JavaScript values:
@@ -93,12 +156,18 @@ JavaScript values:
 | Matrix | `BioMatrixValue` |
 | anything else (a variant, an interval, a stream...) | `BioOpaqueValue`: its type, text and fields, and a handle, so passed back to the same session it is the value itself; `bl.release(value)` frees it early, and `bl.releaseAll(batch)` all those in a list |
 
+## Only run scripts you trust
+
+A BioLang script can read and write files and use the network, and there
+is not yet a way to switch that off for one session.
+
 ## The example app
 
-`example/` runs a handful of checks when it starts (gc_content, an import,
-a DNA result, a 64-bit Int, a table, printing, an error, interrupting an
-async call) and shows them. In this repository it takes the engine from
-libraries you build or download:
+For working on the package itself: `example/`, in the BioLang repository,
+runs a handful of checks when it starts (gc_content, an import, a DNA
+result, a 64-bit Int, a table, printing, an error, interrupting an async
+call) and shows them. It takes the engine from libraries you build or
+download:
 
 ```sh
 cd sdk/react-native && npm install && npm run build
@@ -114,8 +183,8 @@ cd ios && BIOLANG_IOS_XCFRAMEWORK=/path/to/BioLang.xcframework pod install
 conformance cases every BioLang SDK runs (`sdk/conformance/cases.json`)
 through it, loading the library with koffi in place of the native module.
 
-**Only run scripts you trust.** A BioLang script can read and write files
-and use the network, and there is not yet a way to switch that off for one
-session.
+## Licence
 
-https://biolang.dev
+MIT ([LICENSE](https://github.com/oriclabs/biolang/blob/main/LICENSE)). The
+package also carries `THIRD_PARTY_LICENSES.txt`, the licences of the
+libraries compiled into the engine, and `THIRD_PARTY_NOTICES.md`.
