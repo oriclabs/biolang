@@ -1191,6 +1191,12 @@ jobs:
     needs: [attach-to-release, crates]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    # The first release creates 13 crates, and crates.io allows a new crate
+    # every ten minutes after the first five: about 80 minutes, with waits.
+    # That release uses CARGO_REGISTRY_TOKEN, since a trusted-publishing
+    # token lasts 30 minutes; later releases only add versions, which are not
+    # held back that way.
+    timeout-minutes: 180
     environment:
       name: crates-io
       url: https://crates.io/crates/biolang
@@ -1234,5 +1240,6 @@ jobs:
             # --allow-dirty: biolang-embed carries the staged packages/, which
             # are not in the repository. cargo waits until each crate is in
             # the index before the next one, which depends on it, is published.
-            cargo publish -p "$crate" --no-verify --allow-dirty
+            # Waits and tries again when crates.io limits new crates (see the script).
+            bash scripts/publish-crate.sh "$crate" --no-verify --allow-dirty
           done

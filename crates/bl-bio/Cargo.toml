@@ -8,8 +8,8 @@ homepage.workspace = true
 description = "Internal to BioLang: BioLang's FASTA, FASTQ, BED, GFF, VCF, SAM, BAM and CRAM readers and writers. Not a stable API of its own; to use BioLang from Rust, use the `biolang` crate."
 # What crates.io gets: the code, without the tests and their data.
 # Not a native library: `links` lets build.rs tell bl-runtime's build script
-# where this crate's source is (DEP_BL_BIO_SRC), which it reads for option keys.
-links = "bl_bio"
+# where this crate's source is (DEP_BIOLANG_BIO_SRC), which it reads for option keys.
+links = "biolang_bio"
 include = ["src/**/*.rs", "build.rs", "Cargo.toml", "LICENSE"]
 
 # Published as biolang-bio; the library keeps its name, so code says `bl_bio::`.

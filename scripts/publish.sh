@@ -27,6 +27,6 @@ for crate in $(node scripts/package-crates.mjs --order); do
     continue
   fi
   echo ">>> Publishing $crate $version..."
-  cargo publish -p "$crate" --allow-dirty
+  bash scripts/publish-crate.sh "$crate" --allow-dirty
 done
 echo "=== Published. Users can now: cargo add biolang ==="
