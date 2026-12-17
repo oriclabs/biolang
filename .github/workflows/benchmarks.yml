@@ -260,5 +260,6 @@ jobs:
           path: |
             benchmarks/results/
             !benchmarks/results/latest/
+            !benchmarks/results/archive/
           if-no-files-found: warn
           retention-days: 90
