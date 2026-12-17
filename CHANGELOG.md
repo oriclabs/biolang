@@ -184,7 +184,13 @@ them:
   2026 set, which is kept in `benchmarks/results/archive/2026-08/`.
 
 ### Fixed
-- On Windows, `bl` and `bl-lsp` start in about a third of the time: `bl --version`
+-- Loops and calls in BioLang code take about a third less time, and a `for`
+  loop half: a variable is looked up once, errors are boxed so each step
+  returns less, the check for a stop runs every 32 steps, a `for` uses one
+  scope for all its turns, and a call makes no text for its stack frame.
+- A call whose default argument failed stayed on the call stack when the error
+  was caught. After 600 of them every call was refused as too deep a recursion.
+ On Windows, `bl` and `bl-lsp` start in about a third of the time: `bl --version`
   went from 92 ms to 34 ms, and `bl run` of an empty script from 153 ms to 88 ms.
   Both executables loaded `opengl32.dll` at start, through the GPU library's
   OpenGL backend, and a process that has loaded it takes about 60 ms longer to
