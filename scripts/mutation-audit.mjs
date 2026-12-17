@@ -105,7 +105,7 @@ const MUTATIONS = [
 ];
 
 const TEST_ARGS = [
-  "test", "-p", "bl-runtime",
+  "test", "-p", "biolang-runtime",
   "--lib",
   "--test", "plot_tests",
   "--test", "ggplot_conformance",

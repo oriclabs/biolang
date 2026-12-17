@@ -10,7 +10,7 @@ $executable = Join-Path $repoRoot "target\release\examples\plot_dense_benchmark.
 
 Push-Location $repoRoot
 try {
-    & cargo build --release -p bl-runtime --example plot_dense_benchmark
+    & cargo build --release -p biolang-runtime --example plot_dense_benchmark
     if ($LASTEXITCODE -ne 0) { throw "dense plot benchmark build failed" }
 
     $cases = @()

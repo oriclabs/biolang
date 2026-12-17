@@ -1,5 +1,5 @@
 [package]
-name = "bl-lexer"
+name = "biolang-lexer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,10 @@ homepage.workspace = true
 description = "Internal to BioLang: BioLang's tokenizer. Not a stable API of its own; to use BioLang from Rust, use the `biolang` crate."
 # What crates.io gets: the code, without the tests and their data.
 include = ["src/**/*.rs", "Cargo.toml", "LICENSE"]
+
+# Published as biolang-lexer; the library keeps its name, so code says `bl_lexer::`.
+[lib]
+name = "bl_lexer"
 
 [dependencies]
 bl-core = { workspace = true }

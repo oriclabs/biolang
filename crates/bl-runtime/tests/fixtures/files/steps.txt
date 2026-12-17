@@ -3,7 +3,7 @@
 # (files_everywhere_tests.rs, npm/tests/files-everywhere.integration.test.mjs),
 # so both must give the same. files.txt names the files in their folder. New
 # answers:
-# UPDATE_FILES_EVERYWHERE=1 cargo test -p bl-runtime --test files_everywhere_tests
+# UPDATE_FILES_EVERYWHERE=1 cargo test -p biolang-runtime --test files_everywhere_tests
 
 # intervals
 let a = to_table([{chrom: "chr1", start: 10, end: 20}, {chrom: "chr1", start: 15, end: 30}, {chrom: "chr2", start: 5, end: 8}])

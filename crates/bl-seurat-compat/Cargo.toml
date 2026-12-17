@@ -1,5 +1,5 @@
 [package]
-name = "bl-seurat-compat"
+name = "biolang-seurat-compat"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,10 @@ homepage.workspace = true
 description = "Internal to BioLang: BioLang's MIT/Apache kernels for Seurat-style single-cell workflows. Not a stable API of its own; to use BioLang from Rust, use the `biolang` crate."
 # What crates.io gets: the code, without the tests and their data.
 include = ["src/**/*", "vendor/**/*", "build.rs", "NOTICE.md", "Cargo.toml", "LICENSE"]
+
+# Published as biolang-seurat-compat; the library keeps its name, so code says `bl_seurat_compat::`.
+[lib]
+name = "bl_seurat_compat"
 
 [build-dependencies]
 cc = "1"

@@ -16,7 +16,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`bl.gc_content(&Dna::new("ATGC"))?` is an `f64`), `eval`, `call`, values
   for sequences, tables, records and matrices, and an `Error` with the
   engine's kind. It passes the shared SDK cases and the 14 correctness tasks.
-  The engine crates it is built from are published beside it, as internals.
+  The engine crates it is built from are published beside it, as internals,
+  under `biolang-` names (`biolang-core`, `biolang-runtime`, `biolang-embed`...).
 - `nb_fit(counts, design, {gene_dispersions: ...})` starts from given gene-wise
   estimates, such as DESeq2's, and still fits the curve and shrinks towards it.
   Given DESeq2's estimates, the curve is DESeq2's to six digits.

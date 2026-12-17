@@ -5,7 +5,7 @@
 //! feature is the only thing that separates the two - which is what
 //! scripts/check-wasm-fresh.mjs compares the shipped WASM module against.
 //!
-//!   cargo run -q --example builtin-names -p bl-runtime --no-default-features
+//!   cargo run -q --example builtin-names -p biolang-runtime --no-default-features
 
 fn main() {
     let mut names = bl_runtime::builtins::all_builtin_names();

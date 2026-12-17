@@ -7,7 +7,8 @@ name: SDK builds
 # module its sdk/go/v* tag), the R source package replaces oriclabs/biolang-r (which
 # R-universe builds), and the Python and .NET packages go to PyPI and NuGet
 # once a maintainer approves the `pypi` and `nuget` environments, and the
-# Rust crates to crates.io once one approves the `crates-io` environment.
+# Rust crates to crates.io once one approves the `crates-io` environment
+# (trusted publishing, or the CARGO_REGISTRY_TOKEN secret for a first release).
 
 on:
   workflow_dispatch:
@@ -1168,12 +1169,23 @@ jobs:
 
   # On a v* tag, after the release has its files and the crates were built
   # from their packed files (the crates job): biolang and the engine crates
+  # (biolang-core, biolang-runtime, biolang-embed..., scripts/package-crates.mjs)
   # to crates.io, each after the ones it depends on. The `crates-io`
-  # environment waits for a maintainer's approval and holds the
-  # CARGO_REGISTRY_TOKEN secret (a crates.io token with the publish-new and
-  # publish-update scopes for these crates). A crate already on crates.io at
-  # this version is passed over, so a rerun after a failure goes on with the
-  # rest; crates.io never takes a version twice.
+  # environment waits for a maintainer's approval.
+  #
+  # The key, in this order:
+  # - Trusted publishing: crates.io trusts this workflow in the `crates-io`
+  #   environment and hands it a token that lasts 30 minutes, so none is
+  #   stored. It can only be set up for a crate that exists, on each crate's
+  #   crates.io settings page (Trusted Publishing: repository oriclabs/biolang,
+  #   workflow sdk-builds.yml, environment crates-io).
+  # - Otherwise CARGO_REGISTRY_TOKEN, a secret on the environment: a crates.io
+  #   token with the publish-new and publish-update scopes. The first release
+  #   needs it, since the crates do not exist yet; after it, set up trusted
+  #   publishing for all 13 and delete the secret.
+  #
+  # A crate already on crates.io at this version is passed over, so a rerun
+  # after a failure goes on with the rest; crates.io never takes a version twice.
   publish-crates:
     name: Publish to crates.io
     needs: [attach-to-release, crates]
@@ -1182,29 +1194,45 @@ jobs:
     environment:
       name: crates-io
       url: https://crates.io/crates/biolang
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Get a short-lived token (trusted publishing)
+        id: auth
+        # Fails until trusted publishing is set up for the crates; the
+        # secret is used then.
+        continue-on-error: true
+        uses: rust-lang/crates-io-auth-action@v1
       - name: Publish in dependency order
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          TRUSTED_TOKEN: ${{ steps.auth.outputs.token }}
+          SECRET_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
-          if [ -z "$CARGO_REGISTRY_TOKEN" ]; then
-            echo "::error::CARGO_REGISTRY_TOKEN is not set on the crates-io environment"
+          if [ -n "$TRUSTED_TOKEN" ]; then
+            echo "Publishing with a trusted-publishing token"
+            export CARGO_REGISTRY_TOKEN="$TRUSTED_TOKEN"
+          elif [ -n "$SECRET_TOKEN" ]; then
+            echo "No trusted publishing yet: publishing with CARGO_REGISTRY_TOKEN"
+            export CARGO_REGISTRY_TOKEN="$SECRET_TOKEN"
+          else
+            echo "::error::No crates.io token: set up trusted publishing for the crates, or set CARGO_REGISTRY_TOKEN on the crates-io environment"
             exit 1
           fi
           version="${GITHUB_REF_NAME#v}"
           node scripts/package-crates.mjs --stage
           for crate in $(node scripts/package-crates.mjs --order); do
-            status=$(curl -s -o /dev/null -w '%{http_code}' -A "biolang-release-workflow" \
+            status=$(curl -s -o /dev/null -w '%{http_code}' -A "biolang-release-check" \
               "https://crates.io/api/v1/crates/$crate/$version")
             if [ "$status" = 200 ]; then
               echo "$crate $version is on crates.io already"
               continue
             fi
             # Built from these files by the crates job, so not again here.
-            # --allow-dirty: bl-embed carries the staged packages/, which are
-            # not in the repository. cargo waits until each crate is in the
-            # index before the next one, which depends on it, is published.
+            # --allow-dirty: biolang-embed carries the staged packages/, which
+            # are not in the repository. cargo waits until each crate is in
+            # the index before the next one, which depends on it, is published.
             cargo publish -p "$crate" --no-verify --allow-dirty
           done

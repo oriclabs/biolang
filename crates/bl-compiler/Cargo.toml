@@ -1,5 +1,5 @@
 [package]
-name = "bl-compiler"
+name = "biolang-compiler"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,10 @@ homepage.workspace = true
 description = "Internal to BioLang: BioLang's experimental bytecode compiler. Not a stable API of its own; to use BioLang from Rust, use the `biolang` crate."
 # What crates.io gets: the code, without the tests and their data.
 include = ["src/**/*.rs", "Cargo.toml", "LICENSE"]
+
+# Published as biolang-compiler; the library keeps its name, so code says `bl_compiler::`.
+[lib]
+name = "bl_compiler"
 
 [dependencies]
 bl-core = { workspace = true }

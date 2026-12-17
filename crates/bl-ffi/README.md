@@ -20,7 +20,7 @@ BioLang without each language binding the engine on its own.
 
 Python and R keep their own bindings (PyO3 and extendr), because data frames,
 NumPy arrays and R vectors should cross natively rather than as text. Rust
-needs no C at all: the `biolang` crate (`sdk/rust`) calls `bl-embed`, which
+needs no C at all: the `biolang` crate (`sdk/rust`) calls `bl-embed` (published as `biolang-embed`), which
 this crate is built on, in-process.
 JavaScript already has `bl-wasm` and the npm package.
 

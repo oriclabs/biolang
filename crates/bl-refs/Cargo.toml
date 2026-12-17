@@ -1,5 +1,5 @@
 [package]
-name = "bl-refs"
+name = "biolang-refs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,10 @@ homepage.workspace = true
 description = "Internal to BioLang: BioLang's named reference genome registry. Not a stable API of its own; to use BioLang from Rust, use the `biolang` crate."
 # What crates.io gets: the code, without the tests and their data.
 include = ["src/**/*.rs", "Cargo.toml", "LICENSE"]
+
+# Published as biolang-refs; the library keeps its name, so code says `bl_refs::`.
+[lib]
+name = "bl_refs"
 
 [dependencies]
 dirs = "6"

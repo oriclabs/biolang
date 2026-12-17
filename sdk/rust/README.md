@@ -50,9 +50,10 @@ There are no features to choose: every builtin is in.
 
 Its version is the engine's: `biolang` 1.10.0 holds engine 1.10.0, as `bl`
 1.10.0 and the Python, R, .NET, Go and Dart packages of that version do.
-The crates it is built from (`bl-embed`, `bl-runtime`, the other `bl-*`
-crates and `bio-core`) are BioLang's internals, published only so this one
-can be: they have no stable API of their own, so depend on this crate.
+The crates it is built from (`biolang-embed`, `biolang-runtime`,
+`biolang-core` and the other `biolang-*` crates) are BioLang's internals,
+published only so this one can be: they have no stable API of their own,
+so depend on this crate.
 
 ## Builtins as methods
 

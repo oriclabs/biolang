@@ -35,22 +35,29 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Dependency order: every crate after the ones it depends on. */
-export const CRATES = [
-  "bio-core",
-  "bl-core",
-  "bl-lexer",
-  "bl-parser",
-  "bl-compiler",
-  "bl-jit",
-  "bl-refs",
-  "bl-apis",
-  "bl-bio",
-  "bl-seurat-compat",
-  "bl-runtime",
-  "bl-embed",
-  "biolang",
+/**
+ * Dependency order, every crate after the ones it depends on: [the name
+ * crates.io knows it by, its folder]. The engine crates are published with
+ * a `biolang-` prefix; their folders, their keys in [workspace.dependencies]
+ * and their library names (`bl_core::`) keep the short names.
+ */
+export const PUBLISHED = [
+  ["biolang-bio-core", "crates/bio-core"],
+  ["biolang-core", "crates/bl-core"],
+  ["biolang-lexer", "crates/bl-lexer"],
+  ["biolang-parser", "crates/bl-parser"],
+  ["biolang-compiler", "crates/bl-compiler"],
+  ["biolang-jit", "crates/bl-jit"],
+  ["biolang-refs", "crates/bl-refs"],
+  ["biolang-apis", "crates/bl-apis"],
+  ["biolang-bio", "crates/bl-bio"],
+  ["biolang-seurat-compat", "crates/bl-seurat-compat"],
+  ["biolang-runtime", "crates/bl-runtime"],
+  ["biolang-embed", "crates/bl-embed"],
+  ["biolang", "sdk/rust"],
 ];
+export const CRATES = PUBLISHED.map(([name]) => name);
+const folderOf = new Map(PUBLISHED);
 
 const LIMIT = 10 * 1024 * 1024;
 
@@ -103,7 +110,7 @@ function check() {
     const size = statSync(file).size;
     const listed = cargo(["package", "--list", "--allow-dirty", "-p", name]).split(/\r?\n/).filter(Boolean).map((f) => f.replace(/\\/g, "/"));
     const unpacked = listed.reduce((sum, relative) => {
-      const on = path.join(root, name === "biolang" ? "sdk/rust" : `crates/${name}`, relative);
+      const on = path.join(root, folderOf.get(name), relative);
       return sum + (existsSync(on) ? statSync(on).size : 0);
     }, 0);
     const mb = (n) => `${(n / 1024 / 1024).toFixed(2)} MB`;
@@ -112,8 +119,8 @@ function check() {
     const tests = listed.filter((f) => /^(tests|benches)\//.test(f));
     if (tests.length) problems.push(`${name}: packs ${tests.length} test files (${tests[0]}...)`);
     if (!listed.includes("LICENSE")) problems.push(`${name}: has no LICENSE`);
-    if (name === "bl-embed" && !listed.some((f) => f.startsWith("packages/"))) {
-      problems.push("bl-embed: packs no packages/ (was --stage run?)");
+    if (name === "biolang-embed" && !listed.some((f) => f.startsWith("packages/"))) {
+      problems.push("biolang-embed: packs no packages/ (was --stage run?)");
     }
   }
   if (problems.length) {

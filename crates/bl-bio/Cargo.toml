@@ -1,5 +1,5 @@
 [package]
-name = "bl-bio"
+name = "biolang-bio"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,6 +11,10 @@ description = "Internal to BioLang: BioLang's FASTA, FASTQ, BED, GFF, VCF, SAM, 
 # where this crate's source is (DEP_BL_BIO_SRC), which it reads for option keys.
 links = "bl_bio"
 include = ["src/**/*.rs", "build.rs", "Cargo.toml", "LICENSE"]
+
+# Published as biolang-bio; the library keeps its name, so code says `bl_bio::`.
+[lib]
+name = "bl_bio"
 
 [dependencies]
 bio-core = { workspace = true }
