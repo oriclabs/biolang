@@ -252,7 +252,7 @@ fn builtin_alignments(args: Vec<Value>) -> Result<Value> {
     let values = std::iter::from_fn(move || match alignments.take() {
         Ok(alignment) => alignment.map(|a| alignment_value(a, alignments.format)),
         Err(error) => {
-            report.report(error.message);
+            report.report(error.into_info().message);
             None
         }
     });

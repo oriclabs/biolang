@@ -25,7 +25,7 @@ fn options(fields: &[(&str, &str)]) -> Value {
 }
 
 fn call(name: &str, args: Vec<Value>) -> Result<Value, String> {
-    call_builtin(name, args).map_err(|e| e.message)
+    call_builtin(name, args).map_err(|e| e.into_info().message)
 }
 
 fn items(value: &Value) -> Vec<Value> {

@@ -226,6 +226,7 @@ fn members_are_listed_and_chosen_by_name_or_number() {
     }
     let missing = parse_xpt_bytes(&both, &Member::Name("AE".into()))
         .unwrap_err()
+        .into_info()
         .message;
     assert!(
         missing.contains("AE") && missing.contains("DM, VS"),
@@ -233,6 +234,7 @@ fn members_are_listed_and_chosen_by_name_or_number() {
     );
     let past = parse_xpt_bytes(&both, &Member::Index(3))
         .unwrap_err()
+        .into_info()
         .message;
     assert!(past.contains("2 datasets"), "{past}");
 }
@@ -259,6 +261,7 @@ fn other_files_are_refused_with_a_reason() {
     );
     let error = call_stat_formats_builtin("read_xpt", vec![Value::Str(dta)])
         .unwrap_err()
+        .into_info()
         .message;
     assert!(
         error.contains("read_xpt()") && error.contains("not a SAS transport file"),

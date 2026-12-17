@@ -128,7 +128,7 @@ struct JsonText(Vec<u8>);
 impl Write for JsonText {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         memory::room_for(&mut self.0, bytes.len(), "the result as JSON")
-            .map_err(|e| std::io::Error::other(e.message))?;
+            .map_err(|e| std::io::Error::other(e.into_info().message))?;
         self.0.extend_from_slice(bytes);
         Ok(bytes.len())
     }

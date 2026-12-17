@@ -12,7 +12,9 @@ use std::path::Path;
 fn run(interpreter: &mut Interpreter, code: &str) -> Result<Value, String> {
     let tokens = Lexer::new(code).tokenize().map_err(|e| e.to_string())?;
     let program = Parser::new(tokens).parse().map_err(|e| e.to_string())?;
-    interpreter.run(&program.program).map_err(|e| e.message)
+    interpreter
+        .run(&program.program)
+        .map_err(|e| e.into_info().message)
 }
 
 #[test]

@@ -786,14 +786,14 @@ fn read_both_ways(path: &std::path::Path) -> ([Result<usize, String>; 2], bool) 
     })));
     let whole = read_bam(&s(path))
         .map(|value| table(value).rows.len())
-        .map_err(|e| e.message);
+        .map_err(|e| e.into_info().message);
     let stream = bl_bio::io::read_bam_stream(&s(path))
         .and_then(|value| match value {
             Value::Stream(stream) => stream.try_collect_all(),
             other => panic!("expected a stream, got {}", other.type_of()),
         })
         .map(|reads| reads.len())
-        .map_err(|e| e.message);
+        .map_err(|e| e.into_info().message);
     bl_core::warnings::set_sink(None);
     let warned = *seen.lock().unwrap();
     ([whole, stream], warned)

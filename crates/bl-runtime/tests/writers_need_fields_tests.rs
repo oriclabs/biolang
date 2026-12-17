@@ -21,7 +21,7 @@ fn written(call: &str) -> Result<(Value, Vec<String>), String> {
         Ok(value) => Ok((value, text.unwrap().lines().map(str::to_string).collect())),
         Err(error) => {
             assert!(text.is_err(), "{call} left a file");
-            Err(error.message)
+            Err(error.into_info().message)
         }
     }
 }

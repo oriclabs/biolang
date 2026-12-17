@@ -1154,7 +1154,7 @@ pub fn validate_file(path: &str) -> Result<Value> {
                     Ok(None) => break,
                     Ok(Some(())) => {}
                     Err(error) => {
-                        let message = error.message;
+                        let message = error.into_info().message;
                         let at = message.find("line ").unwrap_or(0);
                         errors.push(Value::Str(message[at..].to_string()));
                     }

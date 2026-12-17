@@ -35,16 +35,16 @@ fn marker_of(name: &str) -> Result<Value, String> {
     let source = format!("import \"{name}\" as pkg\nlet found = pkg.marker()\nfound\n");
     let tokens = bl_lexer::Lexer::new(&source)
         .tokenize()
-        .map_err(|error| error.message)?;
+        .map_err(|error| error.into_info().message)?;
     let parsed = bl_parser::Parser::new(tokens)
         .parse()
-        .map_err(|error| error.message)?;
+        .map_err(|error| error.into_info().message)?;
     if parsed.has_errors() {
         return Err(parsed.errors[0].message.clone());
     }
     bl_runtime::interpreter::Interpreter::new()
         .run(&parsed.program)
-        .map_err(|error| error.message)
+        .map_err(|error| error.into_info().message)
 }
 
 #[test]

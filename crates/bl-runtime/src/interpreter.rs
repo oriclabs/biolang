@@ -6441,7 +6441,7 @@ impl Interpreter {
         match result {
             Ok(val) => Ok(val),
             Err(e) if e.kind == ErrorKind::Return => {
-                Ok(e.return_value.map(|v| *v).unwrap_or(Value::Nil))
+                Ok(e.into_info().return_value.map(|v| *v).unwrap_or(Value::Nil))
             }
             // A `break` or `continue` cannot reach a loop in the caller: the
             // loop it was written for would have caught it.
@@ -7355,7 +7355,7 @@ fn build_struct(
 /// is wrong instead. A top-level `return` is an error rather than a way to end
 /// a script early, because `exit()` already does that and a `return` that was
 /// meant to be inside a function should not silently stop the program.
-fn misplaced_control_flow(error: BioLangError) -> BioLangError {
+fn misplaced_control_flow(mut error: BioLangError) -> BioLangError {
     let message = match error.kind {
         ErrorKind::Return => "'return' outside a function",
         ErrorKind::Break => "'break' outside a loop",
@@ -7363,8 +7363,8 @@ fn misplaced_control_flow(error: BioLangError) -> BioLangError {
         _ => return error,
     };
     let mut misplaced = BioLangError::new(ErrorKind::ControlFlow, message, error.span);
-    misplaced.span_file = error.span_file;
-    misplaced.call_stack = error.call_stack;
+    misplaced.span_file = error.span_file.clone();
+    misplaced.call_stack = std::mem::take(&mut error.call_stack);
     if error.kind == ErrorKind::Return {
         misplaced
             .with_suggestion("to stop a script early, call exit() — return only leaves a function")

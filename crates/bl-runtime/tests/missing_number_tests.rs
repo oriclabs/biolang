@@ -20,7 +20,7 @@ let mixed = range(0, 200) |> map(|i| if i % 3 == 0 then nil else if i % 3 == 1 t
     let program = Parser::new(tokens).parse().map_err(|e| e.to_string())?;
     Interpreter::new()
         .run(&program.program)
-        .map_err(|e| e.message)
+        .map_err(|e| e.into_info().message)
 }
 
 fn shown(code: &str) -> String {

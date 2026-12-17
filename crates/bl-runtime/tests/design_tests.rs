@@ -7,16 +7,16 @@ use bl_core::value::Value;
 fn run(code: &str) -> Result<Value, String> {
     let tokens = bl_lexer::Lexer::new(code)
         .tokenize()
-        .map_err(|e| e.message)?;
+        .map_err(|e| e.into_info().message)?;
     let parsed = bl_parser::Parser::new(tokens)
         .parse()
-        .map_err(|e| e.message)?;
+        .map_err(|e| e.into_info().message)?;
     if let Some(error) = parsed.errors.first() {
         return Err(error.message.clone());
     }
     bl_runtime::Interpreter::new()
         .run(&parsed.program)
-        .map_err(|e| e.message)
+        .map_err(|e| e.into_info().message)
 }
 
 fn folder() -> String {

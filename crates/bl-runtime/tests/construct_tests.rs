@@ -3195,6 +3195,10 @@ fn test_into_converts_to_sequence_types() {
         .tokenize()
         .unwrap();
     let program = Parser::new(tokens).parse().unwrap().program;
-    let message = Interpreter::new().run(&program).unwrap_err().message;
+    let message = Interpreter::new()
+        .run(&program)
+        .unwrap_err()
+        .into_info()
+        .message;
     assert!(message.contains("translate"), "{message}");
 }

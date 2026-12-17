@@ -45,7 +45,7 @@ fn sequence(letters: &str, rna: bool) -> Value {
 
 fn tm(sequence: Value, options: Json) -> Result<f64, String> {
     let args = vec![sequence, value(&options)];
-    match call_seq_builtin("tm", args).map_err(|e| e.message)? {
+    match call_seq_builtin("tm", args).map_err(|e| e.into_info().message)? {
         Value::Float(x) => Ok(x),
         other => panic!("expected a Float, got {}", other.type_of()),
     }
@@ -172,7 +172,9 @@ fn what_cannot_be_worked_out_is_an_error() {
 
 fn properties(sequence: &str, options: Json) -> Result<RecordMap, String> {
     let args = vec![Value::Str(sequence.into()), value(&options)];
-    match call_seq_properties_builtin("protein_properties", args).map_err(|e| e.message)? {
+    match call_seq_properties_builtin("protein_properties", args)
+        .map_err(|e| e.into_info().message)?
+    {
         Value::Record(map) => Ok((*map).clone()),
         _ => panic!(),
     }

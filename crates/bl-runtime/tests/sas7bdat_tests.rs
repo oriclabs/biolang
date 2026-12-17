@@ -257,10 +257,12 @@ fn haven_files_with_labels_dates_and_missing_values() {
 fn other_files_are_refused_and_damage_is_an_error() {
     let xpt = call_stat_formats_builtin("read_sas", vec![Value::Str(fixture("dm_v5.xpt"))])
         .unwrap_err()
+        .into_info()
         .message;
     assert!(xpt.contains("read_xpt"), "{xpt}");
     let back = call_stat_formats_builtin("read_xpt", vec![Value::Str(fixture("dm.sas7bdat"))])
         .unwrap_err()
+        .into_info()
         .message;
     assert!(back.contains("read_sas"), "{back}");
 

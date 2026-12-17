@@ -111,6 +111,7 @@ fn bad_selections_are_explained() {
     let err = |table: Value| {
         call_stat_formats_builtin("read_pzfx", vec![Value::Str(FIXTURE.into()), table])
             .unwrap_err()
+            .into_info()
             .message
     };
     assert!(err(Value::Int(4)).contains("out of range"));

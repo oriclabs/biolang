@@ -21,7 +21,7 @@ fn value(code: &str) -> Value {
 fn error(code: &str) -> String {
     match run(code) {
         Ok(value) => panic!("`{code}` gave {value}, expected an error"),
-        Err(error) => error.message,
+        Err(error) => error.into_info().message,
     }
 }
 
