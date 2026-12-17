@@ -184,6 +184,12 @@ them:
   2026 set, which is kept in `benchmarks/results/archive/2026-08/`.
 
 ### Fixed
+- On Windows, `bl` and `bl-lsp` start in about a third of the time: `bl --version`
+  went from 92 ms to 34 ms, and `bl run` of an empty script from 153 ms to 88 ms.
+  Both executables loaded `opengl32.dll` at start, through the GPU library's
+  OpenGL backend, and a process that has loaded it takes about 60 ms longer to
+  exit. The DLL is now delay-loaded and the GPU code uses DirectX 12 or Vulkan on
+  Windows; `WGPU_BACKEND=gl` still selects OpenGL.
 - The shrunken changes of `nb_shrink` no longer depend on the last bit of the arithmetic: near the peak the search went on or stopped as rounding fell, so the packages for other languages could differ from BioLang in the seventh digit. It now goes on to where the slope is zero.
 - A heatmap's colour key over a narrow range wrote the same label twice ("1.00, 1.00, 0.99"); it now has as many decimals as keep them apart.
 
