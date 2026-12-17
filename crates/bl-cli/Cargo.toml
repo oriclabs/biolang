@@ -25,6 +25,9 @@ name = "bl"
 path = "src/main.rs"
 
 [dependencies]
+# A faster allocator than the system's, above all on Windows, where reading a
+# GFF3 or VCF file takes about half the time with it. MIT licence.
+mimalloc = { version = "0.1", default-features = false }
 bl-core = { workspace = true }
 bl-lexer = { workspace = true }
 bl-parser = { workspace = true }

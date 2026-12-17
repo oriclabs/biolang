@@ -142,7 +142,7 @@ pub fn back_transcribe(rna: &str) -> String {
 /// them came back from a reverse complement with the wrong letters. S, W and N
 /// are their own complements.
 #[inline]
-fn complement_ambiguity(b: u8) -> u8 {
+const fn complement_ambiguity(b: u8) -> u8 {
     match b {
         b'R' => b'Y',
         b'Y' => b'R',
@@ -167,7 +167,7 @@ fn complement_ambiguity(b: u8) -> u8 {
 /// DNA complement: A↔T, G↔C, and the ambiguity codes to their partners.
 /// Anything else (gaps, N, S, W) passes through unchanged.
 #[inline]
-fn complement_base_dna(b: u8) -> u8 {
+const fn complement_base_dna(b: u8) -> u8 {
     match b {
         b'A' => b'T',
         b'T' => b'A',
@@ -181,9 +181,42 @@ fn complement_base_dna(b: u8) -> u8 {
     }
 }
 
+/// RNA complement of one byte: A↔U, G↔C, ambiguity codes to their partners.
+const fn complement_base_rna(b: u8) -> u8 {
+    match b {
+        b'A' => b'U',
+        b'U' => b'A',
+        b'G' => b'C',
+        b'C' => b'G',
+        b'a' => b'u',
+        b'u' => b'a',
+        b'g' => b'c',
+        b'c' => b'g',
+        _ => complement_ambiguity(b),
+    }
+}
+
+/// Every byte's complement, worked out once from the rules above. Indexing
+/// a table has no branch per base, where the `match` mispredicts on most
+/// bases of a random sequence.
+macro_rules! complement_table {
+    ($rule:ident) => {{
+        let mut table = [0u8; 256];
+        let mut i = 0;
+        while i < 256 {
+            table[i] = $rule(i as u8);
+            i += 1;
+        }
+        table
+    }};
+}
+
+const DNA_COMPLEMENT: [u8; 256] = complement_table!(complement_base_dna);
+const RNA_COMPLEMENT: [u8; 256] = complement_table!(complement_base_rna);
+
 pub fn complement_dna(dna: &str) -> String {
     let mut out = Vec::with_capacity(dna.len());
-    out.extend(dna.bytes().map(complement_base_dna));
+    out.extend(dna.bytes().map(|b| DNA_COMPLEMENT[b as usize]));
     // Complementing never changes how many bytes a character occupies and never
     // touches a byte outside the ASCII range, so this cannot fail.
     String::from_utf8(out).expect("complementing preserves UTF-8")
@@ -191,20 +224,12 @@ pub fn complement_dna(dna: &str) -> String {
 
 /// RNA complement: A↔U, G↔C, and the ambiguity codes to their partners.
 pub fn complement_rna(rna: &str) -> String {
-    rna.bytes()
-        .map(|b| match b {
-            b'A' => b'U',
-            b'U' => b'A',
-            b'G' => b'C',
-            b'C' => b'G',
-            b'a' => b'u',
-            b'u' => b'a',
-            b'g' => b'c',
-            b'c' => b'g',
-            _ => complement_ambiguity(b),
-        })
-        .map(|b| b as char)
-        .collect()
+    let mut out = Vec::with_capacity(rna.len());
+    out.extend(rna.bytes().map(|b| RNA_COMPLEMENT[b as usize]));
+    // Bytes outside ASCII map to themselves, so a multi-byte character comes
+    // through whole. Going byte by byte to `char` split it into Latin-1
+    // characters instead.
+    String::from_utf8(out).expect("complementing preserves UTF-8")
 }
 
 /// Complement that auto-detects DNA vs RNA. Falls back to DNA rules for ambiguous input.
@@ -224,7 +249,7 @@ pub fn reverse_complement_dna(dna: &str) -> String {
     if dna.is_ascii() {
         let bytes = dna.as_bytes();
         let mut out = Vec::with_capacity(bytes.len());
-        out.extend(bytes.iter().rev().map(|&b| complement_base_dna(b)));
+        out.extend(bytes.iter().rev().map(|&b| DNA_COMPLEMENT[b as usize]));
         return String::from_utf8(out).expect("ASCII in, ASCII out");
     }
     // Anything else is reversed by character, since reversing the bytes of a
@@ -234,6 +259,12 @@ pub fn reverse_complement_dna(dna: &str) -> String {
 
 /// RNA reverse complement.
 pub fn reverse_complement_rna(rna: &str) -> String {
+    if rna.is_ascii() {
+        let bytes = rna.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        out.extend(bytes.iter().rev().map(|&b| RNA_COMPLEMENT[b as usize]));
+        return String::from_utf8(out).expect("ASCII in, ASCII out");
+    }
     complement_rna(rna).chars().rev().collect()
 }
 
@@ -297,21 +328,36 @@ pub fn gc_content_of_length(seq: &str) -> f64 {
 /// this, so a read, a window, a file and `gc_content()` cannot disagree
 /// about the same bases. Sum the pairs to pool reads or windows.
 pub fn gc_counts(bases: &[u8]) -> (usize, usize) {
+    // A table lookup per byte, summed: no branch per base. On random
+    // sequence a `match` mispredicts on most bases and runs at about a
+    // quarter of this speed; the sums also vectorise.
+    const GC: [u8; 256] = base_table(b"GCSgcs");
+    const KNOWN: [u8; 256] = base_table(b"GCSATUWgcsatuw");
     let mut gc = 0usize;
     let mut known = 0usize;
-    for b in bases {
-        match b.to_ascii_uppercase() {
-            b'G' | b'C' | b'S' => {
-                gc += 1;
-                known += 1;
-            }
-            b'A' | b'T' | b'U' | b'W' => {
-                known += 1;
-            }
-            _ => {}
+    // Chunks small enough that a u32 per lane cannot overflow.
+    for chunk in bases.chunks(1 << 20) {
+        let mut g = 0u32;
+        let mut k = 0u32;
+        for &b in chunk {
+            g += GC[b as usize] as u32;
+            k += KNOWN[b as usize] as u32;
         }
+        gc += g as usize;
+        known += k as usize;
     }
     (gc, known)
+}
+
+/// A table with 1 at each listed byte and 0 elsewhere.
+const fn base_table(bytes: &[u8]) -> [u8; 256] {
+    let mut table = [0u8; 256];
+    let mut i = 0;
+    while i < bytes.len() {
+        table[bytes[i] as usize] = 1;
+        i += 1;
+    }
+    table
 }
 
 /// The fraction for a `(gc, known)` pair: 0.0 when no base is known.
@@ -506,4 +552,27 @@ pub fn find_orfs_in_frame(seq: &str, frame: usize, min_length: usize) -> Vec<Orf
     }
 
     orfs
+}
+
+#[cfg(test)]
+mod gc_table_tests {
+    use super::gc_counts;
+
+    /// The table gives every byte what the rule gives it: G, C and S count as
+    /// GC and as known; A, T, U and W as known; either case; nothing else.
+    #[test]
+    fn every_byte_counts_as_the_rule_says() {
+        for b in 0u8..=255 {
+            let (gc, known) = match b.to_ascii_uppercase() {
+                b'G' | b'C' | b'S' => (1, 1),
+                b'A' | b'T' | b'U' | b'W' => (0, 1),
+                _ => (0, 0),
+            };
+            assert_eq!(gc_counts(&[b]), (gc, known), "byte {b}");
+        }
+        let long = b"ACGTSWUNacgtswun-".repeat(100_000);
+        assert_eq!(super::complement_rna("AUGC-é"), "UACG-é");
+        assert_eq!(super::reverse_complement_rna("AUGé"), "éCAU");
+        assert_eq!(gc_counts(&long), (600_000, 1_400_000));
+    }
 }

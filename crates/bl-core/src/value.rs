@@ -280,18 +280,34 @@ pub struct VariantValue {
 /// RNA when it has U and no T, DNA otherwise. IUPAC ambiguity codes and X
 /// (often used to mask bases) do not make a sequence a protein.
 pub fn sequence_value(data: String) -> Value {
-    let bytes = data.as_bytes();
-    let protein_only = |b: &u8| {
-        matches!(
-            b.to_ascii_uppercase(),
-            b'E' | b'F' | b'I' | b'J' | b'L' | b'O' | b'P' | b'Q' | b'Z' | b'*'
-        )
+    // One pass that ORs together a flag per byte, rather than three scans
+    // with a case fold and a ten-way match per byte: no branch per base, and
+    // it vectorises. The rules are unchanged: any letter that only a protein
+    // has makes a protein; otherwise U without T makes RNA; else DNA.
+    const PROTEIN: u8 = 1;
+    const U: u8 = 2;
+    const T: u8 = 4;
+    const FLAGS: [u8; 256] = {
+        let mut table = [0u8; 256];
+        let protein = b"EFIJLOPQZ*efijlopqz";
+        let mut i = 0;
+        while i < protein.len() {
+            table[protein[i] as usize] = PROTEIN;
+            i += 1;
+        }
+        table[b'U' as usize] = U;
+        table[b'u' as usize] = U;
+        table[b'T' as usize] = T;
+        table[b't' as usize] = T;
+        table
     };
-    if bytes.iter().any(protein_only) {
+    let seen = data
+        .as_bytes()
+        .iter()
+        .fold(0u8, |seen, &b| seen | FLAGS[b as usize]);
+    if seen & PROTEIN != 0 {
         Value::Protein(BioSequence { data })
-    } else if bytes.iter().any(|b| b.eq_ignore_ascii_case(&b'U'))
-        && !bytes.iter().any(|b| b.eq_ignore_ascii_case(&b'T'))
-    {
+    } else if seen & U != 0 && seen & T == 0 {
         Value::RNA(BioSequence { data })
     } else {
         Value::DNA(BioSequence { data })
@@ -1935,5 +1951,46 @@ mod layout_tests {
         let keep = shared.clone();
         assert_eq!(shared.into_rows().len(), 1000);
         assert_eq!(keep.rows.len(), 1000);
+    }
+}
+
+#[cfg(test)]
+mod sequence_kind_tests {
+    use super::{sequence_value, Value};
+
+    fn kind(text: &str) -> &'static str {
+        match sequence_value(text.to_string()) {
+            Value::DNA(_) => "dna",
+            Value::RNA(_) => "rna",
+            Value::Protein(_) => "protein",
+            _ => "other",
+        }
+    }
+
+    /// Each letter on its own, then mixed with T or U, keeps the rule: a
+    /// letter only proteins have makes a protein, U without T makes RNA.
+    #[test]
+    fn every_byte_keeps_the_rule() {
+        for b in 0u8..=255 {
+            let text = String::from_utf8_lossy(&[b]).into_owned();
+            let upper = b.to_ascii_uppercase();
+            let protein = matches!(
+                upper,
+                b'E' | b'F' | b'I' | b'J' | b'L' | b'O' | b'P' | b'Q' | b'Z' | b'*'
+            );
+            let expected = if protein {
+                "protein"
+            } else if upper == b'U' {
+                "rna"
+            } else {
+                "dna"
+            };
+            assert_eq!(kind(&text), expected, "byte {b}");
+        }
+        assert_eq!(kind("ACGU"), "rna");
+        assert_eq!(kind("acgu"), "rna");
+        assert_eq!(kind("ACGUT"), "dna");
+        assert_eq!(kind(&"ACGT".repeat(250_000)), "dna");
+        assert_eq!(kind(&("ACGT".repeat(250_000) + "L")), "protein");
     }
 }
