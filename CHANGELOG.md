@@ -187,6 +187,9 @@ them:
   2026 set, which is kept in `benchmarks/results/archive/2026-08/`.
 
 ### Fixed
+- `suffix_array()` builds in linear time (SA-IS) instead of by prefix doubling:
+  200 kb takes 14 ms instead of 51. The arrays are the same; a test checks
+  thousands of strings against the old method.
 - On Windows, `bl` and `bl-lsp` start in about a third of the time: `bl --version`
   went from 92 ms to 34 ms, and `bl run` of an empty script from 153 ms to 88 ms.
   Both executables loaded `opengl32.dll` at start, through the GPU library's
