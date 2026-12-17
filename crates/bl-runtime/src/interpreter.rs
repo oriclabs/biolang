@@ -267,6 +267,9 @@ pub struct Interpreter {
     /// the global scope; skipping that when there is nothing to find takes the
     /// cost out of every assignment in every loop.
     declared_const: bool,
+    /// Steps taken, counted so that the request-to-stop and memory checks
+    /// run every `TICKS` steps rather than on every statement.
+    steps: u32,
     /// Cache of loaded modules: canonical path → exported (name, value) pairs
     loaded_modules: HashMap<PathBuf, RecordMap>,
     /// Source modules supplied by an embedding front end without a filesystem.
@@ -374,6 +377,7 @@ impl Interpreter {
             outer: (usize::MAX, 0),
             env,
             declared_const: false,
+            steps: 0,
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
             fallback_modules: HashMap::new(),
@@ -400,6 +404,7 @@ impl Interpreter {
             outer: (env.scope_count(), env.closures_made()),
             env,
             declared_const: false,
+            steps: 0,
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
             fallback_modules: HashMap::new(),
@@ -801,6 +806,21 @@ impl Interpreter {
         Ok(Value::Nil)
     }
 
+    /// Notices a host's request to stop and memory running out. Called on
+    /// every statement, loop turn and function call; it looks every 32nd
+    /// time, which keeps the reply to a stop well under a millisecond and
+    /// takes the thread-local lookups off the path of each statement.
+    #[inline]
+    fn tick(&mut self) -> Result<()> {
+        const TICKS: u32 = 32;
+        self.steps = self.steps.wrapping_add(1);
+        if self.steps % TICKS == 0 {
+            crate::interrupt::check()
+        } else {
+            Ok(())
+        }
+    }
+
     #[inline(never)]
     pub fn exec_stmt(&mut self, stmt: &Spanned<Stmt>) -> Result<Value> {
         // Lets `print`/`println` report which statement produced a value, so a
@@ -809,7 +829,7 @@ impl Interpreter {
         crate::builtins::set_current_offset(Some(stmt.span.start));
         // Every loop body and function body is made of statements, so this is
         // where a host's request to stop is noticed.
-        crate::interrupt::check()?;
+        self.tick()?;
         match &stmt.node {
             Stmt::Let { name, value, .. } => {
                 let val = self.eval_expr(value)?;
@@ -892,7 +912,7 @@ impl Interpreter {
                 let mut last = Value::Nil;
                 loop {
                     // A body with no statements never reaches exec_stmt's check.
-                    crate::interrupt::check()?;
+                    self.tick()?;
                     let cond = self.eval_expr(condition)?;
                     if !cond.is_truthy() {
                         break;
@@ -3448,7 +3468,7 @@ impl Interpreter {
             let mut did_break = false;
             while let Some(item) = s.next_checked()? {
                 // A body with no statements never reaches exec_stmt's check.
-                crate::interrupt::check()?;
+                self.tick()?;
                 let prev = self.env.push_scope();
                 self.bind_for_pattern(pattern, item);
                 if let Some(guard) = when_guard {
@@ -3507,7 +3527,7 @@ impl Interpreter {
         let mut did_break = false;
         for item in items {
             // A body with no statements never reaches exec_stmt's check.
-            crate::interrupt::check()?;
+            self.tick()?;
             let prev = self.env.push_scope();
             self.bind_for_pattern(pattern, item);
             // Evaluate `when` guard — skip iteration if false
@@ -4245,7 +4265,7 @@ impl Interpreter {
     ) -> Result<Value> {
         // A closure with an expression body runs no statements, so `map` over
         // a large list would otherwise be uninterruptible.
-        crate::interrupt::check()?;
+        self.tick()?;
         if let Value::Function(function) = func {
             if let Some(file) = self.trace_switch(function) {
                 let previous = std::mem::replace(&mut self.trace_file, file);
