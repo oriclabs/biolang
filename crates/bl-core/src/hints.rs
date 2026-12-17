@@ -125,7 +125,14 @@ pub fn suggest(kind: &ErrorKind, message: &str) -> Vec<Hint> {
 
         ErrorKind::ArityError => {
             let mut hints = Vec::new();
-            if let Some(name) = quoted(message).or_else(|| message.split('(').next()) {
+            // "f() is missing an argument for 'x'" is about f, not x.
+            let missing = message
+                .split_once("() is missing an argument")
+                .map(|(name, _)| name);
+            if let Some(name) = missing
+                .or_else(|| quoted(message))
+                .or_else(|| message.split('(').next())
+            {
                 let name = name.trim();
                 if !name.is_empty() {
                     hints.push(Hint::new(

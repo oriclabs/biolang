@@ -709,3 +709,45 @@ fn fmt_refuses_a_file_that_does_not_parse_and_leaves_it_alone() {
     assert!(output.status.success(), "{}", text(&output));
     assert!(String::from_utf8_lossy(&output.stdout).contains("    println(x)"));
 }
+
+#[test]
+fn a_missing_argument_is_shown_where_the_call_is() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(
+        directory.path().join("mylib.bl"),
+        "# A comment the error used to point at.\nfn two(a, b) { a + b }\n\nfn outer() {\n    two(1)\n}\n",
+    )
+    .unwrap();
+    // A call from the script: the script's line, not the module's.
+    fs::write(
+        directory.path().join("main.bl"),
+        "import \"mylib.bl\" as m\n\nlet y = 2\nlet r = m.two(1)\n",
+    )
+    .unwrap();
+    let output = bl(directory.path())
+        .args(["run", "main.bl"])
+        .output()
+        .unwrap();
+    let shown = text(&output);
+    assert!(
+        shown.contains("two() is missing an argument for 'b'"),
+        "{shown}"
+    );
+    assert!(shown.contains("at line 4, column 9\n"), "{shown}");
+    assert!(shown.contains("let r = m.two(1)"), "{shown}");
+    assert!(!shown.contains("of mylib.bl"), "{shown}");
+    assert!(shown.contains("help two"), "{shown}");
+
+    // A call inside the module: the module's line.
+    fs::write(
+        directory.path().join("main.bl"),
+        "import \"mylib.bl\" as m\nm.outer()\n",
+    )
+    .unwrap();
+    let output = bl(directory.path())
+        .args(["run", "main.bl"])
+        .output()
+        .unwrap();
+    let shown = text(&output);
+    assert!(shown.contains("at line 5, column 5 of mylib.bl"), "{shown}");
+}

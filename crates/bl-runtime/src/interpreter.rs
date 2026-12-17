@@ -2732,6 +2732,7 @@ impl Interpreter {
                                 let span = expr.span;
                                 let result = self.within_limit(limit, |me| {
                                     me.call_function(
+                                        None,
                                         &params,
                                         &body,
                                         &closure_env,
@@ -5642,6 +5643,7 @@ impl Interpreter {
                                     let mut interp = Interpreter::with_env(env);
                                     let result = interp.within_limit(limit, |interp| {
                                         interp.call_function(
+                                            None,
                                             &params,
                                             &body,
                                             &closure_env,
@@ -6329,6 +6331,7 @@ impl Interpreter {
             ))));
         }
         if *is_generator {
+            let name = fn_name.clone();
             let params = params.clone();
             let body = body.clone();
             let closure_env = *closure_env;
@@ -6343,7 +6346,15 @@ impl Interpreter {
                 interp.yield_collector = Some(Vec::new());
                 crate::stats::Random::for_other_work().during(|| {
                     interp.within_limit(limit, |interp| {
-                        interp.call_function(&params, &body, &closure_env, args, named, span)
+                        interp.call_function(
+                            name.as_deref(),
+                            &params,
+                            &body,
+                            &closure_env,
+                            args,
+                            named,
+                            span,
+                        )
                     })
                 })?;
                 let values = interp.yield_collector.take().unwrap_or_default();
@@ -6359,7 +6370,15 @@ impl Interpreter {
                 let mut interp = Interpreter::with_env(env_snapshot);
                 interp.yield_sender = Some(tx);
                 if let Err(error) = interp.within_limit(limit, |interp| {
-                    interp.call_function(&params, &body, &closure_env, args, named, span)
+                    interp.call_function(
+                        name.as_deref(),
+                        &params,
+                        &body,
+                        &closure_env,
+                        args,
+                        named,
+                        span,
+                    )
                 }) {
                     worker_failure.report_error(error);
                 }
@@ -6373,7 +6392,15 @@ impl Interpreter {
             )));
         }
         match decorated {
-            None => self.call_function(params, body, closure_env, args, named, span),
+            None => self.call_function(
+                fn_name.as_deref(),
+                params,
+                body,
+                closure_env,
+                args,
+                named,
+                span,
+            ),
             // A function of a package runs within the package's limit; one
             // called from code of the same package already does.
             Some(decorated)
@@ -6479,8 +6506,16 @@ impl Interpreter {
     ) -> Result<Value> {
         let mut call = |args: Vec<Value>, named: Vec<(String, Value)>| {
             let (params, body) = (&function.params, &function.body);
-            self.call_function(params, body, &function.closure_env, args, named, span)
-                .map(|result| with_names(result, &decorated.named_returns))
+            self.call_function(
+                function.name.as_deref(),
+                params,
+                body,
+                &function.closure_env,
+                args,
+                named,
+                span,
+            )
+            .map(|result| with_names(result, &decorated.named_returns))
         };
         if !decorated.vectorize {
             return call(args, named);
@@ -6580,8 +6615,10 @@ impl Interpreter {
         ))))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn call_function(
         &mut self,
+        name: Option<&str>,
         params: &[Param],
         body: &[Spanned<Stmt>],
         closure_env: &Option<ClosureScope>,
@@ -6641,6 +6678,12 @@ impl Interpreter {
             Some(module) => Some(module.path.clone()),
             None => self.current_file.as_ref().map(|p| p.display().to_string()),
         };
+        // `span` is the call, in the caller's file: an error about the call
+        // itself (a missing argument) is placed there, not in the function's.
+        let call_file = match &module {
+            Some(module) => SpanFile::Module(module.clone()),
+            None => SpanFile::Run,
+        };
         self.call_stack.push(StackFrame {
             function_name: func_name_for_stack.clone(),
             span: Some(span),
@@ -6682,11 +6725,16 @@ impl Interpreter {
                 } else {
                     self.env.pop_scope(prev);
                     self.call_stack.pop();
-                    return Err(BioLangError::runtime(
-                        ErrorKind::ArityError,
-                        format!("missing argument '{}'", param.name),
-                        Some(span),
-                    ));
+                    let message = match name {
+                        Some(name) => {
+                            format!("{name}() is missing an argument for '{}'", param.name)
+                        }
+                        None => format!("missing argument '{}'", param.name),
+                    };
+                    let mut error =
+                        BioLangError::runtime(ErrorKind::ArityError, message, Some(span));
+                    error.span_file = call_file;
+                    return Err(error);
                 };
                 self.env.define(param.name.clone(), val);
             }
