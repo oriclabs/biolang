@@ -1,0 +1,8 @@
+# The keys that sign each release's checksums.sha256, one per line:
+#   <key id> <Ed25519 public key, 32 bytes, base64>
+# The key id is the first 16 hex digits of the SHA-256 of the public key.
+# `bl update` installs a release only when its checksums.sha256.sig is a
+# signature by one of these. A new key is added here before a release signs
+# with it, and an old one is removed only after every release that trusted it
+# is out of support. Made by scripts/registry/make-signing-key.mjs --release.
+b08f12151c54dcab kOhS17APAoApHpn7eX0hc+Nhzur5I6kcQ/TLrjmSa5U=

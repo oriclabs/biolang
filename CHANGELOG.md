@@ -9,6 +9,21 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security: signed releases
+
+- Each release's `checksums.sha256` is signed with BioLang's release key,
+  which is kept only in the release workflow, and `bl update` installs a
+  release only when that signature checks out against the key built into
+  `bl`. Until now the archive was checked against a checksum file from the
+  same release, which caught a damaged download but not a release whose
+  files had been replaced. The signature names the release's tag, so an
+  older release cannot be passed off as a newer one.
+- Every archive also has a GitHub build attestation:
+  `gh attestation verify <archive> --repo oriclabs/biolang` shows it was
+  built by the release workflow from the tagged commit.
+- `bl update` from 1.9.x to 1.10 still uses the checksum check only, since
+  1.9.x does not carry the key; from 1.10 on, every update is signed.
+
 ### Changed: the database clients are a package
 
 - The clients for public databases (NCBI, Ensembl, UniProt, GO, KEGG,

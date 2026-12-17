@@ -177,6 +177,72 @@ fn platform_asset_name() -> &'static str {
 /// The file in every release that lists each archive's SHA-256.
 const CHECKSUMS_ASSET: &str = "checksums.sha256";
 
+/// The release key's signature of [`CHECKSUMS_ASSET`]: `{"keyId", "tag",
+/// "ed25519"}` (scripts/release/sign-checksums.mjs). With it, a release whose
+/// archives were replaced together with their checksums is refused, as only
+/// the key in the release workflow's secret can sign. What is signed is
+/// [`signed_message`], which names the tag, so an older release's files and
+/// signature cannot be passed off as a newer release.
+const SIGNATURE_ASSET: &str = "checksums.sha256.sig";
+
+/// The keys built into bl that may sign a release's checksums.
+fn release_keys() -> Vec<bl_runtime::registry_signature::TrustedKey> {
+    bl_runtime::registry_signature::parse_keys(include_str!("release-keys.txt"))
+}
+
+/// A release's [`SIGNATURE_ASSET`].
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReleaseSignature {
+    key_id: String,
+    tag: String,
+    ed25519: String,
+}
+
+/// The bytes the release key signs: `biolang-release <tag>`, a newline, then
+/// checksums.sha256 as published.
+fn signed_message(tag: &str, checksums: &[u8]) -> Vec<u8> {
+    let mut message = format!("biolang-release {tag}\n").into_bytes();
+    message.extend_from_slice(checksums);
+    message
+}
+
+/// Check `checksums` against `signature`, the [`SIGNATURE_ASSET`] of the
+/// release tagged `tag`, before anything in it is trusted.
+fn verify_checksums_signature(
+    checksums: &[u8],
+    signature: &[u8],
+    tag: &str,
+    keys: &[bl_runtime::registry_signature::TrustedKey],
+) -> Result<(), String> {
+    let signature: ReleaseSignature = serde_json::from_slice(signature)
+        .map_err(|_| format!("{SIGNATURE_ASSET} is not a signature this bl can read"))?;
+    if signature.tag != tag {
+        return Err(format!(
+            "{SIGNATURE_ASSET} was made for release {}, not {tag}: these are another \
+             release's files",
+            signature.tag
+        ));
+    }
+    let Some(key) = keys.iter().find(|key| key.id == signature.key_id) else {
+        return Err(format!(
+            "{CHECKSUMS_ASSET} is signed with key {}, which this bl does not know: \
+             either the release was signed with a newer key (install it manually), \
+             or the signature is not BioLang's",
+            signature.key_id
+        ));
+    };
+    let message = signed_message(tag, checksums);
+    if bl_runtime::registry_signature::ed25519_verifies(key, &message, &signature.ed25519) {
+        Ok(())
+    } else {
+        Err(format!(
+            "the signature of {CHECKSUMS_ASSET} does not match it: the file was changed \
+             after the release was signed"
+        ))
+    }
+}
+
 /// The digest `checksums` records for `asset`, in lower case.
 ///
 /// The file is `sha256sum` output: a digest, whitespace, then the file name,
@@ -199,11 +265,8 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// Check a downloaded archive against the release's checksum file.
-///
-/// The checksum file comes from the same release as the archive, so this
-/// catches a truncated or altered download; it is not proof against a release
-/// that was itself replaced.
+/// Check a downloaded archive against the release's checksum file, whose
+/// signature [`verify_checksums_signature`] has checked first.
 fn verify_download(body: &[u8], checksums: &str, asset: &str) -> Result<(), String> {
     let expected = recorded_checksum(checksums, asset)
         .ok_or_else(|| format!("{CHECKSUMS_ASSET} has no entry for '{asset}'"))?;
@@ -571,25 +634,46 @@ pub fn cmd_upgrade() {
     };
 
     eprintln!("v{latest} found.");
-    eprintln!("Downloading {}...", asset.name);
 
-    let body = download(&asset.browser_download_url).unwrap_or_else(|error| {
-        eprintln!("Error: {error}");
-        std::process::exit(1);
-    });
-
-    // Nothing is unpacked, let alone installed, until the archive matches the
-    // digest the release published for it.
+    // The signed list of digests is fetched and checked first, so a release
+    // that is unsigned or tampered with fails before the archive is
+    // downloaded. Nothing is unpacked, let alone installed, until the archive
+    // matches the digest that list gives it.
     let Some(checksums_asset) = release.assets.iter().find(|a| a.name == CHECKSUMS_ASSET) else {
         eprintln!("Error: release v{latest} has no {CHECKSUMS_ASSET}, so the download cannot be verified.");
         eprintln!("Install manually from: {}", release.html_url);
         std::process::exit(1);
     };
-    eprintln!("Verifying checksum...");
-    let verified = download(&checksums_asset.browser_download_url).and_then(|checksums| {
-        verify_download(&body, &String::from_utf8_lossy(&checksums), &asset.name)
+    let Some(signature_asset) = release.assets.iter().find(|a| a.name == SIGNATURE_ASSET) else {
+        eprintln!("Error: release v{latest} has no {SIGNATURE_ASSET}, so its checksums cannot be trusted.");
+        eprintln!(
+            "Nothing was installed. Install manually from: {}",
+            release.html_url
+        );
+        std::process::exit(1);
+    };
+    eprintln!("Verifying the release's signature...");
+    let checksums = download(&checksums_asset.browser_download_url).and_then(|checksums| {
+        let signature = download(&signature_asset.browser_download_url)?;
+        verify_checksums_signature(&checksums, &signature, &release.tag_name, &release_keys())?;
+        Ok(checksums)
     });
-    if let Err(error) = verified {
+    let checksums = checksums.unwrap_or_else(|error| {
+        eprintln!("Error: {error}");
+        eprintln!(
+            "Nothing was installed. Install manually from: {}",
+            release.html_url
+        );
+        std::process::exit(1);
+    });
+
+    eprintln!("Downloading {}...", asset.name);
+    let body = download(&asset.browser_download_url).unwrap_or_else(|error| {
+        eprintln!("Error: {error}");
+        std::process::exit(1);
+    });
+    eprintln!("Verifying the checksum...");
+    if let Err(error) = verify_download(&body, &String::from_utf8_lossy(&checksums), &asset.name) {
         eprintln!("Error: {error}");
         eprintln!(
             "Nothing was installed. Install manually from: {}",
@@ -808,6 +892,90 @@ pub fn cmd_upgrade() {
 #[cfg(test)]
 mod verification_tests {
     use super::*;
+
+    fn signed(
+        tag: &str,
+        checksums: &[u8],
+    ) -> (Vec<u8>, bl_runtime::registry_signature::TrustedKey) {
+        use base64::Engine;
+        use ring::signature::KeyPair;
+        let rng = ring::rand::SystemRandom::new();
+        let document = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+        let pair = ring::signature::Ed25519KeyPair::from_pkcs8(document.as_ref()).unwrap();
+        let public = pair.public_key().as_ref().to_vec();
+        let key = bl_runtime::registry_signature::TrustedKey {
+            id: bl_runtime::registry_signature::key_id(&public),
+            public,
+        };
+        let signature = serde_json::json!({
+            "keyId": key.id,
+            "tag": tag,
+            "ed25519": base64::engine::general_purpose::STANDARD
+                .encode(pair.sign(&signed_message(tag, checksums)).as_ref()),
+        });
+        (serde_json::to_vec(&signature).unwrap(), key)
+    }
+
+    #[test]
+    fn a_release_is_trusted_only_with_its_checksums_signed_by_a_known_key() {
+        let checksums = b"abc  biolang-linux-x86_64.tar.gz\n";
+        let (signature, key) = signed("v1.10.0", checksums);
+        let keys = [key];
+        assert!(verify_checksums_signature(checksums, &signature, "v1.10.0", &keys).is_ok());
+
+        // Checksums replaced after signing: refused.
+        let changed = b"abd  biolang-linux-x86_64.tar.gz\n";
+        let error = verify_checksums_signature(changed, &signature, "v1.10.0", &keys).unwrap_err();
+        assert!(error.contains("does not match"), "{error}");
+
+        // An older release's files and signature, served as a newer release.
+        let error =
+            verify_checksums_signature(checksums, &signature, "v1.11.0", &keys).unwrap_err();
+        assert!(error.contains("made for release v1.10.0"), "{error}");
+
+        // The tag in the file changed to match: the signature no longer does.
+        let relabelled = String::from_utf8(signature.clone())
+            .unwrap()
+            .replace("v1.10.0", "v1.11.0");
+        let error = verify_checksums_signature(checksums, relabelled.as_bytes(), "v1.11.0", &keys)
+            .unwrap_err();
+        assert!(error.contains("does not match"), "{error}");
+
+        // Signed by a key bl does not carry: refused.
+        let (other_signature, _) = signed("v1.10.0", checksums);
+        let error =
+            verify_checksums_signature(checksums, &other_signature, "v1.10.0", &keys).unwrap_err();
+        assert!(error.contains("does not know"), "{error}");
+
+        let error =
+            verify_checksums_signature(checksums, b"not json", "v1.10.0", &keys).unwrap_err();
+        assert!(error.contains("not a signature"), "{error}");
+    }
+
+    /// A signature made by scripts/release/sign-checksums.mjs, with a key made
+    /// for this test only: the script and bl agree on what is signed.
+    #[test]
+    fn a_signature_from_the_release_script_verifies() {
+        let keys = bl_runtime::registry_signature::parse_keys(
+            "29684908369a7d4c pYEreARA+iZR9o0KzlBniUvVENX6Zp3DZTASviSr8Ag=",
+        );
+        let signature = r#"{"keyId":"29684908369a7d4c","tag":"v9.9.9","ed25519":"Mrc1XG9dm4OOSRXO3xsRaK/rsnBPsIj2bOKrhXDGKqO0vOx26Ln9AgreqQlikVhgUUrd1i2JRjd2b5ZA4ru0AQ=="}"#;
+        let checksums = b"abc  biolang-linux-x86_64.tar.gz\n";
+        verify_checksums_signature(checksums, signature.as_bytes(), "v9.9.9", &keys).unwrap();
+    }
+
+    #[test]
+    fn bl_carries_the_release_key() {
+        let keys = release_keys();
+        assert!(
+            keys.iter().any(|key| key.id == "b08f12151c54dcab"),
+            "{:?}",
+            keys.iter().map(|k| &k.id).collect::<Vec<_>>()
+        );
+        for key in &keys {
+            assert_eq!(key.id, bl_runtime::registry_signature::key_id(&key.public));
+        }
+    }
 
     #[test]
     fn flags_are_on_for_any_value_that_means_yes() {
