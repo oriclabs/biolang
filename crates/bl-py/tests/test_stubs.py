@@ -15,7 +15,8 @@ class StubsMatchTheModule(unittest.TestCase):
         self.assertTrue(stub.is_file(), f"no stubs beside the module: {stub}")
         tree = ast.parse(stub.read_text(encoding="utf-8"))
         self.listed = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
-        self.own = {"session", "eval", "call", "__getattr__", "_package_call", "use", "register_package"}
+        self.own = {"session", "eval", "call", "__getattr__", "_package_admin", "_package_call",
+                    "use", "register_package"}
 
     def test_every_listed_builtin_exists(self):
         missing = sorted(self.listed - self.own - biolang._BUILTINS)
