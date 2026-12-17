@@ -1,0 +1,7 @@
+bl 1.9.1
+Python 3.12.16 Biopython 1.88 NumPy 2.2.6
+R 4.6.2 Bioconductor 3.24 Biostrings 2.82.0 
+runner: GitHub Actions ubuntu-24.04 (image ubuntu24 20261129.29.1)
+cpu: Intel(R) Xeon(R) 6973P-C, 4 vCPU
+base image: bioconductor/bioconductor_docker:RELEASE_3_24-R-4.6.2
+Digest:    sha256:22076fdac859b17adf581509d2995dc81740f65b8d24225500da772b1c185ebe

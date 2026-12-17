@@ -177,6 +177,11 @@ them:
   an exponent: `1e-200`, and not two hundred zeros.
 - A decorator that does not exist, such as `@paralel`, is named in a warning. It
   was ignored without a word.
+- The published benchmarks are BioLang 1.9.1 on GitHub-hosted runners
+  (ubuntu-24.04 and windows-2025, AMD EPYC 7763, 4 vCPU), run by
+  `.github/workflows/benchmarks.yml`. BioLang is faster than Python on 27 of 32
+  tasks on Linux and 19 of 32 on Windows, with smaller margins than the August
+  2026 set, which is kept in `benchmarks/results/archive/2026-08/`.
 
 ### Fixed
 - The shrunken changes of `nb_shrink` no longer depend on the last bit of the arithmetic: near the peak the search went on or stopped as rounding fell, so the packages for other languages could differ from BioLang in the seventh digit. It now goes on to where the slope is zero.

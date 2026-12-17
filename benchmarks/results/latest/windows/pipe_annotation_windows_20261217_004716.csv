@@ -1,0 +1,5 @@
+﻿task,language,time_sec,loc
+annotation,biolang,0.164,12
+annotation,python,0.113,29
+annotation_real,biolang,0.158,12
+annotation_real,python,0.09,31

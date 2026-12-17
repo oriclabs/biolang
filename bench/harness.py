@@ -18,8 +18,12 @@ Method
     scheduling on a shared machine produces occasional long runs that a mean
     would chase.
   * BioLang is timed by its own interpreter clock, which excludes process
-    startup, so Python is timed in-process for the same reason. Startup is
-    reported separately rather than smuggled into a workload.
+    startup, so Python is timed in-process for the same reason. That clock
+    still includes the runtime's own setup, which Python's timer never sees:
+    an empty BioLang script reports tens of milliseconds on some machines. So
+    an empty script (BASELINE_SCRIPT) is timed the same way first, and each
+    BioLang median is reported with the baseline median subtracted (never
+    below zero). The raw median and the baseline stay in the JSON.
 
 Usage
     python bench/harness.py                 # everything
@@ -98,14 +102,21 @@ class Result:
     implementation: str
     answer: str
     samples: list[float] = field(default_factory=list)
+    # Subtracted from the median: the empty-script baseline for BioLang, 0 else.
+    baseline: float = 0.0
 
     @property
-    def median(self) -> float:
+    def raw_median(self) -> float:
         return statistics.median(self.samples)
 
     @property
+    def median(self) -> float:
+        return max(0.0, self.raw_median - self.baseline)
+
+    @property
     def mad(self) -> float:
-        med = self.median
+        # Of the raw samples: subtracting a constant does not change the spread.
+        med = self.raw_median
         return statistics.median([abs(s - med) for s in self.samples]) if self.samples else 0.0
 
 
@@ -156,7 +167,14 @@ def time_r(script: str, repeats: int) -> tuple[list[float], str]:
     return samples, answer
 
 
-DONE_IN = re.compile(r"done in ([0-9.]+)(ms|s)")
+# Under a millisecond bl prints microseconds ("done in 896.07µs"), and
+# could print nanoseconds. The empty-script baseline takes under 1 ms on Linux.
+DONE_IN = re.compile(r"done in ([0-9.]+)(ns|\u00b5s|\u03bcs|us|ms|s)\b")
+_UNIT_MS = {"ns": 1e-6, "\u00b5s": 1e-3, "\u03bcs": 1e-3, "us": 1e-3, "ms": 1.0, "s": 1000.0}
+
+# What BioLang's clock reports for doing nothing: runtime setup that the
+# Python comparators, timed in-process around their work, are never charged.
+BASELINE_SCRIPT = "let x = 1\n"
 
 
 def time_biolang(script: str, repeats: int) -> tuple[list[float], str]:
@@ -172,7 +190,7 @@ def time_biolang(script: str, repeats: int) -> tuple[list[float], str]:
         match = DONE_IN.search(out)
         if not match:
             raise RuntimeError(f"no timing in BioLang output:\n{out[:400]}")
-        ms = float(match.group(1)) * (1000.0 if match.group(2) == "s" else 1.0)
+        ms = float(match.group(1)) * _UNIT_MS[match.group(2)]
         # The answer is what the script prints; `bl` itself writes to stderr.
         lines = [l.strip() for l in proc.stdout.splitlines() if l.strip()]
         answer = lines[-1] if lines else ""
@@ -247,7 +265,7 @@ def viterbi_hmmlearn() -> str:
 
 def suffix_array_python() -> str:
     """Prefix doubling, the same algorithm BioLang's builtin uses."""
-    text = _bench_genome[:200_000]
+    text = load_genome(_bench_genome_path)[:200_000]
     n = len(text)
     sa = list(range(n))
     rank = [ord(c) for c in text]
@@ -269,7 +287,7 @@ def suffix_array_c() -> str:
     """pydivsufsort: SA-IS in C, which is the right comparator."""
     from pydivsufsort import divsufsort
 
-    sa = divsufsort(_bench_genome[:200_000].encode())
+    sa = divsufsort(load_genome(_bench_genome_path)[:200_000].encode())
     return ",".join(str(int(v)) for v in sa[:4])
 
 
@@ -534,8 +552,9 @@ def workloads(paths: dict[str, Path], genome: str) -> list[tuple[str, dict]]:
                 "Biopython": (lambda: f"{round(gc_fraction(load()), 6)}", "py"),
                 "R Biostrings": (
                     'suppressPackageStartupMessages(library(Biostrings))\n'
-                    f's <- readDNAStringSet("{genome_file}")[[1]]\n'
+                    # Read inside the timed region, as BioLang and Biopython do.
                     't0 <- Sys.time()\n'
+                    f's <- readDNAStringSet("{genome_file}")[[1]]\n'
                     'f <- letterFrequency(s, c("G","C"), as.prob=TRUE)\n'
                     'ans <- format(round(sum(f), 6), nsmall=6)\n'
                     't1 <- Sys.time()\n'
@@ -556,8 +575,9 @@ def workloads(paths: dict[str, Path], genome: str) -> list[tuple[str, dict]]:
                 "Biopython": (lambda: str(Seq(load()).reverse_complement())[:12], "py"),
                 "R Biostrings": (
                     'suppressPackageStartupMessages(library(Biostrings))\n'
-                    f's <- readDNAStringSet("{genome_file}")[[1]]\n'
+                    # Read inside the timed region, as BioLang and Biopython do.
                     't0 <- Sys.time()\n'
+                    f's <- readDNAStringSet("{genome_file}")[[1]]\n'
                     'ans <- substr(as.character(reverseComplement(s)), 1, 12)\n'
                     't1 <- Sys.time()\n'
                     'cat(as.numeric(difftime(t1, t0, units="secs")) * 1000, "\\n")\n'
@@ -583,7 +603,10 @@ def main() -> int:
 
     paths = ensure_data()
     genome = load_genome(paths["genome"])
-    globals()["_bench_genome"] = genome
+    # The suffix-array comparators read the genome from this file inside the
+    # timed region, as the BioLang script does; they used the string loaded
+    # here, which charged BioLang alone for reading and parsing a megabase.
+    globals()["_bench_genome_path"] = paths["genome"]
 
     version = subprocess.run(
         [str(BL), "--version"], capture_output=True, text=True
@@ -605,6 +628,18 @@ def main() -> int:
         print(f"{key:>12}: {value}")
     print()
 
+    baseline_samples, _ = time_biolang(BASELINE_SCRIPT, args.repeats)
+    baseline = Result("empty script (baseline)", "BioLang", "", baseline_samples)
+    environment["biolang_baseline_script"] = BASELINE_SCRIPT.strip()
+    environment["biolang_baseline_ms"] = baseline.raw_median
+    environment["biolang_baseline_mad_ms"] = baseline.mad
+    environment["biolang_timing"] = (
+        "BioLang median_ms is the raw median of the interpreter's own clock minus "
+        "biolang_baseline_ms (never below 0); raw_median_ms and samples_ms are unadjusted"
+    )
+    print(f"BioLang baseline ({BASELINE_SCRIPT.strip()!r}): {baseline.raw_median:.2f} ms ± {baseline.mad:.2f}, subtracted from BioLang medians")
+    print()
+
     results: list[Result] = []
     mismatches: list[str] = []
 
@@ -621,7 +656,7 @@ def main() -> int:
             else:
                 samples, answer = time_python(target, args.repeats)
             answers[label] = answer
-            row.append(Result(name, label, answer, samples))
+            row.append(Result(name, label, answer, samples, baseline.raw_median if kind == "bl" else 0.0))
 
         # Agreement is checked before any timing is believed. Implementations
         # that compute different things cannot be compared on speed.
@@ -630,10 +665,10 @@ def main() -> int:
             mismatches.append(f"{name}: " + "; ".join(f"{k}={v!r}" for k, v in answers.items()))
 
         results.extend(row)
-        baseline = min(r.median for r in row)
+        fastest = min(r.median for r in row)
         print(f"{name}")
         for result in sorted(row, key=lambda r: r.median):
-            ratio = result.median / baseline
+            ratio = result.median / fastest if fastest > 0 else float("inf") if result.median > 0 else 1.0
             marker = " (fastest)" if ratio == 1.0 else f" {ratio:>6.1f}x"
             print(
                 f"    {result.implementation:<16}{result.median:>9.2f} ms"
@@ -660,6 +695,11 @@ def main() -> int:
                             "median_ms": r.median,
                             "mad_ms": r.mad,
                             "samples_ms": r.samples,
+                            **(
+                                {"raw_median_ms": r.raw_median, "baseline_ms": r.baseline}
+                                if r.implementation == "BioLang"
+                                else {}
+                            ),
                         }
                         for r in results
                     ],
