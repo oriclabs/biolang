@@ -46,6 +46,14 @@ function request(text) {
 
 const NO_NETWORK = "ERROR:network access is disabled (pass { network: true })";
 
+// write_csv(), save_svg() and the other writers ask for a file to write to. A
+// page has no disk, so say what to do instead of failing on a missing hook.
+const NO_DISK = "ERROR:a browser has no disk to write files to. Keep the result as "
+  + "text instead: plot() and the other charts return SVG, json_stringify() gives "
+  + "JSON, to_markdown() and to_html() a table, to_newick() a tree; hand it to the "
+  + "page (as a download, say), or write files from Node with "
+  + "BioLang.create({ write: true })";
+
 function createBridge(options) {
   const allowNetwork = options.network !== false;
   const custom = options.fetchSync;
@@ -68,6 +76,7 @@ function createBridge(options) {
     ...(custom || typeof XMLHttpRequest === "undefined" ? {}
       : { request: allowNetwork ? request : () => NO_NETWORK }),
     wait,
+    createFile: () => NO_DISK,
     sync(url) {
       const text = held(files.text, url);
       if (text !== undefined) return text;

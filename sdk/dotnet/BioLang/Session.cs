@@ -190,7 +190,10 @@ public sealed partial class Session : IDisposable
         return this;
     }
 
-    private static string Alias(string package) => "__bl_" + package.Replace('-', '_');
+    /// <summary>The private name a package is imported under: <c>_</c> doubled and
+    /// <c>-</c> written <c>_h</c>, so no two package names share one (<c>a-b</c> and
+    /// <c>a_b</c> did).</summary>
+    internal static string Alias(string package) => "__bl_" + package.Replace("_", "__").Replace("-", "_h");
 
     internal JsonNode? CallPackage(string package, string function, JsonNode?[] arguments) =>
         Returned(Imported(package).Call($"{Alias(package)}.{function}", arguments));

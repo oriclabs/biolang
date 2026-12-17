@@ -68,10 +68,15 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `bl.apis.update()` in Python, `session.Apis.Update()` in .NET and
   `bl$apis$update()` in R; the next session uses the new copy. Given a
   version (`bl.apis.update("1.10.1")`) it installs that release, an older one
-  too, which is how an update with a fault is rolled back; a release older
-  than the one built in is still passed over.
-  `package_version("apis")` (`bl.apis.version()`) gives the version
-  installed, the one built in, and the one an import uses.
+  too, which is how an update with a fault is rolled back. A release older
+  than the one built in is refused with an error, since imports would never
+  use it. `package_version("apis")` (`bl.apis.version()`) gives the version
+  installed, the one built in, and the one an import uses. Both take only a
+  package name (`apis` or `oriclabs/apis`), and `package_update` keeps to the
+  host's policy: its allowed hosts and the folder files may be written in.
+- The private name each SDK imports a package under no longer merges names:
+  `a-b` and `a_b` used to share one. The rule is the same in every SDK and is
+  checked by a shared case.
 - New builtins for writing clients, with the pacing, retries, disk cache
   and cached-answer fallback the clients always had: `api_get`, `api_post`,
   `api_url`, `api_key` and `api_check`, and `url_encode` and
@@ -279,9 +284,19 @@ them:
   an exponent: `1e-200`, and not two hundred zeros.
 - A decorator that does not exist, such as `@paralel`, is named in a warning. It
   was ignored without a word.
+- The published benchmarks are BioLang 1.9.1 on GitHub-hosted runners
+  (ubuntu-24.04 and windows-2025, AMD EPYC 7763, 4 vCPU), run by
+  `.github/workflows/benchmarks.yml`. BioLang is faster than Python on 27 of 32
+  tasks on Linux and 19 of 32 on Windows, with smaller margins than the August
+  2026 set, which is kept in `benchmarks/results/archive/2026-08/`.
 
 ### Fixed
-
+- On Windows, `bl` and `bl-lsp` start in about a third of the time: `bl --version`
+  went from 92 ms to 34 ms, and `bl run` of an empty script from 153 ms to 88 ms.
+  Both executables loaded `opengl32.dll` at start, through the GPU library's
+  OpenGL backend, and a process that has loaded it takes about 60 ms longer to
+  exit. The DLL is now delay-loaded and the GPU code uses DirectX 12 or Vulkan on
+  Windows; `WGPU_BACKEND=gl` still selects OpenGL.
 - `xs = xs + [item]` in a loop copied the whole list each time: 20,000 items
   took 3.5 s, now as fast as `push`. A copy taken earlier is unaffected.
 - The shrunken changes of `nb_shrink` no longer depend on the last bit of the arithmetic: near the peak the search went on or stopped as rounding fell, so the packages for other languages could differ from BioLang in the seventh digit. It now goes on to where the slope is zero.

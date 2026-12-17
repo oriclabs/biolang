@@ -48,6 +48,36 @@ func (t Table) Column(name string) ([]any, bool) {
 	return nil, false
 }
 
+// TableFromRecords makes a Table of records with the columns in the order
+// given. A Go map has no order, so a []map[string]any passed to a builtin
+// (ToTable, Table) arrives with its columns sorted by name; build the Table
+// here, or as Table{Columns, Rows}, to keep the order you want. A record
+// without one of the columns has nil there; a key not among the columns is
+// an error, so a misspelt column name is not dropped without a word.
+func TableFromRecords(columns []string, records []map[string]any) (Table, error) {
+	known := make(map[string]bool, len(columns))
+	for _, c := range columns {
+		if known[c] {
+			return Table{}, argumentError("the column %q is named twice", c)
+		}
+		known[c] = true
+	}
+	rows := make([][]any, len(records))
+	for i, record := range records {
+		for key := range record {
+			if !known[key] {
+				return Table{}, argumentError("record %d has %q, which is not one of the columns %q", i, key, columns)
+			}
+		}
+		row := make([]any, len(columns))
+		for j, c := range columns {
+			row[j] = record[c]
+		}
+		rows[i] = row
+	}
+	return Table{Columns: append([]string(nil), columns...), Rows: rows}, nil
+}
+
 // Records returns the rows as maps.
 func (t Table) Records() []map[string]any {
 	records := make([]map[string]any, len(t.Rows))

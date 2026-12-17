@@ -26,6 +26,16 @@ fn search(query, max = 10) {
     {count: count_of(result), ids: ids}
 }
 
+# efetch answers an ID PubMed does not have with the bare entry number
+# ("1. "), not an error.
+fn found_abstract(text, pmid) {
+    if type(text) != "Str" || regex_match(trim(text), "^([0-9]+\\.)?$") {
+        error(f"pubmed_abstract(): PubMed has no article with PMID '{pmid}'")
+    }
+    text
+}
+
 fn abstract_text(pmid) {
-    ncbi.efetch("pubmed", c.text(pmid, "pubmed_abstract"), "abstract")
+    let pmid = c.text(pmid, "pubmed_abstract")
+    found_abstract(ncbi.efetch("pubmed", pmid, "abstract"), pmid)
 }

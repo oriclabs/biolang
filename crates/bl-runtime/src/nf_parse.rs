@@ -30,11 +30,27 @@ pub fn call_nf_parse_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             parse_nextflow(path)
         }
         "nf_to_bl" => {
-            let rec = require_record(&args[0], "nf_to_bl")?;
+            // A path is parsed first, as nf_parse would.
+            let parsed;
+            let rec = match &args[0] {
+                Value::Str(path) => {
+                    parsed = parse_nextflow(path)?;
+                    require_record(&parsed, "nf_to_bl")?
+                }
+                other => require_record(other, "nf_to_bl")?,
+            };
             Ok(Value::Str(generate_bl_from_nf(rec)?))
         }
         "galaxy_to_bl" => {
-            let rec = require_record(&args[0], "galaxy_to_bl")?;
+            // A path names a Galaxy .ga file (JSON).
+            let loaded;
+            let rec = match &args[0] {
+                Value::Str(path) => {
+                    loaded = read_galaxy_file(path)?;
+                    require_record(&loaded, "galaxy_to_bl")?
+                }
+                other => require_record(other, "galaxy_to_bl")?,
+            };
             Ok(Value::Str(generate_bl_from_galaxy(rec)?))
         }
         _ => Err(BioLangError::runtime(
@@ -61,11 +77,48 @@ fn require_str<'a>(val: &'a Value, func: &str) -> Result<&'a str> {
 
 fn require_record<'a>(val: &'a Value, func: &str) -> Result<&'a RecordMap> {
     match val {
-        Value::Record(r) => Ok(r),
+        Value::Record(r) | Value::Map(r) => Ok(r),
         other => Err(BioLangError::type_error(
-            format!("{func}() requires Record, got {}", other.type_of()),
+            format!(
+                "{func}() requires a Record or a path (Str), got {}",
+                other.type_of()
+            ),
             None,
         )),
+    }
+}
+
+/// A Galaxy workflow file (.ga, JSON) as a Record.
+fn read_galaxy_file(path: &str) -> Result<Value> {
+    let text = std::fs::read_to_string(path).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("galaxy_to_bl: cannot read '{path}': {e}"),
+            None,
+        )
+    })?;
+    let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| {
+        BioLangError::runtime(
+            ErrorKind::IOError,
+            format!("galaxy_to_bl: '{path}' is not a Galaxy workflow (JSON): {e}"),
+            None,
+        )
+    })?;
+    Ok(crate::json::json_to_value(json))
+}
+
+/// The record inside a Record or Map value.
+fn as_record(val: &Value) -> Option<&RecordMap> {
+    match val {
+        Value::Record(r) | Value::Map(r) => Some(r),
+        _ => None,
+    }
+}
+
+fn get_str<'a>(rec: &'a RecordMap, key: &str) -> Option<&'a str> {
+    match rec.get(key) {
+        Some(Value::Str(s)) if !s.trim().is_empty() => Some(s.as_str()),
+        _ => None,
     }
 }
 
@@ -118,10 +171,41 @@ pub fn parse_nextflow(path: &str) -> Result<Value> {
     })?;
 
     let params = extract_params(&content);
-    let processes = extract_processes(&content);
-    let includes = extract_includes(&content);
+    let mut processes = extract_processes(&content, &display_path(std::path::Path::new(path)));
+    let mut includes = extract_includes(&content);
     let workflow = extract_workflow(&content);
     let dsl = detect_dsl(&content);
+
+    // Follow `include { X } from './modules/x'`: the processes of included
+    // files are listed too, each with the file it came from.
+    let mut visited = std::collections::HashSet::new();
+    visited.insert(file_key(std::path::Path::new(path)));
+    let base = std::path::Path::new(path)
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_default();
+    for include in includes.iter_mut() {
+        let Value::Record(rec) = include else {
+            continue;
+        };
+        let from = match rec.get("from") {
+            Some(Value::Str(s)) => s.clone(),
+            _ => continue,
+        };
+        let file = resolve_module(&base, &from);
+        let mut with_file = RecordMap::clone(rec);
+        with_file.insert(
+            "file".to_string(),
+            match &file {
+                Some(f) => Value::Str(display_path(f)),
+                None => Value::Nil,
+            },
+        );
+        *include = Value::Record(with_file.into());
+        if let Some(file) = file {
+            collect_module_processes(&file, &mut visited, &mut processes);
+        }
+    }
 
     let mut record = RecordMap::new();
     record.insert("params".to_string(), params);
@@ -130,6 +214,75 @@ pub fn parse_nextflow(path: &str) -> Result<Value> {
     record.insert("workflow".to_string(), Value::List((workflow).into()));
     record.insert("dsl".to_string(), Value::Str(dsl));
     Ok(Value::Record((record).into()))
+}
+
+/// A path as shown in records and generated comments: `./` steps dropped,
+/// forward slashes.
+fn display_path(path: &std::path::Path) -> String {
+    let mut clean = std::path::PathBuf::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir
+                if matches!(
+                    clean.components().next_back(),
+                    Some(std::path::Component::Normal(_))
+                ) =>
+            {
+                clean.pop();
+            }
+            other => clean.push(other.as_os_str()),
+        }
+    }
+    clean.to_string_lossy().replace('\\', "/")
+}
+
+/// The key a file is remembered by, so an include cycle stops.
+fn file_key(path: &std::path::Path) -> String {
+    std::fs::canonicalize(path)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| display_path(path))
+}
+
+/// The file an include's `from` names, relative to the including file's
+/// folder: `x`, `x.nf` or `x/main.nf`, the first that exists. Only relative
+/// paths (`./`, `../`) are followed; plugin and absolute sources are not.
+fn resolve_module(base: &std::path::Path, from: &str) -> Option<std::path::PathBuf> {
+    if !(from.starts_with("./") || from.starts_with("../")) {
+        return None;
+    }
+    let target = base.join(from);
+    let candidates = [
+        target.clone(),
+        target.with_extension("nf"),
+        target.join("main.nf"),
+    ];
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// The processes of an included file and of the files it includes in turn.
+fn collect_module_processes(
+    file: &std::path::Path,
+    visited: &mut std::collections::HashSet<String>,
+    processes: &mut Vec<Value>,
+) {
+    if !visited.insert(file_key(file)) {
+        return;
+    }
+    let Ok(content) = std::fs::read_to_string(file) else {
+        return;
+    };
+    processes.extend(extract_processes(&content, &display_path(file)));
+    let base = file.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    for include in extract_includes(&content) {
+        if let Value::Record(rec) = include {
+            if let Some(Value::Str(from)) = rec.get("from") {
+                if let Some(next) = resolve_module(&base, from) {
+                    collect_module_processes(&next, visited, processes);
+                }
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -166,7 +319,7 @@ fn extract_params(content: &str) -> Value {
 // Process extraction
 // ---------------------------------------------------------------------------
 
-fn extract_processes(content: &str) -> Vec<Value> {
+fn extract_processes(content: &str, file: &str) -> Vec<Value> {
     let mut processes = Vec::new();
 
     // Find each "process NAME {" and extract its body via brace matching.
@@ -178,7 +331,8 @@ fn extract_processes(content: &str) -> Vec<Value> {
             let inputs = extract_directive_block(&body, "input");
             let outputs = extract_directive_block(&body, "output");
             let script = extract_script_block(&body);
-            let container = extract_simple_directive(&body, "container");
+            let container = extract_container(&body);
+            let conda = extract_simple_directive(&body, "conda");
             let cpus = extract_simple_directive(&body, "cpus");
             let memory = extract_simple_directive(&body, "memory");
             let time = extract_simple_directive(&body, "time");
@@ -213,6 +367,8 @@ fn extract_processes(content: &str) -> Vec<Value> {
                 },
             );
             proc.insert("container".to_string(), opt_to_value(container));
+            proc.insert("conda".to_string(), opt_to_value(conda));
+            proc.insert("file".to_string(), Value::Str(file.to_string()));
             proc.insert("cpus".to_string(), opt_to_value(cpus));
             proc.insert("memory".to_string(), opt_to_value(memory));
             proc.insert("time".to_string(), opt_to_value(time));
@@ -341,6 +497,32 @@ fn extract_simple_directive(body: &str, directive: &str) -> Option<String> {
     re.captures(body).map(|cap| strip_quotes(cap[1].trim()))
 }
 
+/// The `container` directive. nf-core modules write it as a Groovy choice
+/// between a Singularity URL and a Docker image, over several lines:
+///
+/// ```text
+/// container "${ workflow.containerEngine == 'singularity' && ... ?
+///     'https://depot.galaxyproject.org/singularity/fastqc:0.12.1--hdfd78af_0' :
+///     'biocontainers/fastqc:0.12.1--hdfd78af_0' }"
+/// ```
+///
+/// Of that, the Docker image (the last quoted name) is kept.
+fn extract_container(body: &str) -> Option<String> {
+    let re = regex::Regex::new(r#"(?m)^\s*container\s+"\$\{"#).unwrap();
+    if let Some(m) = re.find(body) {
+        let rest = &body[m.end()..];
+        let end = rest.find("}\"").unwrap_or(rest.len());
+        let quoted = regex::Regex::new(r"'([^']+)'").unwrap();
+        let images: Vec<&str> = quoted
+            .captures_iter(&rest[..end])
+            .map(|c| c.get(1).unwrap().as_str())
+            .filter(|s| !s.starts_with("http") && s.contains(':'))
+            .collect();
+        return images.last().map(|s| s.to_string());
+    }
+    extract_simple_directive(body, "container")
+}
+
 fn opt_to_value(opt: Option<String>) -> Value {
     match opt {
         Some(s) => Value::Str(s),
@@ -432,21 +614,36 @@ fn detect_dsl(content: &str) -> String {
 // ---------------------------------------------------------------------------
 
 /// Generate BioLang pipeline code from a parsed Nextflow Record (output of nf_parse).
+///
+/// Each process becomes a stage whose value is a record of the process's
+/// directives, inputs, outputs and script, with `run`: a function that would
+/// run the script, in the process's container (container_run), in the
+/// BioContainers image of its conda package (tool), or else on the host
+/// (shell). The script still names Nextflow's variables (`${reads}`), so a
+/// TODO comment says to fill them in from `inputs`; running the generated
+/// file builds the records and runs no command.
 fn generate_bl_from_nf(rec: &RecordMap) -> Result<String> {
     let mut out = String::new();
 
     // Header comment
-    out.push_str("# Generated from Nextflow pipeline\n\n");
+    out.push_str("# Generated from Nextflow pipeline\n");
+    out.push_str(
+        "# Each stage's `run` is a starting point: fill in the inputs before calling it.\n\n",
+    );
 
     // Extract params as variables
-    if let Some(Value::Record(params)) = rec.get("params") {
+    if let Some(params) = rec.get("params").and_then(as_record) {
         if !params.is_empty() {
             out.push_str("# Parameters\n");
             let mut keys: Vec<&String> = params.keys().collect();
             keys.sort();
             for key in keys {
                 let val = &params[key];
-                out.push_str(&format!("let {} = {}\n", key, value_to_bl_literal(val)));
+                out.push_str(&format!(
+                    "let {} = {}\n",
+                    bl_ident(key),
+                    value_to_bl_literal(val)
+                ));
             }
             out.push('\n');
         }
@@ -466,83 +663,90 @@ fn generate_bl_from_nf(rec: &RecordMap) -> Result<String> {
 
     if !processes.is_empty() {
         let pipeline_name = match rec.get("name") {
-            Some(Value::Str(s)) if !s.is_empty() => to_snake_case(s),
+            Some(Value::Str(s)) if !s.is_empty() => bl_ident(&to_snake_case(s)),
             _ => "nextflow_pipeline".to_string(),
         };
         out.push_str(&format!("pipeline {pipeline_name} {{\n"));
 
+        let mut names = StageNames::default();
         for proc_val in processes.iter() {
-            if let Value::Record(proc) = proc_val {
-                let name = match proc.get("name") {
-                    Some(Value::Str(s)) => s.clone(),
-                    _ => continue,
+            let Some(proc) = as_record(proc_val) else {
+                continue;
+            };
+            let name = match proc.get("name") {
+                Some(Value::Str(s)) => s.clone(),
+                _ => continue,
+            };
+            let stage = names.unique(&to_snake_case(&name));
+
+            out.push_str(&format!("  # Process {}", comment_text(&name)));
+            if let Some(file) = get_str(proc, "file") {
+                out.push_str(&format!(" (from {})", comment_text(file)));
+            }
+            out.push('\n');
+            out.push_str(&format!("  stage {stage} -> {{\n"));
+            out.push_str(&format!("    process: {},\n", quote_bl(&name)));
+
+            let container = get_str(proc, "container").filter(|c| !c.contains("${"));
+            let conda = get_str(proc, "conda");
+            if let Some(img) = get_str(proc, "container") {
+                out.push_str(&format!("    container: {},\n", quote_bl(img)));
+            }
+            if let Some(env) = conda {
+                out.push_str(&format!("    conda: {},\n", quote_bl(env)));
+            }
+
+            // Resources
+            if let Some(Value::Str(cpus)) = proc.get("cpus") {
+                let cpus = match cpus.trim().parse::<i64>() {
+                    Ok(n) => n.to_string(),
+                    Err(_) => quote_bl(cpus),
                 };
-                let snake = to_snake_case(&name);
+                out.push_str(&format!("    cpus: {},\n", cpus));
+            }
+            if let Some(Value::Str(mem)) = proc.get("memory") {
+                out.push_str(&format!("    memory: {},\n", quote_bl(mem)));
+            }
 
-                out.push_str(&format!("  stage {} -> {{\n", snake));
+            let inputs = str_list(proc.get("inputs"));
+            if !inputs.is_empty() {
+                let strs: Vec<String> = inputs.iter().map(|s| quote_bl(s)).collect();
+                out.push_str(&format!("    inputs: [{}],\n", strs.join(", ")));
+            }
+            let outputs = str_list(proc.get("outputs"));
+            if !outputs.is_empty() {
+                let strs: Vec<String> = outputs.iter().map(|s| quote_bl(s)).collect();
+                out.push_str(&format!("    outputs: [{}],\n", strs.join(", ")));
+            }
 
-                // Container
-                if let Some(Value::Str(img)) = proc.get("container") {
-                    out.push_str(&format!("    container: {},\n", quote_bl(img)));
-                }
-
-                // Resources
-                if let Some(Value::Str(cpus)) = proc.get("cpus") {
-                    let cpus = match cpus.trim().parse::<i64>() {
-                        Ok(n) => n.to_string(),
-                        Err(_) => quote_bl(cpus),
-                    };
-                    out.push_str(&format!("    cpus: {},\n", cpus));
-                }
-                if let Some(Value::Str(mem)) = proc.get("memory") {
-                    out.push_str(&format!("    memory: {},\n", quote_bl(mem)));
-                }
-
-                // Inputs
-                if let Some(Value::List(inputs)) = proc.get("inputs") {
-                    if !inputs.is_empty() {
-                        out.push_str("    inputs: [");
-                        let strs: Vec<String> = inputs
-                            .iter()
-                            .filter_map(|v| match v {
-                                Value::Str(s) => Some(quote_bl(s)),
-                                _ => None,
-                            })
-                            .collect();
-                        out.push_str(&strs.join(", "));
-                        out.push_str("],\n");
+            if let Some(script) = get_str(proc, "script") {
+                out.push_str(&format!("    script: {},\n", quote_bl(script)));
+                let call = match (container, conda.and_then(conda_package)) {
+                    (Some(img), _) => {
+                        format!("container_run({}, {})", quote_bl(img), quote_bl(script))
                     }
-                }
-
-                // Outputs
-                if let Some(Value::List(outputs)) = proc.get("outputs") {
-                    if !outputs.is_empty() {
-                        out.push_str("    outputs: [");
-                        let strs: Vec<String> = outputs
-                            .iter()
-                            .filter_map(|v| match v {
-                                Value::Str(s) => Some(quote_bl(s)),
-                                _ => None,
-                            })
-                            .collect();
-                        out.push_str(&strs.join(", "));
-                        out.push_str("],\n");
+                    (None, Some((package, version))) => {
+                        out.push_str(&format!(
+                            "    # conda {}: tool() runs the newest BioContainers image of {package}; \
+                             to pin {}, use container_run(\"quay.io/biocontainers/{package}:<tag>\", ...)\n",
+                            comment_text(conda.unwrap_or_default()),
+                            version.as_deref().unwrap_or("a version"),
+                        ));
+                        format!("tool({}, {})", quote_bl(&package), quote_bl(script))
                     }
-                }
-
-                // Script as a run block
-                if let Some(Value::Str(script)) = proc.get("script") {
+                    (None, None) => format!("shell({})", quote_bl(script)),
+                };
+                if !inputs.is_empty() {
                     out.push_str(&format!(
-                        "    run: \"{}\",\n",
-                        script
-                            .replace('\\', "\\\\")
-                            .replace('"', "\\\"")
-                            .replace('\n', "\\n")
+                        "    # TODO: the script uses Nextflow's inputs ({}); put their values in \
+                         the command, e.g. with an f-string over `inputs`\n",
+                        comment_text(&inputs.join("; "))
                     ));
                 }
-
-                out.push_str("  }\n\n");
+                out.push_str(&format!("    run: |inputs| {call},\n"));
             }
+
+            out.push_str("  }\n\n");
         }
 
         // Workflow connections
@@ -550,7 +754,7 @@ fn generate_bl_from_nf(rec: &RecordMap) -> Result<String> {
             out.push_str("  # Workflow\n");
             for step in workflow.iter() {
                 if let Value::Str(s) = step {
-                    out.push_str(&format!("  # {}\n", s));
+                    out.push_str(&format!("  # {}\n", comment_text(s)));
                 }
             }
             out.push('\n');
@@ -560,6 +764,27 @@ fn generate_bl_from_nf(rec: &RecordMap) -> Result<String> {
     }
 
     Ok(out)
+}
+
+/// The package and version of a conda directive naming one package:
+/// `bioconda::fastqc=0.12.1` gives ("fastqc", Some("0.12.1")). None for an
+/// environment file or several packages.
+fn conda_package(spec: &str) -> Option<(String, Option<String>)> {
+    let mut words = spec.split_whitespace();
+    let first = words.next()?;
+    if words.next().is_some() || first.ends_with(".yml") || first.ends_with(".yaml") {
+        return None;
+    }
+    let package = first.rsplit("::").next().unwrap_or(first);
+    let (name, version) = match package.split_once('=') {
+        Some((n, v)) => (n, Some(v.trim_start_matches('=').to_string())),
+        None => (package, None),
+    };
+    let ok = !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    ok.then(|| (name.to_string(), version.filter(|v| !v.is_empty())))
 }
 
 // ---------------------------------------------------------------------------
@@ -568,127 +793,427 @@ fn generate_bl_from_nf(rec: &RecordMap) -> Result<String> {
 
 /// Generate BioLang pipeline code from a Galaxy workflow Record.
 ///
-/// Expects a Record with:
-///   - name: Str (workflow name)
-///   - steps: List of Records with {name, tool_id, inputs, outputs}
-///   - annotation: Str (optional description)
+/// Takes either a Galaxy workflow file as read from JSON (a .ga file: `steps`
+/// is a record keyed "0", "1", ..., each step with `type`, `tool_id`,
+/// `tool_version`, `label`, `name`, `input_connections`, `tool_state`), or a
+/// hand-written record whose `steps` is a list of {name, tool_id, inputs,
+/// outputs, params}.
+///
+/// One stage per step, in step order, so inputs come first. A stage is named
+/// from the step's label, else its name, else the tool's short name. An input
+/// step is a record with a `path` to fill in; a tool step records the tool
+/// id, version, connections and settings, and `run`, a function calling
+/// tool() with the BioContainers name of the tool and a command to complete.
 fn generate_bl_from_galaxy(rec: &RecordMap) -> Result<String> {
     let mut out = String::new();
 
-    let wf_name = match rec.get("name") {
-        Some(Value::Str(s)) => s.clone(),
-        _ => "galaxy_workflow".to_string(),
-    };
+    let wf_name = get_str(rec, "name")
+        .unwrap_or("galaxy_workflow")
+        .to_string();
 
-    out.push_str(&format!("# Generated from Galaxy workflow: {}\n", wf_name));
-
-    if let Some(Value::Str(ann)) = rec.get("annotation") {
-        if !ann.is_empty() {
-            out.push_str(&format!("# {}\n", ann));
+    out.push_str(&format!(
+        "# Generated from Galaxy workflow: {}\n",
+        comment_text(&wf_name)
+    ));
+    if let Some(ann) = get_str(rec, "annotation") {
+        for line in ann.lines() {
+            out.push_str(&format!("# {}\n", line.trim_end()));
         }
     }
+    out.push_str(
+        "# A starting point: set each input's path and complete each tool's command before running a stage.\n",
+    );
     out.push('\n');
 
     // Extract parameters/inputs at workflow level
-    if let Some(Value::Record(params)) = rec.get("params") {
+    if let Some(params) = rec.get("params").and_then(as_record) {
         if !params.is_empty() {
             out.push_str("# Parameters\n");
             let mut keys: Vec<&String> = params.keys().collect();
             keys.sort();
             for key in keys {
                 let val = &params[key];
-                out.push_str(&format!("let {} = {}\n", key, value_to_bl_literal(val)));
+                out.push_str(&format!(
+                    "let {} = {}\n",
+                    bl_ident(key),
+                    value_to_bl_literal(val)
+                ));
             }
             out.push('\n');
         }
     }
 
-    let steps = match rec.get("steps") {
-        Some(Value::List(l)) => l.clone(),
-        _ => (Vec::new()).into(),
+    // Steps: a list, or a .ga record keyed by step number.
+    let steps: Vec<(Option<i64>, &RecordMap)> = match rec.get("steps") {
+        Some(Value::List(list)) => list
+            .iter()
+            .filter_map(as_record)
+            .map(|s| (None, s))
+            .collect(),
+        Some(Value::Record(map)) | Some(Value::Map(map)) => {
+            let mut steps: Vec<(Option<i64>, &RecordMap)> = map
+                .iter()
+                .filter_map(|(k, v)| {
+                    let step = as_record(v)?;
+                    let id = match step.get("id") {
+                        Some(Value::Int(n)) => Some(*n),
+                        _ => k.parse::<i64>().ok(),
+                    };
+                    Some((id, step))
+                })
+                .collect();
+            steps.sort_by_key(|(id, _)| id.unwrap_or(i64::MAX));
+            steps
+        }
+        _ => Vec::new(),
     };
 
-    if !steps.is_empty() {
-        out.push_str(&format!("pipeline {} {{\n", to_snake_case(&wf_name)));
+    if steps.is_empty() {
+        return Ok(out);
+    }
 
-        for step_val in steps.iter() {
-            if let Value::Record(step) = step_val {
-                let name = match step.get("name") {
-                    Some(Value::Str(s)) => to_snake_case(s),
-                    _ => continue,
-                };
-                let tool_id = match step.get("tool_id") {
-                    Some(Value::Str(s)) => Some(s.clone()),
-                    _ => None,
-                };
+    // Stage names first, so a connection can name the stage it comes from.
+    let mut names = StageNames::default();
+    let stage_names: Vec<String> = steps
+        .iter()
+        .enumerate()
+        .map(|(i, (id, step))| {
+            let base = get_str(step, "label")
+                .or_else(|| get_str(step, "name"))
+                .map(to_snake_case)
+                .or_else(|| get_str(step, "tool_id").map(|t| to_snake_case(&galaxy_tool_name(t))))
+                .unwrap_or_else(|| format!("step_{}", id.unwrap_or(i as i64)));
+            names.unique(&base)
+        })
+        .collect();
+    let stage_of = |id: i64| -> Option<&String> {
+        steps
+            .iter()
+            .position(|(sid, _)| *sid == Some(id))
+            .map(|i| &stage_names[i])
+    };
 
-                out.push_str(&format!("  stage {} -> {{\n", name));
+    out.push_str(&format!(
+        "pipeline {} {{\n",
+        bl_ident(&to_snake_case(&wf_name))
+    ));
 
-                if let Some(tid) = &tool_id {
-                    out.push_str(&format!("    tool: {},\n", quote_bl(tid)));
-                }
+    for ((id, step), stage) in steps.iter().zip(&stage_names) {
+        let kind = get_str(step, "type").unwrap_or(if step.contains_key("tool_id") {
+            "tool"
+        } else {
+            "data_input"
+        });
+        let label = get_str(step, "label").or_else(|| get_str(step, "name"));
+        let tool_id = get_str(step, "tool_id");
 
-                // Inputs
-                if let Some(Value::List(inputs)) = step.get("inputs") {
-                    if !inputs.is_empty() {
-                        out.push_str("    inputs: [");
-                        let strs: Vec<String> = inputs
-                            .iter()
-                            .filter_map(|v| match v {
-                                Value::Str(s) => Some(quote_bl(s)),
-                                _ => None,
-                            })
-                            .collect();
-                        out.push_str(&strs.join(", "));
-                        out.push_str("],\n");
-                    }
-                }
-
-                // Outputs
-                if let Some(Value::List(outputs)) = step.get("outputs") {
-                    if !outputs.is_empty() {
-                        out.push_str("    outputs: [");
-                        let strs: Vec<String> = outputs
-                            .iter()
-                            .filter_map(|v| match v {
-                                Value::Str(s) => Some(quote_bl(s)),
-                                _ => None,
-                            })
-                            .collect();
-                        out.push_str(&strs.join(", "));
-                        out.push_str("],\n");
-                    }
-                }
-
-                // Tool parameters
-                if let Some(Value::Record(tool_params)) = step.get("params") {
-                    if !tool_params.is_empty() {
-                        let mut keys: Vec<&String> = tool_params.keys().collect();
-                        keys.sort();
-                        for key in keys {
-                            let val = &tool_params[key];
-                            out.push_str(&format!(
-                                "    {}: {},\n",
-                                quote_bl(key),
-                                value_to_bl_literal(val)
-                            ));
-                        }
-                    }
-                }
-
-                out.push_str("  }\n\n");
+        // Comment line: step number, what it is.
+        out.push_str("  #");
+        if let Some(id) = id {
+            out.push_str(&format!(" Step {id}:"));
+        }
+        if let Some(label) = label {
+            out.push_str(&format!(" {}", comment_text(label)));
+        }
+        if let Some(tid) = tool_id {
+            out.push_str(&format!(" ({})", comment_text(tid)));
+        }
+        out.push('\n');
+        if let Some(ann) = get_str(step, "annotation") {
+            for line in ann.lines() {
+                out.push_str(&format!("  # {}\n", line.trim_end()));
             }
         }
 
-        out.push_str("}\n");
+        let is_input = tool_id.is_none() && kind != "tool";
+        if is_input {
+            out.push_str(&format!(
+                "  # TODO: set path to the file for this {kind} step\n"
+            ));
+            out.push_str(&format!("  stage {stage} -> {{\n"));
+            out.push_str(&format!(
+                "    input: {},\n",
+                quote_bl(label.unwrap_or(stage))
+            ));
+            out.push_str(&format!("    type: {},\n", quote_bl(kind)));
+            out.push_str("    path: nil,\n");
+            out.push_str("  }\n\n");
+            continue;
+        }
+
+        out.push_str(&format!("  stage {stage} -> {{\n"));
+        if let Some(tid) = tool_id {
+            out.push_str(&format!("    tool: {},\n", quote_bl(tid)));
+        }
+        if let Some(version) = get_str(step, "tool_version") {
+            out.push_str(&format!("    version: {},\n", quote_bl(version)));
+        }
+
+        // Inputs: the .ga connections ("input name" <- stage.output), or a
+        // list of names.
+        let connections = step
+            .get("input_connections")
+            .and_then(as_record)
+            .filter(|c| !c.is_empty());
+        let mut input_names = Vec::new();
+        if let Some(conns) = connections {
+            out.push_str("    inputs: {\n");
+            for (input, conn) in conns.iter() {
+                let sources: Vec<String> = match conn {
+                    Value::List(list) => list
+                        .iter()
+                        .filter_map(|c| connection_source(c, &stage_of))
+                        .collect(),
+                    other => connection_source(other, &stage_of).into_iter().collect(),
+                };
+                let value = match sources.as_slice() {
+                    [one] => quote_bl(one),
+                    many => format!(
+                        "[{}]",
+                        many.iter()
+                            .map(|s| quote_bl(s))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                };
+                out.push_str(&format!("      {}: {},\n", record_key(input), value));
+                input_names.push(input.clone());
+            }
+            out.push_str("    },\n");
+        } else {
+            let inputs = str_list(step.get("inputs"));
+            if !inputs.is_empty() {
+                let strs: Vec<String> = inputs.iter().map(|s| quote_bl(s)).collect();
+                out.push_str(&format!("    inputs: [{}],\n", strs.join(", ")));
+                input_names = inputs;
+            }
+        }
+
+        // Outputs: names, or the .ga's [{name, type}] records.
+        let outputs: Vec<String> = match step.get("outputs") {
+            Some(Value::List(list)) => list
+                .iter()
+                .filter_map(|o| match o {
+                    Value::Str(s) => Some(s.clone()),
+                    other => as_record(other)
+                        .and_then(|r| get_str(r, "name"))
+                        .map(String::from),
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        if !outputs.is_empty() {
+            let strs: Vec<String> = outputs.iter().map(|s| quote_bl(s)).collect();
+            out.push_str(&format!("    outputs: [{}],\n", strs.join(", ")));
+        }
+
+        // Settings: a hand-written `params` record, or the .ga's tool_state
+        // (a JSON string), without Galaxy's own bookkeeping keys.
+        let state = match step.get("params") {
+            Some(Value::Record(p)) | Some(Value::Map(p)) => Some(RecordMap::clone(p)),
+            _ => get_str(step, "tool_state")
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+                .and_then(|j| as_record(&crate::json::json_to_value(j)).cloned()),
+        };
+        if let Some(state) = state {
+            let mut kept = RecordMap::new();
+            for (k, v) in state.iter() {
+                if !k.starts_with("__") && k != "chromInfo" {
+                    kept.insert(k.clone(), v.clone());
+                }
+            }
+            if !kept.is_empty() {
+                out.push_str(&format!(
+                    "    params: {},\n",
+                    value_to_bl_literal(&Value::Record(kept.into()))
+                ));
+            }
+        }
+
+        match tool_id.and_then(container_tool_name) {
+            Some(name) => {
+                out.push_str(&format!(
+                    "    # TODO: complete {name}'s command line from `inputs`{}; tool() runs it in the \
+                     BioContainers image for {name}\n",
+                    if input_names.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({})", comment_text(&input_names.join(", ")))
+                    }
+                ));
+                out.push_str(&format!(
+                    "    run: |inputs| tool({}, {}),\n",
+                    quote_bl(&name),
+                    quote_bl(&name)
+                ));
+            }
+            None => {
+                out.push_str(
+                    "    # A Galaxy built-in tool: no container to run; write this step in BioLang\n",
+                );
+                out.push_str("    run: nil,\n");
+            }
+        }
+
+        out.push_str("  }\n\n");
     }
 
+    out.push_str("}\n");
     Ok(out)
+}
+
+/// "stage.output" for one .ga connection {id, output_name}.
+fn connection_source<'a>(
+    conn: &Value,
+    stage_of: &impl Fn(i64) -> Option<&'a String>,
+) -> Option<String> {
+    let conn = as_record(conn)?;
+    let id = match conn.get("id") {
+        Some(Value::Int(n)) => *n,
+        _ => return None,
+    };
+    let stage = stage_of(id)
+        .cloned()
+        .unwrap_or_else(|| format!("step_{id}"));
+    Some(match get_str(conn, "output_name") {
+        Some(output) => format!("{stage}.{output}"),
+        None => stage,
+    })
+}
+
+/// The tool's own id from a Galaxy tool id: the toolshed form
+/// `host/repos/owner/repo/tool/version` gives `tool`; `fastqc/0.74` gives
+/// `fastqc`; a built-in id (`Cut1`) is itself.
+fn galaxy_tool_name(tool_id: &str) -> String {
+    let parts: Vec<&str> = tool_id.split('/').filter(|p| !p.is_empty()).collect();
+    if let Some(pos) = parts.iter().position(|p| *p == "repos") {
+        // host/repos/owner/repo/tool/version
+        if let Some(tool) = parts.get(pos + 3) {
+            return tool.to_string();
+        }
+    }
+    match parts.as_slice() {
+        [] => tool_id.to_string(),
+        [one] => one.to_string(),
+        [first, ..] => first.to_string(),
+    }
+}
+
+/// The BioContainers name for a Galaxy tool, when it is a packaged tool
+/// (a toolshed id, or a short `name/version` id) and not a Galaxy built-in.
+/// Galaxy wrapper names that differ from the package name are mapped.
+fn container_tool_name(tool_id: &str) -> Option<String> {
+    let is_toolshed = tool_id.contains("/repos/");
+    let is_short = !is_toolshed && tool_id.contains('/') && !tool_id.starts_with("__");
+    if !is_toolshed && !is_short {
+        return None;
+    }
+    let tool = galaxy_tool_name(tool_id).to_lowercase();
+    let mapped = match tool.as_str() {
+        "rna_star" | "rna_starsolo" => "star",
+        "featurecounts" => "subread",
+        "bwa_mem" | "bwa_wrapper" => "bwa",
+        "bwa_mem2" => "bwa-mem2",
+        "trim_galore" => "trim-galore",
+        "deseq2" => "bioconductor-deseq2",
+        "edger" => "bioconductor-edger",
+        "limma_voom" => "bioconductor-limma",
+        "htseq_count" => "htseq",
+        "hisat2" | "fastqc" | "multiqc" | "cutadapt" | "fastp" | "salmon" | "kallisto" => &tool,
+        other => {
+            let prefixes = [
+                "samtools",
+                "bcftools",
+                "bedtools",
+                "picard",
+                "gatk4",
+                "seqtk",
+                "bamtools",
+                "deeptools",
+                "macs2",
+                "bowtie2",
+                "freebayes",
+                "snpeff",
+                "vcftools",
+            ];
+            prefixes
+                .iter()
+                .find(|p| other == **p || other.starts_with(&format!("{p}_")))
+                .copied()
+                .unwrap_or(other)
+        }
+    };
+    Some(mapped.to_string())
 }
 
 // ---------------------------------------------------------------------------
 // Codegen helpers
 // ---------------------------------------------------------------------------
+
+/// Stage names, each used once: a second "fastqc" becomes "fastqc_2". Names
+/// that would hide a builtin the generated `run` calls get "_step".
+#[derive(Default)]
+struct StageNames {
+    used: std::collections::HashSet<String>,
+}
+
+impl StageNames {
+    fn unique(&mut self, base: &str) -> String {
+        let mut base = bl_ident(base);
+        if matches!(base.as_str(), "tool" | "shell" | "container_run" | "inputs") {
+            base.push_str("_step");
+        }
+        let mut name = base.clone();
+        let mut n = 2;
+        while !self.used.insert(name.clone()) {
+            name = format!("{base}_{n}");
+            n += 1;
+        }
+        name
+    }
+}
+
+/// `s` as a BioLang identifier: snake case already applied by the caller;
+/// here a keyword gets an underscore after it.
+fn bl_ident(s: &str) -> String {
+    let mut name = to_snake_case(s);
+    if bl_lexer::TokenKind::keyword_from_str(&name).is_some() {
+        name.push('_');
+    }
+    name
+}
+
+/// A record key: bare when it is an identifier, else quoted.
+fn record_key(key: &str) -> String {
+    let ident = !key.is_empty()
+        && !key.starts_with(|c: char| c.is_ascii_digit())
+        && key.chars().all(|c| c.is_alphanumeric() || c == '_')
+        && bl_lexer::TokenKind::keyword_from_str(key).is_none();
+    if ident {
+        key.to_string()
+    } else {
+        quote_bl(key)
+    }
+}
+
+/// Text for a one-line comment: line breaks become spaces.
+fn comment_text(s: &str) -> String {
+    s.replace(['\r', '\n'], " ")
+}
+
+/// The strings of a list value; anything else gives none.
+fn str_list(val: Option<&Value>) -> Vec<String> {
+    match val {
+        Some(Value::List(items)) => items
+            .iter()
+            .filter_map(|v| match v {
+                Value::Str(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
 
 /// `s` as a BioLang string literal.
 fn quote_bl(s: &str) -> String {
@@ -697,6 +1222,8 @@ fn quote_bl(s: &str) -> String {
         s.replace('\\', "\\\\")
             .replace('"', "\\\"")
             .replace('\n', "\\n")
+            .replace('\r', "\\r")
+            .replace('\t', "\\t")
     )
 }
 
@@ -704,23 +1231,24 @@ fn value_to_bl_literal(val: &Value) -> String {
     match val {
         Value::Str(s) => quote_bl(s),
         Value::Int(n) => n.to_string(),
-        Value::Float(f) => format!("{f}"),
+        Value::Float(f) if f.is_finite() => format!("{f:?}"),
+        Value::Float(_) => "nil".to_string(),
         Value::Bool(b) => b.to_string(),
         Value::Nil => "nil".to_string(),
         Value::List(items) => {
             let inner: Vec<String> = items.iter().map(value_to_bl_literal).collect();
             format!("[{}]", inner.join(", "))
         }
-        Value::Record(map) => {
+        Value::Record(map) | Value::Map(map) => {
             let mut keys: Vec<&String> = map.keys().collect();
             keys.sort();
             let inner: Vec<String> = keys
                 .iter()
-                .map(|k| format!("{}: {}", k, value_to_bl_literal(&map[*k])))
+                .map(|k| format!("{}: {}", record_key(k), value_to_bl_literal(&map[*k])))
                 .collect();
             format!("{{{}}}", inner.join(", "))
         }
-        other => format!("\"{}\"", other),
+        other => quote_bl(&other.to_string()),
     }
 }
 
@@ -759,6 +1287,12 @@ fn to_snake_case(s: &str) -> String {
             }
         })
         .collect();
+    // "GTN - Quality Control (copy)" would give runs of underscores and one
+    // at the end: one at a time, none at the ends.
+    while name.contains("__") {
+        name = name.replace("__", "_");
+    }
+    name = name.trim_matches('_').to_string();
     if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
         name.insert(0, '_');
     }
@@ -1278,6 +1812,183 @@ workflow {
         assert_eq!(to_snake_case("MyProcess"), "my_process");
         assert_eq!(to_snake_case("bwa-mem"), "bwa_mem");
         assert_eq!(to_snake_case("RNA-seq Analysis"), "rna_seq_analysis");
+    }
+
+    fn workflow_fixture(rel: &str) -> String {
+        format!(
+            "{}/../../tests/data/workflows/{rel}",
+            env!("CARGO_MANIFEST_DIR")
+        )
+    }
+
+    fn stage_lines(bl: &str) -> Vec<&str> {
+        bl.lines()
+            .map(str::trim)
+            .filter(|l| l.starts_with("stage "))
+            .collect()
+    }
+
+    /// A real Galaxy export (.ga): steps are a record keyed "0", "1", ...
+    /// Every step becomes a stage, inputs first, and the result parses.
+    #[test]
+    fn galaxy_to_bl_reads_a_ga_file() {
+        let path = workflow_fixture("galaxy/qc.ga");
+        let bl = call_nf_parse_builtin("galaxy_to_bl", vec![Value::Str(path.clone())]).unwrap();
+        let Value::Str(bl) = bl else { panic!() };
+        assert_parses(&bl);
+        assert_eq!(
+            stage_lines(&bl),
+            [
+                "stage reads_2 -> {",
+                "stage reads_1 -> {",
+                "stage fast_qc -> {",
+                "stage cutadapt -> {",
+                "stage fast_qc_2 -> {",
+                "stage cutadapt_2 -> {",
+                "stage multi_qc -> {",
+            ],
+            "{bl}"
+        );
+        assert!(
+            bl.contains(
+                "pipeline gtn_sequence_analyses_quality_control_imported_from_uploaded_file {"
+            ),
+            "{bl}"
+        );
+        assert!(bl.contains("version: \"0.72+galaxy1\","), "{bl}");
+        assert!(bl.contains("input_file: \"reads_2.output\","), "{bl}");
+        assert!(
+            bl.contains("\"library|input_1\": \"reads_1.output\","),
+            "{bl}"
+        );
+        assert!(
+            bl.contains("\"results_0|software_cond|output_0|input\": [\"fast_qc_2.text_file\", \"fast_qc.text_file\"],"),
+            "{bl}"
+        );
+        assert!(
+            bl.contains("run: |inputs| tool(\"fastqc\", \"fastqc\"),"),
+            "{bl}"
+        );
+        assert!(
+            bl.contains("run: |inputs| tool(\"multiqc\", \"multiqc\"),"),
+            "{bl}"
+        );
+        assert!(bl.contains("path: nil,"), "{bl}");
+
+        // The same through read_json's record.
+        let text = std::fs::read_to_string(&path).unwrap();
+        let rec = crate::json::json_to_value(serde_json::from_str(&text).unwrap());
+        let again = call_nf_parse_builtin("galaxy_to_bl", vec![rec]).unwrap();
+        assert_eq!(again, Value::Str(bl));
+    }
+
+    #[test]
+    fn galaxy_tool_names() {
+        let id = "toolshed.g2.bx.psu.edu/repos/devteam/fastqc/fastqc/0.74";
+        assert_eq!(galaxy_tool_name(id), "fastqc");
+        assert_eq!(container_tool_name(id).as_deref(), Some("fastqc"));
+        assert_eq!(
+            container_tool_name("toolshed.g2.bx.psu.edu/repos/iuc/rgrnastar/rna_star/2.7.10b")
+                .as_deref(),
+            Some("star")
+        );
+        assert_eq!(
+            container_tool_name(
+                "toolshed.g2.bx.psu.edu/repos/devteam/samtools_sort/samtools_sort/2.0.5"
+            )
+            .as_deref(),
+            Some("samtools")
+        );
+        assert_eq!(
+            container_tool_name("hisat2/2.2.1").as_deref(),
+            Some("hisat2")
+        );
+        assert_eq!(container_tool_name("Cut1"), None);
+        assert_eq!(container_tool_name("__UNZIP_COLLECTION__"), None);
+    }
+
+    /// nf_to_bl takes a path; includes of relative modules are followed and
+    /// their processes kept with the file they came from, conda and all.
+    #[test]
+    fn nf_follows_includes_and_keeps_conda() {
+        let path = workflow_fixture("nextflow/main.nf");
+        let parsed = parse_nextflow(&path).unwrap();
+        let rec = require_record(&parsed, "t").unwrap();
+        let Some(Value::List(procs)) = rec.get("processes") else {
+            panic!()
+        };
+        assert_eq!(procs.len(), 1, "{procs:?}");
+        let fastqc = as_record(&procs[0]).unwrap();
+        assert_eq!(get_str(fastqc, "name"), Some("FASTQC"));
+        assert_eq!(get_str(fastqc, "conda"), Some("bioconda::fastqc=0.12.1"));
+        assert!(
+            get_str(fastqc, "file")
+                .unwrap()
+                .ends_with("nextflow/modules/fastqc/main.nf"),
+            "{fastqc:?}"
+        );
+        let Some(Value::List(includes)) = rec.get("includes") else {
+            panic!()
+        };
+        let include = as_record(&includes[0]).unwrap();
+        assert!(get_str(include, "file")
+            .unwrap()
+            .ends_with("modules/fastqc/main.nf"));
+
+        let bl = call_nf_parse_builtin("nf_to_bl", vec![Value::Str(path)]).unwrap();
+        let Value::Str(bl) = bl else { panic!() };
+        assert_parses(&bl);
+        assert!(bl.contains("stage fastqc -> {"), "{bl}");
+        assert!(bl.contains("conda: \"bioconda::fastqc=0.12.1\","), "{bl}");
+        assert!(
+            bl.contains("run: |inputs| tool(\"fastqc\", \"fastqc.sh \\\"${id}\\\" \\\"${fastq_1} ${fastq_2}\\\"\"),"),
+            "{bl}"
+        );
+        assert!(
+            bl.contains("# TODO: the script uses Nextflow's inputs"),
+            "{bl}"
+        );
+        assert!(bl.contains("modules/fastqc/main.nf)"), "{bl}");
+    }
+
+    #[test]
+    fn nf_container_runs_in_its_image() {
+        let nf = write_temp_nf(
+            r#"
+process FASTQC {
+    container "${ workflow.containerEngine == 'singularity' && !task.ext.singularity_pull_docker_container ?
+        'https://depot.galaxyproject.org/singularity/fastqc:0.12.1--hdfd78af_0' :
+        'biocontainers/fastqc:0.12.1--hdfd78af_0' }"
+
+    input:
+    path reads
+
+    script:
+    """
+    fastqc ${reads}
+    """
+}
+
+process LOCAL {
+    script:
+    """
+    echo hi
+    """
+}
+"#,
+        );
+        let bl = call_nf_parse_builtin(
+            "nf_to_bl",
+            vec![Value::Str(nf.path().to_str().unwrap().to_string())],
+        )
+        .unwrap();
+        let Value::Str(bl) = bl else { panic!() };
+        assert_parses(&bl);
+        assert!(
+            bl.contains("run: |inputs| container_run(\"biocontainers/fastqc:0.12.1--hdfd78af_0\", \"fastqc ${reads}\"),"),
+            "{bl}"
+        );
+        assert!(bl.contains("run: |inputs| shell(\"echo hi\"),"), "{bl}");
     }
 
     #[test]

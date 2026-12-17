@@ -61,7 +61,7 @@ fn ncbi_sequence(accession)                    { ncbi.sequence(accession) }
 ## Searches PubMed and returns {count, ids}: the total number of hits and up to `max` (default 10) PMIDs as strings.
 ## -> Record{count, ids}
 fn pubmed_search(query, max = 10)       { pubmed.search(query, max) }
-## Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract.
+## Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract; a PMID PubMed does not have is an error.
 ## -> Str
 fn pubmed_abstract(pmid)                { pubmed.abstract_text(pmid) }
 
@@ -258,13 +258,13 @@ fn gnomad_freq(rsid)                                     { gnomad.freq(rsid) }
 ## Lists the GTEx tissues as records {tissue_id, tissue_name, tissue_site, sample_count, color_hex}.
 ## -> List[Record]
 fn gtex_tissues()                       { gtex.tissues() }
-## Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first.
+## Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first, and a gene or version GTEx does not have is an error.
 ## -> List[Record]
 fn gtex_expression(gene)                { gtex.expression(gene) }
 ## Returns the `n` (default 10) GTEx tissues with the highest median TPM for a gene, highest first, as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}.
 ## -> List[Record]
 fn gtex_top_tissues(gene, n = 10)       { gtex.top_tissues(gene, n) }
-## Returns significant GTEx single-tissue eQTLs for a gene (versioned GENCODE ID) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.
+## Returns every significant GTEx single-tissue eQTL for a gene (versioned GENCODE ID; a symbol or unversioned Ensembl ID is resolved first, and an unknown one is an error) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.
 ## -> List[Record]
 fn gtex_eqtls(gencode_id, tissue)       { gtex.eqtls(gencode_id, tissue) }
 

@@ -251,6 +251,12 @@ export function normalizeRunResult(parsed) {
 }
 
 /** Shared session implementation for Node and browser WASM loaders. */
+/** The private name a package is imported under: `_` doubled and `-`
+ * written `_h`, so no two package names share one (`a-b` and `a_b` did). */
+export function packageAlias(name) {
+  return `__bl_${name.replaceAll("_", "__").replaceAll("-", "_h")}`;
+}
+
 export class BioLangSession {
   #wasm;
   #session;
@@ -911,9 +917,10 @@ export class BioLangSession {
     if (typeof name !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(name)) {
       throw new TypeError(`'${name}' is not a package name: lowercase letters, digits, '_' and '-', starting with a letter`);
     }
-    const alias = `__bl_${name.replaceAll("-", "_")}`;
+    const alias = packageAlias(name);
     // The session calls plain names only, so each function is bound once to
-    // a private variable of its own: __bl_pgx__star.
+    // a private variable of its own: __bl_pgx_fstar. An alias never holds
+    // `_f`, so no package's alias or function can share that name.
     const imported = () => {
       if (!this.#packagesImported.has(name)) {
         this.evalValue(`import "${name}" as ${alias}`);
@@ -925,7 +932,7 @@ export class BioLangSession {
       imported();
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(fn)) throw new TypeError(`'${fn}' is not a function name`);
       const functionsBound = this.#packagesImported.get(name);
-      const local = `${alias}__${fn}`;
+      const local = `${alias}_f${fn}`;
       if (!functionsBound.has(fn)) {
         this.evalValue(`let ${local} = ${alias}.${fn}\nnil`);
         functionsBound.add(fn);

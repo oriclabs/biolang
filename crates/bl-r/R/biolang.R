@@ -414,7 +414,11 @@ print.bl_builtins <- function(x, ...) {
   session
 }
 
-.bl_alias <- function(package) paste0("__bl_", gsub("-", "_", package, fixed = TRUE))
+# The private name a package is imported under: "_" doubled and "-" written
+# "_h", so no two package names share one ("a-b" and "a_b" did).
+.bl_alias <- function(package) {
+  paste0("__bl_", gsub("-", "_h", gsub("_", "__", package, fixed = TRUE), fixed = TRUE))
+}
 
 .bl_check_package_name <- function(name) {
   if (!is.character(name) || length(name) != 1 || is.na(name) ||

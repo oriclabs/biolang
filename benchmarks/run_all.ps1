@@ -9,7 +9,8 @@
 param([string]$CategoryFilter = "all")
 
 $ErrorActionPreference = "Stop"
-$Runs = 3
+# Best of N. BENCH_RUNS overrides it (the CI workflow passes its `repeats` input).
+$Runs = if ($env:BENCH_RUNS) { [int]$env:BENCH_RUNS } else { 3 }
 
 Set-Location $PSScriptRoot
 # Set-Location moves PowerShell's location but not the process working
@@ -497,8 +498,18 @@ $summary = @"
 | R | $($platform['r']) |
 | Rust | $($platform['rustc']) |
 | Runs | $Runs (best of) |
-
-"@
+"@ + [Environment]::NewLine
+# Extra platform rows, one "Field=Value" per line in BENCH_PLATFORM_EXTRA. The
+# CI workflow uses it for the runner image and the library versions (Biopython,
+# Bioconductor); a local run leaves it empty and the header is as before.
+if ($env:BENCH_PLATFORM_EXTRA) {
+    foreach ($line in ($env:BENCH_PLATFORM_EXTRA -split "`r?`n")) {
+        $eq = $line.IndexOf("=")
+        if ($eq -lt 1) { continue }
+        $summary += "| $($line.Substring(0, $eq)) | $($line.Substring($eq + 1)) |" + [Environment]::NewLine
+    }
+}
+$summary += [Environment]::NewLine
 
 foreach ($cr in $allCategoryResults) {
     $cat = $cr.Category

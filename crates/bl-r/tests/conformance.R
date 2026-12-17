@@ -170,6 +170,13 @@ check <- function(got, expect) {
 }
 
 document <- jsonlite::fromJSON(cases_path, simplifyVector = FALSE)
+
+# Each package's private name, as every SDK makes it.
+for (name in names(document$package_aliases$names)) {
+  got <- biolang:::.bl_alias(name)
+  want <- document$package_aliases$names[[name]]
+  if (!identical(got, want)) stop(sprintf("alias of '%s' is %s, not %s", name, got, want))
+}
 failures <- character()
 steps <- 0
 for (case in document$cases) {

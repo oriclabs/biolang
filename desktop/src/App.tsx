@@ -160,9 +160,9 @@ const welcomeExamples = [
     fileName: "sequence_qc.bl",
     icon: "sequence",
     source: `let sequence = dna"ATGCGTACGTTAGCGATCGATCG"
-println("Length: {seq_len(sequence)}")
-println("GC content: {gc_content(sequence)}")
-println("Reverse complement: {reverse_complement(sequence)}")
+println(f"Length: {seq_len(sequence)}")
+println(f"GC content: {gc_content(sequence):.3f}")
+println(f"Reverse complement: {reverse_complement(sequence)}")
 `,
   },
   {

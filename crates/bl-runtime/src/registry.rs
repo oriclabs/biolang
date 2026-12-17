@@ -216,6 +216,9 @@ fn registry_url(override_url: Option<&str>) -> String {
 }
 
 fn http_get(url: &str) -> Result<ureq::Response, String> {
+    // From a script (package_update), the host's policy may limit which
+    // hosts it reaches; the CLI's allows every host.
+    crate::policy::check_request(url).map_err(|error| error.message)?;
     if !url.starts_with("https://")
         && !url.starts_with("http://127.0.0.1:")
         && !url.starts_with("http://localhost:")

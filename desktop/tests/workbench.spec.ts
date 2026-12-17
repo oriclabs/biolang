@@ -1041,7 +1041,9 @@ test("source pipelines and typed workflows have dedicated visual surfaces", asyn
   await page.getByRole("button", { name: "Add step" }).click();
   await expect(page.locator(".workflow-node")).toHaveCount(4);
   await page.getByRole("button", { name: "Run", exact: true }).last().click();
-  await expect(page.getByText("Workflow pipelines/sequence-qc.blflow completed", { exact: false })).toBeVisible();
+  // The browser cannot start a workflow's tools: it says so instead of
+  // reporting a run that did not happen.
+  await expect(page.getByText("pipelines/sequence-qc.blflow was not run", { exact: false }).first()).toBeVisible();
 });
 
 test("Explorer duplicates a file and exposes native file actions", async ({ page }) => {

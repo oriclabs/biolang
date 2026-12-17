@@ -143,7 +143,7 @@ print(paste0("Mean GC: ", num(sum(gc_vals) / length(gc_vals))))
 </details>
 <!-- /block-equivalents -->
 
-**Fast without trying.** BioLang is implemented in Rust with native I/O. On benchmarks against Python (BioPython) and R (Bioconductor) across 32 tasks, BioLang is **17.0x** faster on ENCODE peak overlap, **14.0x** on protein k-mers, **5.8x** on GC content across 51 MB, and **3.3x** on k-mer counting (Linux, whole-script times) — while using 50–70% fewer lines of code. Python wins on text-heavy VCF/CSV parsing. See [Benchmarks & Correctness](./ch19-benchmarks.md) for full results, methodology, and three-way correctness validation.
+**Fast without trying.** BioLang is implemented in Rust with native I/O. On benchmarks against Python (BioPython) and R (Bioconductor) across 32 tasks, BioLang 1.9.1 is **34.4x** faster on ENCODE peak overlap, **11.9x** on protein k-mers, **2.3x** on GC content across 51 MB, and **2.0x** on k-mer counting (Linux GitHub runner, whole-script times, December 2026), and faster than R on every task with an R version, while using 50–70% fewer lines of code. Python wins on GFF3, VCF and ClinVar parsing, and on Windows, where each `bl` process takes about 90 ms to start, it wins every task that takes it under 100 ms. See [Benchmarks & Correctness](./ch19-benchmarks.md) for full results, methodology, and three-way correctness validation.
 
 **Streams handle scale.** `fastq()` and the other stream readers hand over one record at a time, so a 100 GB FASTQ never has to fit in memory. Here only the per-read GC values are collected, never the reads:
 

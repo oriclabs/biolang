@@ -56,4 +56,8 @@
            Text="Rename @(_BioLangMisnamedLibrary) to biolang_native.dll: on Windows a native biolang.dll overwrites the managed BioLang.dll when an app is built for a runtime identifier." />
   </Target>
 
+  <ItemGroup>
+    <!-- The conformance runner checks the private package alias too. -->
+    <InternalsVisibleTo Include="BioLang.Conformance" />
+  </ItemGroup>
 </Project>
