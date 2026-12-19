@@ -10529,13 +10529,15 @@ func (s *Session) SparseRowNnz(sparse any) ([]any, error) {
 	return asList("sparse_row_nnz")(s.Call("sparse_row_nnz", sparse))
 }
 
-// SparseRowSums calls the BioLang builtin sparse_row_sums. Returns the sum of each row of a SparseMatrix.
+// SparseRowSums calls the BioLang builtin sparse_row_sums. Returns the sum of each row of a SparseMatrix; with a list of 0-based column numbers, the sum over those columns only (a gene set's counts in each cell, such as the mitochondrial genes').
 //
-//	sparse_row_sums(sparse) → List[Float]
+//	sparse_row_sums(sparse, columns?) → List[Float]
+//
+// columns is optional: pass one value or none.
 //
 // Returns the BioLang List (List[Float]) as []any. A value of another type is an *Error of kind ReturnTypeError.
-func (s *Session) SparseRowSums(sparse any) ([]any, error) {
-	return asList("sparse_row_sums")(s.Call("sparse_row_sums", sparse))
+func (s *Session) SparseRowSums(sparse any, columns ...any) ([]any, error) {
+	return asList("sparse_row_sums")(s.Call("sparse_row_sums", append([]any{sparse}, columns...)...))
 }
 
 // SpatialGearysc calls the BioLang builtin spatial_gearysc. Geary's C over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. NaN when the values do not vary.

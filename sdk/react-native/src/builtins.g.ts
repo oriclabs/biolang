@@ -7368,11 +7368,12 @@ export interface BioLangBuiltins {
    */
   sparseRowNnz(sparse: unknown): BioJsValue;
   /**
-   * Returns the sum of each row of a SparseMatrix.
+   * Returns the sum of each row of a SparseMatrix; with a list of 0-based column numbers, the sum over those columns only (a gene set's counts in each cell, such as the mitochondrial genes').
    *
-   * BioLang: `sparse_row_sums(sparse) → List[Float]`
+   * BioLang: `sparse_row_sums(sparse, columns?) → List[Float]`
+   * @param columns Optional.
    */
-  sparseRowSums(sparse: unknown): BioJsValue;
+  sparseRowSums(sparse: unknown, columns?: unknown): BioJsValue;
   /**
    * Geary's C over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. NaN when the values do not vary.
    *
@@ -10366,7 +10367,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["sparseGet", "sparse_get", 3, 3],
   ["sparseMatrix", "sparse_matrix", 1, 3],
   ["sparseRowNnz", "sparse_row_nnz", 1, 1],
-  ["sparseRowSums", "sparse_row_sums", 1, 1],
+  ["sparseRowSums", "sparse_row_sums", 1, 2],
   ["spatialGearysc", "spatial_gearysc", 2, 2],
   ["spatialMoransi", "spatial_moransi", 2, 2],
   ["spatialNeighbors", "spatial_neighbors", 1, 2],

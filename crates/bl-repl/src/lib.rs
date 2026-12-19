@@ -3522,7 +3522,7 @@ const BUILTIN_SUMMARIES: &[(&str, &str)] = &[
     ("sparse_col_sums", "Returns the sum of each column of a SparseMatrix."),
     ("sparse_get", "Returns the value at 0-based row i and column j of a SparseMatrix, 0.0 for entries that are not stored."),
     ("sparse_matrix", "Builds a CSR SparseMatrix from nested dense row lists, from a record {rows, cols, vals, nrow, ncol} of triplets, or from nrow, ncol and a list of {row, col, val} records."),
-    ("sparse_row_sums", "Returns the sum of each row of a SparseMatrix."),
+    ("sparse_row_sums", "Returns the sum of each row of a SparseMatrix; with a list of 0-based column numbers, the sum over those columns only (a gene set's counts in each cell, such as the mitochondrial genes')."),
     ("sparse_row_nnz", "How many values in each row of a SparseMatrix are not zero: genes detected in each cell of a cells-by-genes matrix, as scanpy's n_genes_by_counts. A stored zero does not count."),
     ("sparse_col_nnz", "How many values in each column of a SparseMatrix are not zero: cells in which each gene is detected, as scanpy's n_cells_by_counts."),
     ("read_bcf", "Read a BCF file (the binary form of VCF, versions 2.1 and 2.2, as bcftools writes it) into the list of variants read_vcf gives for the same records. Each record is read as the VCF line bcftools view prints for it."),
@@ -5625,7 +5625,7 @@ const BUILTIN_CATALOG: &[(&str, &str, &str)] = &[
     ("to_sparse", "to_sparse(matrix) → SparseMatrix", "sparse"),
     ("sparse_get", "sparse_get(sparse, i, j) → Float", "sparse"),
     ("nnz", "nnz(sparse) → Int", "sparse"),
-    ("sparse_row_sums", "sparse_row_sums(sparse) → List[Float]", "sparse"),
+    ("sparse_row_sums", "sparse_row_sums(sparse, columns?) → List[Float]", "sparse"),
     ("sparse_col_sums", "sparse_col_sums(sparse) → List[Float]", "sparse"),
     ("normalize_sparse", "normalize_sparse(sparse, method) → SparseMatrix", "sparse"),
     // Single-cell RNA-seq

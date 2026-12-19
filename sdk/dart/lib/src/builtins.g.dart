@@ -10010,13 +10010,15 @@ extension SessionBuiltins on Session {
   List<Object?> sparseRowNnz(Object? sparse) =>
       _list(this, 'sparse_row_nnz', 1, [sparse]);
 
-  /// Returns the sum of each row of a SparseMatrix.
+  /// Returns the sum of each row of a SparseMatrix; with a list of 0-based column numbers, the sum over those columns only (a gene set's counts in each cell, such as the mitochondrial genes').
   ///
-  /// BioLang: `sparse_row_sums(sparse) → List[Float]`
+  /// BioLang: `sparse_row_sums(sparse, columns?) → List[Float]`
+  ///
+  /// - `columns`: Optional.
   ///
   /// Returns the BioLang List (List\[Float\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
-  List<Object?> sparseRowSums(Object? sparse) =>
-      _list(this, 'sparse_row_sums', 1, [sparse]);
+  List<Object?> sparseRowSums(Object? sparse, [Object? columns]) =>
+      _list(this, 'sparse_row_sums', 1, [sparse, columns]);
 
   /// Geary's C over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. NaN when the values do not vary.
   ///

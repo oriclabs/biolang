@@ -21,7 +21,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (versions 2 and 3, compact sequences included). S4 objects, environments
   and functions are refused with their class.
 - `sparse_row_nnz` and `sparse_col_nnz`: genes detected per cell and cells
-  per gene, as scanpy's `n_genes_by_counts` and `n_cells_by_counts`.
+  per gene, as scanpy's `n_genes_by_counts` and `n_cells_by_counts`; and
+  `sparse_row_sums(m, columns)` sums over some columns only (the
+  mitochondrial genes' counts in each cell, say).
 - `read_cram` with a reference gives each mapped read MD and NM, as samtools
   view does when it decodes a CRAM (CRAM leaves them out).
 - The browser module has a `readers` build (bl-bio's file readers, h5ad and

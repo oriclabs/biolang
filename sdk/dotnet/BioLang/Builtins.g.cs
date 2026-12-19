@@ -11914,15 +11914,16 @@ public sealed partial class Session
     public JsonArray SparseRowNnz(JsonNode? sparse) =>
         ReturnType.List("sparse_row_nnz", InvokeBuiltin("sparse_row_nnz", 1, [sparse]));
 
-    /// <summary>Returns the sum of each row of a SparseMatrix.</summary>
+    /// <summary>Returns the sum of each row of a SparseMatrix; with a list of 0-based column numbers, the sum over those columns only (a gene set's counts in each cell, such as the mitochondrial genes').</summary>
     /// <remarks>
-    /// <para>BioLang: <c>sparse_row_sums(sparse) → List[Float]</c></para>
+    /// <para>BioLang: <c>sparse_row_sums(sparse, columns?) → List[Float]</c></para>
     /// </remarks>
     /// <param name="sparse">Required.</param>
+    /// <param name="columns">Optional.</param>
     /// <returns>Returns the BioLang List (List[Float]) as <c>JsonArray</c>.</returns>
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
-    public JsonArray SparseRowSums(JsonNode? sparse) =>
-        ReturnType.List("sparse_row_sums", InvokeBuiltin("sparse_row_sums", 1, [sparse]));
+    public JsonArray SparseRowSums(JsonNode? sparse, JsonNode? columns = null) =>
+        ReturnType.List("sparse_row_sums", InvokeBuiltin("sparse_row_sums", 1, [sparse, columns]));
 
     /// <summary>Geary's C over the same neighbour table as spatial_moransi: below 1 neighbouring spots are alike, above 1 they differ. NaN when the values do not vary.</summary>
     /// <remarks>

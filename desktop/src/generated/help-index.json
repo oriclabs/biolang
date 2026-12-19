@@ -15404,13 +15404,13 @@
       "title": "sparse_row_sums",
       "category": "sparse",
       "collection": "Runtime builtins",
-      "summary": "Returns the sum of each row of a SparseMatrix.",
-      "body": "# sparse_row_sums\n\nReturns the sum of each row of a SparseMatrix.\n\n## Signature\n\n```biolang\nsparse_row_sums(sparse) → List[Float]\n```\n\n**Returns:** `List[Float]`\n\n**Arity:** exact, minimum 1, maximum 1",
-      "signature": "sparse_row_sums(sparse) → List[Float]",
+      "summary": "Returns the sum of each row of a SparseMatrix; with a list of 0-based column numbers, the sum over those columns only (a gene set's counts in each cell, such as the mitochondrial genes').",
+      "body": "# sparse_row_sums\n\nReturns the sum of each row of a SparseMatrix; with a list of 0-based column numbers, the sum over those columns only (a gene set's counts in each cell, such as the mitochondrial genes').\n\n## Signature\n\n```biolang\nsparse_row_sums(sparse, columns?) → List[Float]\n```\n\n**Returns:** `List[Float]`\n\n**Arity:** range, minimum 1, maximum 2",
+      "signature": "sparse_row_sums(sparse, columns?) → List[Float]",
       "example": null,
       "returnType": "List[Float]",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "sparse_row_sums sparse_row_sums(sparse) → list[float] sparse returns the sum of each row of a sparsematrix."
+      "keywords": "sparse_row_sums sparse_row_sums(sparse, columns?) → list[float] sparse returns the sum of each row of a sparsematrix; with a list of 0-based column numbers, the sum over those columns only (a gene set's counts in each cell, such as the mitochondrial genes')."
     },
     {
       "id": "builtin:spatial_gearysc",

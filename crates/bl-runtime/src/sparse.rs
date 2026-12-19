@@ -11,7 +11,7 @@ pub fn sparse_builtin_list() -> Vec<(&'static str, Arity)> {
         ("to_sparse", Arity::Exact(1)),
         ("sparse_get", Arity::Exact(3)),
         ("nnz", Arity::Exact(1)),
-        ("sparse_row_sums", Arity::Exact(1)),
+        ("sparse_row_sums", Arity::Range(1, 2)),
         ("sparse_col_sums", Arity::Exact(1)),
         ("sparse_row_nnz", Arity::Exact(1)),
         ("sparse_col_nnz", Arity::Exact(1)),
@@ -424,6 +424,42 @@ fn builtin_sparse_nnz(name: &str, args: Vec<Value>) -> Result<Value> {
 
 fn builtin_sparse_row_sums(args: Vec<Value>) -> Result<Value> {
     match &args[0] {
+        // Over some columns only: the counts of a gene set in each cell
+        Value::SparseMatrix(sm) if args.len() == 2 => {
+            let Value::List(columns) = &args[1] else {
+                return Err(BioLangError::type_error(
+                    format!("sparse_row_sums() columns must be a List of 0-based column numbers, got {}", args[1].type_of()),
+                    None,
+                ));
+            };
+            let mut keep = vec![false; sm.ncol];
+            for c in columns.iter() {
+                match c {
+                    Value::Int(n) if *n >= 0 && (*n as usize) < sm.ncol => keep[*n as usize] = true,
+                    other => {
+                        return Err(BioLangError::runtime(
+                            ErrorKind::IndexOutOfBounds,
+                            format!("sparse_row_sums(): {other} is not a column of this {}-column matrix (0-based)", sm.ncol),
+                            None,
+                        ))
+                    }
+                }
+            }
+            let mut sums = vec![0.0; sm.nrow];
+            for (row, window) in sm.indptr.windows(2).enumerate() {
+                for pos in window[0]..window[1] {
+                    if keep[sm.indices[pos]] {
+                        sums[row] += sm.data[pos];
+                    }
+                }
+            }
+            Ok(Value::List(
+                sums.into_iter()
+                    .map(Value::Float)
+                    .collect::<Vec<_>>()
+                    .into(),
+            ))
+        }
         Value::SparseMatrix(sm) => {
             let sums = sm.row_sums();
             Ok(Value::List(

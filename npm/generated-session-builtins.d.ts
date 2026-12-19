@@ -6119,8 +6119,8 @@ export interface BioLangSessionBuiltinMethods {
    */
   "sparseMatrix"(data_or_nrow: unknown, ncol?: unknown, entries?: unknown): BioMatrixValue | BioValueHandle;
   /**
-   * Returns the sum of each row of a SparseMatrix.
-   * BioLang: `sparse_row_sums(sparse) → List[Float]`
+   * Returns the sum of each row of a SparseMatrix; with a list of 0-based column numbers, the sum over those columns only (a gene set's counts in each cell, such as the mitochondrial genes').
+   * BioLang: `sparse_row_sums(sparse, columns?) → List[Float]`
    * @category sparse
    */
   "sparseRowSums"(sparse: unknown): number[] | BioValueHandle;
