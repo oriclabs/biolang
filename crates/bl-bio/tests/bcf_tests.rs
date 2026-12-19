@@ -132,3 +132,45 @@ fn large_files_as_bcftools_prints_them() {
         }
     }
 }
+
+/// In pieces, a BCF gives the same VCF text as at once, whatever the size
+/// of the pieces, and says when it is done.
+#[test]
+fn vcf_pieces_join_to_the_whole_text() {
+    use bl_bio::io::{bcf_vcf_text, VcfPieces};
+    for name in ["edge.bcf", "edge.uncompressed.bcf", "small.bcf"] {
+        let (whole, n, _, _) = bcf_vcf_text(&fixture(name), 0).unwrap();
+        for chars in [1, 300, 1 << 30] {
+            let mut pieces = VcfPieces::open(&fixture(name)).unwrap();
+            let mut joined = String::new();
+            while !pieces.done {
+                joined.push_str(&pieces.next(chars).unwrap());
+            }
+            assert_eq!(pieces.next(chars).unwrap(), "");
+            assert_eq!(
+                (pieces.records, joined.as_str()),
+                (n, whole.as_str()),
+                "{name} {chars}"
+            );
+            assert!(pieces.bytes_read() > 0);
+        }
+    }
+}
+
+/// Sites only: each record's first eight columns, as `bcftools view -G`
+/// prints them; and the samples again when asked.
+#[test]
+fn sites_only_ends_records_after_info() {
+    use bl_bio::io::{bcf_vcf_text, VcfPieces};
+    let (whole, _, _, _) = bcf_vcf_text(&fixture("edge.bcf"), 0).unwrap();
+    let records: Vec<&str> = whole.lines().filter(|l| !l.starts_with('#')).collect();
+    let mut pieces = VcfPieces::open(&fixture("edge.bcf")).unwrap();
+    let header = pieces.next(1).unwrap(); // the header and the first record
+    assert!(header.lines().last().unwrap() == records[0]);
+    pieces.set_sites_only(true);
+    let second = pieces.next(1).unwrap();
+    let want: Vec<&str> = records[1].split('\t').take(8).collect();
+    assert_eq!(second.trim_end(), want.join("\t"));
+    pieces.set_sites_only(false);
+    assert_eq!(pieces.next(1).unwrap().trim_end(), records[2]);
+}

@@ -24,12 +24,17 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   per gene, as scanpy's `n_genes_by_counts` and `n_cells_by_counts`; and
   `sparse_row_sums(m, columns)` sums over some columns only (the
   mitochondrial genes' counts in each cell, say).
-- `read_cram` with a reference gives each mapped read MD and NM, as samtools
-  view does when it decodes a CRAM (CRAM leaves them out).
+- `read_cram` gives each mapped read MD and NM, as samtools view does when
+  it decodes a CRAM (CRAM leaves them out): from the reference given, or,
+  for a file that embeds its reference, from the bases it carries.
 - The browser module has a `readers` build (bl-bio's file readers, h5ad and
   R files, about 3 MB gzipped), and `bcf_to_vcf` and `cram_to_sam`, which
   give a BCF or CRAM as VCF or SAM text, the first records or all, reading
-  the file a piece at a time.
+  the file a piece at a time; and `pieces_open`, `pieces_next`,
+  `pieces_info` and `pieces_close`, which give that text in pieces of whole
+  records (bl-bio's `VcfPieces` and `SamPieces`), so a viewer can show the
+  first records and read the rest for whole-file figures without holding
+  the text at once.
 
 - `nb_fit(counts, design, {gene_dispersions: ...})` starts from given gene-wise
   estimates, such as DESeq2's, and still fits the curve and shrinks towards it.

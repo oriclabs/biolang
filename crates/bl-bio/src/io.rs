@@ -878,6 +878,89 @@ pub fn bcf_vcf_text(path: &str, most: usize) -> Result<(String, usize, bool, Opt
     Ok(bcf.to_vcf(most))
 }
 
+/// A BCF as VCF text a piece at a time, for a program that shows VCF and
+/// reads a large file in parts: the header first, then whole records, about
+/// `chars` characters each time, until the file ends.
+pub struct VcfPieces {
+    bcf: crate::bcf::BcfReader<Box<dyn std::io::Read>>,
+    read: std::rc::Rc<std::cell::Cell<u64>>,
+    header: bool,
+    line: String,
+    /// The records given so far.
+    pub records: usize,
+    /// Whether the last record has been given.
+    pub done: bool,
+}
+
+/// A reader that counts the bytes it reads.
+struct Counted<R> {
+    inner: R,
+    read: std::rc::Rc<std::cell::Cell<u64>>,
+}
+
+impl<R: std::io::Read> std::io::Read for Counted<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.read.set(self.read.get() + n as u64);
+        Ok(n)
+    }
+}
+
+impl VcfPieces {
+    pub fn open(path: &str) -> Result<Self> {
+        let read = std::rc::Rc::new(std::cell::Cell::new(0));
+        let file = Counted {
+            inner: open_file(path)?,
+            read: read.clone(),
+        };
+        let bcf = crate::bcf::BcfReader::new(crate::bcf::decoder(BufReader::with_capacity(
+            1 << 16,
+            file,
+        ))?)?;
+        Ok(Self {
+            bcf,
+            read,
+            header: false,
+            line: String::new(),
+            records: 0,
+            done: false,
+        })
+    }
+
+    /// The next piece: the header, then records whose text comes to about
+    /// `chars` characters (at least one record). Empty once done. A record
+    /// that cannot be read is an error, after the records before it.
+    pub fn next(&mut self, chars: usize) -> Result<String> {
+        let mut out = String::new();
+        if !self.header {
+            self.header = true;
+            out.push_str(self.bcf.header());
+            out.push('\n');
+        }
+        while !self.done && (out.len() < chars || self.records == 0) {
+            if self.bcf.next_line(&mut self.line)? {
+                out.push_str(&self.line);
+                out.push('\n');
+                self.records += 1;
+            } else {
+                self.done = true;
+            }
+        }
+        Ok(out)
+    }
+
+    /// The bytes of the file read so far.
+    pub fn bytes_read(&self) -> u64 {
+        self.read.get()
+    }
+
+    /// Records from now on end after INFO, or have FORMAT and the samples
+    /// again ([`crate::bcf::BcfReader::set_sites_only`]).
+    pub fn set_sites_only(&mut self, on: bool) {
+        self.bcf.set_sites_only(on);
+    }
+}
+
 /// The variants of VCF lines, as [`bed_table`] for BED.
 pub(crate) fn vcf_list(lines: LineReader) -> Result<Value> {
     Ok(Value::List(lines.all(vcf_variant)?.into()))

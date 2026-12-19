@@ -252,17 +252,34 @@ impl CramReads {
 
     /// Decode the next container into `ready`. `false` when there is none.
     fn read_container(&mut self) -> io::Result<bool> {
-        use std::io::{Seek, SeekFrom};
+        use std::io::{Read, Seek, SeekFrom};
         if let Some(containers) = self.containers.as_mut() {
             let Some(offset) = containers.next() else {
                 return Ok(false);
             };
             self.reader.get_mut().seek(SeekFrom::Start(offset))?;
         }
+        let start = self.reader.get_mut().stream_position()?;
         let mut container = cram::io::reader::Container::default();
         if self.reader.read_container(&mut container)? == 0 {
             return Ok(false);
         }
+        // Without a reference FASTA, a slice that carries the reference's
+        // bases (embed_ref) gives MD and NM, as htslib computes them from
+        // the same bases. Which block holds them, and from where, is in the
+        // slice header, which noodles-cram does not make public: it is read
+        // here from the container's bytes.
+        let embedded = if self.computes_md {
+            Vec::new()
+        } else {
+            let file = self.reader.get_mut();
+            let end = file.stream_position()?;
+            let mut bytes = vec![0u8; (end - start) as usize];
+            file.seek(SeekFrom::Start(start))?;
+            file.read_exact(&mut bytes)?;
+            file.seek(SeekFrom::Start(end))?;
+            embedded_references(&bytes).unwrap_or_default()
+        };
         let compression_header = container.compression_header()?;
         // A slice holding reads of several sequences makes the library look
         // up each read's reference even when the file stores every base
@@ -285,9 +302,20 @@ impl CramReads {
             fasta::Repository::new(NoReferenceNeeded { lengths })
         };
         let mut reads = Vec::new();
-        for slice in container.slices() {
+        for (i, slice) in container.slices().enumerate() {
             let slice = slice?;
             let (core, external) = slice.decode_blocks()?;
+            // (sequence, first position, bases) of this slice's reference
+            let reference = embedded
+                .get(i)
+                .copied()
+                .flatten()
+                .and_then(|(id, at, block)| {
+                    external
+                        .iter()
+                        .find(|(content, _)| *content == block)
+                        .map(|(_, bases)| (id, at, bases))
+                });
             let records = slice.records(
                 repository.clone(),
                 &self.header,
@@ -301,6 +329,11 @@ impl CramReads {
                 // reads it as 0, which is what a BAM of the same reads holds.
                 if read.flags().is_unmapped() && read.mapping_quality().is_none() {
                     *read.mapping_quality_mut() = sam::alignment::record::MappingQuality::new(0);
+                }
+                if let Some((id, at, bases)) = reference {
+                    if read.reference_sequence_id() == Some(id) {
+                        add_md_nm(&mut read, bases, at);
+                    }
                 }
                 if self.keeps(&read) {
                     reads.push(read);
@@ -330,7 +363,7 @@ impl CramReads {
         loop {
             if let Some(mut read) = self.ready.next() {
                 if self.computes_md {
-                    add_md_nm(&mut read, &self.header, &self.repository);
+                    add_md_nm_from(&mut read, &self.header, &self.repository);
                 }
                 return Ok(Some(read));
             }
@@ -357,8 +390,27 @@ impl CramReads {
 /// them out, and samtools view puts them back, MD then NM): MD lists the
 /// reference bases where the read differs and those deleted (`^`), NM counts
 /// mismatches and inserted and deleted bases. Reference bases are compared
-/// as capitals.
-fn add_md_nm(read: &mut RecordBuf, header: &sam::Header, repository: &fasta::Repository) {
+/// as capitals, and an N matches no base, not even an N.
+fn add_md_nm_from(read: &mut RecordBuf, header: &sam::Header, repository: &fasta::Repository) {
+    if read.flags().is_unmapped() {
+        return;
+    }
+    let Some(id) = read.reference_sequence_id() else {
+        return;
+    };
+    let Some((name, _)) = header.reference_sequences().get_index(id) else {
+        return;
+    };
+    let Some(Ok(reference)) = repository.get(name.as_ref()) else {
+        return;
+    };
+    add_md_nm(read, reference.as_ref().as_ref(), 1);
+}
+
+/// MD and NM against `reference`, whose first base is at position `first`
+/// (1-based) of the read's sequence: a whole FASTA sequence, or the bases a
+/// CRAM slice carries.
+fn add_md_nm(read: &mut RecordBuf, reference: &[u8], first: usize) {
     use sam::alignment::record::cigar::op::Kind;
     use sam::alignment::record::data::field::Tag;
     use sam::alignment::record_buf::data::field::Value as TagValue;
@@ -370,18 +422,14 @@ fn add_md_nm(read: &mut RecordBuf, header: &sam::Header, repository: &fasta::Rep
     {
         return;
     }
-    let (Some(id), Some(start)) = (read.reference_sequence_id(), read.alignment_start()) else {
+    let Some(start) = read.alignment_start() else {
         return;
     };
-    let Some((name, _)) = header.reference_sequences().get_index(id) else {
+    let Some(mut rp) = usize::from(start).checked_sub(first) else {
         return;
     };
-    let Some(Ok(reference)) = repository.get(name.as_ref()) else {
-        return;
-    };
-    let reference: &[u8] = reference.as_ref().as_ref();
     let bases = read.sequence().as_ref();
-    let (mut rp, mut sp) = (usize::from(start) - 1, 0usize);
+    let mut sp = 0usize;
     let (mut md, mut run, mut nm) = (String::new(), 0usize, 0i32);
     for op in read.cigar().as_ref() {
         let len = op.len();
@@ -392,7 +440,8 @@ fn add_md_nm(read: &mut RecordBuf, header: &sam::Header, repository: &fasta::Rep
                         return;
                     };
                     let r = r.to_ascii_uppercase();
-                    if r == s.to_ascii_uppercase() {
+                    // N matches nothing, itself included (htslib, samtools calmd)
+                    if r == s.to_ascii_uppercase() && r != b'N' {
                         run += 1;
                     } else {
                         md.push_str(&run.to_string());
@@ -426,11 +475,126 @@ fn add_md_nm(read: &mut RecordBuf, header: &sam::Header, repository: &fasta::Rep
     }
     md.push_str(&run.to_string());
     let data = read.data_mut();
+    // CRAM keeps the read group apart from the other tags (a data series),
+    // and htslib writes it after MD and NM
+    let group = data.remove(&Tag::READ_GROUP);
     if data.get(&Tag::MISMATCHED_POSITIONS).is_none() {
         data.insert(Tag::MISMATCHED_POSITIONS, TagValue::String(md.into()));
     }
     if data.get(&Tag::EDIT_DISTANCE).is_none() {
         data.insert(Tag::EDIT_DISTANCE, TagValue::Int32(nm));
+    }
+    if let Some((_, group)) = group {
+        data.insert(Tag::READ_GROUP, group);
+    }
+}
+
+/// For each slice of a CRAM 3 container (its bytes, header included): the
+/// sequence, first position and block content ID of the reference bases the
+/// slice carries, or None. From the container header's landmarks and each
+/// slice header (CRAM 3.1 specification, sections 7 and 8.5). None for the
+/// whole container when its bytes are not as the specification has them.
+fn embedded_references(bytes: &[u8]) -> Option<Vec<Option<(usize, usize, i32)>>> {
+    let mut src = bytes.get(4..)?; // the length
+    for _ in 0..4 {
+        itf8(&mut src)?; // sequence, start, span, records
+    }
+    ltf8(&mut src)?; // record counter
+    ltf8(&mut src)?; // bases
+    itf8(&mut src)?; // blocks
+    let landmarks = (0..itf8(&mut src)?)
+        .map(|_| itf8(&mut src))
+        .collect::<Option<Vec<i32>>>()?;
+    let data = src.get(4..)?; // after the CRC32
+    landmarks
+        .iter()
+        .map(|&at| Some(slice_reference(data.get(usize::try_from(at).ok()?..)?)))
+        .collect()
+}
+
+/// The embedded reference of the slice that starts at `src`: its header block.
+fn slice_reference(mut src: &[u8]) -> Option<(usize, usize, i32)> {
+    let method = *src.first()?;
+    src = &src[2..]; // method, content type
+    itf8(&mut src)?; // content ID
+    let size = usize::try_from(itf8(&mut src)?).ok()?;
+    let raw_size = usize::try_from(itf8(&mut src)?).ok()?;
+    let stored = src.get(..size)?;
+    let raw: std::borrow::Cow<[u8]> = match method {
+        0 => stored.into(),
+        1 => {
+            use std::io::Read;
+            let mut out = Vec::with_capacity(raw_size);
+            flate2::read::MultiGzDecoder::new(stored)
+                .read_to_end(&mut out)
+                .ok()?;
+            out.into()
+        }
+        _ => return None,
+    };
+    let mut h: &[u8] = &raw;
+    let id = itf8(&mut h)?;
+    let start = itf8(&mut h)?;
+    itf8(&mut h)?; // span
+    itf8(&mut h)?; // records
+    ltf8(&mut h)?; // record counter
+    itf8(&mut h)?; // blocks
+    for _ in 0..itf8(&mut h)? {
+        itf8(&mut h)?; // content IDs
+    }
+    let block = itf8(&mut h)?;
+    if id < 0 || start < 1 || block < 0 {
+        return None;
+    }
+    Some((id as usize, start as usize, block))
+}
+
+/// CRAM's ITF8 integer.
+fn itf8(src: &mut &[u8]) -> Option<i32> {
+    let b = *src.first()?;
+    let n = (b.leading_ones() as usize).min(4);
+    let bytes = src.get(..=n)?;
+    *src = &src[n + 1..];
+    let mut v = u32::from(b & (0xFF >> (n + 1).min(8)) as u8);
+    if n == 4 {
+        v = u32::from(b & 0x0F);
+        for &x in &bytes[1..4] {
+            v = (v << 8) | u32::from(x);
+        }
+        v = (v << 4) | u32::from(bytes[4] & 0x0F);
+    } else {
+        for &x in &bytes[1..] {
+            v = (v << 8) | u32::from(x);
+        }
+    }
+    Some(v as i32)
+}
+
+/// CRAM's LTF8 integer, skipped.
+fn ltf8(src: &mut &[u8]) -> Option<()> {
+    let n = src.first()?.leading_ones() as usize;
+    *src = src.get(n + 1..)?;
+    Some(())
+}
+
+#[cfg(test)]
+mod embedded_tests {
+    use super::itf8;
+
+    #[test]
+    fn itf8_as_the_specification_writes_it() {
+        for (bytes, want) in [
+            (&[0x00u8][..], 0),
+            (&[0x7F], 127),
+            (&[0x80, 0x80], 128),
+            (&[0xC0, 0x40, 0x00], 0x4000),
+            (&[0xE0, 0x20, 0x00, 0x00], 0x20_0000),
+            (&[0xFF, 0xFF, 0xFF, 0xFF, 0x0F], -1),
+        ] {
+            let mut src = bytes;
+            assert_eq!(itf8(&mut src), Some(want), "{bytes:?}");
+            assert!(src.is_empty());
+        }
     }
 }
 
@@ -522,6 +686,66 @@ pub fn cram_sam_text(
     }
     let text = String::from_utf8_lossy(writer.get_ref()).into_owned();
     Ok((text, n, true, None))
+}
+
+/// A CRAM (or the part in `options.region`) as SAM text a piece at a time,
+/// for a program that shows SAM and reads a large file in parts: the header
+/// first, then whole reads, about `chars` characters each time.
+pub struct SamPieces {
+    reads: CramReads,
+    writer: sam::io::Writer<Vec<u8>>,
+    /// The reads given so far.
+    pub records: usize,
+    /// Whether the last read has been given.
+    pub done: bool,
+}
+
+impl SamPieces {
+    pub fn open(path: &str, options: &CramOptions) -> Result<Self> {
+        let reads = CramReads::open(path, "read_cram", options)?;
+        let mut writer = sam::io::Writer::new(Vec::new());
+        writer
+            .write_header(&reads.header)
+            .map_err(|e| io_error(format!("read_cram(): cannot write the header as SAM: {e}")))?;
+        Ok(Self {
+            reads,
+            writer,
+            records: 0,
+            done: false,
+        })
+    }
+
+    /// The next piece: the header, then reads whose text comes to about
+    /// `chars` characters. Empty once done. A read that cannot be decoded
+    /// is an error, after the reads before it.
+    pub fn next(&mut self, chars: usize) -> Result<String> {
+        use sam::alignment::io::Write as _;
+        while !self.done && self.writer.get_ref().len() < chars {
+            match self.reads.next_read()? {
+                Some(read) => {
+                    self.writer
+                        .write_alignment_record(&self.reads.header, &read)
+                        .map_err(|e| {
+                            io_error(format!(
+                                "read_cram(): cannot write read {} as SAM: {e}",
+                                self.records + 1
+                            ))
+                        })?;
+                    self.records += 1;
+                }
+                None => self.done = true,
+            }
+        }
+        let bytes = std::mem::take(self.writer.get_mut());
+        Ok(String::from_utf8(bytes)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()))
+    }
+
+    /// The bytes of the file read so far.
+    pub fn bytes_read(&mut self) -> u64 {
+        use std::io::Seek;
+        self.reads.reader.get_mut().stream_position().unwrap_or(0)
+    }
 }
 
 /// A CRAM, or the part of it in `options.region`, as the table `read_bam`

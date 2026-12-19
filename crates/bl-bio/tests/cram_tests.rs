@@ -461,3 +461,59 @@ fn as_sam_text_as_samtools_writes_it() {
         .unwrap();
     assert!(err.message.contains("reference"), "{}", err.message);
 }
+
+/// MD and NM as samtools view prints them, every line whole, tags included:
+/// from the FASTA given, and, for a CRAM that carries the reference's bases
+/// (embed_ref), from those bases without a FASTA.
+#[test]
+fn embedded_reference_gives_md_and_nm_as_samtools() {
+    use bl_bio::cram::cram_sam_text;
+    for (name, options, samtools) in [
+        (
+            "embedded.cram",
+            CramOptions::default(),
+            "embedded.samtools.sam",
+        ),
+        ("v31.cram", with_reference(None), "v31.samtools.sam"),
+    ] {
+        let want = std::fs::read_to_string(fixture(samtools)).unwrap();
+        let (text, n, _, _) = cram_sam_text(&fixture(name), &options, 0).unwrap();
+        let got: Vec<&str> = text.lines().filter(|l| !l.starts_with('@')).collect();
+        let want: Vec<&str> = want.lines().collect();
+        assert_eq!(n, want.len(), "{name}");
+        assert!(want.iter().filter(|l| l.contains("\tMD:Z:")).count() > 400);
+        for (g, w) in got.iter().zip(&want) {
+            assert_eq!(g, w, "{name}");
+        }
+    }
+}
+
+/// In pieces, a CRAM gives the same SAM text as at once, whatever the size
+/// of the pieces, and says when it is done.
+#[test]
+fn sam_pieces_join_to_the_whole_text() {
+    use bl_bio::cram::{cram_sam_text, SamPieces};
+    for (name, options) in [
+        ("v31.cram", with_reference(None)),
+        ("embedded.cram", CramOptions::default()),
+    ] {
+        let (whole, n, _, _) = cram_sam_text(&fixture(name), &options, 0).unwrap();
+        for chars in [1, 5_000, 1 << 30] {
+            let mut pieces = SamPieces::open(&fixture(name), &options).unwrap();
+            let mut joined = String::new();
+            let mut count = 0;
+            while !pieces.done {
+                joined.push_str(&pieces.next(chars).unwrap());
+                count += 1;
+                assert!(count < 10_000);
+            }
+            assert_eq!(pieces.next(chars).unwrap(), "");
+            assert_eq!(
+                (pieces.records, joined.as_str()),
+                (n, whole.as_str()),
+                "{name} {chars}"
+            );
+            assert!(pieces.bytes_read() > 0);
+        }
+    }
+}

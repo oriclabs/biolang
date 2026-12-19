@@ -350,6 +350,9 @@ pub struct BcfReader<R: Read> {
     dict: Dictionaries,
     samples: usize,
     record: Vec<u8>,
+    /// Lines end after INFO (no FORMAT or samples), as `bcftools view -G`
+    /// writes them.
+    sites_only: bool,
 }
 
 fn read_fully<R: Read>(reader: &mut R, buf: &mut [u8]) -> std::io::Result<usize> {
@@ -420,7 +423,15 @@ impl<R: Read> BcfReader<R> {
             dict,
             samples,
             record: Vec::new(),
+            sites_only: false,
         })
+    }
+
+    /// From now on, lines without FORMAT and the samples (`bcftools view -G`),
+    /// or with them again: a program that only counts records, or looks at
+    /// the first eight columns, is spared writing every genotype.
+    pub fn set_sites_only(&mut self, on: bool) {
+        self.sites_only = on;
     }
 
     /// The header, as VCF writes it (the ## lines and the #CHROM line).
@@ -552,7 +563,7 @@ impl<R: Read> BcfReader<R> {
         } else {
             info.join(";")
         });
-        if self.samples == 0 && n_fmt == 0 {
+        if self.sites_only || (self.samples == 0 && n_fmt == 0) {
             return Ok(());
         }
         // FORMAT: each key, then its values for every sample in turn

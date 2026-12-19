@@ -11,6 +11,7 @@ with a fixed seed: no real sequence data.
 | `v30.cram` | CRAM 3.0 against `ref.fa`, 40 reads per slice |
 | `v31.cram` | CRAM 3.1, samtools' `archive` profile (rANS-Nx16, arithmetic coder, fqzcomp, name tokenizer), two slices per container |
 | `embedded.cram` | CRAM 3.0 carrying the reference bases it needs |
+| `embedded.samtools.sam`, `v31.samtools.sam` | `samtools view embedded.cram` and `samtools view -T ref.fa v31.cram` (samtools 1.25), whole lines with the MD and NM it puts back |
 | `noref.cram` | CRAM 3.0 storing every base itself |
 | `multiref.cram`, `multiref_noref.cram` | CRAM 3.0 with slices holding reads of several sequences, as htslib writes for small contigs; against `ref.fa`, and storing every base |
 | `*.crai` | htslib's index for each |

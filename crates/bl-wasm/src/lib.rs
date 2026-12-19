@@ -485,6 +485,106 @@ pub fn cram_to_sam(path: &str, reference: &str, region: &str, most: usize) -> St
     text_answer(bl_bio::cram::cram_sam_text(path, &options, most))
 }
 
+/// A BCF read as VCF text, or a CRAM as SAM text, in pieces.
+#[cfg(feature = "files")]
+enum Pieces {
+    Vcf(bl_bio::io::VcfPieces),
+    Sam(bl_bio::cram::SamPieces),
+}
+
+#[cfg(feature = "files")]
+thread_local! {
+    static PIECES: RefCell<HashMap<u32, Pieces>> = RefCell::new(HashMap::new());
+    static NEXT_PIECES: Cell<u32> = const { Cell::new(1) };
+}
+
+/// Open a BCF (`kind` "bcf") as VCF text, or a CRAM ("cram") as SAM text, to
+/// read a piece at a time with `pieces_next`, as a large VCF or SAM is read:
+/// the header and the first records to show, then the rest for whole-file
+/// figures, never all of it at once. `reference` and `region` as cram_to_sam.
+/// Returns the stream's number; close it with `pieces_close`.
+#[cfg(feature = "files")]
+#[wasm_bindgen]
+pub fn pieces_open(kind: &str, path: &str, reference: &str, region: &str) -> Result<u32, JsValue> {
+    let pieces = match kind {
+        "bcf" => bl_bio::io::VcfPieces::open(path).map(Pieces::Vcf),
+        "cram" => bl_bio::cram::SamPieces::open(
+            path,
+            &bl_bio::cram::CramOptions {
+                reference: (!reference.is_empty()).then(|| reference.to_string()),
+                region: (!region.is_empty()).then(|| region.to_string()),
+            },
+        )
+        .map(Pieces::Sam),
+        other => return Err(JsValue::from_str(&format!("no pieces for '{other}'"))),
+    }
+    .map_err(|e| JsValue::from_str(&e.message))?;
+    let id = NEXT_PIECES.with(|n| {
+        let id = n.get();
+        n.set(id + 1);
+        id
+    });
+    PIECES.with(|p| p.borrow_mut().insert(id, pieces));
+    Ok(id)
+}
+
+/// The next piece of an open stream: whole records, about `chars`
+/// characters (the header comes first); "" once done. An error says why the
+/// file could not be read further.
+#[cfg(feature = "files")]
+#[wasm_bindgen]
+pub fn pieces_next(id: u32, chars: usize) -> Result<String, JsValue> {
+    PIECES.with(|p| {
+        let mut all = p.borrow_mut();
+        let pieces = all
+            .get_mut(&id)
+            .ok_or_else(|| JsValue::from_str("this file is no longer open"))?;
+        match pieces {
+            Pieces::Vcf(v) => v.next(chars),
+            Pieces::Sam(s) => s.next(chars),
+        }
+        .map_err(|e| JsValue::from_str(&e.message))
+    })
+}
+
+/// Where an open stream is, as JSON: {records, done, bytes} (records given,
+/// whether the last has been, and the bytes of the file read so far).
+#[cfg(feature = "files")]
+#[wasm_bindgen]
+pub fn pieces_info(id: u32) -> String {
+    PIECES
+        .with(|p| match p.borrow_mut().get_mut(&id) {
+            Some(Pieces::Vcf(v)) => serde_json::json!({
+                "records": v.records, "done": v.done, "bytes": v.bytes_read(),
+            }),
+            Some(Pieces::Sam(s)) => serde_json::json!({
+                "records": s.records, "done": s.done, "bytes": s.bytes_read(),
+            }),
+            None => serde_json::json!({ "records": 0, "done": true, "bytes": 0 }),
+        })
+        .to_string()
+}
+
+/// From now on, a BCF stream's records end after INFO (no FORMAT or
+/// samples, as `bcftools view -G`), or have them again; for a program that
+/// counts records or reads only the first eight columns. No change to a CRAM.
+#[cfg(feature = "files")]
+#[wasm_bindgen]
+pub fn pieces_sites_only(id: u32, on: bool) {
+    PIECES.with(|p| {
+        if let Some(Pieces::Vcf(v)) = p.borrow_mut().get_mut(&id) {
+            v.set_sites_only(on);
+        }
+    })
+}
+
+/// Close a stream.
+#[cfg(feature = "files")]
+#[wasm_bindgen]
+pub fn pieces_close(id: u32) {
+    PIECES.with(|p| p.borrow_mut().remove(&id));
+}
+
 /// Forget the file registered at `path`.
 #[wasm_bindgen]
 pub fn unregister_file(path: &str) {

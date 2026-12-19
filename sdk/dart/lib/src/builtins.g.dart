@@ -8456,7 +8456,7 @@ extension SessionBuiltins on Session {
   BlTable readBlast(Object? path, [Object? options]) =>
       _table(this, 'read_blast', 1, [path, options]);
 
-  /// Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1. With the reference given, each mapped read has MD and NM, as samtools view gives them (CRAM leaves them out; a file that embeds its reference reads without them).
+  /// Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1. Each mapped read has MD and NM, as samtools view gives them (CRAM leaves them out), from the reference given or from the bases a file that embeds its reference carries; a no_ref file has neither.
   ///
   /// BioLang: `read_cram(path, region_or_options?) → Table`
   ///
