@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "counts": {
     "language": 31,
-    "builtin": 1319,
+    "builtin": 1325,
     "tutorial": 0,
     "example": 114
   },
@@ -1285,6 +1285,20 @@
       "returnType": "List",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "batch_correct batch_correct(matrix, batches) → list stats remove batch differences by shifting each feature's mean in every batch to its overall mean. rows are samples; batches names the batch of each."
+    },
+    {
+      "id": "builtin:bcf",
+      "kind": "builtin",
+      "title": "bcf",
+      "category": "bio",
+      "collection": "Runtime builtins",
+      "summary": "The variants of a BCF file, as read_bcf gives them.",
+      "body": "# bcf\n\nThe variants of a BCF file, as read_bcf gives them.\n\n## Signature\n\n```biolang\nbcf(path) → List[Variant]\n```\n\n**Returns:** `List[Variant]`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "bcf(path) → List[Variant]",
+      "example": null,
+      "returnType": "List[Variant]",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "bcf bcf(path) → list[variant] bio the variants of a bcf file, as read_bcf gives them."
     },
     {
       "id": "builtin:bed",
@@ -12977,6 +12991,20 @@
       "keywords": "read_bam read_bam(path, region?) → table bio reads a bam file into a table with columns qname, flag, rname, pos (1-based), mapq, cigar, rnext, pnext, tlen, seq, qual; a region like \"chr1:100-200\" (needs a .bai) reads only overlapping reads."
     },
     {
+      "id": "builtin:read_bcf",
+      "kind": "builtin",
+      "title": "read_bcf",
+      "category": "bio",
+      "collection": "Runtime builtins",
+      "summary": "Read a BCF file (the binary form of VCF, versions 2.1 and 2.2, as bcftools writes it) into the list of variants read_vcf gives for the same records. Each record is read as the VCF line bcftools view prints for it.",
+      "body": "# read_bcf\n\nRead a BCF file (the binary form of VCF, versions 2.1 and 2.2, as bcftools writes it) into the list of variants read_vcf gives for the same records. Each record is read as the VCF line bcftools view prints for it.\n\n## Signature\n\n```biolang\nread_bcf(path) → List[Variant]\n```\n\n## Example\n\n```biolang\nlet variants = read_bcf(\"calls.bcf\")  # as read_vcf of the same records\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "read_bcf(path) → List[Variant]",
+      "example": "let variants = read_bcf(\"calls.bcf\")  # as read_vcf of the same records",
+      "returnType": "List",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "read_bcf read_bcf(path) → list[variant] bio read a bcf file (the binary form of vcf, versions 2.1 and 2.2, as bcftools writes it) into the list of variants read_vcf gives for the same records. each record is read as the vcf line bcftools view prints for it."
+    },
+    {
       "id": "builtin:read_bed",
       "kind": "builtin",
       "title": "read_bed",
@@ -13038,13 +13066,13 @@
       "title": "read_cram",
       "category": "bio",
       "collection": "Runtime builtins",
-      "summary": "Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: \"genome.fa\"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as \"chr17:7661779-7687538\" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1.",
-      "body": "# read_cram\n\nRead a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: \"genome.fa\"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as \"chr17:7661779-7687538\" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1.\n\n## Signature\n\n```biolang\nread_cram(path, region_or_options?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
+      "summary": "Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: \"genome.fa\"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as \"chr17:7661779-7687538\" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1. With the reference given, each mapped read has MD and NM, as samtools view gives them (CRAM leaves them out; a file that embeds its reference reads without them).",
+      "body": "# read_cram\n\nRead a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: \"genome.fa\"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as \"chr17:7661779-7687538\" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1. With the reference given, each mapped read has MD and NM, as samtools view gives them (CRAM leaves them out; a file that embeds its reference reads without them).\n\n## Signature\n\n```biolang\nread_cram(path, region_or_options?) → Table\n```\n\n**Returns:** `Table`\n\n**Arity:** range, minimum 1, maximum 2",
       "signature": "read_cram(path, region_or_options?) → Table",
       "example": null,
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
-      "keywords": "read_cram read_cram(path, region_or_options?) → table bio read a cram alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). pass {reference: \"genome.fa\"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. a region such as \"chr17:7661779-7687538\" (needs the .crai) reads only the containers that hold it. cram 3.0 and 3.1."
+      "keywords": "read_cram read_cram(path, region_or_options?) → table bio read a cram alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). pass {reference: \"genome.fa\"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. a region such as \"chr17:7661779-7687538\" (needs the .crai) reads only the containers that hold it. cram 3.0 and 3.1. with the reference given, each mapped read has md and nm, as samtools view gives them (cram leaves them out; a file that embeds its reference reads without them)."
     },
     {
       "id": "builtin:read_csv",
@@ -13339,6 +13367,34 @@
       "returnType": "Table",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "read_quality_dist read_quality_dist(fastq_text) → table bio returns a table with columns quality_bin (0-40) and count giving how many reads in fastq text have each rounded mean phred+33 quality; means above 40 go in bin 40."
+    },
+    {
+      "id": "builtin:read_rdata",
+      "kind": "builtin",
+      "title": "read_rdata",
+      "category": "table",
+      "collection": "Runtime builtins",
+      "summary": "Read an .RData or .rda file (R's save()): a record of the objects it holds, by name, each read as read_rds reads one.",
+      "body": "# read_rdata\n\nRead an .RData or .rda file (R's save()): a record of the objects it holds, by name, each read as read_rds reads one.\n\n## Signature\n\n```biolang\nread_rdata(path) → Record\n```\n\n## Example\n\n```biolang\nlet saved = read_rdata(\"session.RData\")  # saved.counts, saved.samples\n```\n\n**Returns:** `Record`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "read_rdata(path) → Record",
+      "example": "let saved = read_rdata(\"session.RData\")  # saved.counts, saved.samples",
+      "returnType": "Record",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "read_rdata read_rdata(path) → record table read an .rdata or .rda file (r's save()): a record of the objects it holds, by name, each read as read_rds reads one."
+    },
+    {
+      "id": "builtin:read_rds",
+      "kind": "builtin",
+      "title": "read_rds",
+      "category": "table",
+      "collection": "Runtime builtins",
+      "summary": "Read an object R saved with saveRDS (gzip or uncompressed; XDR or native binary; serialization versions 2 and 3): a data frame as a Table (character row names in a first column rownames), a matrix as a Table of its columns, a factor as its labels, a Date as YYYY-MM-DD and a POSIXct time as UTC text, NA as nil, a named list as a record. Environments, functions and S4 objects (SummarizedExperiment, Seurat) are refused with their class; bzip2, xz and ASCII files are refused with how to save them again.",
+      "body": "# read_rds\n\nRead an object R saved with saveRDS (gzip or uncompressed; XDR or native binary; serialization versions 2 and 3): a data frame as a Table (character row names in a first column rownames), a matrix as a Table of its columns, a factor as its labels, a Date as YYYY-MM-DD and a POSIXct time as UTC text, NA as nil, a named list as a record. Environments, functions and S4 objects (SummarizedExperiment, Seurat) are refused with their class; bzip2, xz and ASCII files are refused with how to save them again.\n\n## Signature\n\n```biolang\nread_rds(path) → Table|List|Record|Value\n```\n\n## Example\n\n```biolang\nlet counts = read_rds(\"counts.rds\")  # a data frame or matrix as a Table\n```\n\n**Returns:** `Table`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "read_rds(path) → Table|List|Record|Value",
+      "example": "let counts = read_rds(\"counts.rds\")  # a data frame or matrix as a Table",
+      "returnType": "Table",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "read_rds read_rds(path) → table|list|record|value table read an object r saved with saverds (gzip or uncompressed; xdr or native binary; serialization versions 2 and 3): a data frame as a table (character row names in a first column rownames), a matrix as a table of its columns, a factor as its labels, a date as yyyy-mm-dd and a posixct time as utc text, na as nil, a named list as a record. environments, functions and s4 objects (summarizedexperiment, seurat) are refused with their class; bzip2, xz and ascii files are refused with how to save them again."
     },
     {
       "id": "builtin:read_sam",
@@ -15273,6 +15329,20 @@
       "keywords": "sparkline sparkline(values) → str plot returns a one-line sparkline of a list of numbers using the block characters ▁ to █, scaled between the minimum and maximum."
     },
     {
+      "id": "builtin:sparse_col_nnz",
+      "kind": "builtin",
+      "title": "sparse_col_nnz",
+      "category": "sparse",
+      "collection": "Runtime builtins",
+      "summary": "How many values in each column of a SparseMatrix are not zero: cells in which each gene is detected, as scanpy's n_cells_by_counts.",
+      "body": "# sparse_col_nnz\n\nHow many values in each column of a SparseMatrix are not zero: cells in which each gene is detected, as scanpy's n_cells_by_counts.\n\n## Signature\n\n```biolang\nsparse_col_nnz(sparse) → List[Int]\n```\n\n**Returns:** `List[Int]`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "sparse_col_nnz(sparse) → List[Int]",
+      "example": null,
+      "returnType": "List[Int]",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "sparse_col_nnz sparse_col_nnz(sparse) → list[int] sparse how many values in each column of a sparsematrix are not zero: cells in which each gene is detected, as scanpy's n_cells_by_counts."
+    },
+    {
       "id": "builtin:sparse_col_sums",
       "kind": "builtin",
       "title": "sparse_col_sums",
@@ -15313,6 +15383,20 @@
       "returnType": "SparseMatrix",
       "sourcePath": "desktop/src/generated/builtin-metadata.json",
       "keywords": "sparse_matrix sparse_matrix(data_or_nrow, ncol?, entries?) → sparsematrix sparse builds a csr sparsematrix from nested dense row lists, from a record {rows, cols, vals, nrow, ncol} of triplets, or from nrow, ncol and a list of {row, col, val} records."
+    },
+    {
+      "id": "builtin:sparse_row_nnz",
+      "kind": "builtin",
+      "title": "sparse_row_nnz",
+      "category": "sparse",
+      "collection": "Runtime builtins",
+      "summary": "How many values in each row of a SparseMatrix are not zero: genes detected in each cell of a cells-by-genes matrix, as scanpy's n_genes_by_counts. A stored zero does not count.",
+      "body": "# sparse_row_nnz\n\nHow many values in each row of a SparseMatrix are not zero: genes detected in each cell of a cells-by-genes matrix, as scanpy's n_genes_by_counts. A stored zero does not count.\n\n## Signature\n\n```biolang\nsparse_row_nnz(sparse) → List[Int]\n```\n\n## Example\n\n```biolang\nlet genes_per_cell = sparse_row_nnz(cells.matrix)\n```\n\n**Returns:** `List`\n\n**Arity:** exact, minimum 1, maximum 1",
+      "signature": "sparse_row_nnz(sparse) → List[Int]",
+      "example": "let genes_per_cell = sparse_row_nnz(cells.matrix)",
+      "returnType": "List",
+      "sourcePath": "desktop/src/generated/builtin-metadata.json",
+      "keywords": "sparse_row_nnz sparse_row_nnz(sparse) → list[int] sparse how many values in each row of a sparsematrix are not zero: genes detected in each cell of a cells-by-genes matrix, as scanpy's n_genes_by_counts. a stored zero does not count."
     },
     {
       "id": "builtin:sparse_row_sums",

@@ -378,6 +378,11 @@ def batch_correct(matrix: Any, batches: Any, /, **named: Any) -> List[Any]:
 
     Remove batch differences by shifting each feature's mean in every batch to its overall mean. Rows are samples; batches names the batch of each."""
 
+def bcf(path: Any, /, **named: Any) -> List[Any]:
+    """bcf(path) → List[Variant]
+
+    The variants of a BCF file, as read_bcf gives them."""
+
 def bed(path: Any, region_or_options: Any = ..., /, **named: Any) -> Any:
     """bed(path, region_or_options?) → Stream|Table
 
@@ -4869,6 +4874,15 @@ def read_bam(path: Any, region: Any = ..., /, **named: Any) -> Table:
 
     Reads a BAM file into a Table with columns qname, flag, rname, pos (1-based), mapq, cigar, rnext, pnext, tlen, seq, qual; a region like "chr1:100-200" (needs a .bai) reads only overlapping reads."""
 
+def read_bcf(path: Any, /, **named: Any) -> List[Any]:
+    """read_bcf(path) → List[Variant]
+
+    Read a BCF file (the binary form of VCF, versions 2.1 and 2.2, as bcftools writes it) into the list of variants read_vcf gives for the same records. Each record is read as the VCF line bcftools view prints for it.
+
+    Example (BioLang):
+
+        let variants = read_bcf("calls.bcf")  # as read_vcf of the same records"""
+
 def read_bed(path: Any, region: Any = ..., /, **named: Any) -> Table:
     """read_bed(path, region?) → Table
 
@@ -4900,7 +4914,7 @@ def read_blast(path: Any, options: Any = ..., /, **named: Any) -> Table:
 def read_cram(path: Any, region_or_options: Any = ..., /, **named: Any) -> Table:
     """read_cram(path, region_or_options?) → Table
 
-    Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1."""
+    Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1. With the reference given, each mapped read has MD and NM, as samtools view gives them (CRAM leaves them out; a file that embeds its reference reads without them)."""
 
 def read_csv(path: Any, options: Any = ..., /, **named: Any) -> Any:
     """read_csv(path, {sep, header, skip, comment, stream}?) → Table|Stream
@@ -5027,6 +5041,24 @@ def read_quality_dist(fastq_text: Any, /, **named: Any) -> Table:
     """read_quality_dist(fastq_text) → Table
 
     Returns a table with columns quality_bin (0-40) and count giving how many reads in FASTQ text have each rounded mean Phred+33 quality; means above 40 go in bin 40."""
+
+def read_rdata(path: Any, /, **named: Any) -> Dict[str, Any]:
+    """read_rdata(path) → Record
+
+    Read an .RData or .rda file (R's save()): a record of the objects it holds, by name, each read as read_rds reads one.
+
+    Example (BioLang):
+
+        let saved = read_rdata("session.RData")  # saved.counts, saved.samples"""
+
+def read_rds(path: Any, /, **named: Any) -> Any:
+    """read_rds(path) → Table|List|Record|Value
+
+    Read an object R saved with saveRDS (gzip or uncompressed; XDR or native binary; serialization versions 2 and 3): a data frame as a Table (character row names in a first column rownames), a matrix as a Table of its columns, a factor as its labels, a Date as YYYY-MM-DD and a POSIXct time as UTC text, NA as nil, a named list as a record. Environments, functions and S4 objects (SummarizedExperiment, Seurat) are refused with their class; bzip2, xz and ASCII files are refused with how to save them again.
+
+    Example (BioLang):
+
+        let counts = read_rds("counts.rds")  # a data frame or matrix as a Table"""
 
 def read_sam(path: Any, region: Any = ..., /, **named: Any) -> Table:
     """read_sam(path, region?) → Table
@@ -5776,6 +5808,11 @@ def sparkline(values: Any, /, **named: Any) -> str:
 
     Returns a one-line sparkline of a List of numbers using the block characters ▁ to █, scaled between the minimum and maximum."""
 
+def sparse_col_nnz(sparse: Any, /, **named: Any) -> List[int]:
+    """sparse_col_nnz(sparse) → List[Int]
+
+    How many values in each column of a SparseMatrix are not zero: cells in which each gene is detected, as scanpy's n_cells_by_counts."""
+
 def sparse_col_sums(sparse: Any, /, **named: Any) -> List[float]:
     """sparse_col_sums(sparse) → List[Float]
 
@@ -5790,6 +5827,15 @@ def sparse_matrix(data_or_nrow: Any, ncol: Any = ..., entries: Any = ..., /, **n
     """sparse_matrix(data_or_nrow, ncol?, entries?) → SparseMatrix
 
     Builds a CSR SparseMatrix from nested dense row lists, from a record {rows, cols, vals, nrow, ncol} of triplets, or from nrow, ncol and a list of {row, col, val} records."""
+
+def sparse_row_nnz(sparse: Any, /, **named: Any) -> List[int]:
+    """sparse_row_nnz(sparse) → List[Int]
+
+    How many values in each row of a SparseMatrix are not zero: genes detected in each cell of a cells-by-genes matrix, as scanpy's n_genes_by_counts. A stored zero does not count.
+
+    Example (BioLang):
+
+        let genes_per_cell = sparse_row_nnz(cells.matrix)"""
 
 def sparse_row_sums(sparse: Any, /, **named: Any) -> List[float]:
     """sparse_row_sums(sparse) → List[Float]

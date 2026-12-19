@@ -37,6 +37,8 @@ pub fn bio_builtin_list() -> Vec<(&'static str, Arity)> {
         ("gff", Arity::Range(1, 2)),
         ("vcf", Arity::Range(1, 2)),
         ("read_vcf", Arity::Range(1, 2)),
+        ("read_bcf", Arity::Exact(1)),
+        ("bcf", Arity::Exact(1)),
         ("read_bed", Arity::Range(1, 2)),
         ("read_gff", Arity::Range(1, 2)),
         ("read_gtf", Arity::Exact(1)),
@@ -378,6 +380,10 @@ pub fn call_bio_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
             } else {
                 crate::io::read_vcf_stream(&path)
             }
+        }
+        "read_bcf" | "bcf" => {
+            let path = require_str(&args[0], name)?;
+            crate::io::read_bcf(&path)
         }
         "read_vcf" => {
             let path = require_str(&args[0], "read_vcf")?;

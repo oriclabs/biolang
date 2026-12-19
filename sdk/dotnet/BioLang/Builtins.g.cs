@@ -776,6 +776,16 @@ public sealed partial class Session
     public JsonArray BatchCorrect(JsonNode? matrix, JsonNode? batches) =>
         ReturnType.List("batch_correct", InvokeBuiltin("batch_correct", 2, [matrix, batches]));
 
+    /// <summary>The variants of a BCF file, as read_bcf gives them.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>bcf(path) → List[Variant]</c></para>
+    /// </remarks>
+    /// <param name="path">Required.</param>
+    /// <returns>Returns the BioLang List (List[Variant]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray Bcf(JsonNode? path) =>
+        ReturnType.List("bcf", InvokeBuiltin("bcf", 1, [path]));
+
     /// <summary>Streams a BED file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and "table" returns a Table.</summary>
     /// <remarks>
     /// <para>BioLang: <c>bed(path, region_or_options?) → Stream|Table</c></para>
@@ -9973,6 +9983,19 @@ public sealed partial class Session
     public Table ReadBam(JsonNode? path, JsonNode? region = null) =>
         ReturnType.Table("read_bam", InvokeBuiltin("read_bam", 1, [path, region]));
 
+    /// <summary>Read a BCF file (the binary form of VCF, versions 2.1 and 2.2, as bcftools writes it) into the list of variants read_vcf gives for the same records. Each record is read as the VCF line bcftools view prints for it.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>read_bcf(path) → List[Variant]</c></para>
+    /// <code>
+    /// let variants = read_bcf("calls.bcf")  # as read_vcf of the same records
+    /// </code>
+    /// </remarks>
+    /// <param name="path">Required.</param>
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray ReadBcf(JsonNode? path) =>
+        ReturnType.List("read_bcf", InvokeBuiltin("read_bcf", 1, [path]));
+
     /// <summary>Read a BED file into a table; columns include chrom, start and end.</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_bed(path, region?) → Table</c></para>
@@ -10022,7 +10045,7 @@ public sealed partial class Session
     public Table ReadBlast(JsonNode? path, JsonNode? options = null) =>
         ReturnType.Table("read_blast", InvokeBuiltin("read_blast", 1, [path, options]));
 
-    /// <summary>Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1.</summary>
+    /// <summary>Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1. With the reference given, each mapped read has MD and NM, as samtools view gives them (CRAM leaves them out; a file that embeds its reference reads without them).</summary>
     /// <remarks>
     /// <para>BioLang: <c>read_cram(path, region_or_options?) → Table</c></para>
     /// </remarks>
@@ -10263,6 +10286,31 @@ public sealed partial class Session
     /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
     public Table ReadQualityDist(JsonNode? fastqText) =>
         ReturnType.Table("read_quality_dist", InvokeBuiltin("read_quality_dist", 1, [fastqText]));
+
+    /// <summary>Read an .RData or .rda file (R's save()): a record of the objects it holds, by name, each read as read_rds reads one.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>read_rdata(path) → Record</c></para>
+    /// <code>
+    /// let saved = read_rdata("session.RData")  # saved.counts, saved.samples
+    /// </code>
+    /// </remarks>
+    /// <param name="path">Required.</param>
+    /// <returns>Returns the BioLang Record as <c>JsonObject</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonObject ReadRdata(JsonNode? path) =>
+        ReturnType.Record("read_rdata", InvokeBuiltin("read_rdata", 1, [path]));
+
+    /// <summary>Read an object R saved with saveRDS (gzip or uncompressed; XDR or native binary; serialization versions 2 and 3): a data frame as a Table (character row names in a first column rownames), a matrix as a Table of its columns, a factor as its labels, a Date as YYYY-MM-DD and a POSIXct time as UTC text, NA as nil, a named list as a record. Environments, functions and S4 objects (SummarizedExperiment, Seurat) are refused with their class; bzip2, xz and ASCII files are refused with how to save them again.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>read_rds(path) → Table|List|Record|Value</c></para>
+    /// <code>
+    /// let counts = read_rds("counts.rds")  # a data frame or matrix as a Table
+    /// </code>
+    /// </remarks>
+    /// <param name="path">Required.</param>
+    /// <returns>The value (Table), in the wire format.</returns>
+    public JsonNode? ReadRds(JsonNode? path) =>
+        InvokeBuiltin("read_rds", 1, [path]);
 
     /// <summary>Reads a SAM file into a Table with columns qname, flag, rname, pos (1-based), mapq, cigar, rnext, pnext, tlen, seq, qual and the aligned-read fields; a region such as "chr1:1-1000" keeps only the reads overlapping it.</summary>
     /// <remarks>
@@ -11810,6 +11858,16 @@ public sealed partial class Session
     public string Sparkline(JsonNode? values) =>
         ReturnType.Str("sparkline", InvokeBuiltin("sparkline", 1, [values]));
 
+    /// <summary>How many values in each column of a SparseMatrix are not zero: cells in which each gene is detected, as scanpy's n_cells_by_counts.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>sparse_col_nnz(sparse) → List[Int]</c></para>
+    /// </remarks>
+    /// <param name="sparse">Required.</param>
+    /// <returns>Returns the BioLang List (List[Int]) as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray SparseColNnz(JsonNode? sparse) =>
+        ReturnType.List("sparse_col_nnz", InvokeBuiltin("sparse_col_nnz", 1, [sparse]));
+
     /// <summary>Returns the sum of each column of a SparseMatrix.</summary>
     /// <remarks>
     /// <para>BioLang: <c>sparse_col_sums(sparse) → List[Float]</c></para>
@@ -11842,6 +11900,19 @@ public sealed partial class Session
     /// <returns>The value (SparseMatrix), in the wire format.</returns>
     public JsonNode? SparseMatrix(JsonNode? dataOrNrow, JsonNode? ncol = null, JsonNode? entries = null) =>
         InvokeBuiltin("sparse_matrix", 1, [dataOrNrow, ncol, entries]);
+
+    /// <summary>How many values in each row of a SparseMatrix are not zero: genes detected in each cell of a cells-by-genes matrix, as scanpy's n_genes_by_counts. A stored zero does not count.</summary>
+    /// <remarks>
+    /// <para>BioLang: <c>sparse_row_nnz(sparse) → List[Int]</c></para>
+    /// <code>
+    /// let genes_per_cell = sparse_row_nnz(cells.matrix)
+    /// </code>
+    /// </remarks>
+    /// <param name="sparse">Required.</param>
+    /// <returns>Returns the BioLang List as <c>JsonArray</c>.</returns>
+    /// <exception cref="BioLangException">The call failed, or (kind ReturnTypeError) gave a value of another type.</exception>
+    public JsonArray SparseRowNnz(JsonNode? sparse) =>
+        ReturnType.List("sparse_row_nnz", InvokeBuiltin("sparse_row_nnz", 1, [sparse]));
 
     /// <summary>Returns the sum of each row of a SparseMatrix.</summary>
     /// <remarks>

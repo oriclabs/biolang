@@ -672,6 +672,15 @@ func (s *Session) BatchCorrect(matrix any, batches any) ([]any, error) {
 	return asList("batch_correct")(s.Call("batch_correct", matrix, batches))
 }
 
+// Bcf calls the BioLang builtin bcf. The variants of a BCF file, as read_bcf gives them.
+//
+//	bcf(path) → List[Variant]
+//
+// Returns the BioLang List (List[Variant]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) Bcf(path any) ([]any, error) {
+	return asList("bcf")(s.Call("bcf", path))
+}
+
 // Bed calls the BioLang builtin bed. Streams a BED file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and "table" returns a Table.
 //
 //	bed(path, region_or_options?) → Stream|Table
@@ -8795,6 +8804,19 @@ func (s *Session) ReadBam(path any, region ...any) (Table, error) {
 	return asTable("read_bam")(s.Call("read_bam", append([]any{path}, region...)...))
 }
 
+// ReadBcf calls the BioLang builtin read_bcf. Read a BCF file (the binary form of VCF, versions 2.1 and 2.2, as bcftools writes it) into the list of variants read_vcf gives for the same records. Each record is read as the VCF line bcftools view prints for it.
+//
+//	read_bcf(path) → List[Variant]
+//
+// Example, in BioLang:
+//
+//	let variants = read_bcf("calls.bcf")  # as read_vcf of the same records
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadBcf(path any) ([]any, error) {
+	return asList("read_bcf")(s.Call("read_bcf", path))
+}
+
 // ReadBed calls the BioLang builtin read_bed. Read a BED file into a table; columns include chrom, start and end.
 //
 //	read_bed(path, region?) → Table
@@ -8845,7 +8867,7 @@ func (s *Session) ReadBlast(path any, options ...any) (Table, error) {
 	return asTable("read_blast")(s.Call("read_blast", append([]any{path}, options...)...))
 }
 
-// ReadCram calls the BioLang builtin read_cram. Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1.
+// ReadCram calls the BioLang builtin read_cram. Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1. With the reference given, each mapped read has MD and NM, as samtools view gives them (CRAM leaves them out; a file that embeds its reference reads without them).
 //
 //	read_cram(path, region_or_options?) → Table
 //
@@ -9072,6 +9094,30 @@ func (s *Session) ReadPzfx(path any, optional ...any) (Table, error) {
 // Returns the BioLang Table as Table. A value of another type is an *Error of kind ReturnTypeError.
 func (s *Session) ReadQualityDist(fastqText any) (Table, error) {
 	return asTable("read_quality_dist")(s.Call("read_quality_dist", fastqText))
+}
+
+// ReadRdata calls the BioLang builtin read_rdata. Read an .RData or .rda file (R's save()): a record of the objects it holds, by name, each read as read_rds reads one.
+//
+//	read_rdata(path) → Record
+//
+// Example, in BioLang:
+//
+//	let saved = read_rdata("session.RData")  # saved.counts, saved.samples
+//
+// Returns the BioLang Record as map[string]any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) ReadRdata(path any) (map[string]any, error) {
+	return asRecord("read_rdata")(s.Call("read_rdata", path))
+}
+
+// ReadRds calls the BioLang builtin read_rds. Read an object R saved with saveRDS (gzip or uncompressed; XDR or native binary; serialization versions 2 and 3): a data frame as a Table (character row names in a first column rownames), a matrix as a Table of its columns, a factor as its labels, a Date as YYYY-MM-DD and a POSIXct time as UTC text, NA as nil, a named list as a record. Environments, functions and S4 objects (SummarizedExperiment, Seurat) are refused with their class; bzip2, xz and ASCII files are refused with how to save them again.
+//
+//	read_rds(path) → Table|List|Record|Value
+//
+// Example, in BioLang:
+//
+//	let counts = read_rds("counts.rds")  # a data frame or matrix as a Table
+func (s *Session) ReadRds(path any) (any, error) {
+	return s.Call("read_rds", path)
 }
 
 // ReadSam calls the BioLang builtin read_sam. Reads a SAM file into a Table with columns qname, flag, rname, pos (1-based), mapq, cigar, rnext, pnext, tlen, seq, qual and the aligned-read fields; a region such as "chr1:1-1000" keeps only the reads overlapping it.
@@ -10434,6 +10480,15 @@ func (s *Session) Sparkline(values any) (string, error) {
 	return asStr("sparkline")(s.Call("sparkline", values))
 }
 
+// SparseColNnz calls the BioLang builtin sparse_col_nnz. How many values in each column of a SparseMatrix are not zero: cells in which each gene is detected, as scanpy's n_cells_by_counts.
+//
+//	sparse_col_nnz(sparse) → List[Int]
+//
+// Returns the BioLang List (List[Int]) as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SparseColNnz(sparse any) ([]any, error) {
+	return asList("sparse_col_nnz")(s.Call("sparse_col_nnz", sparse))
+}
+
 // SparseColSums calls the BioLang builtin sparse_col_sums. Returns the sum of each column of a SparseMatrix.
 //
 //	sparse_col_sums(sparse) → List[Float]
@@ -10459,6 +10514,19 @@ func (s *Session) SparseGet(sparse any, i any, j any) (float64, error) {
 // optional is up to 2 more arguments, in this order: ncol, entries.
 func (s *Session) SparseMatrix(dataOrNrow any, optional ...any) (any, error) {
 	return s.Call("sparse_matrix", append([]any{dataOrNrow}, optional...)...)
+}
+
+// SparseRowNnz calls the BioLang builtin sparse_row_nnz. How many values in each row of a SparseMatrix are not zero: genes detected in each cell of a cells-by-genes matrix, as scanpy's n_genes_by_counts. A stored zero does not count.
+//
+//	sparse_row_nnz(sparse) → List[Int]
+//
+// Example, in BioLang:
+//
+//	let genes_per_cell = sparse_row_nnz(cells.matrix)
+//
+// Returns the BioLang List as []any. A value of another type is an *Error of kind ReturnTypeError.
+func (s *Session) SparseRowNnz(sparse any) ([]any, error) {
+	return asList("sparse_row_nnz")(s.Call("sparse_row_nnz", sparse))
 }
 
 // SparseRowSums calls the BioLang builtin sparse_row_sums. Returns the sum of each row of a SparseMatrix.

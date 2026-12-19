@@ -427,3 +427,37 @@ fn gc_bias_reads_sam_and_cram() {
     assert!(total > 0);
     assert_eq!(gc("embedded.cram").rows, from_sam.rows);
 }
+
+/// The SAM text a program that shows SAM is given: the header, then each
+/// read as samtools view writes it (its eleven fields; "=" kept as SAM has it).
+#[test]
+fn as_sam_text_as_samtools_writes_it() {
+    use bl_bio::cram::cram_sam_text;
+    let want: Vec<Vec<String>> = std::fs::read_to_string(fixture("expected.sam"))
+        .unwrap()
+        .lines()
+        .map(|l| l.split('\t').take(11).map(str::to_string).collect())
+        .collect();
+    for (name, options) in [
+        ("v31.cram", with_reference(None)),
+        ("embedded.cram", CramOptions::default()),
+    ] {
+        let (text, n, all, problem) = cram_sam_text(&fixture(name), &options, 0).unwrap();
+        assert_eq!((n, all, problem), (want.len(), true, None), "{name}");
+        assert!(text.starts_with("@"), "{name}: a header first");
+        let got: Vec<Vec<String>> = text
+            .lines()
+            .filter(|l| !l.starts_with('@'))
+            .map(|l| l.split('\t').take(11).map(str::to_string).collect())
+            .collect();
+        assert_eq!(got, want, "{name}");
+    }
+    let (text, n, all, _) =
+        cram_sam_text(&fixture("embedded.cram"), &CramOptions::default(), 10).unwrap();
+    assert_eq!((n, all), (10, false));
+    assert_eq!(text.lines().filter(|l| !l.starts_with('@')).count(), 10);
+    let err = cram_sam_text(&fixture("v31.cram"), &CramOptions::default(), 0)
+        .err()
+        .unwrap();
+    assert!(err.message.contains("reference"), "{}", err.message);
+}

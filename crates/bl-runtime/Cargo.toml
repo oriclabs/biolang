@@ -13,7 +13,7 @@ default = ["native", "gpu"]
 # need (see wasm-targets.json). A module left out of the registry is
 # unreachable, and the linker drops its code. Every build but a slim WASM
 # one has them all, through full-builtins.
-builtins-omics = []  # singlecell, rnaseq, chipseq, atac, hic, methylation, proteomics, metabolomics, deconvolution, cnv, longread, microbiome, immune, crispr, qpcr, h5ad
+builtins-omics = ["h5ad"]  # singlecell, rnaseq, chipseq, atac, hic, methylation, proteomics, metabolomics, deconvolution, cnv, longread, microbiome, immune, crispr, qpcr, h5ad
 builtins-genetics = []  # popgen, gwas, phylo, structure, network, hmm
 builtins-clinical = []  # epi, outbreak, biostat, medcode, dose_response, drug
 builtins-plots = []  # plot, bio_plots
@@ -25,6 +25,8 @@ zlib = ["dep:flate2"]
 # Reading, writing and measuring files with bl-bio. In a build with no file
 # system they go through the program around it (bl_core::disk).
 files = ["zlib", "dep:bl-bio"]
+# read_h5ad and read_10x_h5 alone, without the rest of builtins-omics.
+h5ad = []
 # The public databases (NCBI, Ensembl, UniProt, ...).
 apis = ["dep:bl-apis"]
 # Reading spreadsheets alone (the browser build); `excel` adds writing.

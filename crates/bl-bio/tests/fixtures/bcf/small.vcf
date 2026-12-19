@@ -1,0 +1,36 @@
+##fileformat=VCFv4.2
+##fileDate=20200101
+##source=test
+##reference=GRCh38
+##contig=<ID=chr1,length=248956422>
+##contig=<ID=chr2,length=242193529>
+##contig=<ID=chr3,length=198295559>
+##INFO=<ID=DP,Number=1,Type=Integer,Description="Total read depth">
+##INFO=<ID=AF,Number=A,Type=Float,Description="Allele frequency">
+##INFO=<ID=DP4,Number=4,Type=Integer,Description="High-quality ref-forward, ref-reverse, alt-forward, alt-reverse bases">
+##INFO=<ID=MQ,Number=1,Type=Integer,Description="Root-mean-square mapping quality">
+##INFO=<ID=TYPE,Number=1,Type=String,Description="Type of variant">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Read depth">
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allelic depths">
+##FORMAT=<ID=GQ,Number=1,Type=Integer,Description="Genotype quality">
+##contig=<ID=chr1>
+##contig=<ID=chr2>
+##contig=<ID=chr3>
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	SAMPLE1	SAMPLE2
+chr1	1000	rs1000	A	G	100	PASS	DP=50;AF=0.3;TYPE=SNP	GT:DP:AD:GQ	0/1:50:35,15:99	1/1:45:5,40:95
+chr1	2000	rs2000	T	C	150	PASS	DP=60;AF=0.4;TYPE=SNP	GT:DP:AD:GQ	0/0:60:60,0:99	0/1:55:30,25:90
+chr1	3000	rs3000	G	A	200	PASS	DP=55;AF=0.2;TYPE=SNP	GT:DP:AD:GQ	0/1:55:44,11:98	0/0:50:50,0:99
+chr1	4000	rs4000	C	T	180	PASS	DP=70;AF=0.5;TYPE=SNP	GT:DP:AD:GQ	1/1:70:0,70:99	0/1:65:32,33:85
+chr1	5000	rs5000	A	AT	120	PASS	DP=45;AF=0.25;TYPE=INS	GT:DP:AD:GQ	0/1:45:34,11:95	0/0:40:40,0:99
+chr1	6000	rs6000	AT	A	130	PASS	DP=50;AF=0.3;TYPE=DEL	GT:DP:AD:GQ	0/1:50:35,15:97	0/0:45:45,0:99
+chr2	1000	rs7000	G	C	160	PASS	DP=60;AF=0.35;TYPE=SNP	GT:DP:AD:GQ	0/1:60:39,21:96	1/1:55:5,50:94
+chr2	2000	rs8000	T	A	140	PASS	DP=55;AF=0.2;TYPE=SNP	GT:DP:AD:GQ	0/0:55:55,0:99	0/1:50:40,10:92
+chr2	3000	rs9000	C	G	170	PASS	DP=65;AF=0.45;TYPE=SNP	GT:DP:AD:GQ	1/1:65:0,65:99	0/1:60:33,27:88
+chr2	4000	rs10000	A	T	190	PASS	DP=70;AF=0.15;TYPE=SNP	GT:DP:AD:GQ	0/1:70:59,11:93	0/0:65:65,0:99
+chr3	1000	rs11000	G	T	110	PASS	DP=40;AF=0.4;TYPE=SNP	GT:DP:AD:GQ	0/1:40:24,16:91	1/1:35:5,30:90
+chr3	2000	rs12000	T	G	125	PASS	DP=50;AF=0.3;TYPE=SNP	GT:DP:AD:GQ	0/1:50:35,15:94	0/0:45:45,0:99
+chr3	3000	rs13000	C	A	145	PASS	DP=55;AF=0.25;TYPE=SNP	GT:DP:AD:GQ	0/0:55:55,0:99	0/1:50:37,13:89
+chr3	4000	rs14000	A	C	155	PASS	DP=60;AF=0.5;TYPE=SNP	GT:DP:AD:GQ	1/1:60:0,60:99	0/1:55:27,28:87
+chr1	10000	rs15000	AT	A	100	PASS	DP=45;AF=0.2;TYPE=DEL	GT:DP:AD:GQ	0/1:45:36,9:92	0/0:40:40,0:99
+chr1	20000	rs16000	A	AC	95	PASS	DP=40;AF=0.3;TYPE=INS	GT:DP:AD:GQ	0/1:40:28,12:90	0/0:35:35,0:99

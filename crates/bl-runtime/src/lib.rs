@@ -75,6 +75,8 @@ mod predictive;
 pub mod proteomics;
 pub mod pzfx;
 pub mod qpcr;
+#[cfg(feature = "zlib")]
+pub mod rds;
 pub mod regex_ops;
 pub mod resolve;
 pub mod rnaseq;

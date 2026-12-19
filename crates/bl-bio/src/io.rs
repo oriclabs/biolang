@@ -847,6 +847,37 @@ pub fn read_vcf(path: &str) -> Result<Value> {
     vcf_list(open_lines(path, "read_vcf", "vcf")?)
 }
 
+/// The variants of a BCF file: the same list `read_vcf` gives for the VCF
+/// it stands for.
+pub fn read_bcf(path: &str) -> Result<Value> {
+    let file = open_file(path)?;
+    let mut bcf = crate::bcf::BcfReader::new(crate::bcf::decoder(BufReader::with_capacity(
+        1 << 16,
+        file,
+    ))?)?;
+    let mut variants = Vec::new();
+    bcf.for_each_line(|line| {
+        if let Line::Record(v) = vcf_variant(line).map_err(|e| {
+            BioLangError::runtime(ErrorKind::IOError, format!("read_bcf(): {e}"), None)
+        })? {
+            variants.push(v);
+        }
+        Ok(())
+    })?;
+    Ok(Value::List(variants.into()))
+}
+
+/// A BCF file as VCF text: the header and up to `most` records (all when 0),
+/// how many, whether that is all, and why it stopped early if it did.
+pub fn bcf_vcf_text(path: &str, most: usize) -> Result<(String, usize, bool, Option<String>)> {
+    let file = open_file(path)?;
+    let mut bcf = crate::bcf::BcfReader::new(crate::bcf::decoder(BufReader::with_capacity(
+        1 << 16,
+        file,
+    ))?)?;
+    Ok(bcf.to_vcf(most))
+}
+
 /// The variants of VCF lines, as [`bed_table`] for BED.
 pub(crate) fn vcf_list(lines: LineReader) -> Result<Value> {
     Ok(Value::List(lines.all(vcf_variant)?.into()))

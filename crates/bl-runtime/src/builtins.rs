@@ -6603,13 +6603,20 @@ pub(crate) fn modules() -> Vec<Module> {
             claims: crate::excel::is_excel_builtin,
             call: crate::excel::call_excel_builtin,
         },
+        #[cfg(feature = "zlib")]
+        Module {
+            name: "rds",
+            list: crate::rds::rds_builtin_list,
+            claims: crate::rds::is_rds_builtin,
+            call: crate::rds::call_rds_builtin,
+        },
         Module {
             name: "stat_formats",
             list: crate::stat_formats::stat_formats_builtin_list,
             claims: crate::stat_formats::is_stat_formats_builtin,
             call: crate::stat_formats::call_stat_formats_builtin,
         },
-        #[cfg(feature = "builtins-omics")]
+        #[cfg(feature = "h5ad")]
         Module {
             name: "h5ad",
             list: crate::h5ad::h5ad_builtin_list,

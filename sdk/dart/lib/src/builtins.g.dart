@@ -793,6 +793,13 @@ extension SessionBuiltins on Session {
   List<Object?> batchCorrect(Object? matrix, Object? batches) =>
       _list(this, 'batch_correct', 2, [matrix, batches]);
 
+  /// The variants of a BCF file, as read_bcf gives them.
+  ///
+  /// BioLang: `bcf(path) → List[Variant]`
+  ///
+  /// Returns the BioLang List (List\[Variant\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> bcf(Object? path) => _list(this, 'bcf', 1, [path]);
+
   /// Streams a BED file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and "table" returns a Table.
   ///
   /// BioLang: `bed(path, region_or_options?) → Stream|Table`
@@ -8392,6 +8399,17 @@ extension SessionBuiltins on Session {
   BlTable readBam(Object? path, [Object? region]) =>
       _table(this, 'read_bam', 1, [path, region]);
 
+  /// Read a BCF file (the binary form of VCF, versions 2.1 and 2.2, as bcftools writes it) into the list of variants read_vcf gives for the same records. Each record is read as the VCF line bcftools view prints for it.
+  ///
+  /// BioLang: `read_bcf(path) → List[Variant]`
+  ///
+  /// ```biolang
+  /// let variants = read_bcf("calls.bcf")  # as read_vcf of the same records
+  /// ```
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> readBcf(Object? path) => _list(this, 'read_bcf', 1, [path]);
+
   /// Read a BED file into a table; columns include chrom, start and end.
   ///
   /// BioLang: `read_bed(path, region?) → Table`
@@ -8438,7 +8456,7 @@ extension SessionBuiltins on Session {
   BlTable readBlast(Object? path, [Object? options]) =>
       _table(this, 'read_blast', 1, [path, options]);
 
-  /// Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1.
+  /// Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1. With the reference given, each mapped read has MD and NM, as samtools view gives them (CRAM leaves them out; a file that embeds its reference reads without them).
   ///
   /// BioLang: `read_cram(path, region_or_options?) → Table`
   ///
@@ -8635,6 +8653,27 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Table as `BlTable`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   BlTable readQualityDist(Object? fastqText) =>
       _table(this, 'read_quality_dist', 1, [fastqText]);
+
+  /// Read an .RData or .rda file (R's save()): a record of the objects it holds, by name, each read as read_rds reads one.
+  ///
+  /// BioLang: `read_rdata(path) → Record`
+  ///
+  /// ```biolang
+  /// let saved = read_rdata("session.RData")  # saved.counts, saved.samples
+  /// ```
+  ///
+  /// Returns the BioLang Record as `Map<String, Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  Map<String, Object?> readRdata(Object? path) =>
+      _record(this, 'read_rdata', 1, [path]);
+
+  /// Read an object R saved with saveRDS (gzip or uncompressed; XDR or native binary; serialization versions 2 and 3): a data frame as a Table (character row names in a first column rownames), a matrix as a Table of its columns, a factor as its labels, a Date as YYYY-MM-DD and a POSIXct time as UTC text, NA as nil, a named list as a record. Environments, functions and S4 objects (SummarizedExperiment, Seurat) are refused with their class; bzip2, xz and ASCII files are refused with how to save them again.
+  ///
+  /// BioLang: `read_rds(path) → Table|List|Record|Value`
+  ///
+  /// ```biolang
+  /// let counts = read_rds("counts.rds")  # a data frame or matrix as a Table
+  /// ```
+  Object? readRds(Object? path) => _invoke(this, 'read_rds', 1, [path]);
 
   /// Reads a SAM file into a Table with columns qname, flag, rname, pos (1-based), mapq, cigar, rnext, pnext, tlen, seq, qual and the aligned-read fields; a region such as "chr1:1-1000" keeps only the reads overlapping it.
   ///
@@ -9926,6 +9965,14 @@ extension SessionBuiltins on Session {
   /// Returns the BioLang Str as `String`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
   String sparkline(Object? values) => _str(this, 'sparkline', 1, [values]);
 
+  /// How many values in each column of a SparseMatrix are not zero: cells in which each gene is detected, as scanpy's n_cells_by_counts.
+  ///
+  /// BioLang: `sparse_col_nnz(sparse) → List[Int]`
+  ///
+  /// Returns the BioLang List (List\[Int\]) as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> sparseColNnz(Object? sparse) =>
+      _list(this, 'sparse_col_nnz', 1, [sparse]);
+
   /// Returns the sum of each column of a SparseMatrix.
   ///
   /// BioLang: `sparse_col_sums(sparse) → List[Float]`
@@ -9950,6 +9997,18 @@ extension SessionBuiltins on Session {
   /// - `entries`: Optional.
   Object? sparseMatrix(Object? dataOrNrow, [Object? ncol, Object? entries]) =>
       _invoke(this, 'sparse_matrix', 1, [dataOrNrow, ncol, entries]);
+
+  /// How many values in each row of a SparseMatrix are not zero: genes detected in each cell of a cells-by-genes matrix, as scanpy's n_genes_by_counts. A stored zero does not count.
+  ///
+  /// BioLang: `sparse_row_nnz(sparse) → List[Int]`
+  ///
+  /// ```biolang
+  /// let genes_per_cell = sparse_row_nnz(cells.matrix)
+  /// ```
+  ///
+  /// Returns the BioLang List as `List<Object?>`. Throws a [BioLangException] of kind `ReturnTypeError` for a value of another type.
+  List<Object?> sparseRowNnz(Object? sparse) =>
+      _list(this, 'sparse_row_nnz', 1, [sparse]);
 
   /// Returns the sum of each row of a SparseMatrix.
   ///

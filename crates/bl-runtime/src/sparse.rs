@@ -13,6 +13,8 @@ pub fn sparse_builtin_list() -> Vec<(&'static str, Arity)> {
         ("nnz", Arity::Exact(1)),
         ("sparse_row_sums", Arity::Exact(1)),
         ("sparse_col_sums", Arity::Exact(1)),
+        ("sparse_row_nnz", Arity::Exact(1)),
+        ("sparse_col_nnz", Arity::Exact(1)),
         ("normalize_sparse", Arity::Exact(2)),
     ]
 }
@@ -42,6 +44,7 @@ pub fn call_sparse_builtin(name: &str, args: Vec<Value>) -> Result<Value> {
         "nnz" => builtin_nnz(args),
         "sparse_row_sums" => builtin_sparse_row_sums(args),
         "sparse_col_sums" => builtin_sparse_col_sums(args),
+        "sparse_row_nnz" | "sparse_col_nnz" => builtin_sparse_nnz(name, args),
         "normalize_sparse" => builtin_normalize_sparse(args),
         _ => Err(BioLangError::runtime(
             bl_core::error::ErrorKind::NameError,
@@ -379,6 +382,44 @@ fn builtin_nnz(args: Vec<Value>) -> Result<Value> {
             None,
         )),
     }
+}
+
+/// How many values in each row (or column) are not zero: genes detected in
+/// each cell of a cells-by-genes matrix, as scanpy's n_genes_by_counts.
+/// A zero stored in the matrix does not count.
+fn builtin_sparse_nnz(name: &str, args: Vec<Value>) -> Result<Value> {
+    let Value::SparseMatrix(sm) = &args[0] else {
+        return Err(BioLangError::type_error(
+            format!("{name}() requires SparseMatrix, got {}", args[0].type_of()),
+            None,
+        ));
+    };
+    let mut counts = vec![
+        0i64;
+        if name == "sparse_row_nnz" {
+            sm.nrow
+        } else {
+            sm.ncol
+        }
+    ];
+    for (row, window) in sm.indptr.windows(2).enumerate() {
+        for pos in window[0]..window[1] {
+            if sm.data[pos] != 0.0 {
+                counts[if name == "sparse_row_nnz" {
+                    row
+                } else {
+                    sm.indices[pos]
+                }] += 1;
+            }
+        }
+    }
+    Ok(Value::List(
+        counts
+            .into_iter()
+            .map(Value::Int)
+            .collect::<Vec<_>>()
+            .into(),
+    ))
 }
 
 fn builtin_sparse_row_sums(args: Vec<Value>) -> Result<Value> {

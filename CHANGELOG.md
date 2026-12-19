@@ -11,6 +11,24 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `read_bcf(path)` reads BCF (2.1 and 2.2, as bcftools writes it) into the
+  variants `read_vcf` gives for the same records, a record at a time: each
+  is the line `bcftools view` prints for it (checked on 686,465 ClinVar
+  records and 20,000 1000 Genomes records with 2,504 samples).
+- `read_rds(path)` and `read_rdata(path)` read what R saved with `saveRDS`
+  and `save`: data frames (factors as labels, Dates, POSIXct times, NA as
+  nil, row names), matrices, vectors and lists, from R 3.5 and later
+  (versions 2 and 3, compact sequences included). S4 objects, environments
+  and functions are refused with their class.
+- `sparse_row_nnz` and `sparse_col_nnz`: genes detected per cell and cells
+  per gene, as scanpy's `n_genes_by_counts` and `n_cells_by_counts`.
+- `read_cram` with a reference gives each mapped read MD and NM, as samtools
+  view does when it decodes a CRAM (CRAM leaves them out).
+- The browser module has a `readers` build (bl-bio's file readers, h5ad and
+  R files, about 3 MB gzipped), and `bcf_to_vcf` and `cram_to_sam`, which
+  give a BCF or CRAM as VCF or SAM text, the first records or all, reading
+  the file a piece at a time.
+
 - `nb_fit(counts, design, {gene_dispersions: ...})` starts from given gene-wise
   estimates, such as DESeq2's, and still fits the curve and shrinks towards it.
   Given DESeq2's estimates, the curve is DESeq2's to six digits.

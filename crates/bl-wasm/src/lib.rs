@@ -450,6 +450,41 @@ pub fn register_file(path: &str, bytes: &[u8]) {
     bl_runtime::browser_files::register_file(path, bytes.to_vec());
 }
 
+fn text_answer(answer: bl_core::error::Result<(String, usize, bool, Option<String>)>) -> String {
+    match answer {
+        Ok((text, records, complete, problem)) => serde_json::json!({
+            "ok": true, "text": text, "records": records, "complete": complete, "problem": problem,
+        }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e.message }),
+    }
+    .to_string()
+}
+
+/// A BCF file as VCF text, header first, as `bcftools view` prints it: the
+/// first `most` records (all when 0). The file is read through the files
+/// handed over or `__blFetch.readChunk`, a piece at a time. JSON: {ok, text,
+/// records, complete, problem} or {ok: false, error}.
+#[cfg(feature = "files")]
+#[wasm_bindgen]
+pub fn bcf_to_vcf(path: &str, most: usize) -> String {
+    text_answer(bl_bio::io::bcf_vcf_text(path, most))
+}
+
+/// A CRAM file as SAM text, header first, as `samtools view -h` prints it:
+/// the first `most` reads (all when 0), or those in `region` ("" for the
+/// whole file; it needs the .crai beside the file). `reference` is the
+/// FASTA it was written against, with its .fai beside it, or "" when the
+/// file carries its bases. JSON as bcf_to_vcf.
+#[cfg(feature = "files")]
+#[wasm_bindgen]
+pub fn cram_to_sam(path: &str, reference: &str, region: &str, most: usize) -> String {
+    let options = bl_bio::cram::CramOptions {
+        reference: (!reference.is_empty()).then(|| reference.to_string()),
+        region: (!region.is_empty()).then(|| region.to_string()),
+    };
+    text_answer(bl_bio::cram::cram_sam_text(path, &options, most))
+}
+
 /// Forget the file registered at `path`.
 #[wasm_bindgen]
 pub fn unregister_file(path: &str) {

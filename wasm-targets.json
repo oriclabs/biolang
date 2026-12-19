@@ -10,6 +10,15 @@
       "fingerprint": true,
       "profile": "wasm-release"
     },
+    "readers": {
+      "description": "The core language with bl-bio's file readers (BAM, CRAM, BCF, bigWig...), read_h5ad, read_10x_h5, read_rds and read_rdata, and bcf_to_vcf: for BioPeek, which loads it only to open those files",
+      "features": [
+        "files",
+        "bl-runtime/h5ad"
+      ],
+      "out": "target/wasm-targets/readers",
+      "profile": "wasm-small"
+    },
     "core": {
       "description": "The core language, tables, statistics and sequences, with init, evaluate and reset: for embedding in a tool, such as BioPeek's console",
       "features": [],

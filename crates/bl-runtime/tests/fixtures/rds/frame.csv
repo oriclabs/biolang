@@ -1,0 +1,6 @@
+"gene","count","score","ok","group","day","utf8"
+"TP53",10,1.5,TRUE,"a",2024-01-31,"café"
+"BRCA1",NA,NA,FALSE,"b",1969-12-31,"α-helix"
+NA,3,-0.25,NA,"a",NA,"plain"
+"EGFR",250000,1e-10,TRUE,NA,2000-02-29,""
+"MYC",-7,123456.789,TRUE,"c",2026-12-20,"中"

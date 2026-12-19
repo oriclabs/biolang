@@ -474,6 +474,12 @@ export interface BioLangBuiltins {
    */
   batchCorrect(matrix: unknown, batches: unknown): BioJsValue;
   /**
+   * The variants of a BCF file, as read_bcf gives them.
+   *
+   * BioLang: `bcf(path) → List[Variant]`
+   */
+  bcf(path: unknown): BioJsValue;
+  /**
    * Streams a BED file as records with chrom, start, end and any name, score, strand columns, coordinates 0-based half-open as in the file; a region (bgzipped, indexed file) limits it and "table" returns a Table.
    *
    * BioLang: `bed(path, region_or_options?) → Stream|Table`
@@ -6142,6 +6148,16 @@ export interface BioLangBuiltins {
    */
   readBam(path: unknown, region?: unknown): BioJsValue;
   /**
+   * Read a BCF file (the binary form of VCF, versions 2.1 and 2.2, as bcftools writes it) into the list of variants read_vcf gives for the same records. Each record is read as the VCF line bcftools view prints for it.
+   *
+   * BioLang: `read_bcf(path) → List[Variant]`
+   *
+   * ```biolang
+   * let variants = read_bcf("calls.bcf")  # as read_vcf of the same records
+   * ```
+   */
+  readBcf(path: unknown): BioJsValue;
+  /**
    * Read a BED file into a table; columns include chrom, start and end.
    *
    * BioLang: `read_bed(path, region?) → Table`
@@ -6177,7 +6193,7 @@ export interface BioLangBuiltins {
    */
   readBlast(path: unknown, options?: unknown): BioJsValue;
   /**
-   * Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1.
+   * Read a CRAM alignment file as the table read_bam gives (qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual). Pass {reference: "genome.fa"} (indexed, .fai) for the genome it was compressed against, unless the file carries its own bases. A region such as "chr17:7661779-7687538" (needs the .crai) reads only the containers that hold it. CRAM 3.0 and 3.1. With the reference given, each mapped read has MD and NM, as samtools view gives them (CRAM leaves them out; a file that embeds its reference reads without them).
    *
    * BioLang: `read_cram(path, region_or_options?) → Table`
    * @param regionOrOptions Optional.
@@ -6339,6 +6355,26 @@ export interface BioLangBuiltins {
    * BioLang: `read_quality_dist(fastq_text) → Table`
    */
   readQualityDist(fastqText: unknown): BioJsValue;
+  /**
+   * Read an .RData or .rda file (R's save()): a record of the objects it holds, by name, each read as read_rds reads one.
+   *
+   * BioLang: `read_rdata(path) → Record`
+   *
+   * ```biolang
+   * let saved = read_rdata("session.RData")  # saved.counts, saved.samples
+   * ```
+   */
+  readRdata(path: unknown): BioJsValue;
+  /**
+   * Read an object R saved with saveRDS (gzip or uncompressed; XDR or native binary; serialization versions 2 and 3): a data frame as a Table (character row names in a first column rownames), a matrix as a Table of its columns, a factor as its labels, a Date as YYYY-MM-DD and a POSIXct time as UTC text, NA as nil, a named list as a record. Environments, functions and S4 objects (SummarizedExperiment, Seurat) are refused with their class; bzip2, xz and ASCII files are refused with how to save them again.
+   *
+   * BioLang: `read_rds(path) → Table|List|Record|Value`
+   *
+   * ```biolang
+   * let counts = read_rds("counts.rds")  # a data frame or matrix as a Table
+   * ```
+   */
+  readRds(path: unknown): BioJsValue;
   /**
    * Reads a SAM file into a Table with columns qname, flag, rname, pos (1-based), mapq, cigar, rnext, pnext, tlen, seq, qual and the aligned-read fields; a region such as "chr1:1-1000" keeps only the reads overlapping it.
    *
@@ -7296,6 +7332,12 @@ export interface BioLangBuiltins {
    */
   sparkline(values: unknown): BioJsValue;
   /**
+   * How many values in each column of a SparseMatrix are not zero: cells in which each gene is detected, as scanpy's n_cells_by_counts.
+   *
+   * BioLang: `sparse_col_nnz(sparse) → List[Int]`
+   */
+  sparseColNnz(sparse: unknown): BioJsValue;
+  /**
    * Returns the sum of each column of a SparseMatrix.
    *
    * BioLang: `sparse_col_sums(sparse) → List[Float]`
@@ -7315,6 +7357,16 @@ export interface BioLangBuiltins {
    * @param entries Optional.
    */
   sparseMatrix(dataOrNrow: unknown, ncol?: unknown, entries?: unknown): BioJsValue;
+  /**
+   * How many values in each row of a SparseMatrix are not zero: genes detected in each cell of a cells-by-genes matrix, as scanpy's n_genes_by_counts. A stored zero does not count.
+   *
+   * BioLang: `sparse_row_nnz(sparse) → List[Int]`
+   *
+   * ```biolang
+   * let genes_per_cell = sparse_row_nnz(cells.matrix)
+   * ```
+   */
+  sparseRowNnz(sparse: unknown): BioJsValue;
   /**
    * Returns the sum of each row of a SparseMatrix.
    *
@@ -9306,6 +9358,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["baseCounts", "base_counts", 1, 1],
   ["basename", "basename", 1, 1],
   ["batchCorrect", "batch_correct", 2, 2],
+  ["bcf", "bcf", 1, 1],
   ["bed", "bed", 1, 2],
   ["bedClosest", "bed_closest", 2, 2],
   ["bedIntersect", "bed_intersect", 2, 3],
@@ -10141,6 +10194,7 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["readAlignment", "read_alignment", 1, 2],
   ["readAnndata", "read_anndata", 1, 1],
   ["readBam", "read_bam", 1, 2],
+  ["readBcf", "read_bcf", 1, 1],
   ["readBed", "read_bed", 1, 2],
   ["readBedgraph", "read_bedgraph", 1, 1],
   ["readBigwig", "read_bigwig", 1, 2],
@@ -10167,6 +10221,8 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["readPdf", "read_pdf", 1, 1],
   ["readPzfx", "read_pzfx", 1, 3],
   ["readQualityDist", "read_quality_dist", 1, 1],
+  ["readRdata", "read_rdata", 1, 1],
+  ["readRds", "read_rds", 1, 1],
   ["readSam", "read_sam", 1, 2],
   ["readSas", "read_sas", 1, 1],
   ["readSav", "read_sav", 1, 1],
@@ -10305,9 +10361,11 @@ export const BUILTIN_METHODS: ReadonlyArray<readonly [string, string, number, nu
   ["sortBy", "sort_by", 2, 2],
   ["sortingReversals", "sorting_reversals", 2, 2],
   ["sparkline", "sparkline", 1, 1],
+  ["sparseColNnz", "sparse_col_nnz", 1, 1],
   ["sparseColSums", "sparse_col_sums", 1, 1],
   ["sparseGet", "sparse_get", 3, 3],
   ["sparseMatrix", "sparse_matrix", 1, 3],
+  ["sparseRowNnz", "sparse_row_nnz", 1, 1],
   ["sparseRowSums", "sparse_row_sums", 1, 1],
   ["spatialGearysc", "spatial_gearysc", 2, 2],
   ["spatialMoransi", "spatial_moransi", 2, 2],

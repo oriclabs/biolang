@@ -159,6 +159,9 @@ struct CramReads {
     window: Option<(usize, Interval)>,
     ready: std::vec::IntoIter<RecordBuf>,
     finished: bool,
+    /// A reference FASTA was given: MD and NM are computed for each mapped
+    /// read that lacks them, as samtools does when it decodes a CRAM.
+    computes_md: bool,
 }
 
 impl CramReads {
@@ -235,6 +238,7 @@ impl CramReads {
             window,
             ready: Vec::new().into_iter(),
             finished: false,
+            computes_md: options.reference.is_some(),
         })
     }
 
@@ -324,7 +328,10 @@ impl CramReads {
 
     fn next_read(&mut self) -> Result<Option<RecordBuf>> {
         loop {
-            if let Some(read) = self.ready.next() {
+            if let Some(mut read) = self.ready.next() {
+                if self.computes_md {
+                    add_md_nm(&mut read, &self.header, &self.repository);
+                }
                 return Ok(Some(read));
             }
             if self.finished {
@@ -342,6 +349,88 @@ impl CramReads {
                 }
             }
         }
+    }
+}
+
+/// MD and NM for a mapped read that has neither, from its bases and the
+/// reference, as htslib computes them when it decodes a CRAM (CRAM leaves
+/// them out, and samtools view puts them back, MD then NM): MD lists the
+/// reference bases where the read differs and those deleted (`^`), NM counts
+/// mismatches and inserted and deleted bases. Reference bases are compared
+/// as capitals.
+fn add_md_nm(read: &mut RecordBuf, header: &sam::Header, repository: &fasta::Repository) {
+    use sam::alignment::record::cigar::op::Kind;
+    use sam::alignment::record::data::field::Tag;
+    use sam::alignment::record_buf::data::field::Value as TagValue;
+    if read.flags().is_unmapped() || read.sequence().as_ref().is_empty() {
+        return;
+    }
+    if read.data().get(&Tag::MISMATCHED_POSITIONS).is_some()
+        && read.data().get(&Tag::EDIT_DISTANCE).is_some()
+    {
+        return;
+    }
+    let (Some(id), Some(start)) = (read.reference_sequence_id(), read.alignment_start()) else {
+        return;
+    };
+    let Some((name, _)) = header.reference_sequences().get_index(id) else {
+        return;
+    };
+    let Some(Ok(reference)) = repository.get(name.as_ref()) else {
+        return;
+    };
+    let reference: &[u8] = reference.as_ref().as_ref();
+    let bases = read.sequence().as_ref();
+    let (mut rp, mut sp) = (usize::from(start) - 1, 0usize);
+    let (mut md, mut run, mut nm) = (String::new(), 0usize, 0i32);
+    for op in read.cigar().as_ref() {
+        let len = op.len();
+        match op.kind() {
+            Kind::Match | Kind::SequenceMatch | Kind::SequenceMismatch => {
+                for _ in 0..len {
+                    let (Some(&r), Some(&s)) = (reference.get(rp), bases.get(sp)) else {
+                        return;
+                    };
+                    let r = r.to_ascii_uppercase();
+                    if r == s.to_ascii_uppercase() {
+                        run += 1;
+                    } else {
+                        md.push_str(&run.to_string());
+                        md.push(r as char);
+                        run = 0;
+                        nm += 1;
+                    }
+                    rp += 1;
+                    sp += 1;
+                }
+            }
+            Kind::Insertion => {
+                sp += len;
+                nm += len as i32;
+            }
+            Kind::Deletion => {
+                md.push_str(&run.to_string());
+                md.push('^');
+                for _ in 0..len {
+                    let Some(&r) = reference.get(rp) else { return };
+                    md.push(r.to_ascii_uppercase() as char);
+                    rp += 1;
+                }
+                run = 0;
+                nm += len as i32;
+            }
+            Kind::Skip => rp += len,
+            Kind::SoftClip => sp += len,
+            Kind::HardClip | Kind::Pad => {}
+        }
+    }
+    md.push_str(&run.to_string());
+    let data = read.data_mut();
+    if data.get(&Tag::MISMATCHED_POSITIONS).is_none() {
+        data.insert(Tag::MISMATCHED_POSITIONS, TagValue::String(md.into()));
+    }
+    if data.get(&Tag::EDIT_DISTANCE).is_none() {
+        data.insert(Tag::EDIT_DISTANCE, TagValue::Int32(nm));
     }
 }
 
@@ -388,6 +477,51 @@ pub(crate) fn each_read(
         f(&read);
     }
     Ok(())
+}
+
+/// A CRAM, or the part of it in `options.region`, as SAM text as `samtools
+/// view -h` writes it: the header and up to `most` reads (all when 0), how
+/// many, whether that is all, and why it stopped early if it did. A program
+/// that shows SAM can show a CRAM this way.
+pub fn cram_sam_text(
+    path: &str,
+    options: &CramOptions,
+    most: usize,
+) -> Result<(String, usize, bool, Option<String>)> {
+    use sam::alignment::io::Write as _;
+    let mut reads = CramReads::open(path, "read_cram", options)?;
+    let mut writer = sam::io::Writer::new(Vec::new());
+    writer
+        .write_header(&reads.header)
+        .map_err(|e| io_error(format!("read_cram(): cannot write the header as SAM: {e}")))?;
+    let mut n = 0usize;
+    loop {
+        let read = match reads.next_read() {
+            Ok(Some(read)) => read,
+            Ok(None) => break,
+            // No read at all (a reference missing, say): the error itself
+            Err(e) if n == 0 => return Err(e),
+            Err(e) => {
+                let text = String::from_utf8_lossy(writer.get_ref()).into_owned();
+                return Ok((text, n, false, Some(e.message)));
+            }
+        };
+        if most > 0 && n == most {
+            let text = String::from_utf8_lossy(writer.get_ref()).into_owned();
+            return Ok((text, n, false, None));
+        }
+        writer
+            .write_alignment_record(&reads.header, &read)
+            .map_err(|e| {
+                io_error(format!(
+                    "read_cram(): cannot write read {} as SAM: {e}",
+                    n + 1
+                ))
+            })?;
+        n += 1;
+    }
+    let text = String::from_utf8_lossy(writer.get_ref()).into_owned();
+    Ok((text, n, true, None))
 }
 
 /// A CRAM, or the part of it in `options.region`, as the table `read_bam`
