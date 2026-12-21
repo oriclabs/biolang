@@ -43,6 +43,13 @@ await access(cli, constants.X_OK).catch(() => {
   );
 });
 
+// The start examples of the welcome screen, which run at one click.
+const app = await readFile(path.join(desktopRoot, "src", "App.tsx"), "utf8");
+const welcome = app.slice(app.indexOf("const welcomeExamples = ["), app.indexOf("] as const;", app.indexOf("const welcomeExamples = [")));
+const welcomeExamples = [...welcome.matchAll(/fileName: "([^"]+)"[\s\S]*?source: `([^`]*)`/g)]
+  .map(([, name, code]) => ({ name, code }));
+if (!welcomeExamples.length) throw new Error("no welcome examples found in src/App.tsx");
+
 const help = JSON.parse(await readFile(helpPath, "utf8"));
 const snippets = [];
 // A fragment is a book code block or a builtin's one-line example. Like a
@@ -161,7 +168,13 @@ try {
   } else {
     const runtimeFailures = [];
     if (!filter) {
-      for (const relativePath of runtimeSmokePaths) {
+      const welcomePaths = [];
+      for (const { name, code } of welcomeExamples) {
+        const file = path.join(tempRoot, `welcome-${name}`);
+        await writeFile(file, code);
+        welcomePaths.push(file);
+      }
+      for (const relativePath of [...runtimeSmokePaths, ...welcomePaths]) {
         try {
           await execFileAsync(cli, ["run", relativePath], {
             cwd: repositoryRoot,
@@ -196,7 +209,7 @@ try {
         `Inline BioLang examples verified: ${selectedSnippets.length} total `
         + `(${counts.scripts ?? 0} scripts, ${counts.builtins ?? 0} builtins, `
         + `${counts.documentation ?? 0} documentation blocks); `
-        + `${filter ? "runtime smoke skipped for filtered check" : `${runtimeSmokePaths.length} runtime smoke scripts passed`}`,
+        + `${filter ? "runtime smoke skipped for filtered check" : `${runtimeSmokePaths.length + welcomeExamples.length} runtime smoke scripts passed`}`,
       );
     }
   }

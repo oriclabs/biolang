@@ -179,9 +179,14 @@ println(f"Reverse complement: {reverse_complement(sequence)}")
     detail: "Run an analysis and open the resulting interactive plot.",
     fileName: "expression_plot.bl",
     icon: "plot",
-    source: `plot({
-  x: ["BRCA1", "TP53", "EGFR", "KRAS"],
-  y: [8.2, 11.4, 6.7, 9.1],
+    source: `let genes = table({
+  gene: ["BRCA1", "TP53", "EGFR", "KRAS"],
+  expression: [8.2, 11.4, 6.7, 9.1]
+})
+plot(genes, {
+  type: "bar",
+  x: "gene",
+  y: "expression",
   title: "Relative gene expression",
   xlabel: "Gene",
   ylabel: "Expression"
