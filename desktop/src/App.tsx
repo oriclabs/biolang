@@ -179,12 +179,19 @@ println(f"Reverse complement: {reverse_complement(sequence)}")
     detail: "Run an analysis and open the resulting interactive plot.",
     fileName: "expression_plot.bl",
     icon: "plot",
-    source: `plot({
-  x: ["BRCA1", "TP53", "EGFR", "KRAS"],
-  y: [8.2, 11.4, 6.7, 9.1],
-  title: "Relative gene expression",
-  xlabel: "Gene",
-  ylabel: "Expression"
+    source: `let timecourse = table([
+  {hour: 0, BRCA1: 8.2, TP53: 11.4},
+  {hour: 2, BRCA1: 8.9, TP53: 10.6},
+  {hour: 4, BRCA1: 9.8, TP53: 9.7},
+  {hour: 8, BRCA1: 10.4, TP53: 9.1}
+])
+plot(timecourse, {
+  type: "line",
+  x: "hour",
+  y: ["BRCA1", "TP53"],
+  title: "Expression after treatment",
+  xlabel: "Hours",
+  ylabel: "Expression (log2)"
 })
 `,
   },
