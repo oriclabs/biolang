@@ -22,7 +22,7 @@ read_fastq("data/reads.fastq")
 
 variants
   |> filter(|variant| variant.quality >= 30)
-  |> summarize()
+  |> variant_summary()
   |> println()
 `,
   "biolang.toml": `[package]
@@ -130,9 +130,9 @@ GATTACACTTGTTCGTGTGG
 IIIIIIIIIIIIIIIIIIII
 `,
   "data/cohort.vcf": `##fileformat=VCFv4.3
-#CHROM	POS	ID	REF	ALT	QUAL	FILTER
-17	43044295	rs80357713	G	A	99	PASS
-17	43045700	.	C	T	42	PASS
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+17	43044295	rs80357713	G	A	99	PASS	.
+17	43045700	.	C	T	42	PASS	.
 `,
   "data/genes.gff3": `##gff-version 3
 chr17	RefSeq	gene	43044295	43170245	.	-	.	ID=gene-BRCA1;Name=BRCA1

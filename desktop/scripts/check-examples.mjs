@@ -1,4 +1,4 @@
-import { constants, access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { constants, access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -111,6 +111,24 @@ if (!selectedSnippets.length) {
   throw new Error(`No inline BioLang examples matched '${process.env.BIOLANG_EXAMPLE_FILTER}'`);
 }
 
+// The workbench's own demo workspace (src/demo.ts) and the starter examples on its
+// welcome screen (src/App.tsx) are runnable scripts people try first, so each is
+// run as a whole script, in a folder holding the demo's files. Both sources keep
+// each file as a plain template literal, which is read here without the
+// TypeScript compiler.
+const templateText = (text) => text.replace(/\\`/g, "`").replace(/\\\\/g, "\\");
+const demoSource = await readFile(path.join(desktopRoot, "src", "demo.ts"), "utf8");
+const demoFiles = new Map(
+  [...demoSource.replace(/\r\n/g, "\n").matchAll(/^ {2}"([^"]+)": `((?:[^`\\]|\\.)*)`,$/gms)]
+    .map((match) => [match[1], templateText(match[2])]),
+);
+const appSource = await readFile(path.join(desktopRoot, "src", "App.tsx"), "utf8");
+const starters = [...appSource.replace(/\r\n/g, "\n").matchAll(/fileName: "([^"]+\.bl)",[\s\S]*?source: `((?:[^`\\]|\\.)*)`/g)]
+  .map((match) => [match[1], templateText(match[2])]);
+if (!demoFiles.has("pipelines/variants.bl") || !demoFiles.has("data/cohort.vcf") || starters.length < 3) {
+  throw new Error("Could not read the workbench demo files or starter examples; update check-examples.mjs.");
+}
+
 const tempRoot = await mkdtemp(path.join(os.tmpdir(), "biolang-inline-examples-"));
 const labels = new Map();
 const fragments = new Set();
@@ -161,6 +179,30 @@ try {
   } else {
     const runtimeFailures = [];
     if (!filter) {
+      const demoRoot = path.join(tempRoot, "demo");
+      for (const [name, text] of demoFiles) {
+        await mkdir(path.dirname(path.join(demoRoot, name)), { recursive: true });
+        await writeFile(path.join(demoRoot, name), text, "utf8");
+      }
+      for (const [name, text] of starters) await writeFile(path.join(demoRoot, `starter-${name}`), text, "utf8");
+      const demoScripts = [
+        ...[...demoFiles.keys()].filter((name) => name.endsWith(".bl")),
+        ...starters.map(([name]) => `starter-${name}`),
+      ];
+      for (const name of demoScripts) {
+        try {
+          await execFileAsync(cli, ["run", name], {
+            cwd: demoRoot,
+            env: { ...process.env, BIOLANG_NO_UPDATE_CHECK: "1" },
+            maxBuffer: 16 * 1024 * 1024,
+          });
+        } catch (error) {
+          runtimeFailures.push({
+            relativePath: `workbench demo ${name}`,
+            message: String(error.stderr || error.stdout || error.message).trim(),
+          });
+        }
+      }
       for (const relativePath of runtimeSmokePaths) {
         try {
           await execFileAsync(cli, ["run", relativePath], {
@@ -196,7 +238,7 @@ try {
         `Inline BioLang examples verified: ${selectedSnippets.length} total `
         + `(${counts.scripts ?? 0} scripts, ${counts.builtins ?? 0} builtins, `
         + `${counts.documentation ?? 0} documentation blocks); `
-        + `${filter ? "runtime smoke skipped for filtered check" : `${runtimeSmokePaths.length} runtime smoke scripts passed`}`,
+        + `${filter ? "runtime smoke skipped for filtered check" : `${runtimeSmokePaths.length} runtime smoke scripts and ${demoFiles.size} workbench demo files with ${starters.length} starters passed`}`,
       );
     }
   }
