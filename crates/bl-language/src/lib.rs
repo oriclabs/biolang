@@ -75,7 +75,7 @@ pub fn diagnose(source: &str) -> Vec<LanguageDiagnostic> {
             return vec![diagnostic(
                 source,
                 "error",
-                error.message,
+                error.message.clone(),
                 span.start,
                 span.end,
             )];
@@ -111,7 +111,7 @@ pub fn diagnose(source: &str) -> Vec<LanguageDiagnostic> {
             vec![diagnostic(
                 source,
                 "error",
-                error.message,
+                error.message.clone(),
                 span.start,
                 span.end,
             )]

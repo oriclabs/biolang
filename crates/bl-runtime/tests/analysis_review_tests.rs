@@ -14,7 +14,7 @@ fn run(code: &str) -> Result<Value, bl_core::error::BioLangError> {
 fn fails(code: &str) -> String {
     match run(code) {
         Ok(value) => panic!("{code} gave {value}"),
-        Err(e) => e.message,
+        Err(e) => e.into_info().message,
     }
 }
 
@@ -352,7 +352,7 @@ fn formulas_with_too_many_terms_are_refused_soon() {
         .tokenize()
         .unwrap();
     let program = bl_parser::Parser::new(tokens).parse().unwrap().program;
-    let message = interpreter.run(&program).unwrap_err().message;
+    let message = interpreter.run(&program).unwrap_err().into_info().message;
     assert!(message.contains("more observations"), "{message}");
     // Categories count: two columns of 60 stand for 3,600 coefficients.
     let many = "let t = table(range(0, 3600) |> map(|i| {y: i * 1.0, a: f\"a{i % 60}\", b: f\"b{int(i / 60)}\"}))\n";

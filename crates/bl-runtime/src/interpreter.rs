@@ -30,6 +30,31 @@ use std::sync::Arc;
 /// Raising this without also raising the stack size reintroduces the crash.
 const MAX_CALL_DEPTH: usize = 600;
 
+/// A call under way. Pushing one makes no strings: the file name is shared,
+/// and the `StackFrame` an error reports is made only when an error needs it.
+#[derive(Debug, Clone)]
+struct CallFrame {
+    span: bl_core::span::Span,
+    /// The file the call is written in, when it is not an imported module.
+    file: Option<std::sync::Arc<str>>,
+    /// The imported module the call is written in.
+    module: Option<std::sync::Arc<bl_core::error::ModuleSource>>,
+}
+
+impl CallFrame {
+    fn to_stack_frame(&self) -> StackFrame {
+        StackFrame {
+            function_name: "anonymous".to_string(),
+            span: Some(self.span),
+            file: match &self.module {
+                Some(module) => Some(module.path.clone()),
+                None => self.file.as_deref().map(str::to_string),
+            },
+            module: self.module.clone(),
+        }
+    }
+}
+
 /// What may stand after an `@` above a function, besides a function of the
 /// script's own.
 const DECORATORS: [&str; 8] = [
@@ -267,6 +292,9 @@ pub struct Interpreter {
     /// the global scope; skipping that when there is nothing to find takes the
     /// cost out of every assignment in every loop.
     declared_const: bool,
+    /// Steps taken, counted so that the request-to-stop and memory checks
+    /// run every `TICKS` steps rather than on every statement.
+    steps: u32,
     /// Cache of loaded modules: canonical path → exported (name, value) pairs
     loaded_modules: HashMap<PathBuf, RecordMap>,
     /// Source modules supplied by an embedding front end without a filesystem.
@@ -281,7 +309,11 @@ pub struct Interpreter {
     /// Output capture buffer for TUI/Web IDE (if set, print/println write here instead of stdout)
     pub output_buffer: Option<std::sync::Arc<std::sync::Mutex<String>>>,
     /// Call stack for stack traces (F3)
-    call_stack: Vec<StackFrame>,
+    /// The calls under way, innermost last. Kept light (no strings made per
+    /// call); an error gets them as `StackFrame`s.
+    call_stack: Vec<CallFrame>,
+    /// The current file as text, made once per file for the frames.
+    file_text: Option<(PathBuf, std::sync::Arc<str>)>,
     /// Yield collector for eager generator execution (legacy)
     yield_collector: Option<Vec<Value>>,
     /// Yield sender for lazy generator execution (channel-based)
@@ -374,6 +406,7 @@ impl Interpreter {
             outer: (usize::MAX, 0),
             env,
             declared_const: false,
+            steps: 0,
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
             fallback_modules: HashMap::new(),
@@ -381,6 +414,7 @@ impl Interpreter {
             current_file: None,
             output_buffer: None,
             call_stack: Vec::new(),
+            file_text: None,
             yield_collector: None,
             yield_sender: None,
             profiling: None,
@@ -400,6 +434,7 @@ impl Interpreter {
             outer: (env.scope_count(), env.closures_made()),
             env,
             declared_const: false,
+            steps: 0,
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
             fallback_modules: HashMap::new(),
@@ -407,6 +442,7 @@ impl Interpreter {
             current_file: None,
             output_buffer: None,
             call_stack: Vec::new(),
+            file_text: None,
             yield_collector: None,
             yield_sender: None,
             profiling: None,
@@ -801,6 +837,21 @@ impl Interpreter {
         Ok(Value::Nil)
     }
 
+    /// Notices a host's request to stop and memory running out. Called on
+    /// every statement, loop turn and function call; it looks every 32nd
+    /// time, which keeps the reply to a stop well under a millisecond and
+    /// takes the thread-local lookups off the path of each statement.
+    #[inline]
+    fn tick(&mut self) -> Result<()> {
+        const TICKS: u32 = 32;
+        self.steps = self.steps.wrapping_add(1);
+        if self.steps % TICKS == 0 {
+            crate::interrupt::check()
+        } else {
+            Ok(())
+        }
+    }
+
     #[inline(never)]
     pub fn exec_stmt(&mut self, stmt: &Spanned<Stmt>) -> Result<Value> {
         // Lets `print`/`println` report which statement produced a value, so a
@@ -809,7 +860,7 @@ impl Interpreter {
         crate::builtins::set_current_offset(Some(stmt.span.start));
         // Every loop body and function body is made of statements, so this is
         // where a host's request to stop is noticed.
-        crate::interrupt::check()?;
+        self.tick()?;
         match &stmt.node {
             Stmt::Let { name, value, .. } => {
                 let val = self.eval_expr(value)?;
@@ -892,7 +943,7 @@ impl Interpreter {
                 let mut last = Value::Nil;
                 loop {
                     // A body with no statements never reaches exec_stmt's check.
-                    crate::interrupt::check()?;
+                    self.tick()?;
                     let cond = self.eval_expr(condition)?;
                     if !cond.is_truthy() {
                         break;
@@ -3448,7 +3499,7 @@ impl Interpreter {
             let mut did_break = false;
             while let Some(item) = s.next_checked()? {
                 // A body with no statements never reaches exec_stmt's check.
-                crate::interrupt::check()?;
+                self.tick()?;
                 let prev = self.env.push_scope();
                 self.bind_for_pattern(pattern, item);
                 if let Some(guard) = when_guard {
@@ -3505,41 +3556,49 @@ impl Interpreter {
 
         let mut last = Value::Nil;
         let mut did_break = false;
+        // One scope serves every turn, unless a closure keeps it.
+        let prev = self.env.push_scope();
         for item in items {
             // A body with no statements never reaches exec_stmt's check.
-            crate::interrupt::check()?;
-            let prev = self.env.push_scope();
-            self.bind_for_pattern(pattern, item);
+            if let Err(stopped) = self.tick() {
+                self.env.pop_scope(prev);
+                return Err(stopped);
+            }
+            let mut item = Some(item);
+            let bound = match pattern {
+                ForPattern::Single(name) => self.env.next_turn(name, &mut item),
+                _ => false,
+            };
+            if !bound {
+                self.env.pop_scope(prev);
+                self.env.push_scope();
+                self.bind_for_pattern(pattern, item.unwrap_or(Value::Nil));
+            }
             // Evaluate `when` guard — skip iteration if false
             if let Some(guard) = when_guard {
-                let cond = self.eval_expr(guard)?;
-                if !cond.is_truthy() {
-                    self.env.pop_scope(prev);
-                    continue;
+                match self.eval_expr(guard) {
+                    Ok(cond) if cond.is_truthy() => {}
+                    Ok(_) => continue,
+                    Err(e) => {
+                        self.env.pop_scope(prev);
+                        return Err(e);
+                    }
                 }
             }
             match self.exec_block(body) {
                 Ok(val) => last = val,
                 Err(e) if e.kind == ErrorKind::Break => {
-                    self.env.pop_scope(prev);
                     did_break = true;
                     break;
                 }
-                Err(e) if e.kind == ErrorKind::Continue => {
-                    self.env.pop_scope(prev);
-                    continue;
-                }
-                Err(e) if e.kind == ErrorKind::Return => {
-                    self.env.pop_scope(prev);
-                    return Err(e);
-                }
+                Err(e) if e.kind == ErrorKind::Continue => {}
                 Err(e) => {
                     self.env.pop_scope(prev);
                     return Err(e);
                 }
             }
-            self.env.pop_scope(prev);
         }
+        self.env.pop_scope(prev);
         // `else` body runs if loop completed without break
         if !did_break {
             if let Some(eb) = else_body {
@@ -3761,7 +3820,11 @@ impl Interpreter {
         match &function.file {
             Some(file) => {
                 let here = self.trace_file.as_deref().or(self.current_file.as_ref());
-                (here != Some(&**file)).then(|| Some(file.clone()))
+                // Path equality compares component by component; the same
+                // bytes, the usual case, settle it at once.
+                let same = here
+                    .is_some_and(|here| here.as_os_str() == file.as_os_str() || here == &**file);
+                (!same).then(|| Some(file.clone()))
             }
             // Written in the file being run, or in code with no file: a call
             // of it from a module's function leaves that module.
@@ -4245,7 +4308,7 @@ impl Interpreter {
     ) -> Result<Value> {
         // A closure with an expression body runs no statements, so `map` over
         // a large list would otherwise be uninterruptible.
-        crate::interrupt::check()?;
+        self.tick()?;
         if let Value::Function(function) = func {
             if let Some(file) = self.trace_switch(function) {
                 let previous = std::mem::replace(&mut self.trace_file, file);
@@ -6313,6 +6376,27 @@ impl Interpreter {
         ))))
     }
 
+    /// The calls under way, as an error reports them.
+    fn stack_frames(&self) -> Vec<StackFrame> {
+        self.call_stack
+            .iter()
+            .map(CallFrame::to_stack_frame)
+            .collect()
+    }
+
+    /// The current file's name as text, shared, made once per file.
+    fn current_file_text(&mut self) -> Option<std::sync::Arc<str>> {
+        let path = self.current_file.as_ref()?;
+        if let Some((cached, text)) = &self.file_text {
+            if cached.as_os_str() == path.as_os_str() {
+                return Some(text.clone());
+            }
+        }
+        let text: std::sync::Arc<str> = path.display().to_string().into();
+        self.file_text = Some((path.clone(), text.clone()));
+        Some(text)
+    }
+
     fn call_function(
         &mut self,
         params: &[Param],
@@ -6355,10 +6439,6 @@ impl Interpreter {
             ));
         }
 
-        // Check if this is an enum constructor call
-        // Enum constructors have names like "EnumName::VariantName" and empty body
-        let func_name_for_stack = "anonymous".to_string();
-
         // Stack trace: push frame
         // The file the call is written in: the caller's, when the call has
         // already moved into the file of the function it calls.
@@ -6367,19 +6447,16 @@ impl Interpreter {
             None => self.trace_file.clone(),
         };
         let here = caller.as_deref().or(self.current_file.as_ref());
+        // Most scripts import nothing: no path to hash on every call.
         let module = here
+            .filter(|_| !self.module_sources.is_empty())
             .and_then(|path| self.module_sources.get(path))
             .map(|(_, source)| source.clone());
         let file = match &module {
-            Some(module) => Some(module.path.clone()),
-            None => self.current_file.as_ref().map(|p| p.display().to_string()),
+            Some(_) => None,
+            None => self.current_file_text(),
         };
-        self.call_stack.push(StackFrame {
-            function_name: func_name_for_stack.clone(),
-            span: Some(span),
-            file,
-            module,
-        });
+        self.call_stack.push(CallFrame { span, file, module });
 
         // Profiling: record start time
         let profile_start = if self.profiling.is_some() {
@@ -6395,23 +6472,29 @@ impl Interpreter {
         };
 
         // Bind parameters (with rest param support)
-        let mut pos_idx = 0;
+        let mut positional = positional.into_iter();
         for param in params {
             if param.rest {
                 // Rest param: collect all remaining positional args into a List
-                let rest_vals: Vec<Value> = positional[pos_idx..].to_vec();
+                let rest_vals: Vec<Value> = positional.by_ref().collect();
                 self.env
                     .define(param.name.clone(), Value::List((rest_vals).into()));
-                pos_idx = positional.len();
             } else {
                 let val = if let Some((_, v)) = named.iter().find(|(n, _)| n == &param.name) {
                     v.clone()
-                } else if pos_idx < positional.len() {
-                    let v = positional[pos_idx].clone();
-                    pos_idx += 1;
+                } else if let Some(v) = positional.next() {
                     v
                 } else if let Some(default) = &param.default {
-                    self.eval_expr(default)?
+                    match self.eval_expr(default) {
+                        Ok(v) => v,
+                        // Leave the call as it was entered: code that catches
+                        // the error goes on in its own scope.
+                        Err(e) => {
+                            self.env.pop_scope(prev);
+                            self.call_stack.pop();
+                            return Err(e);
+                        }
+                    }
                 } else {
                     self.env.pop_scope(prev);
                     self.call_stack.pop();
@@ -6433,7 +6516,7 @@ impl Interpreter {
         // Profiling: record elapsed
         if let (Some(start), Some(ref mut prof)) = (profile_start, &mut self.profiling) {
             let elapsed = start.elapsed().as_nanos();
-            let entry = prof.entry(func_name_for_stack).or_insert((0, 0));
+            let entry = prof.entry("anonymous".to_string()).or_insert((0, 0));
             entry.0 += 1;
             entry.1 += elapsed;
         }
@@ -6441,21 +6524,21 @@ impl Interpreter {
         match result {
             Ok(val) => Ok(val),
             Err(e) if e.kind == ErrorKind::Return => {
-                Ok(e.return_value.map(|v| *v).unwrap_or(Value::Nil))
+                Ok(e.into_info().return_value.map(|v| *v).unwrap_or(Value::Nil))
             }
             // A `break` or `continue` cannot reach a loop in the caller: the
             // loop it was written for would have caught it.
             Err(e) if matches!(e.kind, ErrorKind::Break | ErrorKind::Continue) => {
                 let mut e = misplaced_control_flow(e);
                 if e.call_stack.is_empty() && !self.call_stack.is_empty() {
-                    e.call_stack = self.call_stack.clone();
+                    e.call_stack = self.stack_frames();
                 }
                 Err(e)
             }
             Err(mut e) => {
                 // Attach stack trace to error
                 if e.call_stack.is_empty() && !self.call_stack.is_empty() {
-                    e.call_stack = self.call_stack.clone();
+                    e.call_stack = self.stack_frames();
                 }
                 Err(e)
             }
@@ -7355,7 +7438,7 @@ fn build_struct(
 /// is wrong instead. A top-level `return` is an error rather than a way to end
 /// a script early, because `exit()` already does that and a `return` that was
 /// meant to be inside a function should not silently stop the program.
-fn misplaced_control_flow(error: BioLangError) -> BioLangError {
+fn misplaced_control_flow(mut error: BioLangError) -> BioLangError {
     let message = match error.kind {
         ErrorKind::Return => "'return' outside a function",
         ErrorKind::Break => "'break' outside a loop",
@@ -7363,8 +7446,8 @@ fn misplaced_control_flow(error: BioLangError) -> BioLangError {
         _ => return error,
     };
     let mut misplaced = BioLangError::new(ErrorKind::ControlFlow, message, error.span);
-    misplaced.span_file = error.span_file;
-    misplaced.call_stack = error.call_stack;
+    misplaced.span_file = error.span_file.clone();
+    misplaced.call_stack = std::mem::take(&mut error.call_stack);
     if error.kind == ErrorKind::Return {
         misplaced
             .with_suggestion("to stop a script early, call exit() — return only leaves a function")

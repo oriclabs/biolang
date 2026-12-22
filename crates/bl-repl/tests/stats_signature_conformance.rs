@@ -427,7 +427,7 @@ fn run_source(source: &str) -> Result<(), String> {
     bl_runtime::interpreter::Interpreter::new()
         .run(&parsed.program)
         .map(|_| ())
-        .map_err(|error| error.message)
+        .map_err(|error| error.into_info().message)
 }
 
 /// Every example shipped in `bl help` must run.

@@ -355,6 +355,7 @@ fn bad_input_is_explained() {
     let err = |args: Vec<Value>| {
         call_dose_response_builtin("fit_dose_response", args)
             .unwrap_err()
+            .into_info()
             .message
     };
     assert!(err(vec![floats(&[1.0, 2.0]), floats(&[1.0])]).contains("same length"));

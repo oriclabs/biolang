@@ -29,7 +29,7 @@ fn call(name: &str, text: &str, options: &[(&str, Value)]) -> Result<Table, Stri
             .collect();
         args.push(Value::Record(map.into()));
     }
-    match call_search_results_builtin(name, args).map_err(|e| e.message)? {
+    match call_search_results_builtin(name, args).map_err(|e| e.into_info().message)? {
         Value::Table(table) => Ok(table),
         other => panic!("expected a Table, got {}", other.type_of()),
     }

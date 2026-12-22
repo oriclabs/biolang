@@ -34,7 +34,13 @@ pub struct Environment {
     handed_out: u64,
     /// While a piece of parallel work runs: what it changed outside itself.
     changed: Option<Changed>,
+    /// Emptied maps of scopes that were left, kept so the next scope (a
+    /// function call's, say) does not allocate one.
+    spare: Vec<HashMap<String, Value>>,
 }
+
+/// How many emptied scope maps are kept for reuse.
+const SPARE_MAPS: usize = 32;
 
 /// The variables of the first `scopes` scopes that were assigned since
 /// `keep_outer`, each with the value it had, or None if it did not exist.
@@ -57,6 +63,7 @@ impl Environment {
             current: 0,
             handed_out: 0,
             changed: None,
+            spare: Vec::new(),
         }
     }
 
@@ -136,7 +143,7 @@ impl Environment {
     pub fn push_scope(&mut self) -> usize {
         let prev = self.current;
         let new_scope = Scope {
-            vars: HashMap::default(),
+            vars: self.spare.pop().unwrap_or_default(),
             parent: Some(self.current),
             handed_out_at_birth: self.handed_out,
             mark: 0,
@@ -150,7 +157,7 @@ impl Environment {
     pub fn push_scope_under(&mut self, parent: usize) -> usize {
         let prev = self.current;
         let new_scope = Scope {
-            vars: HashMap::default(),
+            vars: self.spare.pop().unwrap_or_default(),
             parent: Some(parent),
             handed_out_at_birth: self.handed_out,
             mark: 0,
@@ -187,8 +194,40 @@ impl Environment {
         let is_tail = leaving + 1 == self.scopes.len();
 
         if nothing_escaped && is_tail && leaving > prev {
-            self.scopes.truncate(leaving);
+            // Keep the emptied maps (a large one is let go rather than kept).
+            for scope in self.scopes.drain(leaving..) {
+                let mut vars = scope.vars;
+                if self.spare.len() < SPARE_MAPS && vars.capacity() > 0 && vars.capacity() <= 64 {
+                    vars.clear();
+                    self.spare.push(vars);
+                }
+            }
         }
+    }
+
+    /// Makes the current scope ready for a loop's next turn, as leaving it and
+    /// pushing a new one would, and binds `name` in it. False, with nothing
+    /// done, when a closure may have kept the scope: it needs a new one.
+    pub(crate) fn next_turn(&mut self, name: &str, value: &mut Option<Value>) -> bool {
+        let is_tail = self.current + 1 == self.scopes.len();
+        let scope = &mut self.scopes[self.current];
+        if !is_tail || scope.handed_out_at_birth != self.handed_out {
+            return false;
+        }
+        let Some(value) = value.take() else {
+            return false;
+        };
+        // Most bodies declare nothing: the loop variable is the only one, and
+        // its slot and key are used again.
+        if scope.vars.len() == 1 {
+            if let Some(slot) = scope.vars.get_mut(name) {
+                *slot = value;
+                return true;
+            }
+        }
+        scope.vars.clear();
+        scope.vars.insert(name.to_string(), value);
+        true
     }
 
     /// How many scopes are currently held.
@@ -261,11 +300,11 @@ impl Environment {
 
     /// Look up a variable, walking the scope chain.
     pub fn get(&self, name: &str, span: Option<Span>) -> Result<&Value> {
-        // Borrow-checker note: the lookup is repeated rather than reusing
-        // `lookup`, because returning the borrow from it would hold `&self` for
-        // the whole function and `find_similar` needs it again on the error path.
-        if self.lookup(name).is_some() {
-            return Ok(self.lookup(name).expect("just checked"));
+        // One lookup: the borrow is shared, so `find_similar` can still read
+        // `self` on the error path. Looking twice (once to test, once to
+        // take) was a seventh of a loop's time.
+        if let Some(value) = self.lookup(name) {
+            return Ok(value);
         }
         let mut err = BioLangError::name_error(format!("undefined variable '{name}'"), span);
         // "Did you mean?" — find closest variable name. This walks every name in

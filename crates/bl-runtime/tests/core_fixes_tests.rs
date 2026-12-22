@@ -479,7 +479,7 @@ fn temp_file(name: &str, text: &str) -> String {
 fn failure(code: &str) -> String {
     match run(code) {
         Ok(value) => panic!("`{code}` gave {value} where it should fail"),
-        Err(error) => error.message,
+        Err(error) => error.into_info().message,
     }
 }
 

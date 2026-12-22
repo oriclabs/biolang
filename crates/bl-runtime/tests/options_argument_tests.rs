@@ -7,7 +7,7 @@ use bl_runtime::options::OPTIONS_AT;
 fn call(name: &str, at: usize, options: Value) -> Result<Value, String> {
     let mut args = vec![Value::Nil; at];
     args.push(options);
-    call_builtin(name, args).map_err(|e| e.message)
+    call_builtin(name, args).map_err(|e| e.into_info().message)
 }
 
 #[test]
@@ -65,6 +65,7 @@ fn the_error_says_what_to_write() {
     let sequences = Value::List(vec![Value::Str("ACGT".into()), Value::Str("ACGA".into())].into());
     let said = call_builtin("distance_matrix", vec![sequences, Value::Str("k80".into())])
         .unwrap_err()
+        .into_info()
         .message;
     assert_eq!(
         said,
@@ -80,7 +81,10 @@ fn kaplan_meier_of_a_table_takes_options_second() {
         vec![vec![Value::Float(1.0), Value::Int(1)]],
     );
     let args = vec![Value::Table(table), Value::Str("group".into())];
-    let said = call_builtin("kaplan_meier", args).unwrap_err().message;
+    let said = call_builtin("kaplan_meier", args)
+        .unwrap_err()
+        .into_info()
+        .message;
     assert!(said.contains("options must be a Record, got Str"), "{said}");
     let numbers = |v: f64| Value::List(vec![Value::Float(v), Value::Float(v)].into());
     let events = Value::List(vec![Value::Int(1), Value::Int(1)].into());

@@ -233,6 +233,7 @@ fn options_choose_levels_and_skip_peaks() {
     wrong.insert("level".into(), Value::Int(1));
     let error = call_stat_formats_builtin("read_mzml", vec![path, Value::Record(wrong.into())])
         .unwrap_err()
+        .into_info()
         .message;
     assert!(error.contains("unknown option 'level'"), "{error}");
 }
@@ -286,10 +287,12 @@ fn chromatograms_match_pyteomics() {
 fn other_files_and_damage_are_errors() {
     let not = parse_mzml_spectra(b"a,b\n1,2\n", all())
         .unwrap_err()
+        .into_info()
         .message;
     assert!(not.contains("not an mzML file"), "{not}");
     let mzxml = parse_mzml_spectra(b"<?xml version=\"1.0\"?><mzXML><msRun/></mzXML>", all())
         .unwrap_err()
+        .into_info()
         .message;
     assert!(mzxml.contains("mzXML"), "{mzxml}");
 
@@ -301,6 +304,7 @@ fn other_files_and_damage_are_errors() {
     );
     let unknown = parse_mzml_spectra(text.as_bytes(), all())
         .unwrap_err()
+        .into_info()
         .message;
     assert!(
         unknown.contains("truncation, linear prediction and zlib compression"),

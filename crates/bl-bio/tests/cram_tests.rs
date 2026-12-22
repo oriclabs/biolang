@@ -65,7 +65,7 @@ fn expected() -> Vec<Vec<String>> {
 fn message(result: bl_core::error::Result<Value>) -> String {
     match result {
         Ok(_) => panic!("expected an error"),
-        Err(e) => e.message,
+        Err(e) => e.into_info().message,
     }
 }
 
