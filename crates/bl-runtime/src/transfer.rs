@@ -241,9 +241,12 @@ pub fn missing_tool_warnings(source: &str, available: &dyn Fn(&str) -> bool) -> 
             called.push(name.as_str());
         }
     }
+    // Which tools the script calls is known from its text; whether a tool is
+    // installed means searching every folder on PATH, which on Windows tries
+    // each of PATHEXT's endings and took 55 ms for the full list. So look
+    // only for the tools the script calls: most scripts call none.
     EXTERNAL_TOOLS
         .iter()
-        .filter(|tool| !available(tool.program))
         .filter_map(|tool| {
             let calls: Vec<String> = tool
                 .functions
@@ -251,7 +254,7 @@ pub fn missing_tool_warnings(source: &str, available: &dyn Fn(&str) -> bool) -> 
                 .filter(|function| called.contains(function))
                 .map(|function| format!("{function}()"))
                 .collect();
-            if calls.is_empty() {
+            if calls.is_empty() || available(tool.program) {
                 return None;
             }
             Some(format!(
@@ -1353,6 +1356,25 @@ mod tests {
     fn a_function_named_only_in_a_string_or_comment_is_not_warned_about() {
         let source = "# s3_download(\"x\") would need aws\nprintln(\"gcs_upload(a, b)\")\n";
         assert!(missing_tool_warnings(source, &|_| false).is_empty());
+    }
+
+    /// Looking for a program searches every folder on PATH, which took 55 ms
+    /// of every `bl run` on Windows when every tool was looked for. Only the
+    /// tools a script calls may be looked for.
+    #[test]
+    fn only_the_programs_a_script_calls_are_looked_for() {
+        let looked = std::cell::RefCell::new(Vec::<String>::new());
+        let available = |program: &str| {
+            looked.borrow_mut().push(program.to_string());
+            false
+        };
+        assert!(missing_tool_warnings("println(1 + 2)\n", &available).is_empty());
+        assert!(looked.borrow().is_empty(), "{:?}", looked.borrow());
+        assert_eq!(
+            missing_tool_warnings("s3_list(\"s3://b/\")\n", &available).len(),
+            1
+        );
+        assert_eq!(*looked.borrow(), vec!["aws".to_string()]);
     }
 
     #[test]
