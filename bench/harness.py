@@ -216,6 +216,16 @@ def _hmm_observed() -> list[int]:
     return [index[c] for c in text]
 
 
+def python_while_loop():
+    """The BioLang script's loop, statement for statement."""
+    t = 0
+    i = 0
+    while i < 300000:
+        t = t + i % 7
+        i = i + 1
+    return str(t)
+
+
 def viterbi_python() -> str:
     """Viterbi in log space, which is what anyone would write without a library."""
     import math
@@ -477,6 +487,17 @@ def workloads(paths: dict[str, Path], genome: str) -> list[tuple[str, dict]]:
             {
                 "BioLang": (
                     "let t = 0\nlet i = 0\nwhile i < 300000 {\n t = t + i % 7\n i = i + 1\n}\nprintln(str(t))\n",
+                    "bl",
+                ),
+                "Python": (python_while_loop, "py"),
+            },
+        ),
+        # The same sum as each language's users would write it.
+        (
+            "idiomatic sum (300k items)",
+            {
+                "BioLang": (
+                    "println(str(sum(range(0, 300000) |> map(|i| i % 7))))\n",
                     "bl",
                 ),
                 "Python": (
