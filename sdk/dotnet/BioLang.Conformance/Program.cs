@@ -176,6 +176,10 @@ await Check("Typed methods return .NET types", () =>
     if (Wire.Letters(orf["protein"]) != "MA" || Wire.Letters("ACGT") != "ACGT") wrong.Add("Wire.Letters");
     // The typed values go back in as they came out.
     if (session.Nrow(table) != 2 || session.Len(protein) != 2) wrong.Add("a Table or Protein passed back");
+    // A typed Table keeps its variable dictionary: the 99 stays missing.
+    Table coded = session.SetMissing(Wire.Table(["code"], [1], [99]), "code", new JsonArray(99));
+    if (coded.Meta is null || session.ColMean(coded, "code") != 1.0)
+        wrong.Add($"a Table's missing codes passed back: col_mean gave {session.ColMean(coded, "code")}");
     if (Wire.From(new { seq = rna })!.ToJsonString() != "{\"seq\":{\"$rna\":\"AUGGCC\"}}") wrong.Add("Wire.From of an Rna");
     // The max of an empty column is nil, not the Float col_max promises.
     var thrown = Assert.Throws(() => session.ColMax(Wire.Table(["a"]), "a"));

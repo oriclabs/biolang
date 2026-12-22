@@ -118,6 +118,16 @@ class BlTable {
     }
   }
 
+  /// The table's variable dictionary, or null: variable and value labels,
+  /// user-missing codes and measurement levels, as `set_missing`,
+  /// `set_var_label` and the like set them or SPSS, Stata and SAS files give
+  /// them. It goes back to BioLang with the table, so a later `col_mean`
+  /// still leaves out the missing codes. Its form, as decoded JSON:
+  /// `{"dataset_label": ..., "columns": {"name": {"label": ...,
+  /// "value_labels": {...}, "missing": [...], "measure": ...}}}`. Entries for
+  /// columns the table no longer has are ignored.
+  Map<String, Object?>? meta;
+
   /// From `[{"gene": ..., "count": ...}, ...]`; the first record names the columns.
   factory BlTable.fromRecords(List<Map<String, Object?>> records) {
     final columns = records.isEmpty ? <String>[] : records.first.keys.toList();
@@ -351,7 +361,7 @@ abstract final class Wire {
             for (final row in table['rows'] as List)
               [for (final cell in row as List) decode(cell)]
           ],
-        );
+        )..meta = (table['meta'] as Map?)?.cast<String, Object?>();
       case r'$matrix':
         final m = (body as Map).cast<String, Object?>();
         return Matrix(
@@ -397,6 +407,7 @@ abstract final class Wire {
               for (final row in value.rows)
                 [for (final cell in row) _toWire(cell, next)]
             ],
+            if (value.meta != null) 'meta': value.meta,
           }
         },
       Matrix() => {

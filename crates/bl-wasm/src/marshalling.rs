@@ -396,6 +396,14 @@ fn table_to_js(table: &Table, budget: &mut usize, depth: usize) -> Result<JsValu
     }
     set(&object, "columns", &columns.into())?;
     set(&object, "rows", &rows.into())?;
+    // The variable dictionary goes along, so a table handed back keeps it.
+    if let Some(meta) = table.meta.as_ref().filter(|meta| !meta.is_empty()) {
+        set(
+            &object,
+            "meta",
+            &value_to_js_inner(&meta.to_value(), budget, depth + 1)?,
+        )?;
+    }
     Ok(object.into())
 }
 
@@ -647,7 +655,18 @@ fn js_table_to_value(
         }
         rows.push(converted);
     }
-    Ok(Value::Table(Table::new(columns, rows)))
+    let meta = Reflect::get(value, &JsValue::from_str("meta"))?;
+    let meta = if meta.is_undefined() || meta.is_null() {
+        None
+    } else {
+        let meta = js_to_value_inner(&meta, handle_lookup, depth + 1)?;
+        bl_core::value::TableMeta::from_value(&meta)
+            .map_err(|e| error(format!("a table's meta: {e}")))?
+            .subset(&columns)
+    };
+    let mut table = Table::new(columns, rows);
+    table.meta = meta;
+    Ok(Value::Table(table))
 }
 
 fn js_matrix_to_value(value: &JsValue) -> Result<Value, JsValue> {

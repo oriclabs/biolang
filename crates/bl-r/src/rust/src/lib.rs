@@ -346,7 +346,16 @@ fn data_frame(object: &Robj, depth: usize) -> std::result::Result<Value, Failure
                 .collect()
         })
         .collect();
-    Ok(Value::Table(Table::new(columns, table_rows)))
+    let mut table = Table::new(columns, table_rows);
+    // The variable dictionary BioLang gave the data frame, handed back.
+    let meta = object.get_attrib("biolang_meta").filter(|meta| !meta.is_null());
+    if let Some(meta) = meta {
+        let meta = from_r(&meta, depth + 1)?;
+        table.meta = bl_core::value::TableMeta::from_value(&meta)
+            .map_err(|e| argument_error(format!("the data frame's biolang_meta: {e}")))?
+            .subset(&table.columns);
+    }
+    Ok(Value::Table(table))
 }
 
 fn matrix(object: &Robj, dim: &Integers) -> std::result::Result<Value, Failure> {
@@ -485,6 +494,11 @@ fn to_r(value: &Value) -> Result<Robj> {
             let row_names: Vec<i32> = (1..=table.rows.len() as i32).collect();
             frame.set_attrib("row.names", row_names)?;
             frame.set_class(["data.frame"])?;
+            // The variable dictionary (missing codes, labels, measures) as an
+            // attribute, so the data frame handed back keeps it.
+            if let Some(meta) = table.meta.as_ref().filter(|meta| !meta.is_empty()) {
+                frame.set_attrib("biolang_meta", to_r(&meta.to_value())?)?;
+            }
             frame
         }
         Value::Matrix(matrix) => {

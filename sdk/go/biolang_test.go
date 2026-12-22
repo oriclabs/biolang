@@ -692,3 +692,20 @@ func TestTableFromRecords(t *testing.T) {
 		t.Errorf("a repeated column gave %v", err)
 	}
 }
+
+// A Table keeps its variable dictionary when it is passed back, so the
+// missing code 99 stays missing.
+func TestTableKeepsItsDictionary(t *testing.T) {
+	s, _ := openSession(t)
+	coded, err := s.SetMissing(Table{Columns: []string{"code"}, Rows: [][]any{{1}, {99}}}, "code", []any{99})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if coded.Meta == nil {
+		t.Fatal("set_missing gave a table without its dictionary")
+	}
+	mean, err := s.ColMean(coded, "code")
+	if err != nil || mean != 1.0 {
+		t.Errorf("col_mean of the table passed back gave %v, %v; want 1", mean, err)
+	}
+}

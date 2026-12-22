@@ -187,6 +187,12 @@ them:
   2026 set, which is kept in `benchmarks/results/archive/2026-08/`.
 
 ### Fixed
+- A table passed from an SDK back to BioLang keeps its variable dictionary.
+  Python, R, JavaScript, .NET, Go, Dart, React Native and C dropped it, so
+  after `set_missing(t, "code", [99])` a later `col_mean` counted the 99s;
+  labels and measures were lost the same way. Each SDK's table now carries
+  the dictionary (`meta`; in R the `biolang_meta` attribute) and hands it
+  back, and a shared conformance case checks it in every SDK.
 - On Windows, `bl` and `bl-lsp` start in about a third of the time: `bl --version`
   went from 92 ms to 34 ms, and `bl run` of an empty script from 153 ms to 88 ms.
   Both executables loaded `opengl32.dll` at start, through the GPU library's

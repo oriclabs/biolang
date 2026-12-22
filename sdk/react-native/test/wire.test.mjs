@@ -84,3 +84,12 @@ test('results: errors carry their kind, and bad JSON is refused', () => {
   assert.throws(() => decodeResult('[1]'), SyntaxError);
   assert.equal(value('"a\\u00e9\\\\"'), 'aé\\');
 });
+
+test('a table keeps its variable dictionary, and sends it back', () => {
+  const wire =
+    '{"$table":{"columns":["code"],"rows":[[1],[99]],"meta":{"dataset_label":null,"columns":{"code":{"label":"Code","value_labels":{},"missing":[99,{"low":900.0,"high":999.0}],"measure":null}}}}}';
+  const t = value(wire);
+  assert.equal(t.meta.columns.code.label, 'Code');
+  assert.equal(encode(t), wire.replace('900.0', '900').replace('999.0', '999'));
+  assert.equal(encode(new BioTableValue(['a'], [[1]])), '{"$table":{"columns":["a"],"rows":[[1]]}}');
+});

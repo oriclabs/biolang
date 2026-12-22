@@ -200,8 +200,10 @@ export function decode(json: Json): BioJsValue {
     case '$record':
       return fields(body as { [key: string]: Json });
     case '$table': {
-      const t = body as { columns: string[]; rows: Json[][] };
-      return new BioTableValue(t.columns, t.rows.map((row) => row.map(decode)));
+      const t = body as { columns: string[]; rows: Json[][]; meta?: Json };
+      // The dictionary is decoded like any value, so it goes back as it came.
+      const meta = t.meta === undefined ? undefined : (decode(t.meta) as Record<string, unknown>);
+      return new BioTableValue(t.columns, t.rows.map((row) => row.map(decode)), meta);
     }
     case '$matrix': {
       const m = body as { [key: string]: Json };
@@ -301,7 +303,7 @@ export function encode(value: unknown, seen: Set<object> = new Set()): string {
     if (object instanceof BioTableValue) {
       return `{"$table":{"columns":${JSON.stringify(object.columns)},"rows":[${object.rows
         .map((row) => `[${row.map((v) => encode(v, seen)).join(',')}]`)
-        .join(',')}]}}`;
+        .join(',')}]${object.meta === undefined ? '' : `,"meta":${encode(object.meta as BioJsValue, seen)}`}}}`;
     }
     if (object instanceof BioMatrixValue) {
       const parts = [

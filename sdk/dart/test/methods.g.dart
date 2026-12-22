@@ -13,6 +13,7 @@ Object? _at(List<Object?> a, int i) => i < a.length ? a[i] : null;
 /// method.
 final methodCases =
     <String, (int, int, Object? Function(Session, List<Object?>))>{
+  'col_mean': (2, 2, (s, a) => s.colMean(a[0], a[1])),
   'gc_content': (1, 2, (s, a) => s.gcContent(a[0], _at(a, 1))),
   'is_snp': (1, 1, (s, a) => s.isSnp(a[0])),
   'len': (1, 1, (s, a) => s.len(a[0])),

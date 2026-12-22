@@ -65,11 +65,14 @@ public sealed class Table
     /// <summary>A table from column names and rows; each row has a value per column.</summary>
     /// <param name="columns">The column names, in order.</param>
     /// <param name="rows">The rows, each one value per column, as wire values.</param>
+    /// <param name="meta">The variable dictionary, as <see cref="Meta"/> describes it; usually
+    /// one BioLang gave, passed on.</param>
     /// <exception cref="ArgumentException">A row has more or fewer values than there are columns.</exception>
-    public Table(IReadOnlyList<string> columns, IEnumerable<JsonNode?[]> rows)
+    public Table(IReadOnlyList<string> columns, IEnumerable<JsonNode?[]> rows, JsonObject? meta = null)
     {
         Columns = columns.ToArray();
         _rows = rows.ToArray();
+        Meta = meta;
         for (var i = 0; i < _rows.Length; i++)
         {
             if (_rows[i].Length != Columns.Count)
@@ -87,6 +90,17 @@ public sealed class Table
 
     /// <summary>The number of rows.</summary>
     public int RowCount => _rows.Length;
+
+    /// <summary>
+    /// The table's variable dictionary, or null: variable and value labels, user-missing
+    /// codes and measurement levels, as <c>set_missing</c>, <c>set_var_label</c> and the
+    /// like set them, or as SPSS, Stata and SAS files give them. It goes back to BioLang
+    /// with the table, so a later <c>col_mean</c> still leaves out the missing codes. Its
+    /// form: <c>{"dataset_label": ..., "columns": {"name": {"label": ..., "value_labels":
+    /// {...}, "missing": [...], "measure": ...}}}</c>. Entries for columns the table no
+    /// longer has are ignored.
+    /// </summary>
+    public JsonObject? Meta { get; }
 
     /// <summary>One column's values, top to bottom.</summary>
     /// <param name="name">The column's name.</param>
@@ -117,9 +131,14 @@ public sealed class Table
     public IReadOnlyList<T> Column<T>(string name) =>
         Column(name).Select((cell, row) => ReturnType.Cell<T>(name, row, cell)!).ToArray();
 
-    /// <summary>The table as a wire value, <c>{"$table": {"columns": [...], "rows": [...]}}</c>.</summary>
-    public static implicit operator JsonNode(Table value) =>
-        Wire.Table([.. value.Columns], value._rows.Select(row => row.Select(cell => cell?.DeepClone()).ToArray()).ToArray());
+    /// <summary>The table as a wire value, <c>{"$table": {"columns": [...], "rows": [...], "meta": {...}}}</c>;
+    /// <c>meta</c> only when it has a dictionary.</summary>
+    public static implicit operator JsonNode(Table value)
+    {
+        var node = Wire.Table([.. value.Columns], value._rows.Select(row => row.Select(cell => cell?.DeepClone()).ToArray()).ToArray());
+        if (value.Meta is not null) node["$table"]!["meta"] = value.Meta.DeepClone();
+        return node;
+    }
 
     /// <summary>Its size and columns, as <c>Table(2 x 3: gene, count, score)</c>.</summary>
     public override string ToString() => $"Table({RowCount} x {Columns.Count}: {string.Join(", ", Columns)})";
@@ -129,7 +148,7 @@ public sealed class Table
     {
         var columns = body["columns"]?.AsArray().Select(c => c!.GetValue<string>()).ToArray() ?? [];
         var rows = body["rows"]?.AsArray().Select(r => r!.AsArray().Select(cell => cell?.DeepClone()).ToArray()) ?? [];
-        return new Table(columns, rows);
+        return new Table(columns, rows, body["meta"]?.DeepClone() as JsonObject);
     }
 }
 
