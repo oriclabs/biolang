@@ -1,0 +1,104 @@
+# cite: a DOI's citation from Crossref (https://api.crossref.org), written
+# out in APA, Vancouver, Harvard, BibTeX and RIS.
+
+fn base() { "https://api.crossref.org" }
+
+# A field of a record, or nil when the value is not a record or lacks it.
+fn at(value, key) { get(value, [key]) }
+
+fn text_or(value, fallback) {
+    if type(value) == "Str" { value } else { fallback }
+}
+
+# The first item of a list, or nil.
+fn first(value) {
+    if type(value) == "List" && len(value) > 0 { value[0] } else { nil }
+}
+
+# "Family, G." for an author with a given name, else the family name.
+fn author_name(a) {
+    let family = text_or(at(a, "family"), "")
+    let given_name = text_or(at(a, "given"), "")
+    if given_name == "" { family } else { family + ", " + chars(given_name)[0] + "." }
+}
+
+fn author_names(msg) {
+    let listed = at(msg, "author")
+    if type(listed) == "List" { listed |> map(author_name) } else { [] }
+}
+
+# The year printed, else published online, else the record's creation; the
+# first of these that has dates decides.
+fn year_of(msg) {
+    let parts = nil
+    for key in ["published-print", "published-online", "created"] {
+        let p = at(at(msg, key), "date-parts")
+        if parts == nil && type(p) == "List" { parts = p }
+    }
+    let y = first(first(parts))
+    if type(y) == "Int" && y >= 0 { str(y) } else { "n.d." }
+}
+
+fn short_authors(authors) {
+    if len(authors) == 0 { return "Unknown" }
+    if len(authors) <= 3 { return authors |> join(", ") }
+    authors[0] + " et al."
+}
+
+fn prefixed(text, before) {
+    if text == "" { "" } else { before + text }
+}
+
+fn bibtex_key(doi) { replace(replace(doi, "/", "_"), ".", "_") }
+
+# Every style from one Crossref `message` record.
+fn citation(msg, doi) {
+    let title = text_or(first(at(msg, "title")), "Untitled")
+    let authors = author_names(msg)
+    let year = year_of(msg)
+    let journal = text_or(first(at(msg, "container-title")), "")
+    let volume = text_or(at(msg, "volume"), "")
+    let pages = text_or(at(msg, "page"), "")
+    let doi = text_or(at(msg, "DOI"), doi)
+    let short = short_authors(authors)
+    let full = authors |> join(" and ")
+    let ob = "{"
+    let cb = "}"
+    let apa = short + " (" + year + "). " + title + ". " + journal + prefixed(volume, ", ") + prefixed(pages, ", ") + ". https://doi.org/" + doi
+    let bibtex = "@article" + ob + bibtex_key(doi) + ",\n  author = " + ob + full + cb + ",\n  title = " + ob + ob + title + cb + cb + ",\n  journal = " + ob + journal + cb + ",\n  year = " + ob + year + cb + ",\n  volume = " + ob + volume + cb + ",\n  pages = " + ob + pages + cb + ",\n  doi = " + ob + doi + cb + "\n" + cb
+    let ris = "TY  - JOUR\n" + (authors |> map(|a| "AU  - " + a + "\n") |> join("")) + "TI  - " + title + "\nJO  - " + journal + "\nVL  - " + volume + "\nSP  - " + pages + "\nPY  - " + year + "\nDO  - " + doi + "\nER  -"
+    let vancouver = short + ". " + title + ". " + journal + ". " + year + prefixed(volume, ";") + prefixed(pages, ":") + ".  doi:" + doi
+    let harvard = short + " (" + year + ") '" + title + "', " + journal + prefixed(volume, ", ") + prefixed(pages, ", pp. ") + ".  https://doi.org/" + doi
+    {
+        title: title,
+        authors: full,
+        year: year,
+        journal: journal,
+        doi: doi,
+        apa: apa,
+        vancouver: vancouver,
+        harvard: harvard,
+        bibtex: bibtex,
+        ris: ris
+    }
+}
+
+# One style as text; any other style gives the record with all of them.
+fn styled(record, style) {
+    if style == "apa" { return record.apa }
+    if style == "vancouver" { return record.vancouver }
+    if style == "harvard" { return record.harvard }
+    if style == "bibtex" || style == "bib" { return record.bibtex }
+    if style == "ris" { return record.ris }
+    record
+}
+
+fn cite(doi, style = "all") {
+    if type(doi) != "Str" { error(f"cite() requires Str, got {type(doi)}") }
+    if type(style) != "Str" { error(f"cite() requires Str, got {type(style)}") }
+    # A DOI Crossref does not know is a 404.
+    let answer = api_get(base() + "/works/" + doi, {not_found: nil})
+    let msg = at(answer, "message")
+    if msg == nil { error(f"cite: DOI not found: {doi}") }
+    styled(citation(msg, doi), lower(style))
+}

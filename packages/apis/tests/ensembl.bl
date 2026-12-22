@@ -1,0 +1,125 @@
+# Offline checks: how the Ensembl functions read answers, build addresses and
+# check their arguments. The live answers are compared with BioLang 1.9 by
+# the daily api-health check.
+import "apis/src/ensembl" as ens
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn test_a_gene_answer_becomes_a_record_in_the_built_in_order() {
+    let gene = ens.gene_record({
+            id: "ENSG00000012048",
+            display_name: "BRCA1",
+            description: "BRCA1 DNA repair associated",
+            species: "homo_sapiens",
+            biotype: "protein_coding",
+            start: 43044295,
+            end: 43170245,
+            strand: -1,
+            seq_region_name: "17",
+            canonical_transcript: "ENST00000357654.9"
+    })
+    assert gene.symbol == "BRCA1"
+    assert gene.chromosome == "17"
+    assert gene.strand == -1
+    assert gene.canonical_transcript == "ENST00000357654"
+    let order = []
+    for kv in gene { order = order + [kv.key] }
+    assert order == ["id", "symbol", "description", "species", "biotype", "start", "end", "strand", "chromosome", "canonical_transcript"]
+}
+
+fn test_missing_or_null_gene_fields_read_as_empty() {
+    let gene = ens.gene_record({id: "ENSG00000141510", display_name: nil, start: nil, strand: nil, seq_region_name: nil})
+    assert gene.symbol == ""
+    assert gene.start == 0
+    assert gene.end == 0
+    assert gene.strand == 0
+    assert gene.chromosome == ""
+    assert gene.canonical_transcript == ""
+}
+
+fn test_numbers_read_as_the_built_in_client_read_them() {
+    let gene = ens.gene_record({id: "X", start: -5, end: 2.5, strand: 255})
+    assert gene.start == 0
+    assert gene.end == 0
+    assert gene.strand == -1
+}
+
+fn test_a_gene_answer_without_an_id_is_an_error() {
+    assert fails_with(|| ens.gene_record({gene_id: "ENSG00000141510", display_name: "TP53"}),
+    "Ensembl's answer for a gene has no id")
+}
+
+fn test_vep_answers_keep_readable_transcript_consequences() {
+    let results = ens.vep_results([{
+                allele_string: "C/T",
+                most_severe_consequence: "missense_variant",
+                transcript_consequences: [
+                    {gene_id: "ENSG1", transcript_id: "ENST1", consequence_terms: ["missense_variant"], impact: "MODERATE", biotype: "protein_coding"},
+                    {gene_id: "ENSG1", transcript_id: "ENST2", impact: nil},
+                    {gene_id: "ENSG1", consequence_terms: ["a", 1]},
+                    "not a record",
+                    {transcript_id: "ENST3"}
+                ]
+    }])
+    assert len(results) == 1
+    let tcs = results[0].transcript_consequences
+    assert len(tcs) == 2
+    assert tcs[0] == {gene_id: "ENSG1", transcript_id: "ENST1", impact: "MODERATE", consequences: ["missense_variant"]}
+    assert tcs[1] == {gene_id: "", transcript_id: "ENST3", impact: "", consequences: []}
+}
+
+fn test_vep_items_without_consequences_have_an_empty_list() {
+    let results = ens.vep_results([{allele_string: "A/G", most_severe_consequence: "intergenic_variant"}])
+    assert results[0].transcript_consequences == []
+    assert ens.vep_results([]) == []
+}
+
+fn test_a_vep_answer_that_is_not_a_list_is_an_error() {
+    assert fails_with(|| ens.vep_results({error: "bad"}), "parse error in VEP response: expected array")
+}
+
+fn test_liftover_asks_the_map_endpoint() {
+    assert ens.liftover_path("17", 7565097, 7590856, "GRCh37", "GRCh38") == "/map/human/GRCh37/17:7565097..7590856:1/GRCh38?content-type=application/json"
+}
+
+fn test_a_liftover_answer_becomes_a_record() {
+    let answer = {mappings: [{original: {}, mapped: {seq_region_name: "17", start: 7661779, end: 7687538, strand: 1}}]}
+    let r = ens.mapping_record(answer, "17", 7565097, 7590856, "GRCh37", "GRCh38")
+    assert r == {
+        input_chrom: "17",
+        input_start: 7565097,
+        input_end: 7590856,
+        mapped_chrom: "17",
+        mapped_start: 7661779,
+        mapped_end: 7687538,
+        strand: "+",
+        from_build: "GRCh37",
+        to_build: "GRCh38"
+    }
+    let other = ens.mapping_record({mappings: [{mapped: {seq_region_name: 5, strand: 0}}]}, "5", 1, 2, "a", "b")
+    assert other.mapped_chrom == "5"
+    assert other.mapped_start == nil
+    assert other.strand == nil
+}
+
+fn test_no_mapping_is_a_record_with_an_error() {
+    let r = ens.mapping_record({mappings: []}, "Y", 10, 20, "GRCh37", "GRCh38")
+    assert r == {input_chrom: "Y", input_start: 10, input_end: 20, from_build: "GRCh37", to_build: "GRCh38", error: "no mapping found"}
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| ens.gene(5), "ensembl_gene() requires Str, got Int")
+    assert fails_with(|| ens.symbol(1, "TP53"), "ensembl_symbol() requires Str, got Int")
+    assert fails_with(|| ens.symbol("homo_sapiens", nil), "ensembl_symbol() requires Str, got Nil")
+    assert fails_with(|| ens.sequence("ENST00000269305", 5), "ensembl_sequence() requires Str, got Int")
+    assert fails_with(|| ens.vep([1]), "ensembl_vep() requires Str, got List")
+    assert fails_with(|| ens.liftover(17, 1, 2), "liftover() chrom requires Str, got Int")
+    assert fails_with(|| ens.liftover("17", 1.5, 2), "liftover() requires Int, got Float; if it came from `/`")
+    assert fails_with(|| ens.liftover("17", 1, "2"), "liftover() requires Int, got Str")
+}

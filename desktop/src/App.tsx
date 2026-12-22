@@ -252,6 +252,43 @@ function groupBuiltinMetadata(builtins: Array<{
     }));
 }
 
+// Runnable examples for the database clients of the `apis` package. They were
+// builtins until 1.10 and carried examples in `bl metadata`; the package's
+// functions carry only their signatures and help (package-metadata.json).
+const APIS_EXAMPLES: Record<string, string> = {
+  ncbi_gene: 'ncbi_gene("BRCA1")  # → gene info record',
+  ncbi_search: 'ncbi_search("gene", "TP53")  # → search results',
+  ensembl_gene: 'ensembl_gene("ENSG00000141510")  # → gene info',
+  uniprot_entry: 'uniprot_entry("P04637")  # → protein entry',
+  uniprot_search: 'uniprot_search("kinase AND organism_id:9606")  # → results',
+  pdb_entry: 'pdb_entry("6LU7")  # → structure info',
+  kegg_get: 'kegg_get("hsa:7157")  # → KEGG entry text',
+  go_term: 'go_term("GO:0006915")  # → GO term info',
+};
+
+// The database clients, from the `apis` package, as the Api group's entries:
+// the group the API browser shows as External DBs.
+function withApisPackage(
+  builtins: Parameters<typeof groupBuiltinMetadata>[0],
+  packages: Array<{ name: string; exports: Array<{ name: string; signature: string; summary: string; returnType?: string | null }> }>,
+): Parameters<typeof groupBuiltinMetadata>[0] {
+  const known = new Set(builtins.map((builtin) => builtin.name));
+  const apis = packages.find((pkg) => pkg.name === "apis")?.exports ?? [];
+  return [
+    ...builtins,
+    ...apis
+      .filter((fn) => !known.has(fn.name))
+      .map((fn) => ({
+        name: fn.name,
+        signature: fn.signature,
+        summary: fn.summary,
+        returnType: fn.returnType ?? null,
+        example: APIS_EXAMPLES[fn.name] ?? null,
+        category: "api",
+      })),
+  ];
+}
+
 function externalApiProvider(name: string): string {
   if (name.startsWith("ncbi_")) return "NCBI";
   if (name.startsWith("uniprot_")) return "UniProt";
@@ -1129,9 +1166,9 @@ export function App() {
 
   useEffect(() => {
     if (activity !== "apis" || functionGroups.length) return;
-    void import("./generated/builtin-metadata.json")
-      .then((module) => {
-        const groups = groupBuiltinMetadata(module.default.builtins);
+    void Promise.all([import("./generated/builtin-metadata.json"), import("./generated/package-metadata.json")])
+      .then(([module, packages]) => {
+        const groups = groupBuiltinMetadata(withApisPackage(module.default.builtins, packages.default.packages));
         setFunctionGroups(groups);
         setSelectedApi(
           groups.find((group) => group.name === "Api")?.functions.find((fn) => fn.name === "ncbi_gene")

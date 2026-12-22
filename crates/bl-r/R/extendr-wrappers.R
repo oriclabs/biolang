@@ -14,6 +14,8 @@ session_eval <- function(session, source) .Call(wrap__session_eval, session, sou
 
 session_call <- function(session, function_name, arguments) .Call(wrap__session_call, session, function_name, arguments)
 
+session_register_package <- function(session, bundle) .Call(wrap__session_register_package, session, bundle)
+
 session_get <- function(session, name) .Call(wrap__session_get, session, name)
 
 session_assign <- function(session, name, value) .Call(wrap__session_assign, session, name, value)

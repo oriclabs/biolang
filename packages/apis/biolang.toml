@@ -1,0 +1,22 @@
+[package]
+name = "apis"
+version = "1.10.0"
+description = "Clients for public biological databases: NCBI, Ensembl, UniProt and more"
+authors = ["BioLang"]
+license = "MIT"
+keywords = ["ncbi", "ensembl", "uniprot", "databases", "web"]
+categories = ["data", "web"]
+repository = "https://github.com/oriclabs/biolang"
+# The BioLang this version is made for: always the engine it is released
+# with (scripts/check-versions.mjs holds the two together).
+biolang = ">=1.9.1"
+# All its code may do: ask web services (GET, and POST for the GraphQL ones)
+# and read the API keys it is given. No files, no programs.
+capabilities = ["net-read", "net-write", "env"]
+readme = "README.md"
+
+[dependencies]
+# Uses BioLang runtime builtins only: api_get, api_post, api_url, api_key, api_check.
+
+[lib]
+entry = "src/mod.bl"

@@ -105,6 +105,14 @@ std::string BioLangModule::getVariable(jsi::Runtime &, double session, std::stri
 #endif
 }
 
+std::string BioLangModule::registerPackage(jsi::Runtime &, double session, std::string bundle) {
+#ifdef BIOLANG_UNAVAILABLE
+  return kUnavailable;
+#else
+  return take(bl_register_package(sessionId(session), bundle.c_str()));
+#endif
+}
+
 std::string BioLangModule::setVariable(jsi::Runtime &, double session, std::string name, std::string value) {
 #ifdef BIOLANG_UNAVAILABLE
   return kUnavailable;

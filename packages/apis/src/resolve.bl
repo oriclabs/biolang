@@ -1,0 +1,185 @@
+# resolve: what a gene or protein identifier stands for, from the database
+# its form points to. Ensembl IDs (ENSG, ENST, ENSP) go to Ensembl, UniProt
+# accessions to UniProt, everything else (gene symbols, NCBI Gene IDs,
+# RefSeq accessions) to NCBI Gene; the second argument picks the database.
+#
+# Requests go to the NCBI, Ensembl and UniProt addresses (BIOLANG_NCBI_URL,
+# BIOLANG_ENSEMBL_URL, BIOLANG_UNIPROT_URL or the `ncbi`, `ensembl` and
+# `uniprot` keys in ~/.biolang/apis.yaml).
+
+import "apis/src/ncbi" as ncbi
+import "apis/src/ensembl" as ensembl
+import "apis/src/uniprot" as uniprot
+
+# A field of a record, or nil when the value is not a record or lacks it.
+fn at(value, key) { get(value, [key]) }
+
+# A text field, with a number written out as text; nil for anything else.
+fn text_or_number(v, key) {
+    let x = at(v, key)
+    let t = type(x)
+    if t == "Str" { return x }
+    if t == "Int" || t == "Float" { return str(x) }
+    nil
+}
+
+fn text_or_nil(value) {
+    if type(value) == "Str" { value } else { nil }
+}
+
+# A UniProt accession: a capital letter, a digit, then letters and digits,
+# 6 to 10 characters in all.
+fn is_uniprot_accession(id) {
+    regex_match(id, "^[A-Z][0-9][A-Za-z0-9]{4,8}$")
+}
+
+fn detect_id_type(id) {
+    let up = upper(id)
+    if starts_with(up, "ENSG") { return "ensembl_gene" }
+    if starts_with(up, "ENST") { return "ensembl_transcript" }
+    if starts_with(up, "ENSP") { return "ensembl_protein" }
+    if starts_with(up, "NM_") || starts_with(up, "NR_") { return "refseq_mrna" }
+    if starts_with(up, "NP_") { return "refseq_protein" }
+    if starts_with(up, "NC_") { return "refseq_chromosome" }
+    if is_uniprot_accession(id) { return "uniprot" }
+    if regex_match(id, "^[0-9]+$") { return "ncbi_gene_id" }
+    "gene_symbol"
+}
+
+# The database an identifier goes to when none is named.
+fn database_for(id_type) {
+    if starts_with(id_type, "ensembl_") { return "ensembl" }
+    if id_type == "uniprot" { return "uniprot" }
+    "ncbi"
+}
+
+# "A, B ,C" -> ["A", "B", "C"]; an empty or missing field gives [].
+fn aliases(text) {
+    if type(text) != "Str" || text == "" { return [] }
+    split(text, ",") |> map(|a| trim(a))
+}
+
+fn resolve_ncbi(identifier, id_type) {
+    let gene_id = identifier
+    if id_type != "ncbi_gene_id" {
+        let found = api_get(ncbi.base() + "/esearch.fcgi", {
+                query: ncbi.with_key({db: "gene", term: f"{identifier}[sym] AND human[orgn]", retmode: "json"})
+        })
+        let ids = at(at(found, "esearchresult"), "idlist")
+        if type(ids) != "List" || len(ids) == 0 || type(ids[0]) != "Str" {
+            return {input: identifier, type: id_type, error: "no results found"}
+        }
+        gene_id = ids[0]
+    }
+    let summary = api_get(ncbi.base() + "/esummary.fcgi", {
+            query: ncbi.with_key({db: "gene", id: gene_id, retmode: "json"})
+    })
+    let data = at(at(summary, "result"), gene_id)
+    {
+        input: identifier,
+        type: id_type,
+        ncbi_gene_id: gene_id,
+        symbol: text_or_number(data, "name"),
+        name: text_or_number(data, "description"),
+        chromosome: text_or_number(data, "chromosome"),
+        aliases: aliases(at(data, "otheraliases")),
+        description: text_or_number(data, "otherdesignations")
+    }
+}
+
+fn strand_sign(v) {
+    let s = at(v, "strand")
+    if type(s) != "Int" { return nil }
+    if s == 1 { return "+" }
+    if s == -1 { return "-" }
+    nil
+}
+
+fn resolve_ensembl(identifier, id_type) {
+    let data = api_get(ensembl.base() + "/lookup/id/" + url_encode(identifier), {
+            query: {"content-type": "application/json"}
+    })
+    let head = {
+        input: identifier,
+        type: id_type,
+        ensembl_id: text_or_number(data, "id"),
+        symbol: text_or_number(data, "display_name"),
+        name: text_or_number(data, "description"),
+        biotype: text_or_number(data, "biotype"),
+        species: text_or_number(data, "species"),
+        chromosome: text_or_number(data, "seq_region_name")
+    }
+    let start = at(data, "start")
+    let stop = at(data, "end")
+    let place = if type(start) == "Int" && type(stop) == "Int" { {start: start, end: stop} } else { {} }
+    merge(merge(head, place), {strand: strand_sign(data)})
+}
+
+# The Ensembl gene of an Ensembl cross-reference: its GeneId property (the
+# last one, when there are several), else the reference's own ID.
+fn ensembl_gene_of(xref) {
+    let gene = nil
+    let props = at(xref, "properties")
+    if type(props) == "List" {
+        for prop in props {
+            let value = at(prop, "value")
+            if at(prop, "key") == "GeneId" && type(value) == "Str" { gene = value }
+        }
+    }
+    if gene != nil { gene } else { xref_id(xref) }
+}
+
+fn xref_id(xref) {
+    let id = at(xref, "id")
+    if type(id) == "Str" { id } else { "" }
+}
+
+# The Ensembl and NCBI Gene IDs, in the order the entry lists them; nil for
+# either one it does not have.
+fn cross_references(entry) {
+    let found = {}
+    let xrefs = at(entry, "uniProtKBCrossReferences")
+    if type(xrefs) == "List" {
+        for xref in xrefs {
+            let db = at(xref, "database")
+            if db == "Ensembl" && !has_key(found, "ensembl_id") {
+                found = merge(found, {ensembl_id: ensembl_gene_of(xref)})
+            }
+            if db == "GeneID" && !has_key(found, "ncbi_gene_id") {
+                found = merge(found, {ncbi_gene_id: xref_id(xref)})
+            }
+        }
+    }
+    if !has_key(found, "ensembl_id") { found = merge(found, {ensembl_id: nil}) }
+    if !has_key(found, "ncbi_gene_id") { found = merge(found, {ncbi_gene_id: nil}) }
+    found
+}
+
+fn resolve_uniprot(identifier, id_type) {
+    let entry = api_get(uniprot.base() + "/uniprotkb/" + url_encode(identifier) + ".json")
+    let full_name = at(at(at(at(entry, "proteinDescription"), "recommendedName"), "fullName"), "value")
+    let genes = at(entry, "genes")
+    let gene = if type(genes) == "List" && len(genes) > 0 { at(at(genes[0], "geneName"), "value") } else { nil }
+    let head = {
+        input: identifier,
+        type: id_type,
+        uniprot_id: text_or_number(entry, "primaryAccession"),
+        name: text_or_nil(full_name),
+        symbol: text_or_nil(gene),
+        organism: text_or_nil(at(at(entry, "organism"), "scientificName"))
+    }
+    merge(head, cross_references(entry))
+}
+
+fn resolve(identifier, db = nil) {
+    let t = type(identifier)
+    let id = if t == "Str" { trim(identifier) } else { if t == "Int" { str(identifier) } else { nil } }
+    if id == nil { error(f"resolve() requires Str or Int identifier, got {t}") }
+    let id_type = detect_id_type(id)
+    # A database that is not text is ignored, as in BioLang 1.9.
+    let chosen = if type(db) == "Str" { lower(db) } else { database_for(id_type) }
+    if chosen == "ncbi" { return resolve_ncbi(id, id_type) }
+    if chosen == "ensembl" { return resolve_ensembl(id, id_type) }
+    if chosen == "uniprot" { return resolve_uniprot(id, id_type) }
+    error(f"resolve(): unknown database '{chosen}', use 'ncbi', 'ensembl', or 'uniprot'")
+}

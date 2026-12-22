@@ -1,0 +1,50 @@
+# Argument checks shared by the service modules. Messages match the
+# built-in clients of BioLang 1.9.
+
+fn text(value, func) {
+    if type(value) != "Str" {
+        error(f"{func}() requires Str, got {type(value)}")
+    }
+    value
+}
+
+fn count(value, func) {
+    if type(value) != "Int" {
+        error(f"{func}() requires Int, got {type(value)}" + float_hint(value))
+    }
+    if value < 0 || value > 4294967295 {
+        error(f"{func}(): expected a whole number from 0 to 4294967295, got {value}")
+    }
+    value
+}
+
+# One ID, or a list of them, as the comma-separated text the services take.
+fn id_list(ids, func) {
+    let t = type(ids)
+    if t == "Str" { return ids }
+    if t == "Int" { return str(ids) }
+    if t == "List" {
+        for id in ids {
+            if type(id) != "Str" {
+                error(f"{func}() list items must be Str, got {type(id)}")
+            }
+        }
+        return ids |> join(",")
+    }
+    error(f"{func}() ids must be Str, Int, or List, got {t}")
+}
+
+# A field of a record, or `fallback` when it is missing or not text.
+fn text_field(record, key, fallback = "") {
+    if record == nil || !has_key(record, key) { return fallback }
+    let v = record[key]
+    if type(v) == "Str" { v } else { fallback }
+}
+
+# The engine's hint after "requires Int, got Float".
+fn float_hint(value) {
+    if type(value) == "Float" {
+        return "; if it came from `/`, which always gives a Float (5 / 2 is 2.5), use idiv(a, b) for a whole-number quotient, otherwise int(x) or round(x)"
+    }
+    ""
+}

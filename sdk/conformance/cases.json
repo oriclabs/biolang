@@ -1,5 +1,5 @@
 {
-  "about": "Cases every BioLang SDK runs through its own binding to the C interface. Each case opens a session and runs its steps in order. A step is one of eval (source), call (function and args), set (name and value) or get (name), with what the result must show: ok, and when given, value (as wire JSON, compared as JSON), output (exact), error_kind, error_contains. A step marked wire_only tests the JSON wire format itself; an SDK that converts to its own language's values (Python, R) skips it. Such an SDK converts the wire values in a case to its own values and back, and compares sets without regard to order. A step marked handles sends a value back by the handle the session gave it ({\"$handle\": n}, numbered from 1 in each session), or is a release step (release: n), which lets the session forget handle n through bl_handle_release and expects ok true when it had that handle and ok false when not; an SDK whose values never cross as JSON (Python, R) skips it.",
+  "about": "Cases every BioLang SDK runs through its own binding to the C interface. Each case opens a session and runs its steps in order. A step is one of eval (source), call (function and args), set (name and value) or get (name), with what the result must show: ok, and when given, value (as wire JSON, compared as JSON), output (exact), error_kind, error_contains. A step marked wire_only tests the JSON wire format itself; an SDK that converts to its own language's values (Python, R) skips it. Such an SDK converts the wire values in a case to its own values and back, and compares sets without regard to order. A step marked handles sends a value back by the handle the session gave it ({\"$handle\": n}, numbered from 1 in each session), or is a release step (release: n), which lets the session forget handle n through bl_handle_release and expects ok true when it had that handle and ok false when not; an SDK whose values never cross as JSON (Python, R) skips it. A call step to a function of a bundled package under its private name (\"__bl_apis.ncbi_gene\", after import \"apis\" as __bl_apis) is also run through the SDK's method for it (session.Apis.NcbiGene, bl.apis.ncbi_gene...), which imports the package itself.",
   "interface_version": 1,
   "cases": [
     {
@@ -302,6 +302,32 @@
         { "get": "design", "expect": { "ok": true, "value": {"$matrix": {"nrow": 4, "ncol": 2, "data": [1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0], "row_names": ["s1", "s2", "s3", "s4"], "col_names": ["(Intercept)", "groupb"], "levels": {"group": ["a", "b"]}}} } },
         { "eval": "gene_lm_test(gene_lm_fit(counts, design), {factor: \"group\", level: \"b\", versus: \"a\"}).contrast", "expect": { "ok": true, "value": "group: b versus a" } }
       ]
+    },
+    {
+      "name": "a bundled package's function is called by name under a private alias, and checks its arguments before any request",
+      "steps": [
+        { "eval": "import \"apis\" as __bl_apis", "expect": { "ok": true } },
+        { "call": "__bl_apis.ncbi_gene", "args": [5], "expect": { "ok": false, "error_contains": "ncbi_gene() requires Str, got Int" } }
+      ]
+    },
+    {
+      "name": "package_version says what is installed and built in, and package_update checks its arguments before any request",
+      "steps": [
+        { "eval": "let v = package_version(\"no_such_package_for_conformance\")\n[v.installed, v.builtin, v.used]", "expect": { "ok": true, "value": [null, null, null] } },
+        { "eval": "package_version(\"apis\").builtin != nil", "expect": { "ok": true, "value": true } },
+        { "call": "package_update", "args": ["apis@1.0"], "expect": { "ok": false, "error_contains": "takes the version apart" } }
+      ]
     }
-  ]
+  ],
+  "package_aliases": {
+    "about": "The private name every SDK imports a package under. '_' is doubled and '-' is written '_h', so two package names never share one.",
+    "names": {
+      "apis": "__bl_apis",
+      "a-b": "__bl_a_hb",
+      "a_b": "__bl_a__b",
+      "a__b": "__bl_a____b",
+      "a-_b": "__bl_a_h__b",
+      "a_-b": "__bl_a___hb"
+    }
+  }
 }

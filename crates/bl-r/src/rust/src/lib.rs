@@ -691,6 +691,15 @@ fn session_call(session: Robj, function: &str, arguments: List) -> Robj {
 
 /// @noRd
 #[extendr]
+fn session_register_package(session: Robj, bundle: &str) -> Robj {
+    let bundle = bundle.to_string();
+    run(&session, move |interpreter| {
+        bl_embed::register_package(interpreter, &bundle)
+    })
+}
+
+/// @noRd
+#[extendr]
 fn session_get(session: Robj, name: &str) -> Robj {
     let name = name.to_string();
     run(&session, move |interpreter| {
@@ -756,6 +765,7 @@ extendr_module! {
     fn session_is_open;
     fn session_eval;
     fn session_call;
+    fn session_register_package;
     fn session_get;
     fn session_assign;
     fn value_describe;

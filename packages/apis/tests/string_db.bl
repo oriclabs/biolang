@@ -1,0 +1,56 @@
+# Offline checks: how STRING answers are read, what is sent, and how the
+# arguments are checked. The live answers are compared with BioLang 1.9 by
+# the daily api-health check.
+import "apis/src/string_db" as string_db
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn test_identifiers_are_sent_as_written_separated_by_carriage_returns() {
+    let url = string_db.query_url("network", ["TP53", "MDM2"], 9606)
+    assert ends_with(url, "/json/network?identifiers=TP53%0dMDM2&species=9606")
+}
+
+fn test_an_interaction_keeps_both_names_and_the_score() {
+    let answer = [
+        {stringId_A: "9606.ENSP1", preferredName_A: "MDM2", preferredName_B: "TP53", score: 0.999, escore: 0.9},
+        {preferredName_A: "A", preferredName_B: "B", score: 1},
+        {}
+    ]
+    let r = string_db.interaction_records(answer)
+    assert r[0] == {protein_a: "MDM2", protein_b: "TP53", score: 0.999}
+    assert type(r[1].score) == "Float"
+    assert r[1].score == 1.0
+    assert r[2] == {protein_a: "", protein_b: "", score: 0.0}
+}
+
+fn test_an_enrichment_keeps_its_counts_and_p_values() {
+    let answer = [
+        {category: "Process", term: "GO:0006915", description: "Apoptotic process", number_of_genes: 5, p_value: 4.8e-7, fdr: 0.001},
+        {category: "KEGG"}
+    ]
+    let r = string_db.enrichment_records(answer)
+    assert r[0] == {category: "Process", term: "GO:0006915", description: "Apoptotic process", gene_count: 5, p_value: 4.8e-7, fdr: 0.001}
+    assert r[1] == {category: "KEGG", term: "", description: "", gene_count: 0, p_value: 1.0, fdr: 1.0}
+}
+
+fn test_an_answer_that_is_not_a_list_is_an_error() {
+    assert fails_with(|| string_db.interaction_records({Error: "x"}), "parse error in STRING network: expected array")
+    assert fails_with(|| string_db.enrichment_records({Error: "x"}), "parse error in STRING enrichment: expected array")
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| string_db.network("TP53", 9606), "string_network() requires List, got Str")
+    assert fails_with(|| string_db.network(["TP53"], "human"), "string_network() requires Int, got Str")
+    assert fails_with(|| string_db.network(["TP53"], -1), "string_network(): expected a whole number from 0 to 4294967295, got -1")
+    assert fails_with(|| string_db.network(["TP53", 5], 9606), "string_network() list items must be Str, got Int")
+    # The species is checked before the list items, as BioLang 1.9 did.
+    assert fails_with(|| string_db.network([1], "x"), "string_network() requires Int, got Str")
+    assert fails_with(|| string_db.enrichment(nil, 9606), "string_enrichment() requires List, got Nil")
+    assert fails_with(|| string_db.enrichment([nil], 9606), "string_enrichment() list items must be Str, got Nil")
+}

@@ -1,0 +1,333 @@
+# apis: clients for public biological databases.
+#
+#   import "apis"
+#   ncbi_gene("TP53")
+#   ensembl_symbol("homo_sapiens", "BRCA1")
+#
+# Each function sends its requests through api_get and api_post, which space
+# requests to each service's limit, retry a busy service, cache answers on
+# disk and fall back to a cached answer, with a warning, when a service cannot
+# be reached. A newer version of this package installed with `bl install apis`
+# is used in place of the one bundled with BioLang.
+
+import "apis/src/ncbi" as ncbi
+import "apis/src/pubmed" as pubmed
+import "apis/src/ncbi_datasets" as datasets
+import "apis/src/blast" as blast
+import "apis/src/sra" as sra
+import "apis/src/ensembl" as ensembl
+import "apis/src/ucsc" as ucsc
+import "apis/src/biomart" as biomart
+import "apis/src/pdb" as pdb
+import "apis/src/uniprot" as uniprot
+import "apis/src/go" as go
+import "apis/src/reactome" as reactome
+import "apis/src/string_db" as string_db
+import "apis/src/kegg" as kegg
+import "apis/src/clinvar" as clinvar
+import "apis/src/geo" as geo
+import "apis/src/paper_score" as papers
+import "apis/src/resolve" as resolver
+import "apis/src/crossref" as crossref
+import "apis/src/gnomad" as gnomad
+import "apis/src/gtex" as gtex
+import "apis/src/opentargets" as opentargets
+import "apis/src/cbioportal" as cbioportal
+import "apis/src/cosmic" as cosmic
+import "apis/src/nfcore" as nfcore
+import "apis/src/galaxy" as galaxy
+
+# ── NCBI ────────────────────────────────────────────────────────────────────
+## Runs an NCBI E-utilities esearch on a database (gene, nucleotide, pubmed, ...) and returns up to `max` (default 20) matching IDs as strings.
+## -> List[Str]
+fn ncbi_search(db, query, max = 20)      { ncbi.search(db, query, max) }
+## Fetches NCBI records by ID (Str, Int or list) from a database with efetch and returns the raw text; rettype defaults to fasta for nucleotide and protein, abstract for pubmed, xml otherwise.
+## -> Str
+fn ncbi_fetch(ids, db, rettype = nil)   { ncbi.fetch(ids, db, rettype) }
+## Returns NCBI esummary document summaries for one ID or a list of IDs in a database, one record per ID holding uid and every field NCBI sends.
+## -> List[Record]
+fn ncbi_summary(ids, db)                { ncbi.summary(ids, db) }
+## Searches NCBI Gene (a bare symbol is tried as a human symbol first); one hit gives {id, symbol, name, description, organism, chromosome, location, summary}, otherwise a list of up to `max` (default 10) Gene IDs.
+## -> Record|List[Str]
+fn ncbi_gene(query, max = 10)            { ncbi.gene(query, max) }
+## Searches PubMed and returns up to `max` (default 10) matching PMIDs as strings.
+## -> List[Str]
+fn ncbi_pubmed(query, max = 10)          { ncbi.pubmed(query, max) }
+## Fetches a nucleotide record by accession or ID from NCBI and returns it as FASTA text.
+## -> Str
+fn ncbi_sequence(accession)                    { ncbi.sequence(accession) }
+
+# ── PubMed ──────────────────────────────────────────────────────────────────
+## Searches PubMed and returns {count, ids}: the total number of hits and up to `max` (default 10) PMIDs as strings.
+## -> Record{count, ids}
+fn pubmed_search(query, max = 10)       { pubmed.search(query, max) }
+## Fetches a PubMed record with efetch (rettype abstract) and returns it as plain text: citation, title, authors and abstract; a PMID PubMed does not have is an error.
+## -> Str
+fn pubmed_abstract(pmid)                { pubmed.abstract_text(pmid) }
+
+# ── NCBI Datasets ───────────────────────────────────────────────────────────
+## Looks up a gene symbol in NCBI Datasets for a taxon (default human) and returns records {gene_id, symbol, description, taxname, chromosome, gene_type}.
+## -> List[Record]
+fn datasets_gene(symbol, taxon = "human") { datasets.gene(symbol, taxon) }
+
+# ── NCBI BLAST ──────────────────────────────────────────────────────────────
+## Submits a sequence to NCBI BLAST (blastn for nucleotides, else blastp) and returns {program, database, query_length, rid, submitted, status_url, results_url} or an error field; results are not waited for.
+## -> Record
+fn blast_remote(sequence, database = nil) { blast.remote(sequence, database) }
+
+# ── SRA ─────────────────────────────────────────────────────────────────────
+## Looks up an SRA accession through NCBI E-utilities and returns {accession, title, platform, strategy, source, organism, total_runs, total_bases, download_cmd}, or an error field when nothing is found.
+## -> Record
+fn fetch_sra(accession)                 { sra.fetch(accession) }
+
+# ── Ensembl ─────────────────────────────────────────────────────────────────
+## Looks up an Ensembl gene ID (e.g. ENSG00000141510) and returns its symbol, description, species, biotype, chromosome, 1-based start and end, strand and canonical transcript.
+## -> Record
+fn ensembl_gene(id)                             { ensembl.gene(id) }
+## Looks up a gene by species (e.g. homo_sapiens) and symbol in Ensembl and returns the same record as ensembl_gene, with 1-based start and end.
+## -> Record{id, symbol, description, species, biotype, chromosome, start, end, strand, canonical_transcript}
+fn ensembl_symbol(species, symbol)              { ensembl.symbol(species, symbol) }
+## Fetches the sequence of an Ensembl ID; type is genomic (default), cdna, cds or protein (cds and protein need a transcript ID), returned as {id, seq, molecule} with seq a Str.
+## -> Record{id, seq, molecule}
+fn ensembl_sequence(id, type = "genomic")   { ensembl.sequence(id, type) }
+## Runs the Ensembl Variant Effect Predictor on a human HGVS notation and returns records {allele_string, most_severe_consequence, transcript_consequences}, each consequence {gene_id, transcript_id, impact, consequences}.
+## -> List[Record]
+fn ensembl_vep(hgvs)                            { ensembl.vep(hgvs) }
+## Maps a human region between assemblies with the Ensembl REST map endpoint (1-based coordinates) and returns {input_chrom, input_start, input_end, mapped_chrom, mapped_start, mapped_end, strand, from_build, to_build}, or an error field.
+## -> Record
+fn liftover(chrom, start, stop, from_build = "GRCh37", to_build = "GRCh38") {
+    ensembl.liftover(chrom, start, stop, from_build, to_build)
+}
+
+# ── UCSC ────────────────────────────────────────────────────────────────────
+## Lists the UCSC Genome Browser assemblies as records {name, description, organism}.
+## -> List[Record]
+fn ucsc_genomes()                               { ucsc.genomes() }
+## Returns the DNA of a region (e.g. hg38, chr1, 1000000, 1000100) from the UCSC API as a Str; start is 0-based and end exclusive, the UCSC convention.
+## -> Str
+fn ucsc_sequence(genome, chrom, start, stop)    { ucsc.sequence(genome, chrom, start, stop) }
+## Lists the annotation tracks of a UCSC assembly, sorted by name, as records {name, short_label, long_label, type}.
+## -> List[Record]
+fn ucsc_tracks(genome)                          { ucsc.tracks(genome) }
+
+# ── BioMart ─────────────────────────────────────────────────────────────────
+## Runs an Ensembl BioMart query on a dataset (e.g. hsapiens_gene_ensembl) with a list of attribute names and a list of [filter, value] pairs, returning each result row as a list of strings.
+## -> List[List[Str]]
+fn biomart_query(dataset, attributes, filters)  { biomart.query(dataset, attributes, filters) }
+
+# ── PDB ─────────────────────────────────────────────────────────────────────
+## Fetches an RCSB PDB entry (e.g. 4HHB) and returns its title, experimental method, resolution in angstroms (nil if none), release date and source organism.
+## -> Record
+fn pdb_entry(pdb_id)                        { pdb.entry(pdb_id) }
+## Runs an RCSB full-text search over experimental structures and returns up to 25 matching PDB IDs; an empty list when nothing matches.
+## -> List[Str]
+fn pdb_search(query)                    { pdb.search(query) }
+## Fetches one polymer entity of a PDB entry by number and returns its description, entity and polymer type, author chain IDs and one-letter sequence.
+## -> Record{entity_id, description, entity_type, polymer_type, chains, sequence}
+fn pdb_entity(pdb_id, entity_id)        { pdb.entity(pdb_id, entity_id) }
+## Returns the sequence of a PDB polymer entity typed by its polymer: Protein, DNA or RNA, or a Str for a DNA/RNA hybrid; errors if the entity has no sequence.
+## -> Protein|DNA|RNA|Str
+fn pdb_sequence(pdb_id, entity_id)      { pdb.sequence(pdb_id, entity_id) }
+## Returns one record per polymer entity of a PDB entry, {entity_id, description, entity_type, polymer_type, chains, sequence}, where chains lists the author chain IDs that are copies of it.
+## -> List[Record]
+fn pdb_chains(pdb_id)                   { pdb.chains(pdb_id) }
+
+# ── UniProt ─────────────────────────────────────────────────────────────────
+## Searches UniProtKB with a query (e.g. gene:TP53 AND organism_id:9606) and returns up to `limit` (default 10) records {accession, name, organism, sequence_length, gene_names, function}.
+## -> List[Record]
+fn uniprot_search(query, limit = 10)    { uniprot.search(query, limit) }
+## Fetches a UniProtKB entry by accession (e.g. P04637) and returns its protein name, organism, sequence length, gene names and function text.
+## -> Record
+fn uniprot_entry(accession)             { uniprot.entry(accession) }
+## Fetches a UniProtKB entry by accession and returns it as FASTA text.
+## -> Str
+fn uniprot_fasta(accession)             { uniprot.fasta(accession) }
+## Returns the sequence features (domains, sites, regions, ...) of a UniProtKB entry as records {type, location, description}, location being a 1-based start..end string.
+## -> List[Record]
+fn uniprot_features(accession)          { uniprot.features(accession) }
+## Returns the GO cross-references of a UniProtKB entry as records {id, term, aspect}.
+## -> List[Record]
+fn uniprot_go(accession)                { uniprot.go(accession) }
+
+# ── Gene Ontology (QuickGO) ─────────────────────────────────────────────────
+## Looks up a GO term by ID (e.g. GO:0008150) in QuickGO and returns its name, aspect, definition and whether it is obsolete.
+## -> Record
+fn go_term(go_id)                       { go.term(go_id) }
+## Returns up to `limit` (default 25) QuickGO annotations for a gene product (UniProt accession, or a human symbol resolved to its reviewed UniProt entry) as records {go_id, go_name, aspect, evidence, gene_product_id}.
+## -> List[Record]
+fn go_annotations(gene, limit = 25)     { go.annotations(gene, limit) }
+## Returns the direct children of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+## -> List[Record]
+fn go_children(go_id)                   { go.children(go_id) }
+## Returns the direct parents of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+## -> List[Record]
+fn go_parents(go_id)                    { go.parents(go_id) }
+## Returns every ancestor of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+## -> List[Record]
+fn go_ancestors(go_id)                  { go.ancestors(go_id) }
+## Returns every descendant of a GO term from QuickGO as records {id, name, aspect, definition, is_obsolete}.
+## -> List[Record]
+fn go_descendants(go_id)                { go.descendants(go_id) }
+
+# ── Reactome ────────────────────────────────────────────────────────────────
+## Searches Reactome by text and returns records {id, name, schema_class, species}, with the highlight markup stripped from names.
+## -> List[Record]
+fn reactome_search(query)               { reactome.search(query) }
+## Returns the lowest-level Reactome pathways a gene (symbol, UniProt accession or Ensembl gene ID) maps to in a species (default Homo sapiens) as records {id, name, species}.
+## -> List[Record]
+fn reactome_pathways(gene, species = "Homo sapiens") { reactome.pathways(gene, species) }
+
+# ── STRING ──────────────────────────────────────────────────────────────────
+## Returns the STRING interactions among a list of protein identifiers for an NCBI taxon ID (e.g. 9606) as records {protein_a, protein_b, score}, score being the combined score from 0 to 1.
+## -> List[Record]
+fn string_network(identifiers, species)         { string_db.network(identifiers, species) }
+## Runs STRING functional enrichment on a list of protein identifiers for an NCBI taxon ID (e.g. 9606) and returns records {category, term, description, gene_count, p_value, fdr}.
+## -> List[Record]
+fn string_enrichment(identifiers, species)      { string_db.enrichment(identifiers, species) }
+
+# ── KEGG ────────────────────────────────────────────────────────────────────
+## Fetches a KEGG entry (e.g. hsa:7157 or hsa05200) and returns its flat-file text.
+## -> Str
+fn kegg_get(entry)                      { kegg.get_entry(entry) }
+## Searches a KEGG database (e.g. genes, pathway, compound) for a keyword and returns records {id, description}.
+## -> List[Record]
+fn kegg_find(db, query)                 { kegg.find(db, query) }
+## Returns KEGG cross-references from a source entry or database (e.g. hsa:7157) to a target database (e.g. pathway) as records {source, target}.
+## -> List[Record]
+fn kegg_link(target_db, source)            { kegg.link(target_db, source) }
+
+# ── ClinVar ─────────────────────────────────────────────────────────────────
+## Searches ClinVar with an Entrez query and returns up to `max` (default 20) variants as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.
+## -> List[Record]
+fn clinvar_search(query, max = 20)      { clinvar.search(query, max) }
+## Fetches one ClinVar variant by variation ID and returns {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}; errors if ClinVar has no such record.
+## -> Record
+fn clinvar_variant(variation_id)        { clinvar.variant(variation_id) }
+## Returns up to `max` (default 20) ClinVar variants in a gene (symbol) as records {uid, variation_name, gene, clinical_significance, review_status, conditions, accessions}.
+## -> List[Record]
+fn clinvar_gene(gene, max = 20)         { clinvar.gene(gene, max) }
+## Returns up to `max` (default 20) pathogenic or likely pathogenic ClinVar variants in a gene (symbol), as records like clinvar_search's.
+## -> List[Record]
+fn clinvar_pathogenic(gene, max = 20)   { clinvar.pathogenic(gene, max) }
+## Searches ClinVar and returns the first hit as {id, title, clinical_significance, review_status, gene, conditions, variation_type}, or an error field when nothing matches.
+## -> Record
+fn clinvar_lookup(query)                { clinvar.lookup(query) }
+
+# ── GEO ─────────────────────────────────────────────────────────────────────
+## Searches GEO DataSets with a text query and returns up to `max` (default 20) records {accession, title, summary, organism, n_samples, platform, pubmed_ids}.
+## -> List[Record]
+fn geo_search(query, max = 20)          { geo.search(query, max) }
+## Fetches a GEO series by accession (e.g. GSE2553) and returns {accession, title, summary, organism, n_samples, platform, pubmed_ids}; platform lists GPL IDs separated by ";".
+## -> Record
+fn geo_series(accession)                { geo.series(accession) }
+## Lists up to `max` (default 50) samples of a GEO series as records {accession, title, source, organism, characteristics}.
+## -> List[Record]
+fn geo_samples(series, max = 50)     { geo.samples(series, max) }
+## Lists up to `max` (default 20) GEO platforms for an organism as records {accession, title, organism, technology, n_samples}.
+## -> List[Record]
+fn geo_platforms(organism, max = 20)    { geo.platforms(organism, max) }
+
+# ── Papers ──────────────────────────────────────────────────────────────────
+## Looks up a paper by PMID (Int or digits) or by the top hit of a search in `db` (default pubmed) and returns {pmid, title, journal, pub_date, doi, authors, pub_types, quality_indicators}, the last listing study-design words found in the title and publication types.
+## -> Record
+fn paper_score(query, db = "pubmed")    { papers.paper_score(query, db) }
+## Fetches a DOI's metadata from Crossref and returns the citation in one style (apa, vancouver, harvard, bibtex or bib, ris) as a Str, or with no style a record {title, authors, year, journal, doi, apa, vancouver, harvard, bibtex, ris}.
+## -> Str|Record
+fn cite(doi, style = "all")             { crossref.cite(doi, style) }
+
+# ── Identifiers ─────────────────────────────────────────────────────────────
+## Says what a gene or protein identifier stands for: Ensembl IDs are looked up in Ensembl, UniProt accessions in UniProt, symbols, Gene IDs and RefSeq accessions in NCBI Gene; `db` (ncbi, ensembl or uniprot) picks the database. Returns a record that starts {input, type, ...}.
+## -> Record
+fn resolve(id, database = nil)        { resolver.resolve(id, database) }
+
+# ── gnomAD ──────────────────────────────────────────────────────────────────
+## Fetches a gnomAD variant by chrom-pos-ref-alt ID (e.g. 1-55516888-G-GA) and returns its allele frequency, counts, homozygote count, consequence and LoF call; dataset defaults to gnomad_r4.
+## -> Record{variant_id, chrom, pos, ref, alt, af, ac, an, n_homozygotes, consequence, lof, gene, dataset}
+fn gnomad_variant(variant_id, dataset = "gnomad_r4")     { gnomad.variant(variant_id, dataset) }
+## Returns every gnomAD variant in a gene symbol (GRCh38) for a dataset (default gnomad_r4) as {gene_id, gene_name, variants}, each variant the record gnomad_variant returns.
+## -> Record{gene_id, gene_name, variants}
+fn gnomad_gene(gene, dataset = "gnomad_r4")              { gnomad.gene(gene, dataset) }
+## Returns per-population allele frequencies of a gnomAD variant (chrom-pos-ref-alt, e.g. 1-55516888-G-GA) as records {population, af, ac, an, n_homozygotes}; dataset defaults to gnomad_r4.
+## -> List[Record]
+fn gnomad_populations(variant_id, dataset = "gnomad_r4") { gnomad.populations(variant_id, dataset) }
+## Queries myvariant.info for a variant ID and returns its gene, ref and alt alleles and gnomAD genome and exome allele frequencies; fields are nil when there is no hit.
+## -> Record{rsid, gene, ref, alt, genome_af, exome_af}
+fn gnomad_freq(rsid)                                     { gnomad.freq(rsid) }
+
+# ── GTEx ────────────────────────────────────────────────────────────────────
+## Lists the GTEx tissues as records {tissue_id, tissue_name, tissue_site, sample_count, color_hex}.
+## -> List[Record]
+fn gtex_tissues()                       { gtex.tissues() }
+## Returns the median TPM of a gene in every GTEx tissue as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}; a symbol or unversioned Ensembl ID is resolved to its GENCODE ID first, and a gene or version GTEx does not have is an error.
+## -> List[Record]
+fn gtex_expression(gene)                { gtex.expression(gene) }
+## Returns the `n` (default 10) GTEx tissues with the highest median TPM for a gene, highest first, as records {gencode_id, gene_symbol, tissue_id, median, unit, dataset_id}.
+## -> List[Record]
+fn gtex_top_tissues(gene, n = 10)       { gtex.top_tissues(gene, n) }
+## Returns every significant GTEx single-tissue eQTL for a gene (versioned GENCODE ID; a symbol or unversioned Ensembl ID is resolved first, and an unknown one is an error) in a tissue (e.g. Whole_Blood) as records {gencode_id, gene_symbol, tissue_id, variant_id, rs_id, chr, pos, nes, p_value, q_value}.
+## -> List[Record]
+fn gtex_eqtls(gencode_id, tissue)       { gtex.eqtls(gencode_id, tissue) }
+
+# ── Open Targets ────────────────────────────────────────────────────────────
+## Fetches an Open Targets target by Ensembl gene ID (e.g. ENSG00000141510) and returns its approved symbol and name, biotype, chromosome and description.
+## -> Record{id, approved_symbol, approved_name, biotype, chromosome, description}
+fn ot_target(ensembl_id)                 { opentargets.target(ensembl_id) }
+## Returns up to `max` (default 20) Open Targets disease associations for a target (Ensembl gene ID), highest score first, as records {disease_id, disease_name, score, datatypes_score}, the last the highest of its per-datatype scores.
+## -> List[Record]
+fn ot_associations(ensembl_id, max = 20) { opentargets.associations(ensembl_id, max) }
+## Returns known drugs for an Open Targets target (Ensembl gene ID) as records {id, name, molecule_type, max_phase, max_stage, indication}; max_phase is 0-4 with approval counted as 4.
+## -> List[Record]
+fn ot_drugs(ensembl_id)                  { opentargets.drugs(ensembl_id) }
+## Returns the Open Targets safety liabilities of a target (Ensembl gene ID) as records {event, effects, sources}.
+## -> List[Record]
+fn ot_safety(ensembl_id)                 { opentargets.safety(ensembl_id) }
+
+# ── cBioPortal ──────────────────────────────────────────────────────────────
+## Lists up to 50 cBioPortal cancer studies, optionally filtered by keyword, as records {study_id, name, description, cancer_type, reference_genome, n_samples}.
+## -> List[Record]
+fn cbio_studies(keyword = nil)                  { cbioportal.studies(keyword) }
+## Returns the mutations in a gene for a cBioPortal study as records {sample_id, gene, protein_change, mutation_type, chromosome, start_position, ref_allele, alt_allele, variant_classification}.
+## -> List[Record]
+fn cbio_mutations(study_id, gene)               { cbioportal.mutations(study_id, gene) }
+## Returns the clinical data of every sample in a cBioPortal study as records {sample_id, patient_id, attribute, value}, one record per attribute.
+## -> List[Record]
+fn cbio_clinical(study_id)                      { cbioportal.clinical(study_id) }
+## Returns mRNA expression of a gene across samples of a cBioPortal study (its <study>_rna_seq_v2_mrna profile) as up to `max` (default 500) records {sample_id, gene, value}.
+## -> List[Record]
+fn cbio_expression(study_id, gene, max = 500)   { cbioportal.expression(study_id, gene, max) }
+
+# ── COSMIC ──────────────────────────────────────────────────────────────────
+## Returns COSMIC mutations in a gene as records {id, gene, cds, aa, primary_site, mutation_type, count}; needs the COSMIC_API_KEY environment variable.
+## -> List[Record]
+fn cosmic_gene(gene)                            { cosmic.gene(gene) }
+
+# ── nf-core ─────────────────────────────────────────────────────────────────
+## Lists the non-archived nf-core pipelines sorted by stars (default), name or release (newest first) as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all.
+## -> List[Record]
+fn nfcore_list(sort_by = "stars", limit = 0)    { nfcore.pipelines(sort_by, limit) }
+## Returns nf-core pipelines whose name, description or topics contain the query (case-insensitive), most stars first, as records {name, description, stars, topics, latest_release}; limit 0 (default) returns all.
+## -> List[Record]
+fn nfcore_search(query, limit = 0)              { nfcore.search(query, limit) }
+## Fetches an nf-core pipeline's GitHub repository details: description, stars, URL, SPDX license, topics, open issue count and creation and update times.
+## -> Record{name, full_name, description, stars, url, license, topics, open_issues, created, updated}
+fn nfcore_info(name)                            { nfcore.info(name) }
+## Returns every GitHub release of an nf-core pipeline, newest first, as records {tag, published_at}.
+## -> List[Record]
+fn nfcore_releases(name)                        { nfcore.releases(name) }
+## Reads an nf-core pipeline's nextflow_schema.json and returns a record mapping each parameter group to a list of {name, type, description, default}, or the raw schema if it has no definitions.
+## -> Record
+fn nfcore_params(name)                          { nfcore.params(name) }
+
+# ── Galaxy ToolShed ─────────────────────────────────────────────────────────
+## Searches Galaxy ToolShed repositories and returns up to `limit` (default 25) records {name, owner, description, downloads, approved, last_updated, url}.
+## -> List[Record]
+fn galaxy_search(query, limit = 25)             { galaxy.search(query, limit) }
+## Returns the `limit` (default 20) most-downloaded Galaxy ToolShed repositories as records {name, owner, description, downloads, approved, last_updated, url}.
+## -> List[Record]
+fn galaxy_popular(limit = 20)                   { galaxy.popular(limit) }
+## Lists the Galaxy ToolShed tool categories as records {name, description}.
+## -> List[Record]
+fn galaxy_categories()                          { galaxy.categories() }
+## Fetches one Galaxy ToolShed repository by owner and name and returns its description, download count, approval, URL and creation and update times.
+## -> Record{name, owner, description, downloads, approved, url, created, last_updated}
+fn galaxy_tool(owner, name)                     { galaxy.tool(owner, name) }

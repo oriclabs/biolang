@@ -1,0 +1,148 @@
+# cBioPortal for Cancer Genomics (https://www.cbioportal.org/api/swagger-ui/index.html).
+#
+# Public studies (TCGA, CCLE and others) need no key. The address can be
+# changed with BIOLANG_CBIOPORTAL_URL or the `cbioportal` key in
+# ~/.biolang/apis.yaml. Study IDs, genes and keywords go into the address as
+# written, as they did in BioLang 1.9.
+
+import "apis/src/common" as c
+
+fn base() { api_url("cbioportal", "https://www.cbioportal.org/api") }
+
+fn field(record, key) {
+    if type(record) == "Record" && has_key(record, key) { record[key] } else { nil }
+}
+
+# A text field, or `fallback` when it is missing or not text.
+fn text_at(record, key, fallback = "") {
+    let v = field(record, key)
+    if type(v) == "Str" { v } else { fallback }
+}
+
+# A whole number that is not negative, or 0.
+fn count_at(record, key) {
+    let v = field(record, key)
+    if type(v) == "Int" && v >= 0 { v } else { 0 }
+}
+
+# A whole number, or 0.
+fn int_at(record, key) {
+    let v = field(record, key)
+    if type(v) == "Int" { v } else { 0 }
+}
+
+# cBioPortal answers these requests with a JSON array.
+fn require_array(json, what) {
+    if type(json) != "List" {
+        error(f"parse error in cBioPortal {what}: expected JSON array")
+    }
+    json
+}
+
+fn studies_url(keyword) {
+    let paging = "pageSize=50&sortBy=studyId&direction=ASC"
+    if keyword == nil { return base() + "/studies?" + paging }
+    base() + "/studies?keyword=" + keyword + "&" + paging
+}
+
+# Mutations hang off the study's mutation profile and are filtered by Entrez
+# gene ID; without DETAILED the rows carry no gene symbol.
+fn mutations_url(study_id, entrez_id) {
+    base() + "/molecular-profiles/" + study_id + "_mutations/mutations?sampleListId=" + study_id + "_all&entrezGeneId=" + str(entrez_id) + "&projection=DETAILED&pageSize=500"
+}
+
+fn clinical_url(study_id) {
+    base() + "/studies/" + study_id + "/clinical-data?clinicalDataType=SAMPLE&pageSize=500"
+}
+
+fn expression_url(study_id, entrez_id, max) {
+    base() + "/molecular-profiles/" + study_id + "_rna_seq_v2_mrna/molecular-data?sampleListId=" + study_id + "_all&entrezGeneId=" + str(entrez_id) + "&pageSize=" + str(max)
+}
+
+# The Entrez gene ID cBioPortal has for a Hugo symbol; `context` names the
+# lookup in the error when there is none.
+fn entrez_id(gene, context) {
+    let json = api_get(base() + "/genes/" + gene)
+    let id = field(json, "entrezGeneId")
+    if type(id) != "Int" {
+        error(f"parse error in {context}: no entrezGeneId for {gene}")
+    }
+    id
+}
+
+fn parse_study(s) {
+    {
+        study_id: text_at(s, "studyId"),
+        name: text_at(s, "name"),
+        description: text_at(s, "description"),
+        cancer_type: text_at(s, "cancerTypeId"),
+        reference_genome: text_at(s, "referenceGenome"),
+        n_samples: count_at(s, "allSampleCount")
+    }
+}
+
+fn parse_mutation(m) {
+    let mutation_type = text_at(m, "mutationType")
+    {
+        sample_id: text_at(m, "sampleId"),
+        gene: text_at(field(m, "gene"), "hugoGeneSymbol", text_at(m, "hugoGeneSymbol")),
+        protein_change: text_at(m, "proteinChange"),
+        mutation_type: mutation_type,
+        chromosome: text_at(m, "chr", text_at(m, "chromosome")),
+        start_position: int_at(m, "startPosition"),
+        ref_allele: text_at(m, "referenceAllele"),
+        alt_allele: text_at(m, "variantAllele", text_at(m, "altAllele")),
+        # The API has no variantClassification; mutationType carries that value.
+        variant_classification: text_at(m, "variantClassification", mutation_type)
+    }
+}
+
+fn parse_clinical(d) {
+    {
+        sample_id: text_at(d, "sampleId"),
+        patient_id: text_at(d, "patientId"),
+        attribute: text_at(d, "clinicalAttributeId"),
+        value: text_at(d, "value")
+    }
+}
+
+# Rows without a numeric value are left out.
+fn parse_expression(rows, gene) {
+    let out = []
+    for e in rows {
+        let v = field(e, "value")
+        if type(v) == "Int" || type(v) == "Float" {
+            out = push(out, {
+                    sample_id: text_at(e, "sampleId"),
+                    gene: text_at(e, "hugoGeneSymbol", gene),
+                    value: float(v)
+            })
+        }
+    }
+    out
+}
+
+fn studies(keyword = nil) {
+    let keyword = if keyword != nil { c.text(keyword, "cbio_studies") } else { nil }
+    require_array(api_get(studies_url(keyword)), "studies") |> map(|s| parse_study(s))
+}
+
+fn mutations(study_id, gene) {
+    let study_id = c.text(study_id, "cbio_mutations")
+    let gene = c.text(gene, "cbio_mutations")
+    let id = entrez_id(gene, "cBioPortal gene")
+    require_array(api_get(mutations_url(study_id, id)), "mutations") |> map(|m| parse_mutation(m))
+}
+
+fn clinical(study_id) {
+    let study_id = c.text(study_id, "cbio_clinical")
+    require_array(api_get(clinical_url(study_id)), "clinical data") |> map(|d| parse_clinical(d))
+}
+
+fn expression(study_id, gene, max = 500) {
+    let study_id = c.text(study_id, "cbio_expression")
+    let gene = c.text(gene, "cbio_expression")
+    let max = c.count(max, "cbio_expression")
+    let id = entrez_id(gene, "cBioPortal gene lookup")
+    parse_expression(require_array(api_get(expression_url(study_id, id, max)), "expression"), gene)
+}

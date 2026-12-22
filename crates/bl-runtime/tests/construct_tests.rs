@@ -2772,9 +2772,10 @@ result.aic"#;
 
 #[test]
 fn test_resolve_registered() {
-    // resolve() reaches the network, and since 1.7.1 the CLI build really
-    // makes the request. Run it under a policy that allows nothing: being
-    // refused, not unknown, proves it is registered without a request.
+    // resolve() is the `apis` package's, imported on first use, and reaches
+    // the network. Run it under a policy that allows nothing: being refused
+    // (the import, which reads files, is the first thing refused), not
+    // unknown, proves the name is found, without a request.
     use bl_runtime::policy::{with_policy, Policy};
     let tokens = Lexer::new(r#"resolve("BRCA1")"#).tokenize().unwrap();
     let program = Parser::new(tokens).parse().unwrap().program;

@@ -1,14 +1,12 @@
-use std::collections::HashMap;
-
 use crate::error::{ApiError, Result};
 
-/// Shared HTTP client with timeout, user-agent, and API key management.
+/// Shared HTTP client with timeout and user-agent. API keys are read by
+/// [`api_key_variable`] and put in the request by its caller.
 pub struct BaseClient {
     #[cfg(not(target_arch = "wasm32"))]
     agent: crate::net::Agent,
     #[cfg(target_arch = "wasm32")]
     timeout: std::time::Duration,
-    api_keys: HashMap<String, String>,
 }
 
 /// Asked before every request; an `Err` stops it. Set once by the program
@@ -34,6 +32,7 @@ pub(crate) fn permit(url: &str) -> Result<()> {
 /// - Ensembl REST: 15 req/s.
 /// - KEGG REST: ~3 req/s.
 /// - UniProt REST: ~10 req/s gentle pacing.
+/// - NCBI BLAST: one request every 10 seconds.
 pub(crate) fn min_gap(url: &str) -> Option<std::time::Duration> {
     let host = authority(url);
     if host.eq_ignore_ascii_case("eutils.ncbi.nlm.nih.gov") {
@@ -51,40 +50,93 @@ pub(crate) fn min_gap(url: &str) -> Option<std::time::Duration> {
     if host.eq_ignore_ascii_case("rest.uniprot.org") {
         return Some(std::time::Duration::from_millis(105));
     }
+    // NCBI BLAST URL API: no more than one request every 10 seconds.
+    if is_blast(url) {
+        return Some(std::time::Duration::from_secs(10));
+    }
     None
+}
+
+pub(crate) fn is_blast(url: &str) -> bool {
+    authority(url).eq_ignore_ascii_case("blast.ncbi.nlm.nih.gov")
+}
+
+/// The value of query parameter `name` in `url` (names compared without
+/// case, the value as sent), or `None`.
+fn query_value<'a>(url: &'a str, name: &str) -> Option<&'a str> {
+    let query = url.split_once('?')?.1;
+    let query = query.split('#').next().unwrap_or(query);
+    query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value)
+}
+
+/// NCBI BLAST asks that a search's status be checked no more than once a
+/// minute per RID. A status check is `CMD=Get&FORMAT_OBJECT=SearchInfo&RID=...`;
+/// for one, the slot name and gap to keep besides the host's 10 seconds.
+pub(crate) fn blast_status_gap(url: &str) -> Option<(String, std::time::Duration)> {
+    if !is_blast(url) {
+        return None;
+    }
+    let is_get = query_value(url, "CMD").is_some_and(|v| v.eq_ignore_ascii_case("Get"));
+    let is_status =
+        query_value(url, "FORMAT_OBJECT").is_some_and(|v| v.eq_ignore_ascii_case("SearchInfo"));
+    let rid = query_value(url, "RID").filter(|rid| !rid.is_empty())?;
+    (is_get && is_status).then(|| {
+        (
+            format!("blast.ncbi.nlm.nih.gov RID {rid}"),
+            std::time::Duration::from_secs(60),
+        )
+    })
 }
 
 /// When the next request to each paced host may start. Shared by every client
 /// in the process: services count requests per IP address, not per client.
 #[cfg(not(target_arch = "wasm32"))]
-static NEXT_SLOT: std::sync::Mutex<Option<HashMap<String, std::time::Instant>>> =
+static NEXT_SLOT: std::sync::Mutex<Option<std::collections::HashMap<String, std::time::Instant>>> =
     std::sync::Mutex::new(None);
 
 /// Wait, if needed, so requests to a paced host keep the gap it asks for,
 /// or honor an earlier `X-RateLimit-Reset` backoff recorded for that host.
+/// When a request needing the slots `keys` may start: once every one of them
+/// is free. Each slot with a gap is then taken until start + gap.
+#[cfg(not(target_arch = "wasm32"))]
+fn reserve(
+    slots: &mut std::collections::HashMap<String, std::time::Instant>,
+    keys: Vec<(String, Option<std::time::Duration>)>,
+    now: std::time::Instant,
+) -> std::time::Instant {
+    let start = keys
+        .iter()
+        .filter_map(|(key, _)| slots.get(key).copied())
+        .filter(|slot| *slot > now)
+        .max()
+        .unwrap_or(now);
+    for (key, gap) in keys {
+        if let Some(gap) = gap {
+            slots.insert(key, start + gap);
+        }
+    }
+    start
+}
+
+/// A BLAST status check also keeps its RID's one-minute gap.
 #[cfg(not(target_arch = "wasm32"))]
 fn pace(url: &str) {
-    let gap = min_gap(url);
     let host = authority(url).to_ascii_lowercase();
+    let mut keys = vec![(host, min_gap(url))];
+    if let Some((rid, gap)) = blast_status_gap(url) {
+        keys.push((rid, Some(gap)));
+    }
     let wait = {
         let mut slots = NEXT_SLOT
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let slots = slots.get_or_insert_with(HashMap::new);
+        let slots = slots.get_or_insert_with(std::collections::HashMap::new);
         let now = std::time::Instant::now();
-        let reserved = slots.get(&host).copied().filter(|slot| *slot > now);
-        match (reserved, gap) {
-            (Some(slot), Some(gap)) => {
-                slots.insert(host, slot + gap);
-                slot.saturating_duration_since(now)
-            }
-            (None, Some(gap)) => {
-                slots.insert(host, now + gap);
-                std::time::Duration::ZERO
-            }
-            (Some(slot), None) => slot.saturating_duration_since(now),
-            (None, None) => std::time::Duration::ZERO,
-        }
+        reserve(slots, keys, now).saturating_duration_since(now)
     };
     if !wait.is_zero() {
         std::thread::sleep(wait);
@@ -121,7 +173,7 @@ pub(crate) fn record_rate_limit_hint(url: &str, remaining: Option<&str>, reset: 
     let mut slots = NEXT_SLOT
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let slots = slots.get_or_insert_with(HashMap::new);
+    let slots = slots.get_or_insert_with(std::collections::HashMap::new);
     let target = std::time::Instant::now() + std::time::Duration::from_secs(wait_secs);
     slots
         .entry(host)
@@ -414,6 +466,22 @@ pub(crate) fn service_message(json: &serde_json::Value) -> Option<String> {
         .map(|said| said.chars().take(300).collect())
 }
 
+/// The value of a key variable such as NCBI_API_KEY, when it is set and not empty.
+pub fn api_key_variable(name: &str) -> Option<String> {
+    crate::variable::variable(name).filter(|value| !value.is_empty())
+}
+
+/// [`require`] for programs outside this crate, such as the `apis` package's
+/// `api_check` builtin: the same error, worded the same way.
+pub fn require_fields(
+    json: &serde_json::Value,
+    service: &str,
+    what: &str,
+    paths: &[&str],
+) -> Result<()> {
+    require(json, service, what, paths)
+}
+
 /// Fail loudly when an answer lacks the fields a client reads, instead of
 /// letting them become empty values. Paths are dotted (`esearchresult.idlist`);
 /// a null counts as missing, an empty list does not.
@@ -613,28 +681,14 @@ fn shared_agent() -> crate::net::Agent {
     AGENT.get_or_init(|| build_agent(default_timeout())).clone()
 }
 
-fn load_env_api_keys() -> HashMap<String, String> {
-    let mut api_keys = HashMap::new();
-    for var in &["NCBI_API_KEY", "COSMIC_API_KEY"] {
-        if let Some(val) = crate::variable::variable(var) {
-            if !val.is_empty() {
-                api_keys.insert(var.to_string(), val);
-            }
-        }
-    }
-    api_keys
-}
-
 impl BaseClient {
-    /// Create a new client backed by the shared HTTP connection pool,
-    /// auto-reading known API keys from env vars.
+    /// Create a new client backed by the shared HTTP connection pool.
     pub fn new() -> Self {
         BaseClient {
             #[cfg(not(target_arch = "wasm32"))]
             agent: shared_agent(),
             #[cfg(target_arch = "wasm32")]
             timeout: default_timeout(),
-            api_keys: load_env_api_keys(),
         }
     }
 
@@ -646,18 +700,7 @@ impl BaseClient {
             agent: build_agent(timeout),
             #[cfg(target_arch = "wasm32")]
             timeout,
-            api_keys: load_env_api_keys(),
         }
-    }
-
-    /// Store an API key by name.
-    pub fn set_api_key(&mut self, name: &str, value: String) {
-        self.api_keys.insert(name.to_string(), value);
-    }
-
-    /// Retrieve an API key by name.
-    pub fn get_api_key(&self, name: &str) -> Option<&str> {
-        self.api_keys.get(name).map(|s| s.as_str())
     }
 
     /// HTTP GET returning the response body as a string (disk-cached when enabled).
@@ -713,12 +756,6 @@ impl BaseClient {
     /// and no credential headers are present).
     pub fn get_text_with_headers(&self, url: &str, headers: &[(&str, &str)]) -> Result<String> {
         self.get_text_as(url, headers, TextKind::Any)
-    }
-
-    /// HTTP GET of FASTA text: an answer that is not FASTA (an error line, a
-    /// web page) is an error rather than a sequence.
-    pub fn get_fasta(&self, url: &str) -> Result<String> {
-        self.get_text_as(url, &[], TextKind::Fasta)
     }
 
     /// HTTP GET of text of the given kind. A web page, or text that is not
@@ -894,23 +931,7 @@ impl Default for BaseClient {
     }
 }
 
-/// Minimal percent-encoding for form values.
-/// Escape a value for use anywhere in an address: everything but letters,
-/// digits and `-_.~` becomes `%XX`, so a value cannot end its parameter or
-/// start another.
-pub(crate) fn percent_encode(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for b in s.bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(b as char)
-            }
-            _ => out.push_str(&format!("%{b:02X}")),
-        }
-    }
-    out
-}
-
+/// Percent-encoding for form values: a space becomes `+`.
 pub(crate) fn urlencod(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
@@ -1186,6 +1207,11 @@ mod pacing_tests {
         assert!(min_gap("https://rest.kegg.jp/get/hsa:7157").is_some());
         assert!(min_gap("https://rest.uniprot.org/uniprotkb/P04637").is_some());
         assert!(min_gap("https://example.org/data").is_none());
+        // NCBI BLAST: one request every 10 seconds.
+        assert_eq!(
+            min_gap("https://blast.ncbi.nlm.nih.gov/blast/Blast.cgi"),
+            Some(Duration::from_secs(10))
+        );
 
         let started = Instant::now();
         for _ in 0..3 {
@@ -1196,6 +1222,56 @@ mod pacing_tests {
             "{:?}",
             started.elapsed()
         );
+    }
+
+    #[test]
+    fn a_blast_status_check_keeps_a_minute_per_rid() {
+        let status = "https://blast.ncbi.nlm.nih.gov/blast/Blast.cgi?CMD=Get&FORMAT_OBJECT=SearchInfo&RID=AB12CD34016";
+        let (slot, gap) = super::blast_status_gap(status).unwrap();
+        assert_eq!(gap, Duration::from_secs(60));
+        assert!(slot.ends_with("AB12CD34016"));
+        let other = super::blast_status_gap(
+            "https://blast.ncbi.nlm.nih.gov/blast/Blast.cgi?cmd=get&format_object=searchinfo&rid=ZZ9",
+        )
+        .unwrap();
+        assert_ne!(slot, other.0);
+        // Fetching the results, a submission and other hosts keep only the host's gap.
+        for url in [
+            "https://blast.ncbi.nlm.nih.gov/blast/Blast.cgi?CMD=Get&FORMAT_TYPE=Text&RID=AB12CD34016",
+            "https://blast.ncbi.nlm.nih.gov/blast/Blast.cgi",
+            "https://blast.ncbi.nlm.nih.gov/blast/Blast.cgi?CMD=Get&FORMAT_OBJECT=SearchInfo",
+            "https://example.org/x?CMD=Get&FORMAT_OBJECT=SearchInfo&RID=AB12CD34016",
+        ] {
+            assert!(super::blast_status_gap(url).is_none(), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_request_starts_when_every_slot_it_needs_is_free() {
+        let mut slots = std::collections::HashMap::new();
+        let now = Instant::now();
+        let ten = Some(Duration::from_secs(10));
+        let minute = Some(Duration::from_secs(60));
+        let check = || {
+            vec![
+                ("blast".to_string(), ten),
+                ("blast RID A".to_string(), minute),
+            ]
+        };
+        // The first status check goes at once and takes both slots.
+        assert_eq!(super::reserve(&mut slots, check(), now), now);
+        // A submission waits only for the host's 10 seconds...
+        let submit = super::reserve(&mut slots, vec![("blast".to_string(), ten)], now);
+        assert_eq!(submit, now + Duration::from_secs(10));
+        // ...and the next check of RID A for its minute.
+        let again = super::reserve(&mut slots, check(), now);
+        assert_eq!(again, now + Duration::from_secs(60));
+        assert_eq!(slots["blast"], now + Duration::from_secs(70));
+        // A host without a gap waits for a reset hint but takes no slot.
+        slots.insert("hinted".to_string(), now + Duration::from_secs(5));
+        let hinted = super::reserve(&mut slots, vec![("hinted".to_string(), None)], now);
+        assert_eq!(hinted, now + Duration::from_secs(5));
+        assert_eq!(slots["hinted"], now + Duration::from_secs(5));
     }
 
     #[test]
@@ -1299,7 +1375,7 @@ mod redirect_rule_tests {
 
 #[cfg(test)]
 mod credential_tests {
-    use super::{keeps_credentials, percent_encode};
+    use super::keeps_credentials;
 
     #[test]
     fn credentials_stay_with_the_same_host_and_never_drop_to_plain_http() {
@@ -1327,16 +1403,6 @@ mod credential_tests {
             "https://api.example/a",
             "https://api.example:8443/b"
         ));
-    }
-
-    #[test]
-    fn a_value_is_escaped_whole() {
-        assert_eq!(
-            percent_encode("a b&c=d#e%f+g/h?i"),
-            "a%20b%26c%3Dd%23e%25f%2Bg%2Fh%3Fi"
-        );
-        assert_eq!(percent_encode("TP53-x_y.z~"), "TP53-x_y.z~");
-        assert_eq!(percent_encode("é"), "%C3%A9");
     }
 }
 

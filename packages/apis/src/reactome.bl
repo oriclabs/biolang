@@ -1,0 +1,109 @@
+# Reactome Content Service (https://reactome.org/ContentService/).
+#
+# The address can be changed with BIOLANG_REACTOME_URL or the `reactome` key
+# in ~/.biolang/apis.yaml.
+
+import "apis/src/common" as c
+
+fn base() { api_url("reactome", "https://reactome.org/ContentService") }
+
+# Reactome answers in JSON when asked to.
+fn reactome(url, query = nil, not_found = false) {
+    let options = {query: query, headers: {Accept: "application/json"}}
+    if not_found { options = merge(options, {not_found: nil}) }
+    api_get(url, options)
+}
+
+# A field of a record, or nil when the value is not a record or lacks it.
+fn at(value, key) { get(value, [key]) }
+
+fn text_or_empty(value) {
+    if type(value) == "Str" { value } else { "" }
+}
+
+fn list_or_empty(value) {
+    if type(value) == "List" { value } else { [] }
+}
+
+# Reactome wraps matched search terms in highlight markup
+# (`<span class="highlighting" >Apoptosis</span>`); only the search endpoint
+# does this.
+fn strip_highlight(value) {
+    let out = ""
+    let in_tag = false
+    for ch in chars(value) {
+        if ch == "<" {
+            in_tag = true
+        } else if ch == ">" {
+            in_tag = false
+        } else if !in_tag {
+            out = out + ch
+        }
+    }
+    trim(out)
+}
+
+fn search_entries(answer) {
+    let entries = []
+    for group in list_or_empty(at(answer, "results")) {
+        for item in list_or_empty(at(group, "entries")) {
+            # Search entries name their class `type`; a group names the one
+            # its entries share `typeName`.
+            let kind = at(item, "schemaClass")
+            if type(kind) != "Str" { kind = at(item, "type") }
+            if type(kind) != "Str" { kind = at(group, "typeName") }
+            let species = list_or_empty(at(item, "species"))
+            entries = push(entries, {
+                    id: text_or_empty(at(item, "stId")),
+                    name: strip_highlight(text_or_empty(at(item, "name"))),
+                    schema_class: text_or_empty(kind),
+                    species: if len(species) > 0 { text_or_empty(species[0]) } else { "" }
+            })
+        }
+    }
+    entries
+}
+
+# The mapping service's address for a gene's pathways: an Ensembl gene ID
+# through Ensembl, anything else (a symbol or a UniProt accession) through
+# UniProt, which takes both.
+fn gene_pathways_path(gene) {
+    let resource = if starts_with(gene, "ENS") && contains(gene, "G") { "ENSEMBL" } else { "UniProt" }
+    f"/data/mapping/{resource}/{url_encode(gene)}/pathways"
+}
+
+fn pathway_records(answer) {
+    list_or_empty(answer) |> map(|item| {
+            id: text_or_empty(at(item, "stId")),
+            name: text_or_empty(at(item, "displayName")),
+            species: text_or_empty(at(item, "speciesName"))
+    })
+}
+
+# Whether Reactome's species list (/data/species/all) has `species`, by name
+# in any case, or by taxon ID.
+fn species_listed(all, species) {
+    let wanted = trim(species)
+    for s in list_or_empty(all) {
+        let name = at(s, "displayName")
+        if type(name) == "Str" && lower(name) == lower(wanted) { return true }
+        if at(s, "taxId") == wanted { return true }
+    }
+    false
+}
+
+fn search(query) {
+    let query = c.text(query, "reactome_search")
+    search_entries(reactome(base() + "/search/query", {query: query, cluster: "true"}))
+}
+
+fn pathways(gene, species = "Homo sapiens") {
+    let gene = c.text(gene, "reactome_pathways")
+    let species = c.text(species, "reactome_pathways")
+    # Reactome says 404 (nil here) for a gene with no pathways and for a
+    # species it does not have alike.
+    let answer = reactome(base() + gene_pathways_path(gene), {species: species}, true)
+    if answer != nil { return pathway_records(answer) }
+    if species_listed(reactome(base() + "/data/species/all"), species) { return [] }
+    error(f"Reactome returned no pathways: it has no species '{species}'; give a species name such as \"Homo sapiens\" or a taxon ID such as 9606")
+}

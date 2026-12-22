@@ -10,9 +10,12 @@ export {
   INTERFACE_VERSION,
   type BioLangNative,
   type BioLangOptions,
+  type BioLangPackage,
+  type PackageBundle,
   type RunResult,
 } from './session';
 export type { BioLangBuiltins } from './builtins.g';
+export type * from './packages.g';
 export * from './values';
 export { decodeResult, encode, parseJson, type WireResult } from './wire';
 

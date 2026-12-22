@@ -7,14 +7,20 @@ import { test } from 'node:test';
 
 // lib/index.js needs React Native; its parts do not.
 import { BUILTIN_METHODS } from '../lib/builtins.g.js';
-import { BioLang, BioLangError } from '../lib/session.js';
+import { PACKAGE_METHODS } from '../lib/packages.g.js';
+import { BioLang, BioLangError, packageAlias } from '../lib/session.js';
 import { BioOpaqueValue, dna } from '../lib/values.js';
 import { decode, parseJson } from '../lib/wire.js';
 import { loadNative } from './native-library.mjs';
 
 const { native, why } = loadNative();
 const cases = JSON.parse(readFileSync(new URL('../../conformance/cases.json', import.meta.url), 'utf8'));
-const methods = new Map(BUILTIN_METHODS.map(([method, builtin]) => [builtin, method]));
+const methods = new Map(BUILTIN_METHODS.map(([method, builtin]) => [builtin, (bl, args) => bl[method](...args)]));
+// A bundled package's function, called by its private name in a case
+// (__bl_apis.ncbi_gene), also goes through its method (bl.apis.ncbiGene).
+for (const [property, pkg, functions] of PACKAGE_METHODS) {
+  for (const [method, name] of functions) methods.set(`__bl_${pkg}.${name}`, (bl, args) => bl[property][method](...args));
+}
 const wire = (json) => decode(parseJson(JSON.stringify(json)));
 
 // Values compared as JavaScript values, sets without regard to order.
@@ -52,7 +58,7 @@ for (const testCase of cases.cases) {
             const args = (step.args ?? []).map(wire);
             outcomes.push(attempt(() => bl.callValue(step.call, args)));
             const method = methods.get(step.call);
-            if (method) outcomes.push(attempt(() => bl[method](...args)));
+            if (method) outcomes.push(attempt(() => method(bl, args)));
           } else if (step.set !== undefined) {
             outcomes.push(attempt(() => (bl.setValue(step.set, wire(step.value)), null)));
           } else if (step.release !== undefined) {
@@ -137,4 +143,36 @@ test('an async call can be interrupted, and the session goes on', { skip: why ??
   } finally {
     bl.dispose();
   }
+});
+
+test('a registered package is used by name, within what it declares', { skip: why ?? false }, () => {
+  const bl = new BioLang(native, { onOutput: () => {} });
+  try {
+    const name = bl.registerPackage({
+      schema: 1, name: 'rn_calc', version: '0.1.0', capabilities: [],
+      modules: {
+        rn_calc: 'import "rn_calc/src/h" as h\nfn twice(x) { h.dbl(x) }\nfn peek(p) { read_text(p) }\n',
+        'rn_calc/src/h': 'fn dbl(x) { x * 2 }\n',
+      },
+    });
+    assert.equal(name, 'rn_calc');
+    const calc = bl.use('rn_calc');
+    assert.equal(calc.twice(21), 42);
+    assert.deepEqual(calc.functions().sort(), ['peek', 'twice']);
+    assert.throws(() => calc.peek('package.json'), (e) => e instanceof BioLangError && e.kind === 'PermissionDenied');
+    bl.registerPackage('{"schema":1,"name":"rn_calc","version":"0.2.0","modules":{"rn_calc":"fn twice(x) { x * 3 }"}}');
+    assert.equal(calc.twice(2), 6);
+    assert.throws(
+      () => bl.registerPackage('{"schema":1,"name":"rn_new","version":"1","biolang":">=99","modules":{"rn_new":"1"}}'),
+      (e) => e instanceof BioLangError && e.kind === 'PackageError',
+    );
+    assert.throws(() => bl.use('apis" as x'), TypeError);
+    assert.ok(bl.use('apis').functions().includes('ncbi_gene'));
+  } finally {
+    bl.dispose();
+  }
+});
+
+test('each package has an alias of its own', () => {
+  for (const [name, alias] of Object.entries(cases.package_aliases.names)) assert.equal(packageAlias(name), alias, name);
 });

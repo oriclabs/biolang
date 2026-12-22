@@ -1,0 +1,40 @@
+# Offline checks: how KEGG's text answers are read and how the arguments are
+# checked. The live answers are compared with BioLang 1.9 by the daily
+# api-health check.
+import "apis/src/kegg" as kegg
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn test_find_lines_split_at_the_first_tab() {
+    let text = "hsa:7157\tTP53, BCC7; tumor protein p53\r\n\n  \nhsa:1\ta\tb  \nlonely\n"
+    assert kegg.tab_entries(text) == [
+        {id: "hsa:7157", description: "TP53, BCC7; tumor protein p53"},
+        {id: "hsa:1", description: "a\tb"},
+        {id: "lonely", description: ""}
+    ]
+    assert kegg.tab_entries("") == []
+    assert kegg.tab_entries("\n") == []
+}
+
+fn test_link_lines_keep_the_first_two_fields() {
+    let text = "hsa:7157\tpath:hsa04115\nhsa:7157\tpath:hsa04110\textra\nno-tab\n\n"
+    assert kegg.link_entries(text) == [
+        {source: "hsa:7157", target: "path:hsa04115"},
+        {source: "hsa:7157", target: "path:hsa04110"}
+    ]
+    assert kegg.link_entries("") == []
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| kegg.get_entry(1), "kegg_get() requires Str, got Int")
+    assert fails_with(|| kegg.find(1, "x"), "kegg_find() requires Str, got Int")
+    assert fails_with(|| kegg.find("hsa", nil), "kegg_find() requires Str, got Nil")
+    assert fails_with(|| kegg.link(1, "x"), "kegg_link() requires Str, got Int")
+    assert fails_with(|| kegg.link("pathway", nil), "kegg_link() requires Str, got Nil")
+}

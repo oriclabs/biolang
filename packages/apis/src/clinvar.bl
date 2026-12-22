@@ -1,0 +1,225 @@
+# ClinVar through NCBI E-utilities (db=clinvar):
+# https://www.ncbi.nlm.nih.gov/clinvar/docs/api_http/
+#
+# Requests go to the E-utilities address set by BIOLANG_NCBI_EUTILS_URL or
+# the `ncbi_eutils` key in ~/.biolang/apis.yaml (the setting api_endpoints()
+# reports for ClinVar and GEO), and are spaced like every NCBI request.
+
+import "apis/src/common" as c
+import "apis/src/ncbi" as ncbi
+
+fn base() { api_url("ncbi_eutils", "https://eutils.ncbi.nlm.nih.gov/entrez/eutils") }
+
+# value[key] when value is a record that has the key, otherwise nil.
+# A field of a record, or nil when the value is not a record or lacks it.
+fn at(value, key) { get(value, [key]) }
+
+fn text_or(value, fallback) {
+    if type(value) == "Str" { value } else { fallback }
+}
+
+fn strings(value) {
+    if type(value) == "List" { value |> filter(|v| type(v) == "Str") } else { [] }
+}
+
+# ClinVar has no `[clinsig]` field: the classification is a property.
+fn pathogenic_term(gene) {
+    f"{gene}[gene] AND (clinsig_pathogenic[prop] OR clinsig_likely_pathogenic[prop])"
+}
+
+fn search_ids(term, max) {
+    let answer = api_get(base() + "/esearch.fcgi", {
+            query: ncbi.with_key({db: "clinvar", term: term, retmax: max, retmode: "json"})
+    })
+    let ids = at(at(answer, "esearchresult"), "idlist")
+    if type(ids) != "List" {
+        error("parse error in ClinVar esearch: missing /esearchresult/idlist")
+    }
+    strings(ids)
+}
+
+# The block that holds a summary's classification: ClinVar keeps one per
+# kind of classification, most of them empty, so it is the first with a
+# description. `clinical_significance` is the shape from before the split.
+fn classification(entry) {
+    for key in ["germline_classification", "clinical_impact_classification", "oncogenicity_classification", "clinical_significance"] {
+        let block = at(entry, key)
+        let description = at(block, "description")
+        if type(description) == "Str" && description != "" { return block }
+    }
+    nil
+}
+
+fn variation_name(entry) {
+    let set = at(entry, "variation_set")
+    if type(set) == "List" && len(set) > 0 {
+        let name = at(set[0], "variation_name")
+        if type(name) == "Str" { return name }
+    }
+    text_or(at(entry, "title"), "")
+}
+
+fn gene_of(entry) {
+    let sorted = at(entry, "gene_sort")
+    if type(sorted) == "Str" && sorted != "" { return sorted }
+    let genes = at(entry, "genes")
+    if type(genes) == "List" && len(genes) > 0 { return text_or(at(genes[0], "symbol"), "") }
+    ""
+}
+
+# Each condition once: one is listed once per submission that names it.
+fn conditions_of(entry, block) {
+    let listed = at(block, "trait_set")
+    if type(listed) != "List" { listed = at(entry, "trait_set") }
+    let names = []
+    if type(listed) != "List" { return names }
+    for t in listed {
+        let name = at(t, "trait_name")
+        if type(name) == "Str" && !contains(names, name) { names = names + [name] }
+    }
+    names
+}
+
+fn variant_record(id, entry) {
+    let block = classification(entry)
+    {
+        uid: id,
+        variation_name: variation_name(entry),
+        gene: gene_of(entry),
+        clinical_significance: text_or(at(block, "description"), ""),
+        review_status: text_or(at(block, "review_status"), ""),
+        conditions: conditions_of(entry, block),
+        accessions: strings(at(at(entry, "supporting_submissions"), "rcv"))
+    }
+}
+
+# One record per requested ID that the answer holds, in the order asked.
+fn parse_summaries(answer, ids) {
+    if type(answer) != "Record" || !has_key(answer, "result") {
+        error("parse error in ClinVar esummary: missing 'result' key")
+    }
+    let result = answer.result
+    let variants = []
+    if type(result) != "Record" { return variants }
+    for id in ids {
+        if has_key(result, id) { variants = variants + [variant_record(id, result[id])] }
+    }
+    variants
+}
+
+fn summaries(ids) {
+    if len(ids) == 0 { return [] }
+    let answer = api_get(base() + "/esummary.fcgi", {
+            query: ncbi.with_key({db: "clinvar", id: ids |> join(","), retmode: "json"})
+    })
+    parse_summaries(answer, ids)
+}
+
+fn find(term, max) { summaries(search_ids(term, max)) }
+
+fn search(query, max = 20) {
+    find(c.text(query, "clinvar_search"), c.count(max, "clinvar_search"))
+}
+
+fn variant(variation_id) {
+    let id = c.text(variation_id, "clinvar_variant")
+    let found = summaries([id])
+    if len(found) == 0 {
+        error(f"parse error in ClinVar variant: no record found for variation_id={id}")
+    }
+    found[0]
+}
+
+fn gene(gene, max = 20) {
+    let gene = c.text(gene, "clinvar_gene")
+    find(f"{gene}[gene]", c.count(max, "clinvar_gene"))
+}
+
+fn pathogenic(gene, max = 20) {
+    let gene = c.text(gene, "clinvar_pathogenic")
+    find(pathogenic_term(gene), c.count(max, "clinvar_pathogenic"))
+}
+
+# ── clinvar_lookup ──────────────────────────────────────────────────────────
+# The first hit of a search, in the older record shape of BioLang's
+# sequence builtins: nil for a field the summary does not have.
+
+fn lookup_not_found(query) {
+    {
+        id: query,
+        error: "no ClinVar results found",
+        title: nil,
+        clinical_significance: nil,
+        review_status: nil,
+        gene: nil,
+        conditions: nil,
+        variation_type: nil
+    }
+}
+
+# A text field, with a number written out as text; nil for anything else.
+fn text_or_number(v, key) {
+    let x = at(v, key)
+    let t = type(x)
+    if t == "Str" { return x }
+    if t == "Int" || t == "Float" { return str(x) }
+    nil
+}
+
+# ClinVar moved the classification from `clinical_significance` into one
+# block per kind (see `classification`); 1.9 read only the old field, so
+# every current record came back with nil here.
+fn lookup_significance(data) {
+    let described = at(classification(data), "description")
+    if type(described) == "Str" { return described }
+    let sig = at(data, "clinical_significance")
+    if type(sig) == "Str" { sig } else { nil }
+}
+
+fn lookup_gene(data) {
+    let genes = at(data, "genes")
+    if type(genes) == "List" {
+        let symbols = []
+        for g in genes {
+            let s = at(g, "symbol")
+            # A gene is listed once per location: each symbol once.
+            if type(s) == "Str" && !contains(symbols, s) { symbols = symbols + [s] }
+        }
+        if len(symbols) == 1 { return symbols[0] }
+        if len(symbols) > 1 { return symbols }
+    }
+    text_or_number(data, "gene_sort")
+}
+
+fn lookup_conditions(data) {
+    let names = conditions_of(data, classification(data))
+    if len(names) == 0 { nil } else { names }
+}
+
+fn lookup_record(id, data) {
+    let review = at(classification(data), "review_status")
+    {
+        id: id,
+        title: text_or_number(data, "title"),
+        clinical_significance: lookup_significance(data),
+        review_status: if type(review) == "Str" { review } else { nil },
+        gene: lookup_gene(data),
+        conditions: lookup_conditions(data),
+        variation_type: text_or_number(data, "obj_type")
+    }
+}
+
+fn lookup(query) {
+    let query = c.text(query, "clinvar_lookup")
+    let found = api_get(base() + "/esearch.fcgi", {
+            query: ncbi.with_key({db: "clinvar", term: query, retmode: "json"})
+    })
+    let ids = at(at(found, "esearchresult"), "idlist")
+    if type(ids) != "List" || len(ids) == 0 || type(ids[0]) != "Str" { return lookup_not_found(query) }
+    let id = ids[0]
+    let summary = api_get(base() + "/esummary.fcgi", {
+            query: ncbi.with_key({db: "clinvar", id: id, retmode: "json"})
+    })
+    let data = at(at(summary, "result"), id)
+    lookup_record(id, if data == nil { {} } else { data })
+}

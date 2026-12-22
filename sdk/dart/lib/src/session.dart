@@ -19,8 +19,8 @@ typedef _SessionC = Int32 Function(Uint64);
 typedef _SessionD = int Function(int);
 typedef _OneTextC = Pointer<Utf8> Function(Uint64, Pointer<Utf8>);
 typedef _OneTextD = Pointer<Utf8> Function(int, Pointer<Utf8>);
-typedef _TwoTextC = Pointer<Utf8> Function(
-    Uint64, Pointer<Utf8>, Pointer<Utf8>);
+typedef _TwoTextC =
+    Pointer<Utf8> Function(Uint64, Pointer<Utf8>, Pointer<Utf8>);
 typedef _TwoTextD = Pointer<Utf8> Function(int, Pointer<Utf8>, Pointer<Utf8>);
 typedef _FreeC = Void Function(Pointer<Utf8>);
 typedef _FreeD = void Function(Pointer<Utf8>);
@@ -34,37 +34,43 @@ typedef _ReleaseD = int Function(int, int);
 /// The BioLang library: open it once, then open sessions from it.
 class BioLang {
   BioLang._fromLibrary(this.path, DynamicLibrary library)
-      : _open = library.lookupFunction<_OpenC, _OpenD>('bl_session_open'),
-        _close =
-            library.lookupFunction<_SessionC, _SessionD>('bl_session_close'),
-        _interrupt = library
-            .lookupFunction<_SessionC, _SessionD>('bl_session_interrupt'),
-        _eval = library.lookupFunction<_OneTextC, _OneTextD>('bl_eval'),
-        _get = library.lookupFunction<_OneTextC, _OneTextD>('bl_get'),
-        _call = library.lookupFunction<_TwoTextC, _TwoTextD>('bl_call'),
-        _set = library.lookupFunction<_TwoTextC, _TwoTextD>('bl_set'),
-        _free = library.lookupFunction<_FreeC, _FreeD>('bl_string_free'),
-        _version = library.lookupFunction<_VersionC, _VersionD>('bl_version'),
-        _interfaceVersion = library
-            .lookupFunction<_InterfaceC, _InterfaceD>('bl_interface_version'),
-        // A library from before handles has none, and sends none out.
-        _release = library.providesSymbol('bl_handle_release')
-            ? library.lookupFunction<_ReleaseC, _ReleaseD>('bl_handle_release')
-            : null;
+    : _open = library.lookupFunction<_OpenC, _OpenD>('bl_session_open'),
+      _close = library.lookupFunction<_SessionC, _SessionD>('bl_session_close'),
+      _interrupt = library.lookupFunction<_SessionC, _SessionD>(
+        'bl_session_interrupt',
+      ),
+      _eval = library.lookupFunction<_OneTextC, _OneTextD>('bl_eval'),
+      _get = library.lookupFunction<_OneTextC, _OneTextD>('bl_get'),
+      _call = library.lookupFunction<_TwoTextC, _TwoTextD>('bl_call'),
+      _set = library.lookupFunction<_TwoTextC, _TwoTextD>('bl_set'),
+      _free = library.lookupFunction<_FreeC, _FreeD>('bl_string_free'),
+      _version = library.lookupFunction<_VersionC, _VersionD>('bl_version'),
+      _interfaceVersion = library.lookupFunction<_InterfaceC, _InterfaceD>(
+        'bl_interface_version',
+      ),
+      // A library from before handles has none, and sends none out.
+      _release = library.providesSymbol('bl_handle_release')
+          ? library.lookupFunction<_ReleaseC, _ReleaseD>('bl_handle_release')
+          : null,
+      // A library from before 1.10 has no package bundles.
+      _registerPackage = library.providesSymbol('bl_register_package')
+          ? library.lookupFunction<_OneTextC, _OneTextD>('bl_register_package')
+          : null;
 
   BioLang._bundled()
-      : path = null,
-        _open = bundled.blSessionOpen,
-        _close = bundled.blSessionClose,
-        _interrupt = bundled.blSessionInterrupt,
-        _eval = bundled.blEval,
-        _get = bundled.blGet,
-        _call = bundled.blCall,
-        _set = bundled.blSet,
-        _free = bundled.blStringFree,
-        _version = bundled.blVersion,
-        _interfaceVersion = bundled.blInterfaceVersion,
-        _release = bundled.blHandleRelease;
+    : path = null,
+      _open = bundled.blSessionOpen,
+      _close = bundled.blSessionClose,
+      _interrupt = bundled.blSessionInterrupt,
+      _eval = bundled.blEval,
+      _get = bundled.blGet,
+      _call = bundled.blCall,
+      _set = bundled.blSet,
+      _free = bundled.blStringFree,
+      _version = bundled.blVersion,
+      _interfaceVersion = bundled.blInterfaceVersion,
+      _release = bundled.blHandleRelease,
+      _registerPackage = bundled.blRegisterPackage;
 
   /// Opens the library the package's build hook built and bundled with the
   /// program or app, or, given a [path], the library at that path.
@@ -74,7 +80,8 @@ class BioLang {
         : BioLang._fromLibrary(path, DynamicLibrary.open(path));
     if (opened.interfaceVersion != interfaceVersionSpoken) {
       throw StateError(
-          'the library speaks interface ${opened.interfaceVersion}; this package speaks $interfaceVersionSpoken');
+        'the library speaks interface ${opened.interfaceVersion}; this package speaks $interfaceVersionSpoken',
+      );
     }
     return opened;
   }
@@ -96,6 +103,7 @@ class BioLang {
   final _VersionD _version;
   final _InterfaceD _interfaceVersion;
   final _ReleaseD? _release;
+  final _OneTextD? _registerPackage;
 
   /// The engine's version.
   String get version => _version().toDartString();
@@ -121,9 +129,10 @@ class BioLang {
       return result.toDartString();
     } on OutOfMemoryError {
       throw BioLangException(
-          'MemoryError',
-          'the result is larger than Dart can hold, or than the memory left; '
-              'take the part of it you need');
+        'MemoryError',
+        'the result is larger than Dart can hold, or than the memory left; '
+            'take the part of it you need',
+      );
     } finally {
       _free(result);
     }
@@ -138,8 +147,11 @@ class BioLang {
     }
   }
 
-  String _withTexts(String a, String b,
-      Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>) body) {
+  String _withTexts(
+    String a,
+    String b,
+    Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>) body,
+  ) {
     final first = a.toNativeUtf8();
     final second = b.toNativeUtf8();
     try {
@@ -170,8 +182,9 @@ class Session {
   // Static, as a finalizer that is itself collected never runs, and holding
   // only the close function and the id, as anything holding the session
   // would keep it alive.
-  static final Finalizer<(_SessionD, int)> _finalizer =
-      Finalizer((session) => session.$1(session.$2));
+  static final Finalizer<(_SessionD, int)> _finalizer = Finalizer(
+    (session) => session.$1(session.$2),
+  );
 
   final BioLang _bioLang;
   final int _id;
@@ -193,8 +206,64 @@ class Session {
     _text(function, 'the function name');
     final encoded = _encode(arguments);
     final id = _open;
-    return _result(_bioLang._withTexts(
-        function, encoded, (f, a) => _bioLang._call(id, f, a)));
+    return _result(
+      _bioLang._withTexts(
+        function,
+        encoded,
+        (f, a) => _bioLang._call(id, f, a),
+      ),
+    );
+  }
+
+  // The packages this session has imported, each under a private name
+  // (__bl_apis) that keeps the session's own variables apart.
+  final Set<String> _importedPackages = <String>{};
+
+  static final _packageName = RegExp(r'^[a-z][a-z0-9_-]{0,63}$');
+
+  /// A BioLang package by name: one installed with `bl install`, one in
+  /// `./packages`, a bundled one (`apis`), or one registered with
+  /// [registerPackage]. It is imported the first time one of its functions
+  /// is called: `session.use('pgx').call('star', [calls])`.
+  BioLangPackage use(String name) {
+    if (!_packageName.hasMatch(name)) {
+      throw ArgumentError.value(
+        name,
+        'name',
+        "not a package name: lowercase letters, digits, '_' and '-', starting with a letter",
+      );
+    }
+    return BioLangPackage._(this, name);
+  }
+
+  /// Registers a package bundle: a whole package as JSON (text, or a map
+  /// `jsonEncode` can write) with its name, version, the BioLang it needs,
+  /// the capabilities it declares and its modules' sources. [use] and
+  /// `import` then find it by name, and its code runs with only the
+  /// capabilities it declares. Registering the same name again replaces it.
+  /// Returns the package's name; throws a [BioLangException] of kind
+  /// `PackageError` for a bundle that is not valid or needs a newer BioLang.
+  String registerPackage(Object bundle) {
+    final text = bundle is String ? bundle : jsonEncode(bundle);
+    final register = _bioLang._registerPackage;
+    if (register == null) {
+      throw BioLangException(
+        'PackageError',
+        'this BioLang library is older than package bundles (1.10)',
+      );
+    }
+    final id = _open;
+    final name =
+        _result(
+              _bioLang._withText(
+                _text(text, 'the bundle'),
+                (b) => register(id, b),
+              ),
+            )
+            as String;
+    // Registered again, the code is new: import it afresh.
+    _importedPackages.remove(name);
+    return name;
   }
 
   /// A session variable.
@@ -210,7 +279,8 @@ class Session {
     final encoded = _encode(value);
     final id = _open;
     _result(
-        _bioLang._withTexts(name, encoded, (n, v) => _bioLang._set(id, n, v)));
+      _bioLang._withTexts(name, encoded, (n, v) => _bioLang._set(id, n, v)),
+    );
   }
 
   /// Runs [source] on a background isolate, so a long run does not block
@@ -219,8 +289,9 @@ class Session {
     _text(source, 'the source');
     final id = _open;
     final path = _bioLang.path;
-    final json =
-        await Isolate.run(() => BioLang.open(path)._evalRaw(id, source));
+    final json = await Isolate.run(
+      () => BioLang.open(path)._evalRaw(id, source),
+    );
     return _result(json);
   }
 
@@ -233,12 +304,16 @@ class Session {
     final release = _bioLang._release;
     if (release == null) {
       throw BioLangException(
-          'ArgumentError', 'this BioLang library has no bl_handle_release');
+        'ArgumentError',
+        'this BioLang library has no bl_handle_release',
+      );
     }
     final handle = value.handle;
     if (handle == null || handle <= 0 || release(id, handle) != 0) {
       throw BioLangException(
-          'ArgumentError', 'no value with handle $handle in this session');
+        'ArgumentError',
+        'no value with handle $handle in this session',
+      );
     }
   }
 
@@ -250,7 +325,9 @@ class Session {
     final release = _bioLang._release;
     if (release == null) {
       throw BioLangException(
-          'ArgumentError', 'this BioLang library has no bl_handle_release');
+        'ArgumentError',
+        'this BioLang library has no bl_handle_release',
+      );
     }
     var released = 0;
     void walk(Object? value) {
@@ -315,6 +392,56 @@ class Session {
     if (result['ok'] == true) return Wire.decode(result['value']);
     final error = (result['error'] as Map).cast<String, Object?>();
     throw BioLangException(
-        error['kind'] as String, error['message'] as String, output);
+      error['kind'] as String,
+      error['message'] as String,
+      output,
+    );
   }
 }
+
+/// A BioLang package in a session, from [Session.use].
+class BioLangPackage {
+  BioLangPackage._(this._session, this.name);
+
+  final Session _session;
+
+  /// The package's name.
+  final String name;
+
+  String get _alias => packageAlias(name);
+
+  /// Imports the package into the session, if it has not been yet.
+  void load() {
+    if (_session._importedPackages.add(name)) {
+      try {
+        _session.eval('import "$name" as $_alias');
+      } catch (_) {
+        _session._importedPackages.remove(name);
+        rethrow;
+      }
+    }
+  }
+
+  /// Calls one of the package's functions with Dart values.
+  Object? call(String function, [List<Object?> arguments = const []]) {
+    load();
+    return _session.call('$_alias.$function', arguments);
+  }
+
+  /// The package's function names.
+  List<String> functions() {
+    load();
+    final names = _session.eval(
+      '$_alias |> keys() |> filter(|k| type($_alias[k]) == "Function")',
+    );
+    return [for (final n in names as List) n as String];
+  }
+
+  @override
+  String toString() => '<BioLang package $name>';
+}
+
+/// The private name a package is imported under: `_` doubled and `-` written
+/// `_h`, so no two package names share one (`a-b` and `a_b` did).
+String packageAlias(String name) =>
+    '__bl_${name.replaceAll('_', '__').replaceAll('-', '_h')}';

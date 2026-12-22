@@ -1,0 +1,185 @@
+# Gene Expression Omnibus through NCBI E-utilities (db=gds):
+# https://www.ncbi.nlm.nih.gov/geo/info/geo_paccess.html
+#
+# Series, samples and platforms are all `gds` records, told apart by their
+# entry type. Requests go to the E-utilities address set by
+# BIOLANG_NCBI_EUTILS_URL or the `ncbi_eutils` key in ~/.biolang/apis.yaml,
+# and are spaced like every NCBI request.
+
+import "apis/src/common" as c
+import "apis/src/ncbi" as ncbi
+
+fn base() {
+    let url = api_url("ncbi_eutils", "https://eutils.ncbi.nlm.nih.gov/entrez/eutils")
+    trim_end_slashes(url)
+}
+
+fn trim_end_slashes(url) {
+    let u = url
+    while ends_with(u, "/") { u = slice(u, 0, len(u) - 1) }
+    u
+}
+
+# value[key] when value is a record that has the key, otherwise nil.
+# A field of a record, or nil when the value is not a record or lacks it.
+fn at(value, key) { get(value, [key]) }
+
+fn text_or_empty(value) {
+    if type(value) == "Str" { value } else { "" }
+}
+
+# The first of `keys` that holds text. Summaries use lower-case keys
+# (`accession`, `taxon`); the capitalised ones are an older shape.
+fn str_field(entry, keys) {
+    for key in keys {
+        let v = at(entry, key)
+        if type(v) == "Str" { return v }
+    }
+    ""
+}
+
+# A count: a whole number that is not negative, or text holding one; else 0.
+fn count_field(entry, key) {
+    let v = at(entry, key)
+    if type(v) == "Int" && v >= 0 { return v }
+    if type(v) == "Str" && regex_match(v, "^\\+?[0-9]{1,18}$") { return int(v) }
+    0
+}
+
+# "570;96" -> "GPL570;GPL96".
+fn platform_ids(gpl) {
+    split(gpl, ";") |> filter(|id| id != "") |> map(|id| "GPL" + id) |> join(";")
+}
+
+fn pubmed_ids(entry) {
+    let listed = at(entry, "pubmedids")
+    if type(listed) != "List" { listed = at(entry, "PubMedIds") }
+    if type(listed) != "List" { return [] }
+    let ids = []
+    for v in listed {
+        if type(v) == "Str" { ids = ids + [v] }
+        if type(v) == "Int" && v >= 0 { ids = ids + [str(v)] }
+    }
+    ids
+}
+
+fn characteristics(entry) {
+    let v = at(entry, "characteristics_ch1")
+    if type(v) == "List" { return v |> filter(|x| type(x) == "Str") }
+    if type(v) == "Str" { return [v] }
+    []
+}
+
+# Samples are `gds` records of entry type gsm; Entrez has no "gsm" database.
+fn samples_term(series_accession) {
+    f"{series_accession}[Accession] AND gsm[Entry Type]"
+}
+
+fn platforms_term(organism) {
+    f"{organism}[Organism] AND gpl[Entry Type]"
+}
+
+fn parse_esearch_ids(answer) {
+    let result = at(answer, "esearchresult")
+    let reason = at(result, "ERROR")
+    if type(reason) == "Str" { error(f"parse error in GEO esearch: {reason}") }
+    let ids = at(result, "idlist")
+    if type(ids) != "List" { error("parse error in GEO esearch: missing idlist") }
+    ids |> filter(|id| type(id) == "Str")
+}
+
+fn esearch_ids(term, max) {
+    parse_esearch_ids(api_get(base() + "/esearch.fcgi", {
+                query: ncbi.with_key({db: "gds", term: term, retmax: max, retmode: "json"})
+    }))
+}
+
+# The summaries' entries in the answer's `uids` order, with `context` naming
+# the request in the error for an answer without a result.
+fn entries(answer, context) {
+    if type(answer) != "Record" || !has_key(answer, "result") {
+        error(f"parse error in {context}: missing 'result' field")
+    }
+    let result = answer.result
+    let uids = at(result, "uids")
+    let found = []
+    if type(uids) != "List" { return found }
+    for uid in uids {
+        if type(uid) == "Str" {
+            let entry = at(result, uid)
+            if entry != nil { found = found + [entry] }
+        }
+    }
+    found
+}
+
+fn esummary(ids) {
+    api_get(base() + "/esummary.fcgi", {
+            query: ncbi.with_key({db: "gds", id: ids |> join(","), retmode: "json"})
+    })
+}
+
+fn series_record(entry) {
+    {
+        accession: str_field(entry, ["accession", "Accession"]),
+        title: text_or_empty(at(entry, "title")),
+        summary: text_or_empty(at(entry, "summary")),
+        organism: str_field(entry, ["taxon", "organism"]),
+        n_samples: count_field(entry, "n_samples"),
+        platform: platform_ids(str_field(entry, ["gpl", "GPL"])),
+        pubmed_ids: pubmed_ids(entry)
+    }
+}
+
+# A `gds` sample summary has no per-channel fields: the source is described
+# in `summary` and there are no characteristics.
+fn sample_record(entry) {
+    {
+        accession: str_field(entry, ["accession", "Accession"]),
+        title: text_or_empty(at(entry, "title")),
+        source: str_field(entry, ["source_name_ch1", "summary"]),
+        organism: str_field(entry, ["organism_ch1", "taxon"]),
+        characteristics: characteristics(entry)
+    }
+}
+
+fn platform_record(entry) {
+    {
+        accession: str_field(entry, ["accession", "Accession"]),
+        title: text_or_empty(at(entry, "title")),
+        organism: str_field(entry, ["taxon", "organism"]),
+        technology: str_field(entry, ["ptechtype", "technology"]),
+        n_samples: count_field(entry, "n_samples")
+    }
+}
+
+fn series_list(ids) {
+    if len(ids) == 0 { return [] }
+    entries(esummary(ids), "GEO esummary") |> map(series_record)
+}
+
+fn search(query, max = 20) {
+    let query = c.text(query, "geo_search")
+    series_list(esearch_ids(query, c.count(max, "geo_search")))
+}
+
+fn series(accession) {
+    let accession = c.text(accession, "geo_series")
+    let found = series_list(esearch_ids(f"{accession}[Accession]", 1))
+    if len(found) == 0 { error(f"parse error in GEO series: no series found for {accession}") }
+    found[0]
+}
+
+fn samples(series_accession, max = 50) {
+    let accession = c.text(series_accession, "geo_samples")
+    let ids = esearch_ids(samples_term(accession), c.count(max, "geo_samples"))
+    if len(ids) == 0 { return [] }
+    entries(esummary(ids), "GEO gsm esummary") |> map(sample_record)
+}
+
+fn platforms(organism, max = 20) {
+    let organism = c.text(organism, "geo_platforms")
+    let ids = esearch_ids(platforms_term(organism), c.count(max, "geo_platforms"))
+    if len(ids) == 0 { return [] }
+    entries(esummary(ids), "GEO gpl esummary") |> map(platform_record)
+}

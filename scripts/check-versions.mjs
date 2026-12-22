@@ -29,6 +29,8 @@ const readWorkspace = (text) =>
 /** [file, how to read the version it declares]. */
 export const DECLARED = [
   ["npm/package.json", json((m) => m.version)],
+  // The engine the bundled apis package is released with is its floor.
+  ["packages/apis/biolang.toml", match(/^biolang\s*=\s*">=([^"]+)"/m)],
   ["npm/version.js", match(/export const version\s*=\s*"([^"]+)"/)],
   ["sdk/react-native/package.json", json((m) => m.version)],
   ["sdk/react-native/package-lock.json", json((m) => m.packages?.[""]?.version)],
@@ -81,6 +83,18 @@ export function versionProblems({ tag = null, root = repository } = {}) {
           : `CHANGELOG.md has no section for ${version}`,
         file: "CHANGELOG.md",
         fix: `head the section "## [${version}] - YYYY-MM-DD", with the release date`,
+      });
+    }
+    // A release without a registry key could install nothing from the
+    // registry: bl install would refuse every package.
+    const keys = read("crates/bl-runtime/src/registry-keys.txt")
+      .split(/\r?\n/)
+      .filter((line) => /^[0-9a-f]{16}\s+\S{43}=$/.test(line.trim()));
+    if (!keys.length) {
+      problems.push({
+        what: "crates/bl-runtime/src/registry-keys.txt has no registry signing key",
+        file: "crates/bl-runtime/src/registry-keys.txt",
+        fix: "run node scripts/registry/make-signing-key.mjs and commit the key it adds",
       });
     }
   }

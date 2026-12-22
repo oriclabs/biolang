@@ -27,6 +27,12 @@ if (!Session.LibraryMatches)
 var document = JsonNode.Parse(File.ReadAllText(args[0]))!;
 var failures = new List<string>();
 var steps = 0;
+// Each package's private name, as every SDK makes it.
+foreach (var (name, alias) in document["package_aliases"]!["names"]!.AsObject())
+{
+    if (Session.Alias(name) != alias!.GetValue<string>())
+        failures.Add($"alias of '{name}' is {Session.Alias(name)}, not {alias}");
+}
 foreach (var testCase in document["cases"]!.AsArray())
 {
     var name = testCase!["name"]!.GetValue<string>();
@@ -343,6 +349,33 @@ await Check("Dispose while a call is printing to OnOutput", async () =>
     return true;
 });
 
+// Any package by name, and bundles registered from .NET.
+await Check("A registered package is used by name, within what it declares", () =>
+{
+    using var session = new Session();
+    var bundle = new JsonObject
+    {
+        ["schema"] = 1, ["name"] = "cs_calc", ["version"] = "0.1.0", ["capabilities"] = new JsonArray(),
+        ["modules"] = new JsonObject
+        {
+            ["cs_calc"] = "import \"cs_calc/src/h\" as h\nfn twice(x) { h.dbl(x) }\nfn peek(p) { read_text(p) }\n",
+            ["cs_calc/src/h"] = "fn dbl(x) { x * 2 }\n",
+        },
+    };
+    var name = session.RegisterPackage(bundle.ToJsonString()).ValueOrThrow()?.GetValue<string>();
+    var calc = session.Use("cs_calc");
+    var twice = calc.Call("twice", JsonValue.Create(21))?.GetValue<long>();
+    var functions = string.Join(",", calc.Functions().Order());
+    var denied = Assert.Throws(() => calc.Call("peek", JsonValue.Create("Program.cs")));
+    session.RegisterPackage("""{"schema":1,"name":"cs_calc","version":"0.2.0","modules":{"cs_calc":"fn twice(x) { x * 3 }"}}""").ValueOrThrow();
+    var again = calc.Call("twice", JsonValue.Create(2))?.GetValue<long>();
+    var newer = session.RegisterPackage("""{"schema":1,"name":"cs_new","version":"1","biolang":">=99","modules":{"cs_new":"1"}}""");
+    var badName = false;
+    try { session.Use("apis\" as x"); } catch (ArgumentException) { badName = true; }
+    return Task.FromResult(name == "cs_calc" && twice == 42 && functions == "peek,twice"
+        && denied.StartsWith("PermissionDenied") && again == 6
+        && !newer.Ok && newer.ErrorKind == "PackageError" && badName);
+});
 foreach (var failure in failures)
 {
     Console.WriteLine($"FAIL {failure}");

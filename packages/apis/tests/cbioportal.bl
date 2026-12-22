@@ -1,0 +1,119 @@
+# Offline checks for the cBioPortal functions: the addresses they ask for,
+# how answers are read and how arguments are checked. Nothing here goes
+# online.
+import "apis/src/cbioportal" as cbio
+
+fn fails_with(f, text) {
+    let message = try {
+        f()
+        ""
+    } catch e { str(e) }
+    contains(message, text)
+}
+
+fn field_names(record) {
+    let names = []
+    for kv in record { names = names + [kv.key] }
+    names
+}
+
+fn test_studies_are_listed_fifty_at_a_time_by_id() {
+    let base = cbio.base()
+    assert cbio.studies_url(nil) == base + "/studies?pageSize=50&sortBy=studyId&direction=ASC"
+    assert cbio.studies_url("brca") == base + "/studies?keyword=brca&pageSize=50&sortBy=studyId&direction=ASC"
+}
+
+# `/api/mutations` does not exist: mutations hang off the study's mutation
+# profile and are filtered by Entrez gene ID.
+fn test_mutations_come_from_the_molecular_profile() {
+    let url = cbio.mutations_url("brca_tcga", 7157)
+    assert starts_with(url, cbio.base() + "/molecular-profiles/brca_tcga_mutations/mutations?")
+    assert contains(url, "sampleListId=brca_tcga_all")
+    assert contains(url, "entrezGeneId=7157")
+    assert contains(url, "projection=DETAILED")
+    assert ends_with(url, "&pageSize=500")
+}
+
+fn test_clinical_and_expression_addresses() {
+    assert cbio.clinical_url("acc_tcga") == cbio.base() + "/studies/acc_tcga/clinical-data?clinicalDataType=SAMPLE&pageSize=500"
+    assert cbio.expression_url("acc_tcga", 672, 5) == cbio.base() + "/molecular-profiles/acc_tcga_rna_seq_v2_mrna/molecular-data?sampleListId=acc_tcga_all&entrezGeneId=672&pageSize=5"
+}
+
+fn test_a_study_keeps_the_field_order_and_defaults() {
+    let s = cbio.parse_study({studyId: "brca_tcga", name: "BRCA", cancerTypeId: "brca", referenceGenome: "hg19", allSampleCount: 1084})
+    assert field_names(s) == ["study_id", "name", "description", "cancer_type", "reference_genome", "n_samples"]
+    assert s.description == ""
+    assert s.n_samples == 1084
+    assert cbio.parse_study({allSampleCount: -3}).n_samples == 0
+    assert cbio.parse_study({allSampleCount: 2.5}).n_samples == 0
+    assert cbio.parse_study(5).study_id == ""
+}
+
+# One row as the live endpoint returns it (brca_tcga, TP53).
+fn test_a_mutation_row_as_the_service_sends_it() {
+    let m = cbio.parse_mutation({
+            sampleId: "TCGA-A1-A0SI-01",
+            gene: {entrezGeneId: 7157, hugoGeneSymbol: "TP53"},
+            chr: "17",
+            startPosition: 7578406,
+            referenceAllele: "C",
+            variantAllele: "T",
+            proteinChange: "R175H",
+            mutationType: "Missense_Mutation"
+    })
+    assert m == {
+        sample_id: "TCGA-A1-A0SI-01",
+        gene: "TP53",
+        protein_change: "R175H",
+        mutation_type: "Missense_Mutation",
+        chromosome: "17",
+        start_position: 7578406,
+        ref_allele: "C",
+        alt_allele: "T",
+        variant_classification: "Missense_Mutation"
+    }
+    assert field_names(m) == ["sample_id", "gene", "protein_change", "mutation_type", "chromosome", "start_position", "ref_allele", "alt_allele", "variant_classification"]
+}
+
+fn test_a_mutation_falls_back_to_the_other_field_names() {
+    let m = cbio.parse_mutation({hugoGeneSymbol: "KRAS", chromosome: "12", altAllele: "A", variantClassification: "Nonsense"})
+    assert m.gene == "KRAS"
+    assert m.chromosome == "12"
+    assert m.alt_allele == "A"
+    assert m.variant_classification == "Nonsense"
+    assert m.start_position == 0
+    assert cbio.parse_mutation({gene: "KRAS", hugoGeneSymbol: "X"}).gene == "X"
+}
+
+fn test_clinical_rows() {
+    let d = cbio.parse_clinical({sampleId: "S1", patientId: "P1", clinicalAttributeId: "AGE", value: "55"})
+    assert d == {sample_id: "S1", patient_id: "P1", attribute: "AGE", value: "55"}
+    assert cbio.parse_clinical({value: 55}).value == ""
+}
+
+fn test_expression_rows_without_a_number_are_left_out() {
+    let rows = [
+        {sampleId: "S1", hugoGeneSymbol: "BRCA1", value: 8.23},
+        {sampleId: "S2", value: 6},
+        {sampleId: "S3", value: "NA"},
+        {sampleId: "S4"}
+    ]
+    let out = cbio.parse_expression(rows, "brca1")
+    assert out == [{sample_id: "S1", gene: "BRCA1", value: 8.23}, {sample_id: "S2", gene: "brca1", value: 6.0}]
+    assert type(out[1].value) == "Float"
+}
+
+fn test_an_answer_that_is_not_an_array_is_an_error() {
+    assert fails_with(|| cbio.require_array({message: "x"}, "studies"), "parse error in cBioPortal studies: expected JSON array")
+    assert cbio.require_array([], "studies") == []
+}
+
+fn test_arguments_are_checked_before_anything_is_sent() {
+    assert fails_with(|| cbio.studies(5), "cbio_studies() requires Str, got Int")
+    assert fails_with(|| cbio.mutations(1, "TP53"), "cbio_mutations() requires Str, got Int")
+    assert fails_with(|| cbio.mutations("brca_tcga", nil), "cbio_mutations() requires Str, got Nil")
+    assert fails_with(|| cbio.clinical(nil), "cbio_clinical() requires Str, got Nil")
+    assert fails_with(|| cbio.expression("s", 7157), "cbio_expression() requires Str, got Int")
+    assert fails_with(|| cbio.expression("s", "TP53", -1), "cbio_expression(): expected a whole number from 0 to 4294967295, got -1")
+    assert fails_with(|| cbio.expression("s", "TP53", 2.5), "cbio_expression() requires Int, got Float; if it came from `/`")
+}

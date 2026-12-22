@@ -22,6 +22,17 @@ pub struct PackageInfo {
     pub authors: Vec<String>,
     #[serde(default)]
     pub license: Option<String>,
+    /// The BioLang versions the package works with, such as ">=1.10.0".
+    /// Checked when the package is installed and when it is imported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub biolang: Option<String>,
+    /// What the package's code may do, spelled as `--allow` spells it:
+    /// `[]` for a package that only computes, `["net-read", "env"]` for one
+    /// that calls web services with API keys. Its code runs with no more,
+    /// whatever the importing script may do. A manifest without the field
+    /// (packages made before 1.10) is not limited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -65,6 +76,44 @@ pub fn read_manifest(dir: &Path) -> Result<Manifest, String> {
     toml::from_str(&content).map_err(|e| format!("Invalid manifest {}: {e}", path.display()))
 }
 
+/// What a manifest's `[package]` says about where its code may run and what
+/// it may do: an error when this BioLang is outside the versions it names or
+/// it declares a capability that does not exist; the limit its code runs
+/// under, or `None` when it declares none.
+pub fn package_limit(
+    info: &PackageInfo,
+) -> Result<Option<std::sync::Arc<bl_core::value::PackageLimit>>, String> {
+    if let Some(wanted) = &info.biolang {
+        let ours = env!("CARGO_PKG_VERSION");
+        if !version_satisfies(ours, wanted)? {
+            return Err(format!(
+                "the {} package {} needs BioLang {wanted}, and this is BioLang {ours}. Upgrade \
+                 BioLang, or install a version of the package made for it.",
+                info.name, info.version
+            ));
+        }
+    }
+    let Some(declared) = &info.capabilities else {
+        return Ok(None);
+    };
+    for name in declared {
+        if crate::policy::Capability::parse(name).is_none() {
+            return Err(format!(
+                "the {} package's biolang.toml declares the capability '{name}', which does not \
+                 exist. Use: subprocess, env, net-read, net-write, fs-read, fs-write, plugin.",
+                info.name
+            ));
+        }
+    }
+    Ok(Some(std::sync::Arc::new(bl_core::value::PackageLimit {
+        package: info.name.clone(),
+        capabilities: declared.clone(),
+        root: None,
+    })))
+}
+
+pub use crate::package_bundle::version_satisfies;
+
 /// Initialize a new package in the given directory.
 pub fn init_package(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let manifest = Manifest {
@@ -74,6 +123,8 @@ pub fn init_package(dir: &Path, name: &str) -> Result<PathBuf, String> {
             description: None,
             authors: Vec::new(),
             license: None,
+            biolang: None,
+            capabilities: None,
         },
         dependencies: HashMap::new(),
         lib: None,

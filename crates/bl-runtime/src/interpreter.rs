@@ -274,6 +274,17 @@ pub struct Interpreter {
     /// Modules used only when the filesystem has none by that name: the
     /// packages an embedded engine carries in place of a `packages/` folder.
     fallback_modules: HashMap<String, String>,
+    /// The `apis` package's functions once it has been auto-loaded
+    /// (`Some(Ok)`), or why it could not be (`Some(Err)`): see
+    /// [`Interpreter::autoload`].
+    apis_autoload: Option<Result<RecordMap>>,
+    /// The package whose code is running now, when its manifest limits what
+    /// it may do: functions made meanwhile carry the limit, so they keep it
+    /// wherever they are called from. See [`Interpreter::within_limit`].
+    package_limit: Option<Arc<bl_core::value::PackageLimit>>,
+    /// The limits of packages a host registered as virtual modules, by module
+    /// key (the `apis` package compiled in among them).
+    virtual_limits: HashMap<String, Arc<bl_core::value::PackageLimit>>,
     /// Set of modules currently being loaded (for circular import detection)
     loading_modules: HashSet<PathBuf>,
     /// Path of the currently executing file (for relative import resolution)
@@ -377,6 +388,9 @@ impl Interpreter {
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
             fallback_modules: HashMap::new(),
+            apis_autoload: None,
+            package_limit: None,
+            virtual_limits: HashMap::new(),
             loading_modules: HashSet::new(),
             current_file: None,
             output_buffer: None,
@@ -403,6 +417,9 @@ impl Interpreter {
             loaded_modules: HashMap::new(),
             virtual_modules: HashMap::new(),
             fallback_modules: HashMap::new(),
+            apis_autoload: None,
+            package_limit: None,
+            virtual_limits: HashMap::new(),
             loading_modules: HashSet::new(),
             current_file: None,
             output_buffer: None,
@@ -432,9 +449,12 @@ impl Interpreter {
     /// a module imported with `import "x.bl" as module`, which is a record of
     /// its exports. A dotted name was looked up as one variable, so the SDKs
     /// could not call a function of a module imported under a name.
-    fn lookup_callable(&self, name: &str) -> Result<Value> {
+    fn lookup_callable(&mut self, name: &str) -> Result<Value> {
         if let Some(found) = self.env.lookup(name) {
             return Ok(found.clone());
+        }
+        if let Some(found) = self.autoload(name, bl_core::span::Span::default()) {
+            return Ok(found);
         }
         if let Some((module, field)) = name.split_once('.') {
             if let Some(Value::Record(fields) | Value::Map(fields)) = self.env.lookup(module) {
@@ -519,11 +539,192 @@ impl Interpreter {
         paths
     }
 
+    /// Register a package bundle (see [`crate::package_bundle`]): its modules
+    /// become importable by their keys, and its code runs within the
+    /// capabilities it declares. A package registered again replaces the
+    /// earlier one, and the next import loads the new code. Returns the
+    /// package's name.
+    pub fn register_package(&mut self, bundle: &str) -> std::result::Result<String, String> {
+        let (bundle, limit) = crate::package_bundle::read_bundle(bundle)?;
+        let name = bundle.name.clone();
+        let mine = |key: &str| key == name || key.starts_with(&format!("{name}/"));
+        // The earlier registration's modules, and what importing them made.
+        self.virtual_modules.retain(|key, _| !mine(key));
+        let stale: Vec<PathBuf> = self
+            .loaded_modules
+            .keys()
+            .filter(|path| {
+                bundle
+                    .modules
+                    .keys()
+                    .any(|key| **path == virtual_module_path(key))
+            })
+            .cloned()
+            .collect();
+        for path in stale {
+            self.loaded_modules.remove(&path);
+        }
+        self.virtual_limits.remove(&name);
+        if name == "apis" {
+            self.apis_autoload = None;
+        }
+        for (key, source) in bundle.modules {
+            self.virtual_modules.insert(key, source);
+        }
+        if let Some(limit) = limit {
+            self.virtual_limits.insert(name.clone(), limit);
+        }
+        Ok(name)
+    }
+
     /// Register an in-memory BioLang module. Registrations survive `reset`;
     /// evaluated exports and user variables do not.
     pub fn register_virtual_module(&mut self, path: &str, source: &str) {
         self.virtual_modules
             .insert(path.replace('\\', "/"), source.to_string());
+    }
+
+    /// A function of the `apis` package (`ncbi_gene`, `uniprot_entry`, ...)
+    /// named by a script or a host that did not `import "apis"`: the package
+    /// is imported once, the first time one of its names is not otherwise
+    /// defined, and the function returned. The database clients were
+    /// builtins until 1.10, so scripts written for 1.9 call them without an
+    /// import. A variable, a builtin or an imported function of the same name
+    /// is found first, and a copy of the package installed on disk is
+    /// imported in place of the one compiled in.
+    pub fn autoload(&mut self, name: &str, span: bl_core::span::Span) -> Option<Value> {
+        if APIS_EXPORTS.binary_search(&name).is_err() {
+            return None;
+        }
+        if self.apis_autoload.is_none() {
+            self.apis_autoload = Some(self.import_exports("apis", span));
+        }
+        self.apis_autoload
+            .as_ref()?
+            .as_ref()
+            .ok()?
+            .get(name)
+            .cloned()
+    }
+
+    /// A name that is not defined: the `apis` package's function of that
+    /// name, or, when the package could not be imported (a policy that
+    /// grants no file reads, say), why not, rather than `undefined`. Any
+    /// other name gets `undefined`, the error given.
+    fn autoload_or(
+        &mut self,
+        name: &str,
+        span: bl_core::span::Span,
+        undefined: BioLangError,
+    ) -> Result<Value> {
+        if let Some(found) = self.autoload(name, span) {
+            return Ok(found);
+        }
+        match &self.apis_autoload {
+            Some(Err(failure)) if APIS_EXPORTS.binary_search(&name).is_ok() => Err(failure.clone()),
+            _ => Err(undefined),
+        }
+    }
+
+    /// The source of a fallback module: one the host registered, or a file
+    /// of the `apis` package compiled into the runtime.
+    /// `decorated`, with the limit of the package whose code is running, so
+    /// a function made now runs within that limit wherever it is called.
+    fn limited(
+        &self,
+        decorated: Option<Box<bl_core::value::Decorated>>,
+    ) -> Option<Box<bl_core::value::Decorated>> {
+        match &self.package_limit {
+            None => decorated,
+            Some(limit) => {
+                let mut decorated = decorated.unwrap_or_default();
+                decorated.limit = Some(limit.clone());
+                Some(decorated)
+            }
+        }
+    }
+
+    /// Run `body` as code of the package `limit` describes: the policy in
+    /// force narrows to what the package declares, and functions made in the
+    /// meantime carry the limit. `None` narrows nothing, and widens nothing
+    /// either: a module without a manifest that a package imports runs within
+    /// whatever is in force.
+    fn within_limit<T>(
+        &mut self,
+        limit: Option<Arc<bl_core::value::PackageLimit>>,
+        body: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let previous = std::mem::replace(&mut self.package_limit, limit.clone());
+        let outcome = match &limit {
+            Some(limit) => {
+                let narrowed = crate::policy::current().within(limit);
+                crate::policy::with_policy(narrowed, || body(self))
+            }
+            None => body(self),
+        };
+        self.package_limit = previous;
+        outcome
+    }
+
+    /// The limit of the package a module file belongs to: the nearest
+    /// biolang.toml above it, if that manifest declares capabilities. An error
+    /// when the manifest is for a BioLang this is not, or names a capability
+    /// that does not exist.
+    #[cfg(feature = "native")]
+    fn limit_for_module(
+        &self,
+        resolved: &std::path::Path,
+    ) -> std::result::Result<Option<Arc<bl_core::value::PackageLimit>>, String> {
+        let Some(dir) = resolved
+            .ancestors()
+            .skip(1)
+            .find(|dir| dir.join("biolang.toml").is_file())
+        else {
+            return Ok(None);
+        };
+        let manifest = crate::package::read_manifest(dir)?;
+        Ok(
+            crate::package::package_limit(&manifest.package)?.map(|limit| {
+                let mut limit = (*limit).clone();
+                limit.root = Some(dir.to_path_buf());
+                Arc::new(limit)
+            }),
+        )
+    }
+
+    /// Register `limit` for the virtual modules of `package`: the key itself
+    /// and every key under `package/`.
+    pub fn set_virtual_limit(&mut self, key: &str, limit: Arc<bl_core::value::PackageLimit>) {
+        self.virtual_limits.insert(key.to_string(), limit);
+    }
+
+    /// The limit for a virtual module: one a host registered for its package,
+    /// or the compiled-in `apis` package's own.
+    fn virtual_limit(&self, key: &str) -> Option<Arc<bl_core::value::PackageLimit>> {
+        let package = key.split('/').next().unwrap_or(key);
+        if let Some(limit) = self.virtual_limits.get(package) {
+            return Some(limit.clone());
+        }
+        if package == "apis" && APIS_PACKAGE.iter().any(|(k, _)| *k == key) {
+            return APIS_CAPABILITIES.map(|names| {
+                Arc::new(bl_core::value::PackageLimit {
+                    package: "apis".to_string(),
+                    capabilities: names.iter().map(|n| n.to_string()).collect(),
+                    root: None,
+                })
+            });
+        }
+        None
+    }
+
+    fn fallback_source(&self, key: &str) -> Option<String> {
+        if let Some(source) = self.fallback_modules.get(key) {
+            return Some(source.clone());
+        }
+        APIS_PACKAGE
+            .iter()
+            .find(|(path, _)| *path == key)
+            .map(|(_, source)| source.to_string())
     }
 
     /// Register a module to use only when an import finds nothing by that
@@ -544,6 +745,8 @@ impl Interpreter {
         self.defers.clear();
         self.loaded_modules.clear();
         self.loading_modules.clear();
+        self.apis_autoload = None;
+        self.package_limit = None;
         self.current_file = None;
         self.call_stack.clear();
         self.yield_collector = None;
@@ -724,6 +927,7 @@ impl Interpreter {
                 ..Decorated::default()
             })
         });
+        let decorated = self.limited(decorated);
         let mut func = Value::Function(Arc::new(FunctionValue {
             name: Some(name.clone()),
             params: params.clone(),
@@ -865,6 +1069,43 @@ impl Interpreter {
                     self.env.set(name, val, Some(stmt.span))?;
                     return Ok(Value::Nil);
                 }
+                // `xs = xs + [item]` is the other common way to grow a list in
+                // a loop, and it was quadratic for the same reason push was:
+                // the sum is a new list holding a copy of everything so far,
+                // about 500 times slower than push at 20,000 items. The left
+                // side is still read first (a second reference to the list,
+                // not a copy); once the right side is evaluated, and if the
+                // binding still holds that same list, the reference is dropped
+                // and the list grown in place. Any other value takes the
+                // ordinary path below.
+                if let Some(rhs_expr) = self_appending_add(name, value) {
+                    if let Some(Value::List(before)) = self.env.lookup(name) {
+                        let before = std::sync::Arc::clone(before);
+                        let rhs = self.eval_expr(rhs_expr)?;
+                        if let Value::List(more) = &rhs {
+                            if let Some(Value::List(items)) = self.env.get_mut(name) {
+                                if std::sync::Arc::ptr_eq(items, &before) {
+                                    drop(before);
+                                    bl_core::memory::ensure(
+                                        (items.len() + more.len())
+                                            .saturating_mul(std::mem::size_of::<Value>()),
+                                        "the joined list",
+                                    )?;
+                                    std::sync::Arc::make_mut(items).extend(more.iter().cloned());
+                                    return Ok(Value::Nil);
+                                }
+                            }
+                        }
+                        let val = self.eval_binary(
+                            BinaryOp::Add,
+                            &Value::List(before),
+                            &rhs,
+                            value.span,
+                        )?;
+                        self.env.set(name, val, Some(stmt.span))?;
+                        return Ok(Value::Nil);
+                    }
+                }
 
                 let val = self.eval_expr(value)?;
                 self.env.set(name, val, Some(stmt.span))?;
@@ -979,7 +1220,7 @@ impl Interpreter {
                             doc: Some(format!("pipeline {name}")),
                             is_generator: false,
                             file: self.definition_file(),
-                            decorated: None,
+                            decorated: self.limited(None),
                         }));
                     self.env.define(name.clone(), func);
                     Ok(Value::Nil)
@@ -1058,7 +1299,7 @@ impl Interpreter {
                                 doc: None,
                                 is_generator: false,
                                 file: self.definition_file(),
-                                decorated: None,
+                                decorated: self.limited(None),
                             })),
                         );
                         // Store metadata for the call handler
@@ -1121,7 +1362,7 @@ impl Interpreter {
                         doc: None,
                         is_generator: false,
                         file: self.definition_file(),
-                        decorated: None,
+                        decorated: self.limited(None),
                     })),
                 );
                 // Mark as struct constructor
@@ -1148,7 +1389,7 @@ impl Interpreter {
                                 doc: None,
                                 is_generator: false,
                                 file: self.definition_file(),
-                                decorated: None,
+                                decorated: self.limited(None),
                             })),
                         );
                     }
@@ -1204,7 +1445,7 @@ impl Interpreter {
                                 doc: doc.clone(),
                                 is_generator: *is_generator,
                                 file: self.definition_file(),
-                                decorated: None,
+                                decorated: self.limited(None),
                             }));
                         self.env
                             .define(format!("__impl_{type_name}_{method_name}"), func);
@@ -1428,15 +1669,19 @@ impl Interpreter {
                 return self.load_virtual_module(path, Some(span));
             }
             match self.resolve_module_path(path, Some(span)) {
-                Ok(resolved) => self.load_module(&resolved, Some(span)),
-                Err(_) if self.fallback_modules.contains_key(&virtual_key) => {
+                Ok(resolved) if !apis_copy_is_older(&virtual_key, &resolved) => {
+                    self.load_module(&resolved, Some(span))
+                }
+                _ if self.fallback_source(&virtual_key).is_some() => {
                     // From here on the module is an ordinary virtual one, so
                     // `from ... import` and repeated imports find it the same
                     // way.
-                    let source = self.fallback_modules[&virtual_key].clone();
+                    let source = self.fallback_source(&virtual_key).expect("just checked");
                     self.virtual_modules.insert(virtual_key.clone(), source);
                     self.load_virtual_module(path, Some(span))
                 }
+                // An older copy, but none compiled in to use instead.
+                Ok(resolved) => self.load_module(&resolved, Some(span)),
                 Err(_) => {
                     // Fall back to plugin resolution.
                     let exports = crate::plugins::load_plugin(path)?;
@@ -1452,6 +1697,15 @@ impl Interpreter {
         }
         #[cfg(not(feature = "native"))]
         {
+            // No files here: a module the host registered, or else a file of
+            // the `apis` package compiled in (with the `apis` feature), so
+            // `ncbi_gene` is auto-loaded in a browser build too.
+            let virtual_key = path.replace('\\', "/");
+            if !self.virtual_modules.contains_key(&virtual_key) {
+                if let Some(source) = self.fallback_source(&virtual_key) {
+                    self.virtual_modules.insert(virtual_key, source);
+                }
+            }
             self.load_virtual_module(path, Some(span))
         }
     }
@@ -1896,8 +2150,22 @@ impl Interpreter {
         let prev_trace_file = self.trace_file.take();
         self.current_file = Some(resolved.clone());
 
+        // A package's top level runs within what its manifest declares, and
+        // the functions it defines keep that limit.
+        #[cfg(feature = "native")]
+        let limit = match self.limit_for_module(resolved) {
+            Ok(limit) => limit,
+            Err(message) => {
+                self.current_file = prev_file;
+                self.trace_file = prev_trace_file;
+                self.loading_modules.remove(resolved);
+                return Err(BioLangError::import_error(message, span));
+            }
+        };
+        #[cfg(not(feature = "native"))]
+        let limit = None;
         let prev_scope = self.env.push_scope();
-        let run_result = self.run(&program);
+        let run_result = self.within_limit(limit, |me| me.run(&program));
         let exports_vec = self.env.list_current_scope_vars();
         self.env.pop_scope(prev_scope);
 
@@ -1972,7 +2240,8 @@ impl Interpreter {
             let previous_trace_file = self.trace_file.take();
             self.current_file = Some(resolved.clone());
             let previous_scope = self.env.push_scope();
-            let run_result = self.run(&parsed.program);
+            let limit = self.virtual_limit(&key);
+            let run_result = self.within_limit(limit, |me| me.run(&parsed.program));
             let exports = self.env.list_current_scope_vars();
             self.env.pop_scope(previous_scope);
             self.current_file = previous_file;
@@ -2011,7 +2280,10 @@ impl Interpreter {
                 let scores: Vec<u8> = s.bytes().map(|b| b.saturating_sub(33)).collect();
                 Ok(Value::Quality(scores))
             }
-            Expr::Ident(name) => self.env.get(name, Some(expr.span)).cloned(),
+            Expr::Ident(name) => match self.env.get(name, Some(expr.span)) {
+                Ok(value) => Ok(value.clone()),
+                Err(error) => self.autoload_or(name, expr.span, error),
+            },
             Expr::Unary { op, expr: inner } => {
                 let val = self.eval_expr(inner)?;
                 match op {
@@ -2076,7 +2348,7 @@ impl Interpreter {
                         doc: None,
                         is_generator: false,
                         file: self.definition_file(),
-                        decorated: None,
+                        decorated: self.limited(None),
                     },
                 )))
             }
@@ -2447,22 +2719,28 @@ impl Interpreter {
                                 closure_env,
                                 args,
                                 named,
+                                limit,
                             } => {
                                 let params = params.clone();
                                 let body = body.clone();
                                 let closure_env = *closure_env;
                                 let args = args.clone();
                                 let named = named.clone();
+                                let limit = limit.clone();
                                 drop(guard);
                                 // Execute the function synchronously
-                                let result = self.call_function(
-                                    &params,
-                                    &body,
-                                    &closure_env,
-                                    args,
-                                    named,
-                                    expr.span,
-                                )?;
+                                let span = expr.span;
+                                let result = self.within_limit(limit, |me| {
+                                    me.call_function(
+                                        None,
+                                        &params,
+                                        &body,
+                                        &closure_env,
+                                        args,
+                                        named,
+                                        span,
+                                    )
+                                })?;
                                 self.resolve_future(&state, &result);
                                 Ok(result)
                             }
@@ -2531,7 +2809,7 @@ impl Interpreter {
                         doc: None,
                         is_generator: false,
                         file: self.definition_file(),
-                        decorated: None,
+                        decorated: self.limited(None),
                     },
                 )))
             }
@@ -5382,22 +5660,27 @@ impl Interpreter {
                                     closure_env,
                                     args,
                                     named,
+                                    limit,
                                 } => {
                                     let params = params.clone();
                                     let body = body.clone();
                                     let closure_env = *closure_env;
                                     let args = args.clone();
                                     let named = named.clone();
+                                    let limit = limit.clone();
                                     drop(guard);
                                     let mut interp = Interpreter::with_env(env);
-                                    let result = interp.call_function(
-                                        &params,
-                                        &body,
-                                        &closure_env,
-                                        args,
-                                        named,
-                                        span,
-                                    )?;
+                                    let result = interp.within_limit(limit, |interp| {
+                                        interp.call_function(
+                                            None,
+                                            &params,
+                                            &body,
+                                            &closure_env,
+                                            args,
+                                            named,
+                                            span,
+                                        )
+                                    })?;
                                     interp.may_leave(&result, Some(span))?;
                                     interp.resolve_future(&state, &result);
                                     Ok(result)
@@ -6076,23 +6359,38 @@ impl Interpreter {
                 closure_env: *closure_env,
                 args,
                 named,
+                limit: decorated.as_ref().and_then(|d| d.limit.clone()),
             };
             return Ok(Value::Future(std::sync::Arc::new(std::sync::Mutex::new(
                 future_state,
             ))));
         }
         if *is_generator {
+            let name = fn_name.clone();
             let params = params.clone();
             let body = body.clone();
             let closure_env = *closure_env;
             let env_snapshot = self.env.clone();
+            // A generator of a package runs within the package's limit, on
+            // whichever thread it runs.
+            let limit = decorated.as_ref().and_then(|d| d.limit.clone());
             if !lazy_steps_use_threads() {
                 // No threads to pause a generator on: run it to the
                 // end now and hand its values on as a stream.
                 let mut interp = Interpreter::with_env(env_snapshot);
                 interp.yield_collector = Some(Vec::new());
                 crate::stats::Random::for_other_work().during(|| {
-                    interp.call_function(&params, &body, &closure_env, args, named, span)
+                    interp.within_limit(limit, |interp| {
+                        interp.call_function(
+                            name.as_deref(),
+                            &params,
+                            &body,
+                            &closure_env,
+                            args,
+                            named,
+                            span,
+                        )
+                    })
                 })?;
                 let values = interp.yield_collector.take().unwrap_or_default();
                 return Ok(Value::Stream(bl_core::value::StreamValue::new(
@@ -6106,9 +6404,17 @@ impl Interpreter {
             crate::inherit::spawn(move || {
                 let mut interp = Interpreter::with_env(env_snapshot);
                 interp.yield_sender = Some(tx);
-                if let Err(error) =
-                    interp.call_function(&params, &body, &closure_env, args, named, span)
-                {
+                if let Err(error) = interp.within_limit(limit, |interp| {
+                    interp.call_function(
+                        name.as_deref(),
+                        &params,
+                        &body,
+                        &closure_env,
+                        args,
+                        named,
+                        span,
+                    )
+                }) {
                     worker_failure.report_error(error);
                 }
                 // drop sender on return → receiver gets None
@@ -6121,7 +6427,30 @@ impl Interpreter {
             )));
         }
         match decorated {
-            None => self.call_function(params, body, closure_env, args, named, span),
+            None => self.call_function(
+                fn_name.as_deref(),
+                params,
+                body,
+                closure_env,
+                args,
+                named,
+                span,
+            ),
+            // A function of a package runs within the package's limit; one
+            // called from code of the same package already does.
+            Some(decorated)
+                if decorated.limit.as_ref().is_some_and(|limit| {
+                    !self
+                        .package_limit
+                        .as_ref()
+                        .is_some_and(|current| **current == **limit)
+                }) =>
+            {
+                let limit = decorated.limit.clone();
+                self.within_limit(limit, |me| {
+                    me.call_decorated(function_, decorated, args, named, span)
+                })
+            }
             Some(decorated) => self.call_decorated(function_, decorated, args, named, span),
         }
     }
@@ -6212,8 +6541,16 @@ impl Interpreter {
     ) -> Result<Value> {
         let mut call = |args: Vec<Value>, named: Vec<(String, Value)>| {
             let (params, body) = (&function.params, &function.body);
-            self.call_function(params, body, &function.closure_env, args, named, span)
-                .map(|result| with_names(result, &decorated.named_returns))
+            self.call_function(
+                function.name.as_deref(),
+                params,
+                body,
+                &function.closure_env,
+                args,
+                named,
+                span,
+            )
+            .map(|result| with_names(result, &decorated.named_returns))
         };
         if !decorated.vectorize {
             return call(args, named);
@@ -6313,8 +6650,10 @@ impl Interpreter {
         ))))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn call_function(
         &mut self,
+        name: Option<&str>,
         params: &[Param],
         body: &[Spanned<Stmt>],
         closure_env: &Option<ClosureScope>,
@@ -6374,6 +6713,12 @@ impl Interpreter {
             Some(module) => Some(module.path.clone()),
             None => self.current_file.as_ref().map(|p| p.display().to_string()),
         };
+        // `span` is the call, in the caller's file: an error about the call
+        // itself (a missing argument) is placed there, not in the function's.
+        let call_file = match &module {
+            Some(module) => SpanFile::Module(module.clone()),
+            None => SpanFile::Run,
+        };
         self.call_stack.push(StackFrame {
             function_name: func_name_for_stack.clone(),
             span: Some(span),
@@ -6415,11 +6760,16 @@ impl Interpreter {
                 } else {
                     self.env.pop_scope(prev);
                     self.call_stack.pop();
-                    return Err(BioLangError::runtime(
-                        ErrorKind::ArityError,
-                        format!("missing argument '{}'", param.name),
-                        Some(span),
-                    ));
+                    let message = match name {
+                        Some(name) => {
+                            format!("{name}() is missing an argument for '{}'", param.name)
+                        }
+                        None => format!("missing argument '{}'", param.name),
+                    };
+                    let mut error =
+                        BioLangError::runtime(ErrorKind::ArityError, message, Some(span));
+                    error.span_file = call_file;
+                    return Err(error);
                 };
                 self.env.define(param.name.clone(), val);
             }
@@ -7559,6 +7909,22 @@ fn verbose_expr_label(expr: &Expr) -> String {
     }
 }
 
+/// Recognise `name = name + rhs` and hand back `rhs`.
+fn self_appending_add<'a>(name: &str, value: &'a Spanned<Expr>) -> Option<&'a Spanned<Expr>> {
+    let Expr::Binary {
+        op: BinaryOp::Add,
+        left,
+        right,
+    } = &value.node
+    else {
+        return None;
+    };
+    match &left.node {
+        Expr::Ident(first) if first == name => Some(right),
+        _ => None,
+    }
+}
+
 /// Recognise `name = push(name, item)` and hand back the item expression.
 ///
 /// Only the exact shape qualifies: two positional arguments, no names, no
@@ -7745,5 +8111,105 @@ fn flatten_into(result: &mut Vec<Value>, mapped: Value) {
         Value::Table(table) => result
             .extend((0..table.num_rows()).map(|i| Value::Record(table.row_to_record(i).into()))),
         other => result.push(other),
+    }
+}
+
+include!(concat!(env!("OUT_DIR"), "/apis_package.rs"));
+
+/// Whether `resolved`, the file found on disk for the import `key`, belongs
+/// to a copy of the `apis` package older than the one compiled in. The copy
+/// installed with `bl install apis` is there to bring a fix sooner than the
+/// next release, so once a release carries a newer one, the old copy would
+/// only hide its fixes: the compiled-in package is imported instead, and a
+/// note says so once.
+pub(crate) fn apis_copy_is_older(key: &str, resolved: &std::path::Path) -> bool {
+    if APIS_VERSION.is_empty() || !(key == "apis" || key.starts_with("apis/")) {
+        return false;
+    }
+    let Some(manifest) = resolved
+        .ancestors()
+        .map(|dir| dir.join("biolang.toml"))
+        .find(|file| file.is_file())
+    else {
+        return false;
+    };
+    let Ok(text) = std::fs::read_to_string(&manifest) else {
+        return false;
+    };
+    let Some(version) = text.lines().find_map(|line| {
+        let value = line
+            .trim()
+            .strip_prefix("version")?
+            .trim_start()
+            .strip_prefix('=')?;
+        Some(value.trim().trim_matches('"').to_string())
+    }) else {
+        return false;
+    };
+    let older = version_parts(&version) < version_parts(APIS_VERSION);
+    if older {
+        static NOTED: std::sync::Once = std::sync::Once::new();
+        NOTED.call_once(|| {
+            eprintln!(
+                "note: the apis package at {} is version {version}, older than the {APIS_VERSION} built into this BioLang, so the built-in one is used. `bl install apis` updates the installed copy; deleting it does too.",
+                manifest.parent().unwrap_or(&manifest).display()
+            );
+        });
+    }
+    older
+}
+
+/// "1.10.2" as numbers, for comparing versions; a part that is not a number
+/// counts as 0.
+pub(crate) fn version_parts(version: &str) -> Vec<u64> {
+    version
+        .split(['.', '-', '+'])
+        .take(3)
+        .map(|part| part.parse().unwrap_or(0))
+        .collect()
+}
+
+#[cfg(test)]
+mod growing_a_list_in_place {
+    use super::*;
+
+    fn run(code: &str) -> Result<Value> {
+        let tokens = bl_lexer::Lexer::new(code).tokenize().unwrap();
+        let program = bl_parser::Parser::new(tokens).parse().unwrap().program;
+        Interpreter::new().run(&program)
+    }
+
+    fn text(code: &str) -> String {
+        format!("{}", run(code).unwrap())
+    }
+
+    #[test]
+    fn the_list_grows_and_a_copy_taken_before_is_left_alone() {
+        assert_eq!(
+            text("let l = []\nfor i in range(0, 5) { l = l + [i] }\nl"),
+            "[0, 1, 2, 3, 4]"
+        );
+        assert_eq!(
+            text("let l = [1]\nlet kept = l\nl = l + [2]\nl = l + [3, 4]\n[kept, l]"),
+            "[[1], [1, 2, 3, 4]]"
+        );
+    }
+
+    #[test]
+    fn the_left_side_is_read_before_the_right_is_evaluated() {
+        // The right side replaces the list; the sum is of the list as it was.
+        let code = "let l = [1]\nfn swap() { l = [9]\n[2] }\nl = l + swap()\nl";
+        assert_eq!(text(code), "[1, 2]");
+    }
+
+    #[test]
+    fn other_values_add_as_before() {
+        assert_eq!(text("let i = 1\ni = i + 2\ni"), "3");
+        assert_eq!(text("let s = \"a\"\ns = s + \"b\"\ns"), "ab");
+        let error = run("let l = [1]\nl = l + 2\nl").unwrap_err();
+        assert!(
+            format!("{error}").contains("cannot add List and Int"),
+            "{error}"
+        );
     }
 }

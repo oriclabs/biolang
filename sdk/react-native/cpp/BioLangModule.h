@@ -21,6 +21,7 @@ class BioLangModule : public NativeBioLangCxxSpec<BioLangModule> {
   std::string evaluate(jsi::Runtime &rt, double session, std::string source);
   std::string callFunction(jsi::Runtime &rt, double session, std::string name, std::string args);
   std::string getVariable(jsi::Runtime &rt, double session, std::string name);
+  std::string registerPackage(jsi::Runtime &rt, double session, std::string bundle);
   std::string setVariable(jsi::Runtime &rt, double session, std::string name, std::string value);
   AsyncPromise<std::string> evaluateAsync(jsi::Runtime &rt, double session, std::string source);
   AsyncPromise<std::string> callFunctionAsync(jsi::Runtime &rt, double session, std::string name, std::string args);

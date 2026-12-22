@@ -290,5 +290,62 @@ class Sessions(unittest.TestCase):
             self.assertEqual(s.eval("counter"), 200)
 
 
+
+def _bundle(name, source, capabilities=None, **modules):
+    bundle = {"schema": 1, "name": name, "version": "0.1.0", "modules": {name: source}}
+    bundle["modules"].update({f"{name}/{key}": text for key, text in modules.items()})
+    if capabilities is not None:
+        bundle["capabilities"] = capabilities
+    return bundle
+
+
+class Packages(unittest.TestCase):
+    def test_a_registered_package_is_used_by_name(self):
+        with bl.Session() as s:
+            source = 'import "py_calc/src/half" as h\nfn twice(x) { h.dbl(x) }\nfn option(x, o) { o.k }\n'
+            name = bl.register_package(_bundle("py_calc", source, **{"src/half": "fn dbl(x) { x * 2 }\n"}), session=s)
+            self.assertEqual(name, "py_calc")
+            calc = bl.use("py_calc", session=s)
+            self.assertEqual(calc.twice(21), 42)
+            self.assertEqual(calc.option(1, k=5), 5)
+            self.assertEqual(dir(calc), ["option", "twice"])
+            with self.assertRaises(AttributeError):
+                calc.missing
+
+    def test_a_package_runs_within_what_it_declares(self):
+        with bl.Session() as s:
+            bl.register_package(_bundle("py_reader", "fn peek(p) { read_text(p) }\n", []), session=s)
+            with self.assertRaises(bl.BioLangError) as caught:
+                bl.use("py_reader", session=s).peek(__file__)
+            self.assertEqual(caught.exception.kind, "PermissionDenied")
+
+    def test_registering_again_replaces_the_code(self):
+        with bl.Session() as s:
+            bl.register_package(_bundle("py_again", "fn v() { 1 }\n"), session=s)
+            again = bl.use("py_again", session=s)
+            self.assertEqual(again.v(), 1)
+            bl.register_package(_bundle("py_again", "fn v() { 2 }\n"), session=s)
+            self.assertEqual(again.v(), 2)
+
+    def test_the_shared_session_keeps_registered_bundles_when_reopened(self):
+        bl.register_package(_bundle("py_kept", "fn v() { 3 }\n"))
+        kept = bl.use("py_kept")
+        self.assertEqual(kept.v(), 3)
+        bl.session().close()
+        self.assertEqual(kept.v(), 3)
+
+    def test_a_bundle_for_a_newer_biolang_or_a_bad_name_is_refused(self):
+        newer = _bundle("py_newer", "fn v() { 1 }\n")
+        newer["biolang"] = ">=99"
+        with self.assertRaises(bl.BioLangError) as caught:
+            bl.register_package(newer)
+        self.assertEqual(caught.exception.kind, "PackageError")
+        with self.assertRaises(ValueError):
+            bl.use('apis" as x\nprint("y')
+
+    def test_apis_is_a_package_like_any_other(self):
+        self.assertIn("ncbi_gene", dir(bl.use("apis")))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -53,4 +53,5 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_
 libc = "0.2"
 
 [dev-dependencies]
+ring = "0.17"
 tempfile = "3"

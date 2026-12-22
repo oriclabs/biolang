@@ -10,7 +10,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::client::{
-    authority, is_credential, keeps_credentials, min_gap, permit, redact_keys, resolve_location,
+    authority, blast_status_gap, is_credential, keeps_credentials, min_gap, permit, redact_keys,
+    resolve_location,
 };
 use crate::error::{ApiError, Result};
 
@@ -78,14 +79,24 @@ const MAX_ATTEMPTS: u32 = 3;
 const MAX_REDIRECTS: usize = 5;
 
 /// Waits for the turn of a request to `url`, and keeps the one after it.
+/// A BLAST status check also keeps its RID's one-minute gap.
 fn pace(host: &dyn Host, url: &str) {
     let name = authority(url).to_ascii_lowercase();
     let gap = min_gap(url).map_or(0.0, |gap| gap.as_millis() as f64);
+    let mut slots = vec![(name, gap)];
+    if let Some((rid, gap)) = blast_status_gap(url) {
+        slots.push((rid, gap.as_millis() as f64));
+    }
     let now = host.now();
     let start = NEXT.with(|next| {
         let mut next = next.borrow_mut();
-        let start = next.get(&name).copied().unwrap_or(now).max(now);
-        next.insert(name, start + gap);
+        let start = slots
+            .iter()
+            .filter_map(|(name, _)| next.get(name).copied())
+            .fold(now, f64::max);
+        for (name, gap) in slots {
+            next.insert(name, start + gap);
+        }
         start
     });
     if start > now {
