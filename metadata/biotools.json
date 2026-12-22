@@ -1,0 +1,397 @@
+{
+  "name": "BioLang",
+  "biotoolsID": "biolang",
+  "homepage": "https://biolang.dev",
+  "version": [
+    "1.9.2"
+  ],
+  "description": "BioLang is an open-source, pipe-first programming language for bioinformatics, genomics and computational biology. It provides biological data types, sequence processing, biological file format support, statistical analysis, data manipulation, visualization and access to public biological databases.\n\nUsers can run BioLang through the command line, interactive notebooks, a WebAssembly browser environment and SDKs for multiple programming languages. The Rust runtime supports standalone and embedded execution.",
+  "toolType": [
+    "Command-line tool",
+    "Library",
+    "Web application"
+  ],
+  "topic": [
+    {
+      "uri": "http://edamontology.org/topic_0080",
+      "term": "Sequence analysis"
+    },
+    {
+      "uri": "http://edamontology.org/topic_0622",
+      "term": "Genomics"
+    },
+    {
+      "term": "Statistics and probability",
+      "uri": "http://edamontology.org/topic_2269"
+    },
+    {
+      "term": "Data visualisation",
+      "uri": "http://edamontology.org/topic_0092"
+    }
+  ],
+  "operatingSystem": [
+    "Linux",
+    "Mac",
+    "Windows"
+  ],
+  "language": [
+    "Rust",
+    "Python",
+    "R",
+    "JavaScript",
+    "C#",
+    "C",
+    "Go"
+  ],
+  "license": "MIT",
+  "maturity": "Emerging",
+  "cost": "Free of charge",
+  "accessibility": "Open access",
+  "function": [
+    {
+      "operation": [
+        {
+          "uri": "http://edamontology.org/operation_0236",
+          "term": "Sequence composition calculation"
+        }
+      ],
+      "input": [
+        {
+          "data": {
+            "uri": "http://edamontology.org/data_3494",
+            "term": "DNA sequence"
+          },
+          "format": [
+            {
+              "uri": "http://edamontology.org/format_1929",
+              "term": "FASTA"
+            }
+          ]
+        }
+      ],
+      "output": [
+        {
+          "data": {
+            "uri": "http://edamontology.org/data_1261",
+            "term": "Sequence composition report"
+          }
+        }
+      ],
+      "note": "Reads DNA sequences from a FASTA file and reports the length and GC content of each sequence as a table. Example scripts: BioLang https://samples.biolang.dev/files/bio-tools/composition.bl/ , Python https://samples.biolang.dev/files/bio-tools/python/composition.py/ , R https://samples.biolang.dev/files/bio-tools/r/composition.R/ , JavaScript https://samples.biolang.dev/files/bio-tools/javascript/composition.mjs/",
+      "cmd": "bl run composition.bl; python python/composition.py; Rscript r/composition.R; node javascript/composition.mjs"
+    },
+    {
+      "operation": [
+        {
+          "uri": "http://edamontology.org/operation_2238",
+          "term": "Statistical calculation"
+        }
+      ],
+      "input": [
+        {
+          "data": {
+            "uri": "http://edamontology.org/data_2082",
+            "term": "Matrix"
+          },
+          "format": [
+            {
+              "uri": "http://edamontology.org/format_3752",
+              "term": "CSV"
+            },
+            {
+              "uri": "http://edamontology.org/format_3475",
+              "term": "TSV"
+            }
+          ]
+        }
+      ],
+      "output": [
+        {
+          "data": {
+            "uri": "http://edamontology.org/data_1669",
+            "term": "P-value"
+          }
+        }
+      ],
+      "note": "Statistical tests and regression models on tables, including linear, generalised linear and mixed-effects models. Example scripts: BioLang https://samples.biolang.dev/files/bio-tools/ttest.bl/ , Python https://samples.biolang.dev/files/bio-tools/python/ttest.py/ , R https://samples.biolang.dev/files/bio-tools/r/ttest.R/ , JavaScript https://samples.biolang.dev/files/bio-tools/javascript/ttest.mjs/",
+      "cmd": "bl run ttest.bl; python python/ttest.py; Rscript r/ttest.R; node javascript/ttest.mjs"
+    },
+    {
+      "operation": [
+        {
+          "uri": "http://edamontology.org/operation_0337",
+          "term": "Visualisation"
+        }
+      ],
+      "input": [
+        {
+          "data": {
+            "uri": "http://edamontology.org/data_2082",
+            "term": "Matrix"
+          },
+          "format": [
+            {
+              "uri": "http://edamontology.org/format_3752",
+              "term": "CSV"
+            },
+            {
+              "uri": "http://edamontology.org/format_3475",
+              "term": "TSV"
+            }
+          ]
+        }
+      ],
+      "output": [
+        {
+          "data": {
+            "uri": "http://edamontology.org/data_2884",
+            "term": "Plot"
+          },
+          "format": [
+            {
+              "uri": "http://edamontology.org/format_3604",
+              "term": "SVG"
+            },
+            {
+              "uri": "http://edamontology.org/format_3603",
+              "term": "PNG"
+            },
+            {
+              "uri": "http://edamontology.org/format_3508",
+              "term": "PDF"
+            }
+          ]
+        }
+      ],
+      "note": "Draws plots from tables and biological data, and saves them as SVG, PNG or PDF. Example scripts: BioLang https://samples.biolang.dev/files/bio-tools/plot.bl/ , Python https://samples.biolang.dev/files/bio-tools/python/plot.py/ , R https://samples.biolang.dev/files/bio-tools/r/plot.R/ , JavaScript https://samples.biolang.dev/files/bio-tools/javascript/plot.mjs/",
+      "cmd": "bl run plot.bl; python python/plot.py; Rscript r/plot.R; node javascript/plot.mjs"
+    },
+    {
+      "operation": [
+        {
+          "uri": "http://edamontology.org/operation_0491",
+          "term": "Pairwise sequence alignment"
+        }
+      ],
+      "input": [
+        {
+          "data": {
+            "uri": "http://edamontology.org/data_2977",
+            "term": "Nucleic acid sequence"
+          }
+        },
+        {
+          "data": {
+            "uri": "http://edamontology.org/data_2976",
+            "term": "Protein sequence"
+          }
+        }
+      ],
+      "output": [
+        {
+          "data": {
+            "uri": "http://edamontology.org/data_0863",
+            "term": "Sequence alignment"
+          }
+        }
+      ],
+      "note": "Global and local alignment of two DNA or protein sequences, with linear or affine gap costs. Example scripts: BioLang https://samples.biolang.dev/files/bio-tools/alignment.bl/ , Python https://samples.biolang.dev/files/bio-tools/python/alignment.py/ , R https://samples.biolang.dev/files/bio-tools/r/alignment.R/ , JavaScript https://samples.biolang.dev/files/bio-tools/javascript/alignment.mjs/",
+      "cmd": "bl run alignment.bl; python python/alignment.py; Rscript r/alignment.R; node javascript/alignment.mjs"
+    },
+    {
+      "operation": [
+        {
+          "uri": "http://edamontology.org/operation_3223",
+          "term": "Differential gene expression profiling"
+        }
+      ],
+      "input": [
+        {
+          "data": {
+            "uri": "http://edamontology.org/data_3917",
+            "term": "Count matrix"
+          },
+          "format": [
+            {
+              "uri": "http://edamontology.org/format_3475",
+              "term": "TSV"
+            }
+          ]
+        }
+      ],
+      "output": [
+        {
+          "data": {
+            "uri": "http://edamontology.org/data_1669",
+            "term": "P-value"
+          }
+        }
+      ],
+      "note": "Tests each gene of a count matrix for a difference between two groups, and gives log2 fold changes and adjusted p-values. Example scripts: BioLang https://samples.biolang.dev/files/bio-tools/diff_expr.bl/ , Python https://samples.biolang.dev/files/bio-tools/python/diff_expr.py/ , R https://samples.biolang.dev/files/bio-tools/r/diff_expr.R/ , JavaScript https://samples.biolang.dev/files/bio-tools/javascript/diff_expr.mjs/",
+      "cmd": "bl run diff_expr.bl; python python/diff_expr.py; Rscript r/diff_expr.R; node javascript/diff_expr.mjs"
+    },
+    {
+      "operation": [
+        {
+          "uri": "http://edamontology.org/operation_3675",
+          "term": "Variant filtering"
+        }
+      ],
+      "input": [
+        {
+          "data": {
+            "uri": "http://edamontology.org/data_3498",
+            "term": "Sequence variations"
+          },
+          "format": [
+            {
+              "uri": "http://edamontology.org/format_3016",
+              "term": "VCF"
+            }
+          ]
+        }
+      ],
+      "output": [
+        {
+          "data": {
+            "uri": "http://edamontology.org/data_2048",
+            "term": "Report"
+          }
+        }
+      ],
+      "note": "Reads variants from a VCF file, filters them by quality and depth, and reports counts and the transition/transversion ratio. Example scripts: BioLang https://samples.biolang.dev/files/bio-tools/variants.bl/ , Python https://samples.biolang.dev/files/bio-tools/python/variants.py/ , R https://samples.biolang.dev/files/bio-tools/r/variants.R/ , JavaScript https://samples.biolang.dev/files/bio-tools/javascript/variants.mjs/",
+      "cmd": "bl run variants.bl; python python/variants.py; Rscript r/variants.R; node javascript/variants.mjs"
+    }
+  ],
+  "link": [
+    {
+      "url": "https://github.com/oriclabs/biolang",
+      "type": [
+        "Repository"
+      ],
+      "note": "Source code on GitHub"
+    },
+    {
+      "url": "https://github.com/oriclabs/biolang/issues",
+      "type": [
+        "Issue tracker"
+      ],
+      "note": "Bug reports and feature requests"
+    },
+    {
+      "url": "https://registry.biolang.dev",
+      "type": [
+        "Software catalogue"
+      ],
+      "note": "Registry of BioLang packages"
+    },
+    {
+      "url": "https://biolang.dev/playground.html",
+      "type": [
+        "Other"
+      ],
+      "note": "Playground: run BioLang in the browser"
+    },
+    {
+      "url": "https://samples.biolang.dev",
+      "type": [
+        "Other"
+      ],
+      "note": "Sample projects for each SDK"
+    }
+  ],
+  "download": [
+    {
+      "url": "https://github.com/oriclabs/biolang/releases",
+      "type": "Downloads page",
+      "note": "Command-line releases for Linux, macOS and Windows",
+      "version": "1.9.2"
+    },
+    {
+      "url": "https://pypi.org/project/biolang/",
+      "type": "Software package",
+      "note": "Python package: pip install biolang",
+      "version": "1.9.2"
+    },
+    {
+      "url": "https://www.npmjs.com/package/biolang",
+      "type": "Software package",
+      "note": "JavaScript package: npm install biolang",
+      "version": "1.9.2"
+    },
+    {
+      "url": "https://www.nuget.org/packages/BioLang",
+      "type": "Software package",
+      "note": ".NET package: dotnet add package BioLang",
+      "version": "1.9.2"
+    },
+    {
+      "url": "https://pub.dev/packages/biolang",
+      "type": "Software package",
+      "note": "Dart package: dart pub add biolang",
+      "version": "1.9.2"
+    },
+    {
+      "url": "https://oriclabs.r-universe.dev/biolang",
+      "type": "Software package",
+      "note": "R package on R-universe",
+      "version": "1.9.2"
+    }
+  ],
+  "documentation": [
+    {
+      "url": "https://biolang.dev/docs/",
+      "type": [
+        "General"
+      ],
+      "note": "Language guide and function reference"
+    },
+    {
+      "url": "https://learn.biolang.dev",
+      "type": [
+        "Training material"
+      ],
+      "note": "Lessons and tutorials"
+    },
+    {
+      "url": "https://samples.biolang.dev/files/bio-tools/",
+      "type": [
+        "Quick start guide"
+      ],
+      "note": "The example scripts of this entry in BioLang, Python, R and JavaScript, with their data and output"
+    },
+    {
+      "url": "https://samples.biolang.dev/files/bio-tools/python/",
+      "type": [
+        "Quick start guide"
+      ],
+      "note": "The example scripts in Python"
+    },
+    {
+      "url": "https://samples.biolang.dev/files/bio-tools/r/",
+      "type": [
+        "Quick start guide"
+      ],
+      "note": "The example scripts in R"
+    },
+    {
+      "url": "https://samples.biolang.dev/files/bio-tools/javascript/",
+      "type": [
+        "Quick start guide"
+      ],
+      "note": "The example scripts in JavaScript"
+    }
+  ],
+  "credit": [
+    {
+      "name": "ORIC Labs",
+      "url": "https://github.com/oriclabs",
+      "typeEntity": "Project",
+      "typeRole": [
+        "Developer",
+        "Maintainer",
+        "Provider"
+      ]
+    }
+  ]
+}
