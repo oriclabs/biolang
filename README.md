@@ -1,5 +1,7 @@
 # BioLang
 
+[![Listed on bio.tools](https://img.shields.io/badge/bio.tools-biolang-blue)](https://bio.tools/biolang)
+
 > **Warning**: BioLang is experimental and under active development. The language syntax, builtins, and APIs may change without notice between releases. Not recommended for production use yet. Feedback and bug reports are welcome.
 
 A pipe-first domain-specific language (DSL) for bioinformatics.
@@ -160,6 +162,8 @@ Read before relying on it: [Running code from a URL](https://github.com/oriclabs
 | [BL Convert guide](https://biolang.dev/docs/tools/bl-convert.html) | Safe file conversion and optional external-tool backends |
 | [Samples](https://github.com/oriclabs/biolang-samples) | The same analyses in every supported language, and phone apps |
 | [Workflows](https://github.com/oriclabs/biolang-workflows) | Runnable analyses, courses, notebooks and independent validation |
+| [bio.tools entry](https://bio.tools/biolang) | BioLang in the registry of life science software; cite it as `biotools:biolang` |
+| [How to cite](https://github.com/oriclabs/biolang/blob/main/CITATION.cff) | The citation, for papers and reference managers |
 | [Changelog](https://github.com/oriclabs/biolang/blob/main/CHANGELOG.md) | What changed in each release |
 
 ## License

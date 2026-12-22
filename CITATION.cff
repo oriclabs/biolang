@@ -2,12 +2,16 @@ cff-version: 1.2.0
 message: "If you use BioLang in your research, please cite it as below."
 type: software
 title: "BioLang"
-abstract: "A pipe-first domain-specific language for bioinformatics with native DNA/RNA/Protein types, 1000+ builtins, and streaming file I/O."
+abstract: "A pipe-first domain-specific language for bioinformatics with native DNA/RNA/Protein types, 1,300+ builtins, and streaming file I/O."
 license: MIT
 url: "https://biolang.dev"
 repository-code: "https://github.com/oriclabs/biolang"
-version: "1.2.0"
-date-released: "2026-08-06"
+identifiers:
+  - type: other
+    value: "biotools:biolang"
+    description: "The bio.tools identifier, https://bio.tools/biolang"
+version: "1.9.2"
+date-released: "2026-12-18"
 keywords:
   - bioinformatics
   - genomics

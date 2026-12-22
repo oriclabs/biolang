@@ -28,6 +28,7 @@ const readWorkspace = (text) =>
 
 /** [file, how to read the version it declares]. */
 export const DECLARED = [
+  ["CITATION.cff", match(/^version:\s*"([^"]+)"/m)],
   ["npm/package.json", json((m) => m.version)],
   ["npm/version.js", match(/export const version\s*=\s*"([^"]+)"/)],
   ["sdk/react-native/package.json", json((m) => m.version)],
